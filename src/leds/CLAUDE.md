@@ -43,6 +43,7 @@ This guide covers all files that need modification when adding a new LED effect.
 | `src/core/led_config_loader.cpp`        | Config loading/saving                          |
 | `src/leds/effects/EffectRegistry.h`     | Include new header                             |
 | `src/leds/effects/EffectRegistry.cpp`   | Register effect                                |
+| `src/web/api_led_handlers.cpp`          | **Map speed/intensity sliders to effect**      |
 | `src/web-static/settings/leds.html`     | **Web UI dropdown + color template**           |
 | `src/js-source/stores/settings-leds.js` | **JS: showColorControls + updateEffectParams** |
 
@@ -247,7 +248,28 @@ else if (lower.equals("new_effect")) {
 }
 ```
 
-### Step 6: Update Web Interface (EASY TO FORGET!)
+### Step 6: Add API Handler Case (EASY TO FORGET!)
+
+**In `src/web/api_led_handlers.cpp`:**
+
+Add a case in the if/else chain around line 282-420 to map speed/intensity sliders to your effect's config:
+
+```cpp
+else if (effectName.equalsIgnoreCase("new_effect"))
+{
+    // Speed: 1-100 (effect-specific mapping)
+    if (speedProvided)
+        playgroundConfig.newEffect.speed = speed;
+
+    // Intensity: 1-100 (effect-specific mapping, e.g., trail length, density, block width)
+    if (intensityProvided)
+        playgroundConfig.newEffect.intensity = intensity;
+}
+```
+
+**Without this step, the speed/intensity sliders in the web UI will have no effect!**
+
+### Step 7: Update Web Interface (EASY TO FORGET!)
 
 **In `src/web-static/settings/leds.html`:**
 
@@ -290,7 +312,7 @@ Add to `updateEffectParams()`:
 }
 ```
 
-### Step 7: Build and Test
+### Step 8: Build and Test
 
 ```bash
 npm run build                           # Rebuild frontend
@@ -337,6 +359,7 @@ leds[i] = ledColor;
 - [ ] `EffectRegistry.cpp`: Increment numEffects
 - [ ] `EffectRegistry.cpp`: Add createEffect case
 - [ ] `EffectRegistry.cpp`: Add getDefaultColorsHex case
+- [ ] `api_led_handlers.cpp`: Add effect case for speed/intensity mapping
 - [ ] `leds.html`: Add to dropdown
 - [ ] `leds.html`: Add to color controls template
 - [ ] `settings-leds.js`: Add to showColorControls()

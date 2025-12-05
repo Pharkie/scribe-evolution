@@ -82,9 +82,10 @@ static const int DEFAULT_RAINBOW_INTENSITY = DEFAULT_LED_EFFECT_INTENSITY; // Wa
 static const int DEFAULT_RAINBOW_CYCLES = DEFAULT_LED_EFFECT_CYCLES;       // Number of cycles
 
 // Knight Rider Effect Settings
-static const int DEFAULT_KNIGHT_RIDER_SPEED = DEFAULT_LED_EFFECT_SPEED;    // Scan speed (1-100, 50=ideal)
-static const int DEFAULT_KNIGHT_RIDER_CYCLES = DEFAULT_LED_EFFECT_CYCLES;  // Number of cycles
-static const char *DEFAULT_KNIGHT_RIDER_COLOR = "#87CEEB";                 // Light blue
+static const int DEFAULT_KNIGHT_RIDER_SPEED = DEFAULT_LED_EFFECT_SPEED;        // Scan speed (1-100, 50=ideal)
+static const int DEFAULT_KNIGHT_RIDER_INTENSITY = DEFAULT_LED_EFFECT_INTENSITY; // Block width (1-100, 50=ideal)
+static const int DEFAULT_KNIGHT_RIDER_CYCLES = DEFAULT_LED_EFFECT_CYCLES;      // Number of cycles
+static const char *DEFAULT_KNIGHT_RIDER_COLOR = "#87CEEB";                     // Light blue
 
 // ============================================================================
 // PER-EFFECT CONFIGURATION STRUCTURES
@@ -146,6 +147,7 @@ struct RainbowConfig
 struct KnightRiderConfig
 {
     int speed;
+    int intensity;  // Block width (1-100, 50=medium width)
     String defaultColor;
 };
 

@@ -179,6 +179,10 @@ private:
     static constexpr unsigned long finalFadeDurationMs = 3000; // 3s fade-out
     CRGB *finalFadeBase = nullptr; // Snapshot of LEDs at fade start
 
+    // FastLED initialization tracking (only call addLeds once per pin)
+    bool fastledInitialized;
+    int fastledInitPin;
+
     // Internal methods - MUST be called with mutex already held
     bool reinitializeInternal(int pin, int count, int brightness,
                               const LedEffectsConfig &effectsConfig);

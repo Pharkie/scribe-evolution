@@ -63,6 +63,7 @@ LedEffectsConfig getDefaultLedEffectsConfig()
 
     // Knight Rider defaults
     config.knightRider.speed = DEFAULT_KNIGHT_RIDER_SPEED;
+    config.knightRider.intensity = DEFAULT_KNIGHT_RIDER_INTENSITY;
     config.knightRider.defaultColor = String(DEFAULT_KNIGHT_RIDER_COLOR);
 
     return config;
@@ -151,6 +152,7 @@ void loadLedEffectsFromJson(JsonObject leds, LedEffectsConfig &effectsConfig)
     if (!knightRider.isNull())
     {
         effectsConfig.knightRider.speed = knightRider["speed"] | effectsConfig.knightRider.speed;
+        effectsConfig.knightRider.intensity = knightRider["intensity"] | effectsConfig.knightRider.intensity;
         effectsConfig.knightRider.defaultColor = knightRider["defaultColor"] | effectsConfig.knightRider.defaultColor;
     }
 
@@ -212,6 +214,7 @@ void saveLedEffectsToJson(JsonObject leds, const LedEffectsConfig &effectsConfig
     // Knight Rider
     JsonObject knightRider = effects["knightRider"].to<JsonObject>();
     knightRider["speed"] = effectsConfig.knightRider.speed;
+    knightRider["intensity"] = effectsConfig.knightRider.intensity;
     knightRider["defaultColor"] = effectsConfig.knightRider.defaultColor;
 
     LOG_VERBOSE("LED_CONFIG", "Per-effect LED configuration saved successfully");

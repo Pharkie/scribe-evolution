@@ -63,6 +63,8 @@ LedEffects::LedEffects() : mutex(nullptr),
                            finalFadeActive(false),
                            finalFadeStart(0),
                            finalFadeBase(nullptr),
+                           fastledInitialized(false),
+                           fastledInitPin(-1),
                            initialized(false)
 {
     // Mutex creation moved to begin() to ensure FreeRTOS is fully initialized
@@ -158,15 +160,30 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
     // Stop current effect (internal version - mutex already held)
     stopEffectInternal();
 
-    // Check heap availability BEFORE FastLED allocation
-    // FastLED RMT buffer: 96 bytes per LED (24 bits RGB × 4 bytes per RMT bit)
-    // Examples: 100 LEDs = 9.6KB, 130 LEDs = 12.5KB, 300 LEDs = 28.8KB
-    const size_t fastledBufferSize = count * 96;
-    const size_t safetyMargin = 10240; // 10KB for effects + HTTP
-
-    if (!checkContiguousHeap(fastledBufferSize, safetyMargin, "LEDS", "FastLED init"))
+    // Validate parameters
+    if (count <= 0 || pin < 0)
     {
-        LOG_ERROR("LEDS", "Maximum LEDs with current fragmentation: %d", ESP.getMaxAllocHeap() / 96);
+        LOG_ERROR("LEDS", "Invalid LED configuration: count=%d, pin=%d", count, pin);
+        return false;
+    }
+
+    if (count > MAX_LEDS)
+    {
+        LOG_ERROR("LEDS", "LED count %d exceeds maximum %d", count, MAX_LEDS);
+        return false;
+    }
+
+    // Validate GPIO pin using configuration system
+    if (!isSafeGPIO(pin))
+    {
+        LOG_ERROR("LEDS", "GPIO %d cannot be used for LEDs: %s", pin, getGPIODescription(pin));
+        return false;
+    }
+
+    // Check if pin changed - FastLED doesn't support changing pins without restart
+    if (fastledInitialized && fastledInitPin != pin)
+    {
+        LOG_ERROR("LEDS", "Cannot change LED pin from %d to %d without reboot", fastledInitPin, pin);
         return false;
     }
 
@@ -177,101 +194,97 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
     ledRefreshRate = DEFAULT_LED_REFRESH_RATE; // Hardcoded to 60 Hz
     ledUpdateInterval = 1000 / DEFAULT_LED_REFRESH_RATE; // Convert Hz to milliseconds
 
-    // Validate parameters
-    if (ledCount <= 0 || ledPin < 0)
-    {
-        LOG_ERROR("LEDS", "Invalid LED configuration: count=%d, pin=%d", ledCount, ledPin);
-        return false;
-    }
-
     // Use static LED array (avoids ESP32-C3 RMT crash with heap allocation)
-    if (ledCount > MAX_LEDS)
-    {
-        LOG_ERROR("LEDS", "LED count %d exceeds maximum %d", ledCount, MAX_LEDS);
-        return false;
-    }
     leds = staticLEDs;  // Point to static global array
 
-    // Initialize FastLED
-    // Validate GPIO pin using configuration system
-    if (!isSafeGPIO(ledPin))
+    // Only initialize FastLED ONCE per pin - calling addLeds multiple times corrupts memory!
+    if (!fastledInitialized)
     {
-        LOG_ERROR("LEDS", "GPIO %d cannot be used for LEDs: %s", ledPin, getGPIODescription(ledPin));
-        return false;
+        // Check heap availability BEFORE FastLED allocation
+        // FastLED RMT buffer: 96 bytes per LED (24 bits RGB × 4 bytes per RMT bit)
+        // Always allocate for MAX_LEDS to avoid reallocation issues
+        const size_t fastledBufferSize = MAX_LEDS * 96;
+        const size_t safetyMargin = 10240; // 10KB for effects + HTTP
+
+        if (!checkContiguousHeap(fastledBufferSize, safetyMargin, "LEDS", "FastLED init"))
+        {
+            LOG_ERROR("LEDS", "Maximum LEDs with current fragmentation: %d", ESP.getMaxAllocHeap() / 96);
+            return false;
+        }
+
+        LOG_VERBOSE("LEDS", "Initializing FastLED on GPIO %d with %d LEDs (max: %d)", ledPin, ledCount, MAX_LEDS);
+
+        // FastLED requires GPIO pin as compile-time template parameter
+        // Initialize with MAX_LEDS to allow dynamic count changes without reallocation
+        #define FASTLED_INIT_CASE(pin) \
+            case pin: FastLED.addLeds<WS2812B, pin, GRB>(leds, MAX_LEDS); break;
+
+        switch (ledPin)
+        {
+        // Common GPIO pins (0-10, 20-21) - available on all ESP32 boards
+        FASTLED_INIT_CASE(0)
+        FASTLED_INIT_CASE(1)
+        FASTLED_INIT_CASE(2)
+        FASTLED_INIT_CASE(3)
+        FASTLED_INIT_CASE(4)
+        FASTLED_INIT_CASE(5)
+        FASTLED_INIT_CASE(6)
+        FASTLED_INIT_CASE(7)
+        FASTLED_INIT_CASE(8)
+        FASTLED_INIT_CASE(9)
+        FASTLED_INIT_CASE(10)
+        FASTLED_INIT_CASE(20)
+        FASTLED_INIT_CASE(21)
+
+        // ESP32-S3 additional GPIO pins - only compile for boards with GPIO > 21
+        #if BOARD_MAX_GPIO > 21
+        FASTLED_INIT_CASE(11)
+        FASTLED_INIT_CASE(12)
+        FASTLED_INIT_CASE(13)
+        FASTLED_INIT_CASE(14)
+        FASTLED_INIT_CASE(15)
+        FASTLED_INIT_CASE(16)
+        FASTLED_INIT_CASE(17)
+        FASTLED_INIT_CASE(18)
+        FASTLED_INIT_CASE(33)
+        FASTLED_INIT_CASE(34)
+        FASTLED_INIT_CASE(35)
+        FASTLED_INIT_CASE(36)
+        FASTLED_INIT_CASE(37)
+        FASTLED_INIT_CASE(38)
+        FASTLED_INIT_CASE(39)
+        FASTLED_INIT_CASE(40)
+        FASTLED_INIT_CASE(41)
+        FASTLED_INIT_CASE(42)
+        FASTLED_INIT_CASE(43)
+        FASTLED_INIT_CASE(44)
+        FASTLED_INIT_CASE(47)
+        FASTLED_INIT_CASE(48)
+        #endif
+
+        default:
+            LOG_ERROR("LEDS", "GPIO %d not implemented in FastLED switch (this is a code bug)", ledPin);
+            return false;
+        }
+
+        #undef FASTLED_INIT_CASE
+
+        fastledInitialized = true;
+        fastledInitPin = ledPin;
+    }
+    else
+    {
+        LOG_VERBOSE("LEDS", "FastLED already initialized on GPIO %d, updating count to %d", ledPin, ledCount);
     }
 
-    // Clear LED buffer before initializing
-    // NOTE: DO NOT call FastLED.clearData() before addLeds() - causes ESP32-C3 crash!
-    // FastLED.clearData();  // ← REMOVED: This corrupts ESP32-C3 RMT state
-    FastLED.clear();      // Clear all LEDs to off state
-
-    LOG_VERBOSE("LEDS", "Initializing FastLED on GPIO %d (Board: %s)", ledPin, BOARD_NAME);
-
-    // FastLED requires GPIO pin as compile-time template parameter
-    // Use macro to reduce repetition
-    #define FASTLED_INIT_CASE(pin) \
-        case pin: FastLED.addLeds<WS2812B, pin, GRB>(leds, ledCount); break;
-
-    bool initSuccess = false;
-    switch (ledPin)
-    {
-    // Common GPIO pins (0-10, 20-21) - available on all ESP32 boards
-    FASTLED_INIT_CASE(0)
-    FASTLED_INIT_CASE(1)
-    FASTLED_INIT_CASE(2)
-    FASTLED_INIT_CASE(3)
-    FASTLED_INIT_CASE(4)
-    FASTLED_INIT_CASE(5)
-    FASTLED_INIT_CASE(6)
-    FASTLED_INIT_CASE(7)
-    FASTLED_INIT_CASE(8)
-    FASTLED_INIT_CASE(9)
-    FASTLED_INIT_CASE(10)
-    FASTLED_INIT_CASE(20)
-    FASTLED_INIT_CASE(21)
-
-    // ESP32-S3 additional GPIO pins - only compile for boards with GPIO > 21
-    #if BOARD_MAX_GPIO > 21
-    FASTLED_INIT_CASE(11)
-    FASTLED_INIT_CASE(12)
-    FASTLED_INIT_CASE(13)
-    FASTLED_INIT_CASE(14)
-    FASTLED_INIT_CASE(15)
-    FASTLED_INIT_CASE(16)
-    FASTLED_INIT_CASE(17)
-    FASTLED_INIT_CASE(18)
-    FASTLED_INIT_CASE(33)
-    FASTLED_INIT_CASE(34)
-    FASTLED_INIT_CASE(35)
-    FASTLED_INIT_CASE(36)
-    FASTLED_INIT_CASE(37)
-    FASTLED_INIT_CASE(38)
-    FASTLED_INIT_CASE(39)
-    FASTLED_INIT_CASE(40)
-    FASTLED_INIT_CASE(41)
-    FASTLED_INIT_CASE(42)
-    FASTLED_INIT_CASE(43)
-    FASTLED_INIT_CASE(44)
-    FASTLED_INIT_CASE(47)
-    FASTLED_INIT_CASE(48)
-    #endif
-
-    default:
-        LOG_ERROR("LEDS", "GPIO %d not implemented in FastLED switch (this is a code bug)", ledPin);
-        return false;
-    }
-
-    initSuccess = true;
-    #undef FASTLED_INIT_CASE
-
-    if (!initSuccess)
-    {
-        LOG_ERROR("LEDS", "FastLED initialization failed for GPIO %d", ledPin);
-        return false;
-    }
-
+    // Update brightness and clear LEDs
     FastLED.setBrightness(ledBrightness);
-    FastLED.clear();
+
+    // Clear entire buffer (MAX_LEDS) to ensure no stale data
+    fill_solid(leds, MAX_LEDS, CRGB::Black);
+
+    // Feed watchdog before potentially slow FastLED.show() operation
+    esp_task_wdt_reset();
     FastLED.show();
 
     // Create or update effect registry
@@ -494,20 +507,13 @@ void LedEffects::stopEffectInternal()
     effectActive = false;
     currentEffectName = "";
 
-    // Clear all LEDs - be extra thorough
+    // Clear all LEDs
     if (leds && ledCount > 0)
     {
-        // First clear our LED array
-        for (int i = 0; i < ledCount; i++)
-        {
-            leds[i] = CRGB::Black;
-        }
-
-        // Show the cleared state
-        FastLED.show();
-
-        // Additional safety: clear again and show again to ensure it takes effect
         fill_solid(leds, ledCount, CRGB::Black);
+
+        // Feed watchdog before potentially slow FastLED.show() operation
+        esp_task_wdt_reset();
         FastLED.show();
     }
     finalFadeActive = false;

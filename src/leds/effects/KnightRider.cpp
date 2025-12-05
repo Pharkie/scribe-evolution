@@ -1,6 +1,6 @@
 /**
  * @file KnightRider.cpp
- * @brief Implementation of Knight Rider scanning LED effect
+ * @brief Implementation of Knight Rider scanning LED effect with spring easing
  * @author Adam Knowles
  * @date 2025
  * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
@@ -16,9 +16,18 @@
 #include <core/led_config.h>
 
 KnightRider::KnightRider(const KnightRiderConfig &config)
-    : config(config), position(0.0f), direction(1), stepAccumulator(0.0f), returningScan(false)
+    : config(config), sweepProgress(0.0f), sweepDirection(1)
 {
     initTiming(); // Initialize base class timing
+}
+
+float KnightRider::easeInOutSine(float t)
+{
+    // ease-in-out-sine: breathing motion (slow at edges, fast in middle)
+    // t=0: slow start (like beginning inhale)
+    // t=0.5: fastest (middle of sweep)
+    // t=1: slow end (like completing exhale)
+    return -(cos(PI * t) - 1.0f) / 2.0f;
 }
 
 bool KnightRider::update(CRGB *leds, int ledCount, int &effectStep, int &effectDirection,
@@ -30,52 +39,68 @@ bool KnightRider::update(CRGB *leds, int ledCount, int &effectStep, int &effectD
 
     clearAllLEDs(leds, ledCount);
 
-    // Calculate block dimensions
-    // Block width is ~33% of strip (ledCount / 3), half-width for falloff calculation
-    float halfWidth = max(1.0f, (float)ledCount / 6.0f);
-
-    // Time-based movement: speed=100->1sec, speed=1->5sec per full cycle (round trip)
-    // A full cycle = 2 * ledCount steps (right->left->right)
+    // Calculate sweep timing
+    // One full cycle = 2 sweeps (right->left + left->right)
     float cycleSeconds = speedToCycleSeconds(config.speed);
-    float totalSteps = (float)(ledCount - 1) * 2.0f; // Round trip distance
-    float stepsPerSecond = totalSteps / cycleSeconds;
-    float stepsThisFrame = stepsPerSecond * deltaTime;
+    float sweepSeconds = cycleSeconds / 2.0f;  // Each sweep is half a cycle
+    float progressPerSecond = 1.0f / sweepSeconds;
 
-    // Accumulate movement
-    stepAccumulator += stepsThisFrame;
-    while (stepAccumulator >= 1.0f)
+    // Advance progress (linear in time - easing applied when mapping to position)
+    sweepProgress += progressPerSecond * deltaTime;
+
+    // Check sweep completion
+    if (sweepProgress >= 1.0f)
     {
-        position += (float)direction;
-        stepAccumulator -= 1.0f;
+        sweepProgress = 0.0f;
+        sweepDirection *= -1;  // Reverse direction
 
-        // Check boundaries and handle bouncing
-        if (direction == 1 && position >= (float)(ledCount - 1))
+        if (sweepDirection == 1)
         {
-            // Reached left edge - bounce back
-            position = (float)(ledCount - 1);
-            direction = -1;
-            returningScan = true;
-        }
-        else if (direction == -1 && position <= 0.0f)
-        {
-            // Returned to right edge - cycle complete
-            position = 0.0f;
-            direction = 1;
-            returningScan = false;
+            // Completed full cycle (back at starting position)
             completedCycles++;
-            stepAccumulator = 0.0f;
             LOG_VERBOSE("LEDS", "Knight Rider completed cycle %d", completedCycles);
         }
     }
+
+    // Apply easing to get smooth position (sine never overshoots, no clamping needed)
+    float easedProgress = easeInOutSine(sweepProgress);
+
+    // Map eased progress to LED position based on sweep direction
+    float position;
+    if (sweepDirection == 1)
+    {
+        // First sweep: right to left (position 0 -> ledCount-1)
+        position = easedProgress * (float)(ledCount - 1);
+    }
+    else
+    {
+        // Return sweep: left to right (position ledCount-1 -> 0)
+        position = (1.0f - easedProgress) * (float)(ledCount - 1);
+    }
+
+    // Calculate dynamic block width with edge compression
+    // Intensity 1-100 maps to block width: narrow (ledCount/12) to wide (ledCount/3)
+    float minHalfWidth = max(1.0f, (float)ledCount / 12.0f);
+    float maxHalfWidth = max(2.0f, (float)ledCount / 3.0f);
+    float widthFactor = (float)(config.intensity - 1) / 99.0f;  // 0-1
+    float baseHalfWidth = minHalfWidth + widthFactor * (maxHalfWidth - minHalfWidth);
+
+    // Compression: full width at center, 50% at edges
+    float centerPos = (float)(ledCount - 1) / 2.0f;
+    float distFromCenter = fabs(position - centerPos);
+    float maxDist = centerPos;
+    float edgeProximity = (maxDist > 0.0f) ? (distFromCenter / maxDist) : 0.0f;
+    float compressionFactor = 1.0f - 0.5f * edgeProximity;  // 1.0 at center, 0.5 at edges
+
+    float dynamicHalfWidth = baseHalfWidth * compressionFactor;
 
     // Render the glowing block with quadratic intensity falloff
     for (int i = 0; i < ledCount; i++)
     {
         float distance = fabs((float)i - position);
 
-        // Quadratic falloff: intensity = max(0, 1 - (distance/halfWidth)^2)
-        // This gives a smooth bell curve without expensive exp() calls
-        float normalizedDist = distance / halfWidth;
+        // Quadratic falloff using dynamic width
+        float normalizedDist = distance / dynamicHalfWidth;
         float intensity = 1.0f - (normalizedDist * normalizedDist);
 
         if (intensity > 0.0f)
@@ -94,10 +119,8 @@ bool KnightRider::update(CRGB *leds, int ledCount, int &effectStep, int &effectD
 void KnightRider::reset()
 {
     EffectBase::reset();
-    position = 0.0f;
-    direction = 1;
-    stepAccumulator = 0.0f;
-    returningScan = false;
+    sweepProgress = 0.0f;
+    sweepDirection = 1;
 }
 
 void KnightRider::clearAllLEDs(CRGB *leds, int ledCount)

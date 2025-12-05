@@ -405,6 +405,17 @@ void handleLedEffect(AsyncWebServerRequest *request)
             playgroundConfig.rainbow.saturation = 255;
             playgroundConfig.rainbow.brightness = 255;
         }
+        else if (effectName.equalsIgnoreCase("knight_rider"))
+        {
+            // Speed: 1-100 maps to cycle time (uses speedToCycleSeconds internally)
+            if (speedProvided)
+                playgroundConfig.knightRider.speed = speed;
+
+            // Intensity: 1-100 maps to block width
+            // 1 = narrow (ledCount/12 half-width), 100 = wide (ledCount/3 half-width)
+            if (intensityProvided)
+                playgroundConfig.knightRider.intensity = intensity;
+        }
 
         // Apply the playground configuration temporarily
         ledEffects().updateEffectConfig(playgroundConfig);

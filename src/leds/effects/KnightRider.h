@@ -17,21 +17,21 @@
 #include "EffectBase.h"
 
 /**
- * @brief Knight Rider scanning effect with glowing block
+ * @brief Knight Rider scanning effect with glowing block and breathing easing
  *
  * Timing behavior (LED-count independent):
  * - speed=100: 1 second per cycle (fast scan)
  * - speed=1: 5 seconds per cycle (slow scan)
- * - Linear interpolation between endpoints
  *
  * Parameters semantics:
  * - speed (1..100): scan rate (higher = faster, 100->1sec, 1->5sec per cycle)
  * - cycles: number of complete round trips (one cycle = right->left->right)
  *
  * Visual characteristics:
- * - Block width: ~33% of strip length (ledCount / 3)
+ * - Block width: ~33% of strip at center, compresses to ~16% at edges
  * - Intensity profile: quadratic falloff from center (smooth edges)
- * - Smooth bounce at edges (instant direction reversal)
+ * - Breathing easing: slow at edges, fastest in middle (like inhale/exhale)
+ * - ease-in-out-sine curve for gentle, symmetric wave motion
  */
 class KnightRider : public EffectBase
 {
@@ -62,12 +62,11 @@ public:
 private:
     KnightRiderConfig config;
 
-    float position = 0.0f;         // Current center position of the block (fractional LED index)
-    int direction = 1;             // +1 (scanning forward/left) or -1 (scanning back/right)
-    float stepAccumulator = 0.0f;  // Fractional step accumulator for smooth speed
-    bool returningScan = false;    // True when on the return sweep (right-bound)
+    float sweepProgress = 0.0f;    // 0-1 progress through current sweep
+    int sweepDirection = 1;        // 1 = right->left (first sweep), -1 = left->right (return)
 
     void clearAllLEDs(CRGB *leds, int ledCount);
+    float easeInOutSine(float t);  // Breathing easing function (slow-fast-slow)
 };
 
 #endif // ENABLE_LEDS
