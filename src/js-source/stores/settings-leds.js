@@ -162,7 +162,8 @@ export function createSettingsLedsStore() {
           this.effect === "chase_multi" ||
           this.effect === "matrix" ||
           this.effect === "twinkle" ||
-          this.effect === "pulse")
+          this.effect === "pulse" ||
+          this.effect === "knight_rider")
       );
     },
 
@@ -181,6 +182,8 @@ export function createSettingsLedsStore() {
       } else if (this.effect === "rainbow") {
         // Rainbow effect uses no explicit colors
         this.colors = [];
+      } else if (this.effect === "knight_rider") {
+        this.colors = ["#87CEEB"]; // Light blue (DEFAULT_KNIGHT_RIDER_COLOR)
       }
     },
 

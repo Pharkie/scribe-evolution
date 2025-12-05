@@ -23,6 +23,7 @@
 #include "ChaseMulti.h"
 #include "PulseWave.h"
 #include "Matrix.h"
+#include "KnightRider.h"
 
 /**
  * @brief Registry for managing and creating LED effects

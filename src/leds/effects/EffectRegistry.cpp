@@ -21,9 +21,10 @@ const String EffectRegistry::effectNames[] = {
     "twinkle",
     "chase_multi",
     "pulse",
-    "matrix"};
+    "matrix",
+    "knight_rider"};
 
-const int EffectRegistry::numEffects = 6;
+const int EffectRegistry::numEffects = 7;
 
 EffectRegistry::EffectRegistry(const LedEffectsConfig &config)
     : effectsConfig(config)
@@ -62,6 +63,10 @@ EffectBase *EffectRegistry::createEffect(const String &effectName)
     else if (lowerName.equals("matrix"))
     {
         return new Matrix(effectsConfig.matrix);
+    }
+    else if (lowerName.equals("knight_rider"))
+    {
+        return new KnightRider(effectsConfig.knightRider);
     }
 
     LOG_WARNING("LEDS", "Unknown effect name: %s", effectName.c_str());
@@ -140,6 +145,10 @@ void EffectRegistry::getDefaultColorsHex(const String &effectName, String &h1, S
     {
         // Rainbow ignores colors; use white to ensure visible if used
         h1 = "#FFFFFF";
+    }
+    else if (lower.equals("knight_rider"))
+    {
+        h1 = effectsConfig.knightRider.defaultColor;
     }
 }
 

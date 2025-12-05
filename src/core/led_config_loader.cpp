@@ -61,6 +61,10 @@ LedEffectsConfig getDefaultLedEffectsConfig()
     config.rainbow.brightness = 255;  // Fixed brightness
     config.rainbow.hueStep = 2.0f;  // Reasonable wave length for 50 intensity
 
+    // Knight Rider defaults
+    config.knightRider.speed = DEFAULT_KNIGHT_RIDER_SPEED;
+    config.knightRider.defaultColor = String(DEFAULT_KNIGHT_RIDER_COLOR);
+
     return config;
 }
 
@@ -142,6 +146,14 @@ void loadLedEffectsFromJson(JsonObject leds, LedEffectsConfig &effectsConfig)
         effectsConfig.rainbow.hueStep = rainbow["hueStep"] | effectsConfig.rainbow.hueStep;
     }
 
+    // Load Knight Rider configuration
+    JsonObject knightRider = effects["knightRider"];
+    if (!knightRider.isNull())
+    {
+        effectsConfig.knightRider.speed = knightRider["speed"] | effectsConfig.knightRider.speed;
+        effectsConfig.knightRider.defaultColor = knightRider["defaultColor"] | effectsConfig.knightRider.defaultColor;
+    }
+
     LOG_VERBOSE("LED_CONFIG", "Per-effect LED configuration loaded successfully");
 }
 
@@ -196,6 +208,11 @@ void saveLedEffectsToJson(JsonObject leds, const LedEffectsConfig &effectsConfig
     rainbow["saturation"] = effectsConfig.rainbow.saturation;
     rainbow["brightness"] = effectsConfig.rainbow.brightness;
     rainbow["hueStep"] = effectsConfig.rainbow.hueStep;
+
+    // Knight Rider
+    JsonObject knightRider = effects["knightRider"].to<JsonObject>();
+    knightRider["speed"] = effectsConfig.knightRider.speed;
+    knightRider["defaultColor"] = effectsConfig.knightRider.defaultColor;
 
     LOG_VERBOSE("LED_CONFIG", "Per-effect LED configuration saved successfully");
 }

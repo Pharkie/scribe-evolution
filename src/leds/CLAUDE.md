@@ -23,57 +23,328 @@ Multi-board support: ESP32-C3, ESP32-S3 (4MB/8MB variants).
   </critical_notes>
 
 <paved_path>
-Effect Development:
-
-1. Create effect class inheriting from base effect
-2. Implement update() method with cycle timing
-3. Register effect in effect registry
-4. Test with hardware validation
-
 Available Effects:
-ChaseSingle, ChaseMulti, Rainbow, Twinkle, Pulse, Matrix
+ChaseSingle, ChaseMulti, Rainbow, Twinkle, Pulse, Matrix, KnightRider
 </paved_path>
 
-<patterns>
-// Conditional compilation guard
-#ifdef ENABLE_LEDS
+<adding_new_led_effects>
 
-// Effect class pattern
-class RainbowEffect : public BaseEffect {
+## Adding a New LED Effect - Complete Guide
+
+This guide covers all files that need modification when adding a new LED effect.
+
+### Overview: Files to Modify
+
+| File                                    | Purpose                                        |
+| --------------------------------------- | ---------------------------------------------- |
+| `src/core/led_config.h`                 | Add config struct and defaults                 |
+| `src/leds/effects/NewEffect.h`          | Effect class header (NEW)                      |
+| `src/leds/effects/NewEffect.cpp`        | Effect implementation (NEW)                    |
+| `src/core/led_config_loader.cpp`        | Config loading/saving                          |
+| `src/leds/effects/EffectRegistry.h`     | Include new header                             |
+| `src/leds/effects/EffectRegistry.cpp`   | Register effect                                |
+| `src/web-static/settings/leds.html`     | **Web UI dropdown + color template**           |
+| `src/js-source/stores/settings-leds.js` | **JS: showColorControls + updateEffectParams** |
+
+### Step 1: Add Config Struct (led_config.h)
+
+Add defaults near other effect defaults:
+
+```cpp
+// New Effect Settings
+static const int DEFAULT_NEW_EFFECT_SPEED = DEFAULT_LED_EFFECT_SPEED;    // 50
+static const int DEFAULT_NEW_EFFECT_CYCLES = DEFAULT_LED_EFFECT_CYCLES;  // 3
+static const char *DEFAULT_NEW_EFFECT_COLOR = "#87CEEB";                 // Default color
+```
+
+Add config struct:
+
+```cpp
+struct NewEffectConfig {
+    int speed;
+    String defaultColor;
+    // Add other effect-specific params as needed
+};
+```
+
+Add to `LedEffectsConfig`:
+
+```cpp
+struct LedEffectsConfig {
+    // ... existing configs ...
+    NewEffectConfig newEffect;  // ADD THIS
+};
+```
+
+### Step 2: Create Effect Header (effects/NewEffect.h)
+
+```cpp
+#ifndef NEW_EFFECT_H
+#define NEW_EFFECT_H
+
+#include <config/config.h>
+
+#if ENABLE_LEDS
+
+#include "EffectBase.h"
+
+class NewEffect : public EffectBase {
 public:
-void update(uint32_t cycle) override {
-// Effect logic here
-for (int i = 0; i < numLeds; i++) {
-leds[i] = CHSV((cycle + i \* 10) % 255, 255, 255);
-}
-FastLED.show();
-}
+    NewEffect(const NewEffectConfig &config);
+
+    bool update(CRGB *leds, int ledCount, int &effectStep, int &effectDirection,
+                float &effectPhase, CRGB color1, CRGB color2, CRGB color3,
+                int &completedCycles) override;
+
+    void reset() override;
+    String getName() const override { return "new_effect"; }
+
+private:
+    NewEffectConfig config;
+    float stepAccumulator = 0.0f;  // For frame-rate independent timing
+    // Add effect-specific state variables
+
+    void clearAllLEDs(CRGB *leds, int ledCount);
 };
 
-// Effect registration
-void registerEffects() {
-effectRegistry.add("rainbow", new RainbowEffect());
-effectRegistry.add("pulse", new PulseEffect());
+#endif // ENABLE_LEDS
+#endif // NEW_EFFECT_H
+```
+
+### Step 3: Create Effect Implementation (effects/NewEffect.cpp)
+
+```cpp
+#include "NewEffect.h"
+
+#if ENABLE_LEDS
+
+#include <core/logging.h>
+#include <config/config.h>
+#include <core/led_config.h>
+
+NewEffect::NewEffect(const NewEffectConfig &config)
+    : config(config), stepAccumulator(0.0f)
+{
+    initTiming();  // CRITICAL: Initialize base class timing
 }
 
-// GPIO validation for LEDs
-if (!isValidGPIO(LED_PIN) || !isSafeGPIO(LED_PIN)) {
-logger.log("Invalid LED GPIO: " + String(LED_PIN));
-return false;
+bool NewEffect::update(CRGB *leds, int ledCount, int &effectStep, int &effectDirection,
+                       float &effectPhase, CRGB color1, CRGB color2, CRGB color3,
+                       int &completedCycles)
+{
+    // Frame-rate independent timing
+    float deltaTime = calculateDeltaTime();
+
+    clearAllLEDs(leds, ledCount);
+
+    // Time-based animation using helper
+    float cycleSeconds = speedToCycleSeconds(config.speed);
+    float stepsPerSecond = (float)ledCount / cycleSeconds;
+    float stepsThisFrame = stepsPerSecond * deltaTime;
+
+    stepAccumulator += stepsThisFrame;
+    while (stepAccumulator >= 1.0f) {
+        effectStep++;
+        stepAccumulator -= 1.0f;
+    }
+
+    // Your effect logic here - modify leds[] array
+    for (int i = 0; i < ledCount; i++) {
+        leds[i] = color1;  // Example
+    }
+
+    // Check cycle completion
+    if (effectStep >= ledCount) {
+        completedCycles++;
+        effectStep = 0;
+        stepAccumulator = 0.0f;
+        LOG_VERBOSE("LEDS", "NewEffect completed cycle %d", completedCycles);
+    }
+
+    return true;  // Always return true (manager handles stopping)
+}
+
+void NewEffect::reset() {
+    EffectBase::reset();
+    stepAccumulator = 0.0f;
+}
+
+void NewEffect::clearAllLEDs(CRGB *leds, int ledCount) {
+    for (int i = 0; i < ledCount; i++) {
+        leds[i] = CRGB::Black;
+    }
 }
 
 #endif // ENABLE_LEDS
-</patterns>
+```
 
-<common_tasks>
-Adding new effect:
+### Step 4: Update Config Loader (led_config_loader.cpp)
 
-1. Create effect class with update() method
-2. Use cycle parameter for timing consistency
-3. Register in effect registry
-4. Test memory usage on ESP32-C3
-5. Add to web interface selection
-   </common_tasks>
+**In `getDefaultLedEffectsConfig()`:**
+
+```cpp
+// New Effect defaults
+config.newEffect.speed = DEFAULT_NEW_EFFECT_SPEED;
+config.newEffect.defaultColor = String(DEFAULT_NEW_EFFECT_COLOR);
+```
+
+**In `loadLedEffectsFromJson()`:**
+
+```cpp
+// Load New Effect configuration
+JsonObject newEffect = effects["newEffect"];
+if (!newEffect.isNull()) {
+    effectsConfig.newEffect.speed = newEffect["speed"] | effectsConfig.newEffect.speed;
+    effectsConfig.newEffect.defaultColor = newEffect["defaultColor"] | effectsConfig.newEffect.defaultColor;
+}
+```
+
+**In `saveLedEffectsToJson()`:**
+
+```cpp
+// New Effect
+JsonObject newEffect = effects["newEffect"].to<JsonObject>();
+newEffect["speed"] = effectsConfig.newEffect.speed;
+newEffect["defaultColor"] = effectsConfig.newEffect.defaultColor;
+```
+
+### Step 5: Update Effect Registry
+
+**In EffectRegistry.h:**
+
+```cpp
+#include "NewEffect.h"  // Add include
+```
+
+**In EffectRegistry.cpp:**
+
+Add to effectNames array and increment count:
+
+```cpp
+const String EffectRegistry::effectNames[] = {
+    "chase_single",
+    "rainbow",
+    // ... existing ...
+    "new_effect"  // ADD
+};
+
+const int EffectRegistry::numEffects = 8;  // INCREMENT
+```
+
+Add to `createEffect()`:
+
+```cpp
+else if (lowerName.equals("new_effect")) {
+    return new NewEffect(effectsConfig.newEffect);
+}
+```
+
+Add to `getDefaultColorsHex()`:
+
+```cpp
+else if (lower.equals("new_effect")) {
+    h1 = effectsConfig.newEffect.defaultColor;
+}
+```
+
+### Step 6: Update Web Interface (EASY TO FORGET!)
+
+**In `src/web-static/settings/leds.html`:**
+
+Add to effect dropdown:
+
+```html
+<option value="new_effect">New Effect Name</option>
+```
+
+Add to color controls template (for single-color effects):
+
+```html
+<template
+  x-if="effect === 'chase_single' || effect === 'matrix' || ... || effect === 'new_effect'"
+></template>
+```
+
+Or for multi-color effects like `chase_multi`, add a new template section.
+
+**In `src/js-source/stores/settings-leds.js`:**
+
+Add to `showColorControls()`:
+
+```javascript
+showColorControls() {
+  return (
+    this.config.leds &&
+    (this.effect === "chase_single" ||
+      // ... existing effects ...
+      this.effect === "new_effect")  // ADD THIS
+  );
+},
+```
+
+Add to `updateEffectParams()`:
+
+```javascript
+} else if (this.effect === "new_effect") {
+  this.colors = ["#87CEEB"]; // Default color (match DEFAULT_NEW_EFFECT_COLOR)
+}
+```
+
+### Step 7: Build and Test
+
+```bash
+npm run build                           # Rebuild frontend
+pio run -e c3-4mb-dev                   # Build firmware
+pio run --target upload -e c3-4mb-dev   # Upload firmware
+pio run --target uploadfs -e c3-4mb-dev # Upload filesystem (for web UI)
+```
+
+### Key Implementation Patterns
+
+**Frame-rate independent timing:**
+
+```cpp
+float deltaTime = calculateDeltaTime();  // Seconds since last frame
+float cycleSeconds = speedToCycleSeconds(config.speed);  // speed 1-100 mapped to 5-1 seconds
+```
+
+**Cycle completion:**
+
+- Increment `completedCycles` when a logical cycle finishes
+- Manager stops effect when `completedCycles >= targetCycles`
+- Manager handles final 3-second fade-out automatically
+
+**Color scaling (for fading/intensity):**
+
+```cpp
+uint8_t scale = (uint8_t)(intensity * 255.0f);
+CRGB ledColor = color1;
+nscale8x3_video(ledColor.r, ledColor.g, ledColor.b, scale);
+leds[i] = ledColor;
+```
+
+### Checklist
+
+- [ ] `led_config.h`: Add defaults and config struct
+- [ ] `led_config.h`: Add to LedEffectsConfig
+- [ ] `effects/NewEffect.h`: Create header
+- [ ] `effects/NewEffect.cpp`: Create implementation with `initTiming()` call
+- [ ] `led_config_loader.cpp`: Add to defaults function
+- [ ] `led_config_loader.cpp`: Add to load function
+- [ ] `led_config_loader.cpp`: Add to save function
+- [ ] `EffectRegistry.h`: Add include
+- [ ] `EffectRegistry.cpp`: Add to effectNames array
+- [ ] `EffectRegistry.cpp`: Increment numEffects
+- [ ] `EffectRegistry.cpp`: Add createEffect case
+- [ ] `EffectRegistry.cpp`: Add getDefaultColorsHex case
+- [ ] `leds.html`: Add to dropdown
+- [ ] `leds.html`: Add to color controls template
+- [ ] `settings-leds.js`: Add to showColorControls()
+- [ ] `settings-leds.js`: Add to updateEffectParams() with default color
+- [ ] `npm run build`: Rebuild frontend
+- [ ] `pio run`: Verify compilation
+
+</adding_new_led_effects>
 
 <fatal_implications>
 

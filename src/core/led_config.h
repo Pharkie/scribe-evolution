@@ -81,6 +81,11 @@ static const int DEFAULT_RAINBOW_SPEED = DEFAULT_LED_EFFECT_SPEED;         // Wa
 static const int DEFAULT_RAINBOW_INTENSITY = DEFAULT_LED_EFFECT_INTENSITY; // Wave length/density (1-100, 50=ideal)
 static const int DEFAULT_RAINBOW_CYCLES = DEFAULT_LED_EFFECT_CYCLES;       // Number of cycles
 
+// Knight Rider Effect Settings
+static const int DEFAULT_KNIGHT_RIDER_SPEED = DEFAULT_LED_EFFECT_SPEED;    // Scan speed (1-100, 50=ideal)
+static const int DEFAULT_KNIGHT_RIDER_CYCLES = DEFAULT_LED_EFFECT_CYCLES;  // Number of cycles
+static const char *DEFAULT_KNIGHT_RIDER_COLOR = "#87CEEB";                 // Light blue
+
 // ============================================================================
 // PER-EFFECT CONFIGURATION STRUCTURES
 // ============================================================================
@@ -138,6 +143,12 @@ struct RainbowConfig
     float hueStep;
 };
 
+struct KnightRiderConfig
+{
+    int speed;
+    String defaultColor;
+};
+
 // Master LED Effects Configuration
 struct LedEffectsConfig
 {
@@ -147,6 +158,7 @@ struct LedEffectsConfig
     TwinkleConfig twinkle;
     PulseConfig pulse;
     RainbowConfig rainbow;
+    KnightRiderConfig knightRider;
 };
 
 #endif // ENABLE_LEDS

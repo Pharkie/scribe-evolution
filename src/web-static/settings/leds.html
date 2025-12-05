@@ -33,7 +33,7 @@
       <header class="w-full max-w-6xl mx-auto flex items-center mb-8 gap-4">
         <div class="flex-1 flex justify-start">
           <button
-            onclick="window.location.href='/settings/'"
+            onclick="window.location.href = '/settings/'"
             class="inline-flex items-center space-x-1 px-2 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 rounded-full transition-all duration-200 hover:scale-105 hover:shadow-md cursor-pointer"
           >
             <svg
@@ -275,6 +275,7 @@
                     <option value="chase_multi">Multicolour Chase</option>
                     <option value="pulse">Pulse</option>
                     <option value="matrix">Matrix</option>
+                    <option value="knight_rider">Knight Rider</option>
                   </select>
                 </div>
 
@@ -361,9 +362,9 @@
                     Colors
                   </h4>
 
-                  <!-- Single Color (chase_single, matrix, twinkle, pulse) -->
+                  <!-- Single Color (chase_single, matrix, twinkle, pulse, knight_rider) -->
                   <template
-                    x-if="effect === 'chase_single' || effect === 'matrix' || effect === 'twinkle' || effect === 'pulse'"
+                    x-if="effect === 'chase_single' || effect === 'matrix' || effect === 'twinkle' || effect === 'pulse' || effect === 'knight_rider'"
                   >
                     <div class="space-y-3">
                       <label
