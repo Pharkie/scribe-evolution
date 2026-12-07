@@ -1,7 +1,7 @@
 {
   "name": "scribe-css-build",
   "version": "1.0.0",
-  "description": "Build tools for Scribe ESP32-C3 Thermal Printer CSS",
+  "description": "Web page build tools for the Scribe Evolution thermal printer",
   "private": true,
   "scripts": {
     "build": "node -e \"require('fs').rmSync('data',{recursive:true,force:true})\" && npx @tailwindcss/cli --input ./src/css-source/input.css --output ./data/css/app.css --minify && node scripts/esbuild.config.js prod && python3 scripts/bin/optimize_filesystem.py",

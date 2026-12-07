@@ -16,9 +16,7 @@ ManagerLock::ManagerLock(SemaphoreHandle_t m, const char* name, uint32_t timeout
                                : (TickType_t)(((uint64_t)timeoutMs * configTICK_RATE_HZ) / 1000ULL);
         locked = (xSemaphoreTake(mutex, ticks) == pdTRUE);
 
-        // NOTE: Logging removed here to avoid cross-manager mutex acquisition
-        // which can cause delays on ESP32-C3 (especially during LED operations).
-        // Timeout errors should be logged by the calling manager if needed.
+        // No log line here: the calling manager logs a timeout if it needs to.
     }
 }
 

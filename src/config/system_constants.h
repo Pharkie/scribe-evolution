@@ -108,7 +108,7 @@ static const unsigned long buttonDebounceMs = 50;                               
 static const unsigned long buttonLongPressMs = 2000;                                      // Long press threshold in milliseconds
 static const bool buttonActiveLow = true;                                                 // true = button pulls to ground, false = button pulls to VCC
 
-// Button rate limiting (separate from debouncing) - made more aggressive for ESP32-C3 stability
+// Button rate limiting (separate from debouncing)
 static const unsigned long buttonMinInterval = 5000;      // 5 seconds minimum between button presses (increased from 3s)
 static const unsigned long buttonMaxPerMinute = 10;       // 10 button presses per minute max (reduced from 20)
 static const unsigned long buttonRateLimitWindow = 60000; // 1 minute rate limit window

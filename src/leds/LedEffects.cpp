@@ -164,7 +164,7 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
     ledBrightness = brightness;
     ledUpdateInterval = 1000 / DEFAULT_LED_REFRESH_RATE; // Convert Hz to milliseconds
 
-    // Use static LED array (avoids ESP32-C3 RMT crash with heap allocation)
+    // Static array sized for MAX_LEDS, so the count can change without re-registering
     leds = staticLEDs;  // Point to static global array
 
     // Only initialize FastLED ONCE per pin - calling addLeds multiple times corrupts memory!
