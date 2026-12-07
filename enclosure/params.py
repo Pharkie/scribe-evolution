@@ -166,8 +166,9 @@ PLATE_MARGIN_MIN = 3.0            # [decision, 2.5-4: the stage 5 brief, "about 
 # The button test print (stage 3): key 1's window of the real plate, on a skirt.
 TEST_MARGIN_U = 7.5               # [decision, 7-9] window past each stabiliser's centre:
                                   # its wedge notches reach 4.2, the skirt is inside that
-TEST_MARGIN_V = (13.0, 10.0)      # [decision] inwards (the wire's slot reaches 8) and outwards
-                                  # (the MX hole reaches 7.05)
+TEST_MARGIN_V = (13.0, 12.5)      # [decision] inwards (the wire's slot reaches 8) and outwards,
+                                  # past the plate's edge (stage 6: was 10), so the piece's
+                                  # outer side is the real plate's edge
 TEST_SKIRT_T = 1.6                # [decision] four 0.42 lines
 TEST_FOOT_CLEAR = 1.0             # [decision] under the switch's pins, standing on the table
 

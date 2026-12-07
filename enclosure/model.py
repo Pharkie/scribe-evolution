@@ -1051,10 +1051,11 @@ def test_print():
     v0, v1 = P.SW_R - P.TEST_MARGIN_V[0], P.SW_R + P.TEST_MARGIN_V[1]
     win = Box(u, v1 - v0, P.PLATE_CLIP_T + 0.02).moved(Pos(0, (v0 + v1) / 2, (PLATE_TOP + PLATE_BOT) / 2))
     q = (pl & win.moved(cap_frame(0))).moved(cap_frame(0).inverse())      # back in the key's frame
-    # the skirt, under the plate in use: along the inner edge and both ends,
-    # not the outer edge, where the plate's own edge is 1.4 past the MX hole
-    # and the switch's housing below leaves no room. Kept inside the plate's
-    # outline, so in the print every wall stands on the plate.
+    # the skirt, under the plate in use: along the inner edge, both ends and
+    # (stage 6) the outer edge, which follows the plate's real edge now that
+    # the plate is 4.0 past the MX hole there (stages 3 to 5: 1.4, no room).
+    # Kept inside the plate's outline, so in the print every wall stands on
+    # the plate.
     sk_h = P.MX_BELOW + P.MX_PINS + P.TEST_FOOT_CLEAR - P.PLATE_CLIP_T
     t = P.TEST_SKIRT_T
     walls = Box(u, t, sk_h).moved(Pos(0, v0 + t / 2, 0))
@@ -1062,6 +1063,10 @@ def test_print():
         walls += Box(t, v1 - v0, sk_h).moved(Pos(sgn * (u - t) / 2, (v0 + v1) / 2, 0))
     foot = extrude(Plane.XY.offset(-sk_h) * Ellipse(*plate_outline()), 2 * sk_h)
     walls = walls.moved(Pos(0, 0, PLATE_BOT - sk_h / 2)) & foot.moved(Pos(0, 0, PLATE_BOT)).moved(cap_frame(0).inverse())
+    pa, pb = plate_outline()
+    ring = extrude(Plane.XY.offset(PLATE_BOT - sk_h) * Ellipse(pa, pb), sk_h) - \
+        extrude(Plane.XY.offset(PLATE_BOT - sk_h - 1) * Ellipse(pa - t, pb - t), sk_h + 2)
+    walls += ring.moved(cap_frame(0).inverse()) & Box(u, v1 - v0, 3 * sk_h).moved(Pos(0, (v0 + v1) / 2, PLATE_BOT))
     q += walls
     # check: the switch and stabiliser (key 1, in this frame) clear the piece
     for d in switch_dummies(stems=False)[:2]:
