@@ -1,12 +1,4 @@
-/**
- * @file heap_utils.cpp
- * @brief Implementation of heap memory utilities
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "heap_utils.h"
 #include <core/logging.h>
 #include <esp_heap_caps.h>

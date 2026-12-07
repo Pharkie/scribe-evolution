@@ -1,12 +1,4 @@
-/**
- * @file config_loader.cpp
- * @brief Implementation of NVS-based configuration loader
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "config_loader.h"
 #include <content/ai_provider_factory.h>
 #include <config/config.h>
@@ -28,10 +20,6 @@ static const char *NVS_NAMESPACE = "scribe-app";
 // Global runtime configuration instance
 static RuntimeConfig g_runtimeConfig;
 bool g_configLoaded = false;
-
-// ============================================================================
-// CONFIGMANAGER SINGLETON IMPLEMENTATION
-// ============================================================================
 
 // Singleton instance (Meyer's singleton - thread-safe in C++11+)
 ConfigManager& ConfigManager::instance() {
@@ -178,9 +166,7 @@ bool ConfigManager::loadNVSConfigInternal()
     }
 
     // Board type detection and mismatch handling
-    // const BoardPinDefaults &boardDefaults = getBoardDefaults();
     String currentBoardType = String(BOARD_NAME);
-    // const BoardPinDefaults &boardDefaults = getBoardDefaults();
 
     // Check if board_type exists - we need to know this BEFORE getNVSString changes it
     bool boardTypeWasMissing = !prefs.isKey(NVS_BOARD_TYPE);
@@ -311,8 +297,6 @@ bool ConfigManager::loadNVSConfigInternal()
 // Internal helper: loadDefaultConfigInternal (mutex already held)
 void ConfigManager::loadDefaultConfigInternal()
 {
-    // const BoardPinDefaults &boardDefaults = getBoardDefaults();
-
     // Load device defaults
     g_runtimeConfig.deviceOwner = defaultDeviceOwner;
     g_runtimeConfig.timezone = defaultTimezone;
@@ -674,9 +658,7 @@ bool ConfigManager::initializeNVSConfig()
     return true;
 }
 
-// ============================================================================
-// DIRECT ACCESS FUNCTIONS (NO MUTEX - READ-ONLY)
-// ============================================================================
+// Direct read access, no mutex
 
 const RuntimeConfig &getRuntimeConfig()
 {

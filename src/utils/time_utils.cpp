@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "time_utils.h"
 #include "retry_utils.h"
 #include <core/logging.h>
@@ -28,7 +29,6 @@ static bool applyTimezone(const String &zoneName)
     }, 3, 1000); // 3 retries, 1s base delay
 }
 
-// === Time Utilities ===
 String getFormattedDateTime()
 {
     // Format: "Tue 22 Jul 2025 14:30"
@@ -189,7 +189,6 @@ String getISOTimestamp()
     return UTC.dateTime("Y-m-d\\TH:i:s\\Z");
 }
 
-// === Timezone Setup ===
 void setupTime()
 {
     // Configure NTP servers from config
@@ -290,7 +289,6 @@ String getDeviceBootTime()
     return deviceBootTime;
 }
 
-// === Additional functions for memo placeholder expansion ===
 
 String getMemoDate()
 {
@@ -347,7 +345,6 @@ String getDeviceUptime()
     return String(hours) + "h" + String(minutes) + "m";
 }
 
-// === Timezone Update Function ===
 bool updateTimezone(const String &newTimezone)
 {
     bool timezoneSet = applyTimezone(newTimezone);

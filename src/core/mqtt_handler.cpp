@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "mqtt_handler.h"
 #include <utils/time_utils.h>
 #include <hardware/printer.h>
@@ -12,10 +13,6 @@
 #include <WiFi.h>
 #include <esp_task_wdt.h>
 
-// ============================================================================
-// TEST CLIENT CONTEXT
-// ============================================================================
-
 struct MQTTTestContext
 {
     enum Result { PENDING, CONNECTED, REFUSED, TRANSPORT_ERROR };
@@ -24,10 +21,6 @@ struct MQTTTestContext
     String uri;      // esp-mqtt copies these, but keep them alive for the
     String clientId; // whole client lifetime anyway
 };
-
-// ============================================================================
-// SINGLETON
-// ============================================================================
 
 MQTTManager& MQTTManager::instance()
 {
@@ -66,10 +59,6 @@ void MQTTManager::begin()
 
     initialized = true;
 }
-
-// ============================================================================
-// VALIDATION HELPERS
-// ============================================================================
 
 bool MQTTManager::isValidServerName(const String& server)
 {
@@ -121,9 +110,7 @@ String MQTTManager::buildLocalPrintTopic()
     return topic;
 }
 
-// ============================================================================
-// CLIENT LIFECYCLE (mutex held by caller)
-// ============================================================================
+// Client lifecycle: the caller holds the mutex
 
 bool MQTTManager::startClientInternal()
 {
@@ -258,11 +245,9 @@ void MQTTManager::subscribeInternal(esp_mqtt_client_handle_t handle)
     }
 }
 
-// ----------------------------------------------------------------------------
 // Teardown on its own task: esp_mqtt_client_stop() waits for the esp-mqtt
 // task to finish (up to the network timeout, or the length of a callback),
 // so it must not run on loop(), async_tcp, or the esp-mqtt task itself.
-// ----------------------------------------------------------------------------
 
 struct DestroyJob
 {
@@ -299,9 +284,7 @@ void MQTTManager::destroyClientAsync(esp_mqtt_client_handle_t handle, MQTTTestCo
     }
 }
 
-// ============================================================================
-// ESP-MQTT TASK SIDE (never takes our mutex, never prints)
-// ============================================================================
+// esp-mqtt task side: never takes our mutex, never prints
 
 esp_err_t MQTTManager::eventHandler(esp_mqtt_event_handle_t event)
 {
@@ -433,9 +416,7 @@ void MQTTManager::onMessageComplete(const String& topic, const String& payload)
     }
 }
 
-// ============================================================================
-// PRINT TASK SIDE
-// ============================================================================
+// mqtt_print task side
 
 void MQTTManager::printTask(void* arg)
 {
@@ -518,10 +499,6 @@ void MQTTManager::handlePrintMessage(const String& payload)
     // Length only: messages can be private
     LOG_NOTICE("MQTT", "Printed message from MQTT (%u chars)", printMessage.length());
 }
-
-// ============================================================================
-// PUBLIC METHODS
-// ============================================================================
 
 void MQTTManager::handleConnection()
 {
@@ -734,9 +711,7 @@ bool MQTTManager::isConnected()
     return initialized && client.load() != nullptr && connected;
 }
 
-// ============================================================================
-// CONNECTION TEST (separate short-lived client; production untouched)
-// ============================================================================
+// Connection test: a separate short-lived client; the production one is untouched
 
 esp_err_t MQTTManager::testEventHandler(esp_mqtt_event_handle_t event)
 {

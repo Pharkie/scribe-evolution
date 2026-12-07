@@ -1,15 +1,4 @@
-/**
- * @file content_actions.h
- * @brief Shared business logic for content generation actions
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file provides unified content generation functionality following the DRY principle.
- * Both web API handlers and hardware button handlers use these shared utilities.
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef CONTENT_ACTIONS_H
 #define CONTENT_ACTIONS_H
 

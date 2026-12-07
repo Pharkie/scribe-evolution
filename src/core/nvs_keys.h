@@ -1,14 +1,4 @@
-/**
- * @file nvs_keys.h
- * @brief Central definition of all NVS key names used throughout the Scribe project
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- *
- * This file ensures DRY principle by defining all NVS keys in one place.
- * All modules that read from or write to NVS should use these constants.
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef NVS_KEYS_H
 #define NVS_KEYS_H
 

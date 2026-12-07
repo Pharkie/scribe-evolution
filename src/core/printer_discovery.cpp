@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "printer_discovery.h"
 #include "mqtt_handler.h"
 #include "config_utils.h"

@@ -1,12 +1,4 @@
-/**
- * @file content_actions.cpp
- * @brief Implementation of shared business logic for content generation actions
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "content_actions.h"
 #include <content/content_generators.h>
 #include <content/content_handlers.h>

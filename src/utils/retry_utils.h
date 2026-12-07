@@ -1,17 +1,4 @@
-/**
- * @file retry_utils.h
- * @brief Retry and exponential backoff utilities
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file contains general-purpose retry utilities with exponential backoff
- * that can be used across the entire codebase for network operations, hardware
- * initialization, and any other operations that may benefit from retry logic.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef RETRY_UTILS_H
 #define RETRY_UTILS_H
 

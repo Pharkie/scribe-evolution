@@ -1,8 +1,4 @@
-/**
- * @file json_helpers.cpp
- * @brief JSON response helper utilities implementation
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "json_helpers.h"
 #include <config/config.h>
 #include <web/validation.h>

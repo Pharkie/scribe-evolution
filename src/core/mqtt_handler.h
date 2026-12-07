@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef MQTT_HANDLER_H
 #define MQTT_HANDLER_H
 
@@ -162,9 +163,7 @@ private:
     std::atomic<bool> testInProgress{false};
 };
 
-// ============================================================================
-// BACKWARD-COMPATIBLE WRAPPER FUNCTIONS
-// ============================================================================
+// Free-function wrappers for the singleton
 
 /**
  * @brief Handle MQTT connection state machine

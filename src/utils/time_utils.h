@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef TIME_UTILS_H
 #define TIME_UTILS_H
 

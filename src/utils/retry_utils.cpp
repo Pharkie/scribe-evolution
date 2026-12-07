@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "retry_utils.h"
 #include <core/logging.h>
 #include <config/system_constants.h>

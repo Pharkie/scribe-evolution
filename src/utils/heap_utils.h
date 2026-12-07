@@ -1,19 +1,7 @@
-/**
- * @file heap_utils.h
- * @brief Heap memory utilities for contiguous allocation checks
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file contains utilities for checking heap memory availability,
- * specifically for operations requiring large contiguous memory blocks
- * (FastLED RMT buffers, SSL/TLS handshakes, DMA buffers, etc.).
- *
- * CRITICAL: Many ESP32 operations require CONTIGUOUS heap memory, not just
- * total free heap. ESP.getMaxAllocHeap() returns the largest contiguous block,
- * which is the critical metric for preventing allocation failures.
- */
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
+//
+// TLS handshakes and RMT buffers need one contiguous block, so the largest
+// free block (ESP.getMaxAllocHeap()) matters more than the free total.
 
 #ifndef HEAP_UTILS_H
 #define HEAP_UTILS_H

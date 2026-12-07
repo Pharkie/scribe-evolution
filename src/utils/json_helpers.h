@@ -1,8 +1,4 @@
-/**
- * @file json_helpers.h
- * @brief JSON response helper utilities
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef JSON_HELPERS_H
 #define JSON_HELPERS_H
 

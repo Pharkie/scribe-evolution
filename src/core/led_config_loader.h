@@ -1,12 +1,4 @@
-/**
- * @file led_config_loader.h
- * @brief LED configuration loading and management
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef LED_CONFIG_LOADER_H
 #define LED_CONFIG_LOADER_H
 

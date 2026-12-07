@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "network.h"
 #include "logging.h"
 #include "config_utils.h"
@@ -24,7 +25,6 @@ static unsigned long lastApStaRetry = 0;
 static unsigned long apStaRetryStarted = 0;
 static bool apStaRetryActive = false;
 
-// === Fallback AP password ===
 // Random, made once per device and kept in its own NVS namespace, so it is
 // not the same on every unit or in the public repo. The owner learns it from
 // the setup slip the printer prints in AP mode (and the serial log).
@@ -71,7 +71,6 @@ static char g_registeredMdnsHostname[64] = "";
 unsigned long lastLEDBlink = 0;
 bool ledState = false;
 
-// === LED Status Management ===
 void initializeStatusLED()
 {
 #if defined(BOARD_ESP32S3_CUSTOM_PCB) && ENABLE_LEDS
@@ -154,8 +153,6 @@ void updateStatusLED()
 #endif
 }
 
-// === Configuration Validation ===
-// === WiFi Connection with Fallback AP Mode ===
 WiFiConnectionMode connectToWiFi()
 {
     const RuntimeConfig &config = getRuntimeConfig();
@@ -233,7 +230,6 @@ WiFiConnectionMode connectToWiFi()
     }
 }
 
-// === Fallback AP Mode Setup ===
 void startFallbackAP()
 {
     if (strlen(fallbackAPPassword) != (size_t)fallbackAPPasswordLength)
@@ -267,7 +263,6 @@ void startFallbackAP()
     }
 }
 
-// === mDNS Setup ===
 void setupmDNS()
 {
     // Skip mDNS setup in AP mode - it's not useful and creates confusion
@@ -336,13 +331,11 @@ void setupmDNS()
     esp_task_wdt_reset();
 }
 
-// === Get Registered mDNS Hostname ===
 const char* getRegisteredMdnsHostname()
 {
     return g_registeredMdnsHostname;
 }
 
-// === Fallback AP: retry the saved WiFi ===
 // After a power cut the printer often boots before the router. Instead of
 // staying in setup mode until someone power-cycles it, try the saved network
 // again every apStaRetryIntervalMs while nobody is on the setup network, and
@@ -394,7 +387,6 @@ static void handleFallbackAPRetry()
     }
 }
 
-// === WiFi Reconnection Handler ===
 // Non-blocking. The mode follows WiFi.status() on every pass, so it returns
 // to STA_CONNECTED as soon as the link is back, however long DHCP took.
 void handleWiFiReconnection()
@@ -436,7 +428,6 @@ void handleWiFiReconnection()
     updateStatusLED();
 }
 
-// === Utility Functions ===
 bool isAPMode()
 {
     return currentWiFiMode == WIFI_MODE_AP_FALLBACK;

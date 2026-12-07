@@ -1,12 +1,4 @@
-/**
- * @file config_loader.h
- * @brief NVS-based configuration loader for Scribe ESP32-C3 Thermal Printer
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef CONFIG_LOADER_H
 #define CONFIG_LOADER_H
 
@@ -39,7 +31,7 @@
  */
 struct RuntimeConfig
 {
-    // ===== NVS-BACKED SETTINGS (User-Configurable) =====
+    // NVS-backed settings (the owner sets them in the web UI)
 
     // Device Configuration (web: device.*)
     String deviceOwner;              // Web: device.owner
@@ -98,7 +90,7 @@ struct RuntimeConfig
     LedEffectsConfig ledEffects;     // Per-effect autonomous configuration
 #endif
 
-    // ===== RUNTIME-ONLY CONSTANTS (NOT in NVS or Web Config) =====
+    // Compile-time constants (not in NVS or the web config)
 
     // WiFi Constants (from system_constants.h)
     unsigned long wifiConnectTimeoutMs; // Compile-time constant (15 seconds)
@@ -210,9 +202,7 @@ private:
     bool initialized = false;
 };
 
-// ============================================================================
-// BACKWARD-COMPATIBLE WRAPPER FUNCTIONS
-// ============================================================================
+// Free-function wrappers for the singleton
 
 /**
  * @brief Load configuration from NVS storage
@@ -254,9 +244,7 @@ inline bool initializeNVSConfig() {
     return ConfigManager::instance().initializeNVSConfig();
 }
 
-// ============================================================================
-// DIRECT ACCESS FUNCTIONS (NO MUTEX - READ-ONLY)
-// ============================================================================
+// Direct read access, no mutex
 
 /**
  * @brief Get the current runtime configuration (direct read, no mutex)

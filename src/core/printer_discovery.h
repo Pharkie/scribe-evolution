@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef PRINTER_DISCOVERY_H
 #define PRINTER_DISCOVERY_H
 
