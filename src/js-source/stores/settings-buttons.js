@@ -45,48 +45,8 @@ export function createSettingsButtonsStore() {
       try {
         const data = await loadConfiguration();
 
-        // ✅ CRITICAL: Direct assignment to config object
-        // Start with any existing keys from the API (e.g., technical fields like debounce_time)
-        // then normalize per-button structures to ensure expected shape in the UI
-        this.config.buttons = {
-          ...(data.buttons || {}),
-          button1: {
-            gpio: data.buttons?.button1?.gpio ?? -1,
-            shortAction: data.buttons?.button1?.shortAction ?? "",
-            longAction: data.buttons?.button1?.longAction ?? "",
-            shortMqttTopic: data.buttons?.button1?.shortMqttTopic ?? "",
-            longMqttTopic: data.buttons?.button1?.longMqttTopic ?? "",
-            shortLedEffect: data.buttons?.button1?.shortLedEffect ?? "none",
-            longLedEffect: data.buttons?.button1?.longLedEffect ?? "none",
-          },
-          button2: {
-            gpio: data.buttons?.button2?.gpio ?? -1,
-            shortAction: data.buttons?.button2?.shortAction ?? "",
-            longAction: data.buttons?.button2?.longAction ?? "",
-            shortMqttTopic: data.buttons?.button2?.shortMqttTopic ?? "",
-            longMqttTopic: data.buttons?.button2?.longMqttTopic ?? "",
-            shortLedEffect: data.buttons?.button2?.shortLedEffect ?? "none",
-            longLedEffect: data.buttons?.button2?.longLedEffect ?? "none",
-          },
-          button3: {
-            gpio: data.buttons?.button3?.gpio ?? -1,
-            shortAction: data.buttons?.button3?.shortAction ?? "",
-            longAction: data.buttons?.button3?.longAction ?? "",
-            shortMqttTopic: data.buttons?.button3?.shortMqttTopic ?? "",
-            longMqttTopic: data.buttons?.button3?.longMqttTopic ?? "",
-            shortLedEffect: data.buttons?.button3?.shortLedEffect ?? "none",
-            longLedEffect: data.buttons?.button3?.longLedEffect ?? "none",
-          },
-          button4: {
-            gpio: data.buttons?.button4?.gpio ?? -1,
-            shortAction: data.buttons?.button4?.shortAction ?? "",
-            longAction: data.buttons?.button4?.longAction ?? "",
-            shortMqttTopic: data.buttons?.button4?.shortMqttTopic ?? "",
-            longMqttTopic: data.buttons?.button4?.longMqttTopic ?? "",
-            shortLedEffect: data.buttons?.button4?.shortLedEffect ?? "none",
-            longLedEffect: data.buttons?.button4?.longLedEffect ?? "none",
-          },
-        };
+        // The firmware sends every button field: taken as sent, no fallbacks
+        this.config.buttons = JSON.parse(JSON.stringify(data.buttons));
 
         this.originalConfig = {
           buttons: JSON.parse(JSON.stringify(this.config.buttons)),
@@ -107,13 +67,28 @@ export function createSettingsButtonsStore() {
       this.error = null;
 
       try {
-        // Create partial config with ONLY button-specific fields
+        // What each button does; never its GPIO, which is fixed on the board
+        const actionFields = ({
+          shortAction,
+          longAction,
+          shortMqttTopic,
+          longMqttTopic,
+          shortLedEffect,
+          longLedEffect,
+        }) => ({
+          shortAction,
+          longAction,
+          shortMqttTopic,
+          longMqttTopic,
+          shortLedEffect,
+          longLedEffect,
+        });
         const partialConfig = {
           buttons: {
-            button1: this.config.buttons.button1,
-            button2: this.config.buttons.button2,
-            button3: this.config.buttons.button3,
-            button4: this.config.buttons.button4,
+            button1: actionFields(this.config.buttons.button1),
+            button2: actionFields(this.config.buttons.button2),
+            button3: actionFields(this.config.buttons.button3),
+            button4: actionFields(this.config.buttons.button4),
           },
         };
 
