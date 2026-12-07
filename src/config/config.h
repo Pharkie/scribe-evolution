@@ -29,11 +29,11 @@
 // Device-specific configuration (WiFi, MQTT, API keys, personal settings)
 #include "device_config.h"
 
-// Board-specific pin configuration (NEW minimal system - must be before system_constants.h)
-// Now includes GPIO validation helpers (isValidGPIO, isSafeGPIO, getGPIODescription)
-#include "board_pins.h"
+// The PCB's default pins and GPIO checks (isValidGPIO, isSafeGPIO,
+// getGPIODescription). Must come before system_constants.h, which uses them.
+#include "boards/esp32s3_custom_pcb.h"
 
-// System constants and hardware settings (uses BOARD_* macros from board_pins.h)
+// System constants and hardware settings (uses the BOARD_* macros above)
 #include "system_constants.h"
 // ============================================================================
 // LED SUPPORT (CONDITIONAL)

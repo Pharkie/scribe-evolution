@@ -1,10 +1,9 @@
-# Board pin files
+# Board pins
 
-`board_pins.h` includes one header here, chosen by the build flag
-(`-DBOARD_ESP32S3_CUSTOM_PCB` for the PCB envs). The header gives the pin
-defaults (`BOARD_*` macros), `BOARD_NAME`, and the checks `isValidGPIO()`,
-`isSafeGPIO()` and `getGPIODescription()`. The C3 and S3-mini headers belong
-to the opt-in dev boards, which are being removed.
+`config.h` includes the one board header, `esp32s3_custom_pcb.h`. It gives
+the pin defaults (`BOARD_*` macros), `BOARD_NAME`, and the checks
+`isValidGPIO()`, `isSafeGPIO()` and `getGPIODescription()`. The dev-board
+headers (ESP32-C3, ESP32-S3 mini) were removed after release v0.2.3.
 
 The PCB, RevA (`esp32s3_custom_pcb.h`), ESP32-S3-MINI-1-N8, 8 MB flash:
 
