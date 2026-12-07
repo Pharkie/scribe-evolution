@@ -40,18 +40,20 @@ _DEFINE = re.compile(
 )
 
 # Friendly placeholder names for the fields the example file documents.
-# Any other name gets YOUR_<NAME IN CAPITALS>.
+# Any other name gets YOUR_<NAME IN CAPITALS>. Passwords, API keys and tokens
+# are empty strings: a placeholder there would be saved for a missing NVS key
+# and then show up as a configured secret.
 _KNOWN_PLACEHOLDERS = {
     "defaultWifiSSID": "YOUR_WIFI_SSID",
-    "defaultWifiPassword": "YOUR_WIFI_PASSWORD",
+    "defaultWifiPassword": "",
     "defaultDeviceOwner": "YOUR_DEVICE_NAME",
     "defaultMqttServer": "YOUR_MQTT_SERVER.hivemq.cloud",
     "defaultMqttUsername": "YOUR_MQTT_USERNAME",
-    "defaultMqttPassword": "YOUR_MQTT_PASSWORD",
-    "defaultChatgptApiToken": "YOUR_OPENAI_API_KEY",
-    "defaultAnthropicApiKey": "YOUR_ANTHROPIC_API_KEY",
-    "defaultGoogleApiKey": "YOUR_GOOGLE_API_KEY",
-    "betterStackToken": "YOUR_BETTERSTACK_TOKEN",
+    "defaultMqttPassword": "",
+    "defaultChatgptApiToken": "",
+    "defaultAnthropicApiKey": "",
+    "defaultGoogleApiKey": "",
+    "betterStackToken": "",
     "betterStackEndpoint": "YOUR_BETTERSTACK_ENDPOINT",
 }
 
