@@ -2,7 +2,7 @@
 
 ## Step 1: Download Scribe Evolution Firmware
 
-1. Download the firmware for the Scribe Evolution PCB from the [Releases](https://github.com/Pharkie/scribe/releases) page
+1. Download the firmware for the Scribe Evolution PCB from the [Releases](https://github.com/Pharkie/scribe-evolution/releases) page
 2. Extract the zip file to get `scribe-<env>-complete.bin`.
 
 ## Step 2: Connect Your Board
@@ -84,8 +84,8 @@ Open `http://scribe-XXXXXX.local` in a browser, where XXXXXX is your device name
 ## Need Help?
 
 - **Documentation**: See the `/docs` folder in the repo
-- **Issues**: Report problems on GitHub Issues (https://github.com/Pharkie/scribe/issues)
-- **Community**: Join GitHub Discussions (https://github.com/Pharkie/scribe/discussions)
+- **Issues**: Report problems on GitHub Issues (https://github.com/Pharkie/scribe-evolution/issues)
+- **Community**: Join GitHub Discussions (https://github.com/Pharkie/scribe-evolution/discussions)
 
 Welcome to the Scribe Evolution community! 🎉
 

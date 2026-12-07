@@ -143,7 +143,7 @@ static const int defaultAiMaxTokens = 150;          // Default max tokens (50-50
 // Application Settings
 static const int maxCharacters = 1000;      // Max characters per message (single source of truth)
 static const int maxPromptCharacters = 500; // Max characters for Unbidden Ink prompts
-static const char *apiUserAgent = "Scribe Thermal Printer (https://github.com/Pharkie/scribe)";
+static const char *apiUserAgent = "Scribe Evolution (https://github.com/Pharkie/scribe-evolution)";
 
 // Hardware Configuration - GPIO Defaults (can be overridden in runtime config)
 static const int defaultPrinterTxPin = BOARD_PRINTER_TX_PIN; // Board-specific printer TX pin
