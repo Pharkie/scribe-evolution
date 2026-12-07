@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include "print_queue.h"
+#include <config/config.h>
+#include <core/logging.h>
+#include <hardware/printer.h>
+#include <utils/time_utils.h>
+#include <esp_task_wdt.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/task.h>
+
+struct PrintJob
+{
+    String timestamp; // Printed inverted at the top of the slip
+    String text;
+    PrintSource source;
+};
+
+static QueueHandle_t printQueue = nullptr;
+static TaskHandle_t printerTask = nullptr;
+
+const char *printSourceName(PrintSource source)
+{
+    switch (source)
+    {
+    case PrintSource::WEB:
+        return "web";
+    case PrintSource::CONTENT:
+        return "content";
+    case PrintSource::BUTTON:
+        return "button";
+    case PrintSource::MQTT:
+        return "MQTT";
+    case PrintSource::STARTUP:
+        return "startup";
+    }
+    return "unknown";
+}
+
+bool printQueueBegin()
+{
+    if (printQueue != nullptr)
+    {
+        return true;
+    }
+    printQueue = xQueueCreate(printQueueDepth, sizeof(PrintJob *));
+    if (printQueue == nullptr)
+    {
+        LOG_ERROR("PRINTQ", "Failed to create the print queue (%d jobs)", printQueueDepth);
+        return false;
+    }
+    return true;
+}
+
+bool enqueuePrint(const String &text, PrintSource source)
+{
+    if (printQueue == nullptr)
+    {
+        LOG_ERROR("PRINTQ", "%s job refused: print queue not created", printSourceName(source));
+        return false;
+    }
+
+    PrintJob *job = new PrintJob{getFormattedDateTime(), text, source};
+    if (xQueueSend(printQueue, &job, 0) != pdTRUE)
+    {
+        delete job;
+        LOG_WARNING("PRINTQ", "%s job refused: queue full (%d jobs waiting)",
+                    printSourceName(source), printQueueDepth);
+        return false;
+    }
+    LOG_NOTICE("PRINTQ", "%s job queued, %u chars, %u waiting",
+               printSourceName(source), text.length(), (unsigned)uxQueueMessagesWaiting(printQueue));
+    return true;
+}
+
+unsigned printQueueWaiting()
+{
+    return printQueue == nullptr ? 0 : (unsigned)uxQueueMessagesWaiting(printQueue);
+}
+
+// The only task that writes to the printer. It is on the watchdog only while
+// it prints a job, never while it waits for one.
+static void printerTaskMain(void *)
+{
+    // The printer needs time after its power comes on before it reads bytes;
+    // a reset sent earlier is lost and the slip prints the wrong way up
+    unsigned long sincePowerOn = millis() - printerManager.getPowerOnMs();
+    if (sincePowerOn < printerSettleMs)
+    {
+        vTaskDelay(pdMS_TO_TICKS(printerSettleMs - sincePowerOn));
+    }
+
+    for (;;)
+    {
+        PrintJob *job = nullptr;
+        if (xQueueReceive(printQueue, &job, portMAX_DELAY) != pdTRUE || job == nullptr)
+        {
+            continue;
+        }
+
+        if (!printerManager.isReady())
+        {
+            LOG_ERROR("PRINTQ", "%s job dropped: printer not ready", printSourceName(job->source));
+            delete job;
+            continue;
+        }
+
+        unsigned long start = millis();
+        esp_task_wdt_add(NULL);
+        printerManager.printWithHeader(job->timestamp, job->text);
+        esp_task_wdt_delete(NULL);
+        LOG_NOTICE("PRINTQ", "%s job printed in %lu ms, %u chars",
+                   printSourceName(job->source), millis() - start, job->text.length());
+        delete job;
+    }
+}
+
+bool startPrinterTask()
+{
+    if (printerTask != nullptr)
+    {
+        return true;
+    }
+    if (printQueue == nullptr)
+    {
+        LOG_ERROR("PRINTQ", "Printer task not started: print queue not created");
+        return false;
+    }
+    // Core 1, with loop: printing must not wait behind TLS work on core 0
+    if (xTaskCreatePinnedToCore(printerTaskMain, "printer", printerTaskStackBytes, nullptr,
+                                printerTaskPriority, &printerTask, 1) != pdPASS)
+    {
+        LOG_ERROR("PRINTQ", "Failed to create the printer task (%u-byte stack)",
+                  (unsigned)printerTaskStackBytes);
+        printerTask = nullptr;
+        return false;
+    }
+    return true;
+}

@@ -7,9 +7,6 @@
 #include <core/shared_types.h>
 #include <web/api_memo_handlers.h>  // For MEMO_COUNT definition
 
-// External variable reference
-extern Message currentMessage;
-
 /**
  * @brief Handle riddle content generation request
  */

@@ -9,7 +9,6 @@
 #include <freertos/semphr.h>
 
 extern AsyncEventSource sseEvents;
-extern SemaphoreHandle_t currentMessageMutex;
 
 // Registers the AP (captive portal) or STA routes, by the current WiFi mode
 void setupWebServerRoutes(int maxChars);

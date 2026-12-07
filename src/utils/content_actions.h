@@ -3,6 +3,7 @@
 #define CONTENT_ACTIONS_H
 
 #include <Arduino.h>
+#include <core/print_queue.h>
 
 /**
  * @brief Result of a content action operation
@@ -65,11 +66,13 @@ ContentActionResult executeContentActionWithTimeout(ContentActionType actionType
                                                     int timeoutMs = 5000);
 
 /**
- * @brief Queue content for local printing (sets currentMessage)
+ * @brief Queue content for local printing: "header\n\nbody" on the print queue,
+ * memo placeholders expanded
  * @param result The content action result to queue
- * @return true if content was queued successfully
+ * @param source Who asked, for the print queue's log lines
+ * @return true if queued; false if the result is invalid or the queue is full
  */
-bool queueContentForPrinting(const ContentActionResult &result);
+bool queueContentForPrinting(const ContentActionResult &result, PrintSource source);
 
 /**
  * @brief Execute content action and queue for immediate printing

@@ -19,6 +19,7 @@
 #include <freertos/semphr.h>
 #include <core/shared_types.h>
 #include <utils/time_utils.h>
+#include <core/print_queue.h>
 
 void handleDiagnostics(AsyncWebServerRequest *request)
 {
@@ -519,15 +520,10 @@ void handlePrintAPDetails(AsyncWebServerRequest *request)
                      "Device will be available at:\nhttp://192.168.4.1\n\n"
                      "This memo printed from Settings - WiFi";
 
-    if (xSemaphoreTake(currentMessageMutex, pdMS_TO_TICKS(100)) != pdTRUE)
+    if (!enqueuePrint(content, PrintSource::WEB))
     {
-        sendErrorResponse(request, 503, "System busy, please try again");
+        sendErrorResponse(request, 503, "Printer busy: too many messages waiting, try again shortly");
         return;
     }
-    currentMessage.message = content;
-    currentMessage.timestamp = getFormattedDateTime();
-    currentMessage.shouldPrintLocally = true;
-    xSemaphoreGive(currentMessageMutex);
-
     request->send(200);
 }

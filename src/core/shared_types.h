@@ -6,17 +6,6 @@
 #include <vector>
 
 /**
- * @brief Structure to hold message data for printing
- */
-struct Message
-{
-    String message;          ///< The content to print
-    String timestamp;        ///< When the message was created
-    bool shouldPrintLocally; ///< Whether this message should be printed locally
-    bool hasMessage;         ///< Whether this message contains valid data
-};
-
-/**
  * @brief Structure to hold discovered printer information
  */
 struct DiscoveredPrinter
@@ -32,8 +21,5 @@ struct DiscoveredPrinter
     String timezone;
     unsigned long lastSeen;
 };
-
-/// Global variable to store current message for printing
-extern Message currentMessage;
 
 #endif // SHARED_TYPES_H

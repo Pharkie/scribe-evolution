@@ -14,9 +14,6 @@
 #include <Preferences.h>
 #include <ArduinoJson.h>
 
-// External message storage for printing
-extern Message currentMessage;
-
 
 void handleMemoGet(AsyncWebServerRequest *request)
 {

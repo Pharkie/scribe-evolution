@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "mqtt_handler.h"
 #include <utils/time_utils.h>
-#include <hardware/printer.h>
+#include <core/print_queue.h>
 #include <web/validation.h>
 #include "logging.h"
 #include "config_utils.h"
@@ -39,21 +39,6 @@ void MQTTManager::begin()
     if (mutex == nullptr)
     {
         LOG_ERROR("MQTT", "Failed to create MQTTManager mutex!");
-        return;
-    }
-
-    inbox = xQueueCreate(mqttInboxDepth, sizeof(String*));
-    if (inbox == nullptr)
-    {
-        LOG_ERROR("MQTT", "Failed to create MQTT inbox queue!");
-        return;
-    }
-
-    // Inbound prints run here, never on the esp-mqtt task (which holds the
-    // esp-mqtt API lock while it runs our handler) and never under our mutex.
-    if (xTaskCreate(printTask, "mqtt_print", 6144, this, 2, nullptr) != pdPASS)
-    {
-        LOG_ERROR("MQTT", "Failed to create MQTT print task!");
         return;
     }
 
@@ -408,38 +393,13 @@ void MQTTManager::onMessageComplete(const String& topic, const String& payload)
         return;
     }
 
-    String *copy = new String(payload);
-    if (xQueueSend(inbox, &copy, 0) != pdTRUE)
-    {
-        delete copy;
-        LOG_WARNING("MQTT", "MQTT inbox full (%d waiting); message dropped", mqttInboxDepth);
-    }
+    queueInboundPrint(payload);
 }
 
-// mqtt_print task side
-
-void MQTTManager::printTask(void* arg)
+// Validates an inbound print message and puts it on the print queue. Runs on
+// the esp-mqtt task: it never prints or waits, and takes none of our locks.
+void MQTTManager::queueInboundPrint(const String& payload)
 {
-    MQTTManager *self = static_cast<MQTTManager*>(arg);
-    for (;;)
-    {
-        String *payload = nullptr;
-        if (xQueueReceive(self->inbox, &payload, portMAX_DELAY) == pdTRUE && payload != nullptr)
-        {
-            self->handlePrintMessage(*payload);
-            delete payload;
-        }
-    }
-}
-
-void MQTTManager::handlePrintMessage(const String& payload)
-{
-    // A message queued just before MQTT was switched off is not printed
-    if (!isEnabled())
-    {
-        return;
-    }
-
     JsonDocument doc;
     DeserializationError error = deserializeJson(doc, payload);
     if (error)
@@ -494,10 +454,15 @@ void MQTTManager::handlePrintMessage(const String& payload)
     // Same shape as the local path: header alone when there is no body
     String printMessage = body.length() > 0 ? finalHeader + "\n\n" + body : finalHeader;
 
-    printerManager.printWithHeader(getFormattedDateTime(), printMessage);
+    if (!enqueuePrint(printMessage, PrintSource::MQTT))
+    {
+        // enqueuePrint logged the full queue
+        LOG_WARNING("MQTT", "Inbound message dropped: print queue full");
+        return;
+    }
 
     // Length only: messages can be private
-    LOG_NOTICE("MQTT", "Printed message from MQTT (%u chars)", printMessage.length());
+    LOG_NOTICE("MQTT", "Queued message from MQTT (%u chars)", printMessage.length());
 }
 
 void MQTTManager::handleConnection()
@@ -697,13 +662,6 @@ void MQTTManager::stopClient()
     detachClientInternal();
     mqttState = MQTT_STATE_DISABLED;
     lastStartAttempt = 0;
-
-    // Drop messages that arrived but have not printed yet
-    String *pending = nullptr;
-    while (xQueueReceive(inbox, &pending, 0) == pdTRUE)
-    {
-        delete pending;
-    }
 }
 
 bool MQTTManager::isConnected()

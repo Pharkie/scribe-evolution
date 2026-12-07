@@ -45,8 +45,9 @@ struct MQTTTestContext; // Private to mqtt_handler.cpp
  *
  * Threads:
  * - The esp-mqtt task runs the event handler. It never takes this manager's
- *   mutex while it could block, and never prints: inbound print messages go
- *   to a small inbox queue drained by a dedicated print task.
+ *   mutex while it could block, and never prints: an inbound print message
+ *   is checked (rate limit, JSON, lengths) and put on the print queue
+ *   (src/core/print_queue.h) without waiting; a full queue drops it.
  * - The mutex guards the handle, state and owned strings; it is never held
  *   across a print or a wait.
  */
@@ -55,7 +56,7 @@ class MQTTManager
 public:
     static MQTTManager& instance();
 
-    /** Create the mutex, inbox queue and print task. Call once in setup(). */
+    /** Create the mutex. Call once in setup(). */
     void begin();
 
     /** Drive the state machine (create the client when due). Call from loop(). */
@@ -72,7 +73,7 @@ public:
     /** Mark MQTT wanted. @param immediate connect on next loop pass */
     void startClient(bool immediate = true);
 
-    /** Stop and free the client; no more messages are printed after this returns. */
+    /** Stop and free the client; no more messages are queued after this returns. */
     void stopClient();
 
     bool isConnected();
@@ -119,9 +120,7 @@ private:
     void onMessageComplete(const String& topic, const String& payload);
     bool acceptInboundPrint();
 
-    // Print task side
-    static void printTask(void* arg);
-    void handlePrintMessage(const String& payload);
+    void queueInboundPrint(const String& payload);
 
     // Teardown of any client handle on its own task (never blocks the caller)
     static void destroyClientAsync(esp_mqtt_client_handle_t handle, MQTTTestContext* testContext);
@@ -130,7 +129,6 @@ private:
     static std::atomic<int> teardownsInFlight; // A new production client waits until old ones are gone
 
     SemaphoreHandle_t mutex = nullptr;
-    QueueHandle_t inbox = nullptr;
     bool initialized = false;
 
     // The one production client (nullptr when none)

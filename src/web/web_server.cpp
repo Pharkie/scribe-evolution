@@ -24,12 +24,6 @@ extern AsyncWebServer server;
 // SSE event source for real-time updates
 AsyncEventSource sseEvents("/mqtt-printers");
 
-// Global message storage for printing
-Message currentMessage = {"", "", false};
-
-// Mutex to protect concurrent access to currentMessage between cores
-SemaphoreHandle_t currentMessageMutex = nullptr;
-
 // Absolute URL, so the setup page always loads from the AP's own address:
 // that is the only Host the /api guard accepts in AP mode
 static String setupPageUrl()

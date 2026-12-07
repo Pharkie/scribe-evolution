@@ -35,7 +35,6 @@ static const int mqttBufferSize = 1024;                                        /
 static const int mqttMaxInboundPayloadBytes = 4096;                            // Reassembled inbound message limit (1000 UTF-8 chars as JSON fits)
 static const int mqttMaxServerLength = 128;                                    // Broker host name limit (letters, digits, '.', '-')
 static const size_t mqttMinFreeBlockForTls = 32 * 1024;                        // Largest free heap block needed before starting a TLS client
-static const int mqttInboxDepth = 4;                                           // Inbound print messages waiting to print
 static const int mqttMaxInboundPrintsPerMinute = 10;                           // Inbound prints accepted per minute, the rest are dropped
 static const uint32_t mqttLoopLockTimeoutMs = 50;                              // loop() skips an MQTT pass rather than wait longer for the lock
 static const int mqttPrinterNameMaxLength = 32;                                // Longest printer name used in a print topic
@@ -150,6 +149,13 @@ static const int defaultPrinterTxPin = BOARD_PRINTER_TX_PIN; // Board-specific p
 static const int heatingDots = 10;                           // Heating dots (7-15, lower = less power)
 static const int heatingTime = 150;        // Heating time (80-200ms)
 static const int heatingInterval = 250;    // Heating interval (200-250ms)
+
+// Print queue and printer task (src/core/print_queue.*): every print is a job
+// on one queue, printed by one task that owns the UART
+static const uint32_t printerTaskStackBytes = 6144;   // Printer task stack
+static const UBaseType_t printerTaskPriority = 2;     // Above loop (1), below async_tcp (3)
+static const int printQueueDepth = 6;                 // Jobs waiting to print; a full queue is refused, not waited on
+static const unsigned long printerSettleMs = 2000;    // After the eFuse switches the printer on, wait this long before its first byte
 
 // System Performance Settings
 static const unsigned long memCheckIntervalMs = ScribeTime::Minutes(5);    // Gap between HEAP lines on serial

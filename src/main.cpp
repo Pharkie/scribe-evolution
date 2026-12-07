@@ -21,6 +21,7 @@
 #include "utils/time_utils.h"
 #include "core/logging.h"
 #include "core/LogManager.h"
+#include "core/print_queue.h"
 #include "hardware/hardware_buttons.h"
 #include "content/content_generators.h"
 #include "utils/api_client.h"
@@ -35,6 +36,40 @@ String deviceBootTime = "";
 
 static unsigned heapFreeK() { return ESP.getFreeHeap() / 1024; }
 static unsigned heapLargestK() { return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024; }
+
+// The startup slip (STA) or the setup slip with the AP details (setup mode),
+// queued at the end of setup(); the printer task prints it once the printer
+// has settled
+static void enqueueStartupSlip()
+{
+  String slip;
+  if (isAPMode())
+  {
+    slip = generateAPDetailsContent();
+    if (slip.length() == 0)
+    {
+      LOG_ERROR("BOOT", "Setup slip has no content, not printed");
+      return;
+    }
+  }
+  else
+  {
+    NameBuf mdnsName = getMdnsHostname();
+    const char *mdnsHostname = mdnsName.c_str();
+    String serverInfo = "Web interface: ";
+    if (mdnsHostname != nullptr && mdnsHostname[0] != '\0')
+    {
+      serverInfo += String(mdnsHostname) + ".local or ";
+    }
+    serverInfo += WiFi.localIP().toString();
+    slip = "SCRIBE READY\n\n" + serverInfo;
+  }
+
+  if (!enqueuePrint(slip, PrintSource::STARTUP))
+  {
+    LOG_ERROR("BOOT", "Startup slip not queued");
+  }
+}
 
 void setup()
 {
@@ -100,13 +135,6 @@ void setup()
   // Connect to WiFi (uses config loaded from NVS above)
   currentWiFiMode = connectToWiFi();
 
-  // Initialize mutex for currentMessage (protects against multi-core race conditions)
-  currentMessageMutex = xSemaphoreCreateMutex();
-  if (currentMessageMutex == nullptr)
-  {
-    LOG_ERROR("BOOT", "Failed to create currentMessage mutex");
-  }
-
   esp_task_wdt_init(watchdogTimeoutSeconds, true);
   esp_task_wdt_add(NULL);
 
@@ -131,6 +159,11 @@ void setup()
   // Initialize printer hardware (eFuse + UART only, no commands sent yet)
   printerManager.initialize();
 
+  // The printer task prints every job; it waits printerSettleMs after the
+  // eFuse came on before its first byte, and configures the printer per job
+  printQueueBegin();
+  startPrinterTask();
+
   setupmDNS();
 
   // Start MQTT client (if enabled and not in AP mode)
@@ -148,10 +181,6 @@ void setup()
   // Initialize hardware buttons (GPIOs, mutex, state array)
   initializeHardwareButtons();
 
-  // Configure printer (send reset, heating params, rotation)
-  // Called here after other boot tasks to give printer time to wake up
-  printerManager.configurePrinter();
-
   if (!ledEffects().begin())
   {
     LOG_ERROR("BOOT", "LED effects initialization failed");
@@ -161,6 +190,8 @@ void setup()
   StatusLed::setSolid(CRGB::White, "Boot complete");
   delay(200);
   // Now updateStatusLED() in loop() will take over with WiFi status
+
+  enqueueStartupSlip();
 
   // One line an agent can grep for: "BOOT: ready"
   float bootSeconds = (millis() - bootStartTime) / 1000.0f;
@@ -189,14 +220,11 @@ void setup()
 }
 
 // Runs once, on the first loop() pass, so that setup() has finished before
-// the boot LED effect and the startup slip begin
+// the boot LED effect begins
 void postSetup()
 {
   // Trigger boot LED chase effect (1 cycle)
   ledEffects().startEffectCycles("chase_single", 1);
-
-  // Print startup message
-  printerManager.printStartupMessage();
 }
 
 void loop()
@@ -221,11 +249,9 @@ void loop()
   // Handle DNS server for captive portal in AP mode
   handleDNSServer();
 
-  // Check hardware buttons (disabled in AP mode)
-  if (!isAPMode())
-  {
-    checkHardwareButtons();
-  }
+  // Check hardware buttons. In setup mode and offline only the actions that
+  // need no internet (memos, riddle, poke, character test) run
+  checkHardwareButtons();
 
   // Update LED effects
   ledEffects().update();
@@ -235,26 +261,6 @@ void loop()
   {
     handleMQTTConnection();
     handlePrinterDiscovery();
-  }
-
-  // Check if we have a new message to print (protected by mutex for multi-core safety)
-  bool shouldPrint = false;
-  if (xSemaphoreTake(currentMessageMutex, pdMS_TO_TICKS(10)) == pdTRUE)
-  {
-    shouldPrint = currentMessage.shouldPrintLocally;
-    xSemaphoreGive(currentMessageMutex);
-  }
-
-  if (shouldPrint)
-  {
-    printMessage(); // printMessage() will acquire mutex internally to read currentMessage
-
-    // Clear the flag after printing
-    if (xSemaphoreTake(currentMessageMutex, pdMS_TO_TICKS(100)) == pdTRUE)
-    {
-      currentMessage.shouldPrintLocally = false;
-      xSemaphoreGive(currentMessageMutex);
-    }
   }
 
   // Apply the stored time zone once the clock has synced (cheap check, once a minute)

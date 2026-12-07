@@ -11,6 +11,7 @@
 #include <utils/time_utils.h>
 #include <utils/json_helpers.h>
 #include <utils/content_actions.h>
+#include <core/print_queue.h>
 #include "content_generators.h"
 #include <ESPAsyncWebServer.h>
 #include <LittleFS.h>
@@ -282,20 +283,12 @@ void handlePrintLocal(AsyncWebServerRequest *request)
         return;
     }
 
-    // Set up message data for local printing (protected by mutex for multi-core safety)
-    if (xSemaphoreTake(currentMessageMutex, pdMS_TO_TICKS(100)) == pdTRUE)
+    if (!enqueuePrint(message, PrintSource::WEB))
     {
-        currentMessage.message = message;
-        currentMessage.timestamp = getFormattedDateTime();
-        currentMessage.shouldPrintLocally = true;
-        xSemaphoreGive(currentMessageMutex);
-        request->send(200);
+        sendErrorResponse(request, 503, "Printer busy: too many messages waiting, try again shortly");
+        return;
     }
-    else
-    {
-        LOG_ERROR("WEB", "print-local: currentMessage lock not free after 100 ms");
-        sendValidationError(request, ValidationResult(false, "System busy, please try again"));
-    }
+    request->send(200);
 }
 
 String generateMemoContent(int memoId)

@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "printer.h"
-#include <utils/time_utils.h>
 #include <core/logging.h>
-#include <core/LogManager.h>
-#include <core/config_utils.h>
-#include <core/shared_types.h>
-#include <core/network.h>
-#include <content/content_generators.h>
-#include <WiFi.h>
+#include <core/config_loader.h>
 #include <esp_task_wdt.h>
 #include <atomic>
 
@@ -15,7 +9,7 @@ PrinterManager printerManager;
 
 // The UART and the mutex are created in initialize()
 PrinterManager::PrinterManager()
-    : mutex(nullptr), ready(false), uart(nullptr)
+    : mutex(nullptr), ready(false), powerOnMs(0), uart(nullptr)
 {
 }
 
@@ -35,15 +29,17 @@ PrinterManager::~PrinterManager()
     }
 }
 
+// The eFuse off again: a printer that cannot be driven is left unpowered
+// rather than floating or printing boot noise
+void PrinterManager::powerOffInternal()
+{
+    pinMode(BOARD_EFUSE_PRINTER_PIN, OUTPUT);
+    digitalWrite(BOARD_EFUSE_PRINTER_PIN, LOW);
+}
+
 void PrinterManager::initialize()
 {
     ready = false; // Ensure flag is false during init
-
-    // Allocate UART if not already allocated
-    if (uart == nullptr)
-    {
-        uart = new HardwareSerial(1);  // UART1
-    }
 
     // Create printer mutex for multi-core protection (ESP32-S3)
     if (mutex == nullptr)
@@ -52,7 +48,8 @@ void PrinterManager::initialize()
 
         if (mutex == nullptr)
         {
-            LOG_ERROR("PRINTER", "Failed to create printer mutex");
+            LOG_ERROR("PRINTER", "Failed to create printer mutex, printer power left off");
+            powerOffInternal();
             return;
         }
     }
@@ -61,8 +58,15 @@ void PrinterManager::initialize()
     ManagerLock lock(mutex, "PRINTER", 10000); // 10 second timeout for init
     if (!lock.isLocked())
     {
-        LOG_ERROR("PRINTER", "Failed to acquire mutex during initialization");
+        LOG_ERROR("PRINTER", "Failed to acquire mutex during initialization, printer power left off");
+        powerOffInternal();
         return;
+    }
+
+    // Allocate UART if not already allocated
+    if (uart == nullptr)
+    {
+        uart = new HardwareSerial(1);  // UART1
     }
 
     // Get board-specific printer configuration
@@ -72,6 +76,7 @@ void PrinterManager::initialize()
     // MUST happen immediately before UART init to prevent printer boot gibberish
     pinMode(BOARD_EFUSE_PRINTER_PIN, OUTPUT);
     digitalWrite(BOARD_EFUSE_PRINTER_PIN, HIGH);
+    powerOnMs.store(millis(), std::memory_order_release);
 
     // Ensure clean state - call end() first to clear any stale state
     uart->end();
@@ -80,6 +85,14 @@ void PrinterManager::initialize()
     // Initialize UART with board-specific RX/TX pins for bidirectional communication
     // RX pin receives printer status and feedback
     uart->begin(9600, SERIAL_8N1, config.printerRxPin, config.printerTxPin);
+    if (uart->baudRate() == 0)
+    {
+        // begin() logs nothing we can test for; a UART that did not start reads 0 baud
+        LOG_ERROR("PRINTER", "UART1 did not start (RX %d, TX %d), printer power off",
+                  config.printerRxPin, config.printerTxPin);
+        powerOffInternal();
+        return;
+    }
 
     // Configure DTR pin for hardware flow control (if present)
     if (config.printerDtrPin != -1)
@@ -88,33 +101,15 @@ void PrinterManager::initialize()
         digitalWrite(config.printerDtrPin, HIGH);  // DTR active = ready to receive
     }
 
-    // ESP32-S3 requires extra time for UART hardware to fully initialize
-    delay(500);
-
-    // Feed watchdog after delay
-    esp_task_wdt_reset();
-
-    // Mark printer as ready - the UART is initialized
+    // Mark printer as ready - the UART is initialized. The printer task waits
+    // printerSettleMs from powerOnMs before it sends the first byte.
     ready.store(true, std::memory_order_release); // Force memory barrier for multi-core visibility
-}
-
-void PrinterManager::configurePrinter()
-{
-    // Acquire printer mutex using RAII lock
-    ManagerLock lock(mutex, "PRINTER", 10000);
-    if (!lock.isLocked())
-    {
-        LOG_ERROR("PRINTER", "Failed to acquire mutex during configuration");
-        return;
-    }
-
-    configureInternal();
 }
 
 // Internal methods: the caller already holds the mutex
 
-// Reset, heating settings, then 180 degree rotation. Sent at boot and again at
-// the start of every print job: the printer forgets them when its power comes
+// Reset, heating settings, then 180 degree rotation. Sent at the start of
+// every print job: the printer forgets them when its power comes
 // on after the ESP32's (USB first, then the rocker) or after its eFuse trips,
 // and without them every print comes out upside down until a reboot.
 void PrinterManager::configureInternal()
@@ -279,125 +274,4 @@ void PrinterManager::printWithHeader(const String& headerText, const String& bod
     esp_task_wdt_reset();
 
     // Mutex automatically released by ManagerLock destructor
-}
-
-void PrinterManager::printStartupMessage()
-{
-    // Acquire printer mutex using RAII lock
-    ManagerLock lock(mutex, "PRINTER", 5000);
-    if (!lock.isLocked())
-    {
-        LOG_ERROR("PRINTER", "Failed to acquire printer mutex - startup message aborted");
-        return;
-    }
-
-    esp_task_wdt_reset();
-
-    configureInternal();
-
-    if (isAPMode())
-    {
-        // In AP mode, print the proper setup message using existing content generator
-        String apContent = generateAPDetailsContent();
-        if (apContent.length() > 0)
-        {
-            // Feed watchdog before thermal printing (can be slow)
-            esp_task_wdt_reset();
-
-            advancePaperInternal(1);
-
-            // Feed watchdog before the actual printing
-            esp_task_wdt_reset();
-
-            String timestamp = getFormattedDateTime();
-
-            // Clean text before printing
-            String cleanTimestamp = cleanString(timestamp);
-            String cleanContent = cleanString(apContent);
-
-            // Print using internal methods (mutex already held)
-            printWrappedInternal(cleanContent);
-            setInverseInternal(true);
-            printWrappedInternal(cleanTimestamp);
-            setInverseInternal(false);
-            advancePaperInternal(2);
-
-            // Feed watchdog after thermal printing completes
-            esp_task_wdt_reset();
-        }
-    }
-    else
-    {
-        // In STA mode, print normal server info
-        String serverInfo;
-        NameBuf mdnsName = getMdnsHostname();
-        const char* mdnsHostname = mdnsName.c_str();
-        if (mdnsHostname != nullptr && mdnsHostname[0] != '\0')
-        {
-            serverInfo = "Web interface: " + String(mdnsHostname) + ".local or " + WiFi.localIP().toString();
-        }
-        else
-        {
-            serverInfo = "Web interface: " + WiFi.localIP().toString();
-        }
-
-        // Feed watchdog before thermal printing (can be slow)
-        esp_task_wdt_reset();
-
-        advancePaperInternal(1);
-
-        // Feed watchdog before the actual printing
-        esp_task_wdt_reset();
-
-        // Format the startup message with datetime in header and SCRIBE READY in body
-        String timestamp = getFormattedDateTime();
-        String startupMessage = "SCRIBE READY\n\n" + serverInfo;
-
-        // Clean text before printing
-        String cleanTimestamp = cleanString(timestamp);
-        String cleanMessage = cleanString(startupMessage);
-
-        // Print using internal methods (mutex already held)
-        printWrappedInternal(cleanMessage);
-        setInverseInternal(true);
-        printWrappedInternal(cleanTimestamp);
-        setInverseInternal(false);
-        advancePaperInternal(2);
-
-        // Feed watchdog after thermal printing completes
-        esp_task_wdt_reset();
-    }
-
-    // Mutex automatically released by ManagerLock destructor
-}
-
-// Prints the global currentMessage
-void printMessage()
-{
-    // Copy message data while holding mutex (to avoid holding mutex during slow print operation)
-    // CRITICAL: Must force deep copy since Arduino String uses reference counting
-    String timestamp;
-    String message;
-
-    if (xSemaphoreTake(currentMessageMutex, pdMS_TO_TICKS(100)) == pdTRUE)
-    {
-        // Force deep copy by creating new String from c_str() to avoid shared buffer issues
-        timestamp = String(currentMessage.timestamp.c_str());
-        message = String(currentMessage.message.c_str());
-        xSemaphoreGive(currentMessageMutex);
-    }
-    else
-    {
-        LOG_ERROR("PRINTER", "currentMessage lock not free after 100 ms, nothing printed");
-        return;
-    }
-
-    // Validate message has valid strings
-    if (timestamp.c_str() == nullptr || message.c_str() == nullptr)
-    {
-        LOG_ERROR("PRINTER", "currentMessage has NULL string buffers - cannot print");
-        return;
-    }
-
-    printerManager.printWithHeader(timestamp, message);
 }

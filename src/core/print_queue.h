@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#ifndef PRINT_QUEUE_H
+#define PRINT_QUEUE_H
+
+#include <Arduino.h>
+
+// Every print is a job on one FreeRTOS queue (printQueueDepth deep), printed
+// in order by one printer task, the only code that writes to the printer's
+// UART. Producers never wait: a full queue is refused at once, and the caller
+// reports it (503 on the web, a log line elsewhere).
+
+// Where a job came from, for the log lines
+enum class PrintSource : uint8_t
+{
+    WEB,     // /api/print-local, /api/print-ap-details
+    CONTENT, // queueContentForPrinting (Unbidden Ink and other generated content)
+    BUTTON,  // a hardware button printing locally
+    MQTT,    // an inbound MQTT message
+    STARTUP  // the startup or setup-mode slip
+};
+
+const char *printSourceName(PrintSource source);
+
+// Creates the queue. Call once in setup() before anything can enqueue.
+bool printQueueBegin();
+
+// Starts the printer task. Call once in setup(), after printerManager.initialize()
+// and the watchdog init. The task waits printerSettleMs after the printer's
+// power came on before it sends the first byte.
+bool startPrinterTask();
+
+// Queues text to print under the current date and time. Never blocks.
+// Returns false (and logs why) if the queue is full or was never created.
+bool enqueuePrint(const String &text, PrintSource source);
+
+// Jobs waiting (not counting one being printed), for diagnostics
+unsigned printQueueWaiting();
+
+#endif // PRINT_QUEUE_H

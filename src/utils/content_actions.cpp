@@ -6,14 +6,10 @@
 #include <utils/time_utils.h>
 #include <core/shared_types.h>
 #include <core/logging.h>
-#include <web/web_server.h>
+#include <core/print_queue.h>
 #include <ArduinoJson.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
-
-// External variable references
-extern Message currentMessage;
-extern SemaphoreHandle_t currentMessageMutex;
 
 ContentActionResult executeContentAction(ContentActionType actionType,
                                          const String &customData,
@@ -112,7 +108,7 @@ ContentActionResult executeContentActionWithTimeout(ContentActionType actionType
     return ContentActionResult(true, actionName, content, "");
 }
 
-bool queueContentForPrinting(const ContentActionResult &result)
+bool queueContentForPrinting(const ContentActionResult &result, PrintSource source)
 {
     if (!result.success || result.header.length() == 0)
     {
@@ -137,21 +133,8 @@ bool queueContentForPrinting(const ContentActionResult &result)
         formattedContent += finalBody;
     }
 
-    // Protect currentMessage write with mutex for multi-core safety
-    if (xSemaphoreTake(currentMessageMutex, pdMS_TO_TICKS(100)) == pdTRUE)
-    {
-        currentMessage.message = formattedContent;
-        currentMessage.timestamp = getFormattedDateTime();
-        currentMessage.shouldPrintLocally = true;
-        xSemaphoreGive(currentMessageMutex);
-
-        return true;
-    }
-    else
-    {
-        LOG_ERROR("CONTENT_ACTION", "Failed to acquire mutex for currentMessage");
-        return false;
-    }
+    // enqueuePrint logs why if the queue is full
+    return enqueuePrint(formattedContent, source);
 }
 
 bool executeAndQueueContent(ContentActionType actionType, const String &customData)
@@ -164,7 +147,7 @@ bool executeAndQueueContent(ContentActionType actionType, const String &customDa
         return false;
     }
 
-    return queueContentForPrinting(result);
+    return queueContentForPrinting(result, PrintSource::CONTENT);
 }
 
 String actionTypeToString(ContentActionType actionType)

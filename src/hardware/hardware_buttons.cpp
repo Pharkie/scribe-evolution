@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "hardware_buttons.h"
-#include <web/web_server.h>
-#include "printer.h"
 #include <content/content_handlers.h>
 #include <utils/content_actions.h>
 #include <config/config.h>
@@ -19,10 +17,6 @@
 
 #include <leds/LedEffects.h>
 
-// External declarations
-extern Message currentMessage;
-extern SemaphoreHandle_t currentMessageMutex;
-
 // Thread-safe action tracking with mutex protection
 static volatile bool buttonActionRunning = false;
 static SemaphoreHandle_t buttonActionMutex = nullptr;
@@ -31,7 +25,7 @@ static SemaphoreHandle_t buttonActionMutex = nullptr;
 static const int BUTTON_ACTION_TIMEOUT_MS = 3000; // 3s timeout for content generation
 
 // Forward declarations
-bool executeButtonActionDirect(const char *actionType, bool shouldSetPrintFlag = true);
+static bool buildButtonContent(const String &actionType, const String &sender, ContentActionResult &out);
 bool handleButtonActionSync(int buttonIndex, bool isLongPress);
 
 // Button state array - dynamically sized based on numHardwareButtons from config.h
@@ -385,51 +379,38 @@ bool handleButtonActionSync(int buttonIndex, bool isLongPress)
     triggerButtonLedEffect(buttonIndex, isLongPress);
 
     // Execute action based on MQTT configuration
-    if (mqttTopic.length() > 0)
+    if (actionType.length() > 0)
     {
-        // MQTT path: generate content and send via MQTT only
-        if (actionType.length() > 0)
+        ContentActionResult result(false, "", "", "");
+        if (mqttTopic.length() > 0)
         {
-            bool success = executeButtonActionDirect(actionType.c_str(), false);
-
-            if (success)
+            // MQTT path: generate content and send it over MQTT only
+            String sender = config.deviceOwner;
+            if (buildButtonContent(actionType, sender, result))
             {
-                // Parse message content into header and body
-                String message = currentMessage.message;
-                int separatorPos = message.indexOf("\n\n");
-
-                String header, body;
-                if (separatorPos != -1) {
-                    header = message.substring(0, separatorPos);
-                    body = message.substring(separatorPos + 2);
-                } else {
-                    header = actionType.c_str();
-                    body = message;
-                }
-
-                bool mqttSuccess = publishMQTTMessage(mqttTopic, header, body);
-
-                if (mqttSuccess) {
+                if (publishMQTTMessage(mqttTopic, result.header, result.body))
+                {
                     LOG_NOTICE("BUTTONS", "button %d: %s sent over MQTT to %s",
                                buttonIndex + 1, actionType.c_str(), mqttTopic.c_str());
-                } else {
+                }
+                else
+                {
                     LOG_ERROR("BUTTONS", "button %d: %s not sent over MQTT to %s",
                               buttonIndex + 1, actionType.c_str(), mqttTopic.c_str());
                 }
             }
-            // On failure executeButtonActionDirect logged why
+            // On failure buildButtonContent logged why
         }
-    }
-    else
-    {
-        // Local printing path: no MQTT topic set, print directly
-        if (actionType.length() > 0)
+        else if (buildButtonContent(actionType, "", result))
         {
-            bool success = executeButtonActionDirect(actionType.c_str());
-
-            if (success)
+            // Local printing path: straight onto the print queue
+            if (queueContentForPrinting(result, PrintSource::BUTTON))
             {
                 LOG_NOTICE("BUTTONS", "button %d: %s queued to print", buttonIndex + 1, actionType.c_str());
+            }
+            else
+            {
+                LOG_ERROR("BUTTONS", "button %d: %s not printed: print queue full", buttonIndex + 1, actionType.c_str());
             }
         }
     }
@@ -445,61 +426,48 @@ bool handleButtonActionSync(int buttonIndex, bool isLongPress)
     return true;
 }
 
-/**
- * @brief Direct execution of button actions without HTTP layer
- */
-bool executeButtonActionDirect(const char *actionType, bool shouldSetPrintFlag)
+// Actions built from what is on the device: they work offline and in setup mode
+static bool isOfflineAction(ContentActionType action)
 {
-    if (!actionType || strlen(actionType) == 0)
+    switch (action)
     {
-        LOG_ERROR("BUTTONS", "Invalid action type: null or empty");
+    case ContentActionType::MEMO1:
+    case ContentActionType::MEMO2:
+    case ContentActionType::MEMO3:
+    case ContentActionType::MEMO4:
+    case ContentActionType::RIDDLE:
+    case ContentActionType::POKE:
+    case ContentActionType::CHARACTER_TEST:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/**
+ * @brief Generate a button action's content on loop, without the HTTP layer.
+ * Actions that need the internet are refused while WiFi is not connected.
+ */
+static bool buildButtonContent(const String &actionType, const String &sender, ContentActionResult &out)
+{
+    ContentActionType contentAction = stringToActionType(actionType);
+    if (contentAction == ContentActionType::UNKNOWN)
+    {
+        LOG_ERROR("BUTTONS", "Unknown action '%s'", actionType.c_str());
         return false;
     }
 
-    // Skip internet-dependent actions when WiFi is not connected
-    if (isAPMode() || WiFi.status() != WL_CONNECTED)
+    if (!isOfflineAction(contentAction) && (isAPMode() || WiFi.status() != WL_CONNECTED))
     {
-        LOG_WARNING("BUTTONS", "%s skipped: WiFi not connected (status %d)", actionType, (int)WiFi.status());
+        LOG_WARNING("BUTTONS", "%s skipped: WiFi not connected (status %d)", actionType.c_str(), (int)WiFi.status());
         return false;
     }
 
-    String actionString = String(actionType);
-
-    // Convert action type string to ContentActionType enum using utility function
-    ContentActionType contentAction = stringToActionType(actionString);
-
-    // Get sender information for content generation
-    const RuntimeConfig &config = getRuntimeConfig();
-    String senderName = (shouldSetPrintFlag == false && config.deviceOwner.length() > 0) ?
-                        config.deviceOwner : "";
-
-    // Execute content action directly with button-specific timeout
-    ContentActionResult result = executeContentActionWithTimeout(
-        contentAction, "", senderName, BUTTON_ACTION_TIMEOUT_MS);
-
-    if (result.success && result.header.length() > 0 && result.body.length() > 0)
+    out = executeContentActionWithTimeout(contentAction, "", sender, BUTTON_ACTION_TIMEOUT_MS);
+    if (!out.success)
     {
-        // Format content for local printing (header + body)
-        String formattedContent = result.header + "\n\n" + result.body;
-
-        // Set currentMessage content and timestamp (protected by mutex for multi-core safety)
-        if (xSemaphoreTake(currentMessageMutex, pdMS_TO_TICKS(100)) == pdTRUE)
-        {
-            currentMessage.message = formattedContent;
-            currentMessage.timestamp = getFormattedDateTime();
-            currentMessage.shouldPrintLocally = shouldSetPrintFlag;
-            xSemaphoreGive(currentMessageMutex);
-            return true;
-        }
-        else
-        {
-            LOG_ERROR("BUTTONS", "%s: currentMessage lock not free after 100 ms", actionType);
-            return false;
-        }
-    }
-    else
-    {
-        LOG_ERROR("BUTTONS", "%s: no content generated", actionType);
+        LOG_ERROR("BUTTONS", "%s: no content generated: %s", actionType.c_str(), out.errorMessage.c_str());
         return false;
     }
+    return true;
 }
