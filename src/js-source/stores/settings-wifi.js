@@ -58,6 +58,7 @@ export function createSettingsWifiStore() {
 
       // If password was modified, it must not be blank
       if (
+        !this.openNetwork &&
         this.passwordsModified.wifiPassword &&
         (!this.config.device.wifi.password ||
           this.config.device.wifi.password.trim() === "")
@@ -71,6 +72,9 @@ export function createSettingsWifiStore() {
 
     // Configuration data (empty object populated on load)
     config: {},
+
+    // Join an open network: sends openNetwork and never a password
+    openNetwork: false,
 
     // Password modification tracking for secure handling
     passwordsModified: {
@@ -204,11 +208,15 @@ export function createSettingsWifiStore() {
     validateConfiguration() {
       const wifiValidation = validateWiFiConfig(
         this.wifiScan,
-        this.passwordsModified,
+        this.openNetwork ? null : this.passwordsModified,
         this.config.device.wifi.password,
       );
 
       this.validation.errors = { ...wifiValidation.errors };
+
+      if (this.openNetwork) {
+        return Object.keys(this.validation.errors).length === 0;
+      }
 
       // The device never reuses the stored password for a different network
       if (
@@ -231,6 +239,10 @@ export function createSettingsWifiStore() {
 
       // SSID changed
       if (selectedSSID !== currentSSID) {
+        return true;
+      }
+
+      if (this.openNetwork) {
         return true;
       }
 
@@ -262,8 +274,11 @@ export function createSettingsWifiStore() {
           },
         };
 
-        // Only include password if it was modified by user (not masked)
-        if (this.passwordsModified.wifiPassword) {
+        if (this.openNetwork) {
+          // Open network: never send a password with openNetwork
+          partialConfig.wifi.openNetwork = true;
+        } else if (this.passwordsModified.wifiPassword) {
+          // Only include password if it was modified by user (not masked)
           partialConfig.wifi.password = this.config.device.wifi.password;
         }
 

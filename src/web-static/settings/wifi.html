@@ -404,8 +404,22 @@
                   </div>
                   <!-- Close tabs container -->
 
+                  <!-- Open network: no password is sent -->
+                  <div class="space-y-1">
+                    <label
+                      class="flex items-center text-sm font-medium text-gray-700 dark:text-gray-300"
+                    >
+                      <input
+                        type="checkbox"
+                        x-model="openNetwork"
+                        class="mr-2 text-green-600 focus:ring-green-500"
+                      />
+                      This is an open network (no password)
+                    </label>
+                  </div>
+
                   <!-- Password field with eye toggle -->
-                  <div>
+                  <div x-show="!openNetwork">
                     <div class="space-y-2">
                       <label
                         class="block text-sm font-medium text-gray-700 dark:text-gray-300"
