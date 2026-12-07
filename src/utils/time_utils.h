@@ -6,8 +6,11 @@
 #include <ezTime.h>
 #include <config/config.h>
 
-// Local timezone object for proper timezone handling
-extern Timezone localTZ;
+/**
+ * @brief Create the lock that guards the local time zone. Call once in
+ * setup(), before anything reads the time.
+ */
+bool timeUtilsBegin();
 
 // Function declarations
 String getFormattedDateTime();
@@ -21,15 +24,25 @@ void setupTime();
 bool isTimeSynced();
 
 // Hour (0-23) and minute (0-59) in the configured local time zone.
-// Fall back to UTC (with a warning) while the zone lookup has not succeeded.
+// UTC while no zone has been applied.
 int getLocalHour();
 int getLocalMinute();
 
-// If NTP synced after boot but the zone lookup never succeeded, try again
-// (at most every 10 minutes; the lookup blocks for a few seconds). Call from
-// the main loop or a scheduler check.
+// If the configured zone is not the one applied (boot found no cache, or a
+// lookup failed), queue a lookup on the worker, at most every 10 minutes.
+// Needs a synced clock. Never waits. Call from the main loop.
 void maintainTimezone();
+
+// Apply a zone name. UTC and GMT are applied at once; any other name is
+// queued as a lookup on the worker (which logs a failure and keeps the old
+// zone). Returns false only for a bad name or a full work queue.
 bool updateTimezone(const String &newTimezone);
+
+// The worker's half: look the zone up on the internet (blocks for seconds,
+// never call from loop or async_tcp) and hand back its Olson name and POSIX
+// rule, then apply them. Apply takes only the zone lock.
+bool timezoneLookup(const String &zone, String &olson, String &posix);
+bool timezoneApply(const String &olson, const String &posix);
 
 // Additional functions for memo placeholder expansion
 String getMemoDate();          // Format: "24Aug25"

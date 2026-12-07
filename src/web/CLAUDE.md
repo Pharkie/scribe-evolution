@@ -117,8 +117,8 @@ and the three AI API keys, which must be printable ASCII with no spaces).
 and `unbiddenInk.aiProvider` / `aiModel` must be a provider and one of that
 provider's models (checked in `ConfigManager::applyJsonToConfig()` against
 `AIProviderFactory::isModelSupported()`). The handler validates the whole
-change on a copy first, so a 400 changes nothing. A changed time zone is then
-applied with `updateTimezone()`, outside any lock, before the save (a failure
-returns 502 and nothing is saved); in AP setup mode, where there is no
-internet, it is saved and `maintainTimezone()` applies it from the main loop
-later.
+change on a copy first, so a 400 changes nothing. A changed time zone is
+queued as a lookup on the worker with `updateTimezone()`, after the save: the
+answer does not wait for the internet, and a failed lookup is logged and leaves
+the old zone applied (`maintainTimezone()` tries again, at most every 10
+minutes). In AP setup mode, where there is no internet, it is applied later.

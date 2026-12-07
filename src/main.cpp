@@ -100,6 +100,7 @@ void setup()
   // use (see the report). The print queue is the one that needs to exist
   // before anything can enqueue, so it is made here.
   bool printQueueCreated = printQueueBegin();
+  bool timeLockCreated = timeUtilsBegin(); // before anything reads the time
 
   // One settings snapshot for the whole of setup(); a save during boot moves
   // it to the new settings (ConfigManager::update). loop() opens its own.
@@ -122,6 +123,10 @@ void setup()
   if (!printQueueCreated)
   {
     LOG_ERROR("BOOT", "Print queue not created: nothing can print");
+  }
+  if (!timeLockCreated)
+  {
+    LOG_ERROR("BOOT", "Time zone lock not created: times show in UTC");
   }
 
   // CORE_DEBUG_LEVEL is set in platformio.ini (varies by build type)
@@ -222,6 +227,10 @@ void setup()
   {
     LOG_ERROR("BOOT", "Worker not started: no online content");
   }
+
+  // The zone is looked up on the worker, never in setup(): when the cache did
+  // not hold the configured zone this queues the lookup now (UTC until it lands)
+  maintainTimezone();
 
   setupWebServerRoutes(maxCharacters);
   server.begin();

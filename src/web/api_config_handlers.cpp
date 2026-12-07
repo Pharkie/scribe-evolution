@@ -487,20 +487,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
         return;
     }
 
-    // Apply a changed time zone BEFORE saving, so a zone that cannot be set is
-    // refused and nothing is stored. In AP mode there is no internet to look
-    // the zone up: it is saved and maintainTimezone() applies it later.
-    if (currentTimezone != candidate->timezone && !isAPMode())
-    {
-        LOG_NOTICE("WEB", "Timezone changed from %s to %s - updating immediately",
-                   currentTimezone.c_str(), candidate->timezone.c_str());
-        if (!updateTimezone(candidate->timezone))
-        {
-            LOG_WARNING("WEB", "Failed to update timezone to %s - nothing saved", candidate->timezone.c_str());
-            sendErrorResponse(request, 502, "Could not set the time zone (time zone lookup failed). Nothing was saved; try again.");
-            return;
-        }
-    }
     candidate.reset();
 
     // Save: a fresh copy of the current settings, changed, stored, then made
@@ -512,6 +498,17 @@ void handleConfigPost(AsyncWebServerRequest *request)
         return;
     }
     const RuntimeConfig &newConfig = getRuntimeConfig();
+
+    // A changed time zone is looked up on the worker, after the save: the
+    // answer does not wait for the internet, and a failed lookup leaves the old
+    // zone applied (maintainTimezone() tries again). In AP mode there is no
+    // internet: it is applied later, once the device is on the network.
+    if (currentTimezone != newConfig.timezone && !isAPMode())
+    {
+        LOG_NOTICE("WEB", "Time zone changed from %s to %s, queueing the lookup",
+                   currentTimezone.c_str(), newConfig.timezone.c_str());
+        updateTimezone(newConfig.timezone);
+    }
 
     // Check change states after the save (against the values captured before)
     bool mqttStateChanged = (currentMqttEnabled != newConfig.mqttEnabled);
@@ -835,17 +832,6 @@ void handleSetupPost(AsyncWebServerRequest *request)
         return;
     }
 
-    // Time zone first (setup normally runs in AP mode, where there is no internet
-    // to look it up: then it is saved and maintainTimezone() applies it later)
-    if (currentTimezone != candidate->timezone && !isAPMode())
-    {
-        if (!updateTimezone(candidate->timezone))
-        {
-            LOG_WARNING("WEB", "Setup: failed to update timezone to %s - nothing saved", candidate->timezone.c_str());
-            sendErrorResponse(request, 502, "Could not set the time zone (time zone lookup failed). Nothing was saved; try again.");
-            return;
-        }
-    }
     candidate.reset();
 
     int saveStatus = ConfigManager::instance().applyConfigChanges(registryObj, errorMsg);
@@ -856,6 +842,13 @@ void handleSetupPost(AsyncWebServerRequest *request)
     }
 
     LOG_NOTICE("WEB", "Setup saved");
+
+    // Setup normally runs in AP mode, where there is no internet to look the
+    // zone up: then maintainTimezone() applies it later
+    if (currentTimezone != getRuntimeConfig().timezone && !isAPMode())
+    {
+        updateTimezone(getRuntimeConfig().timezone);
+    }
 
     request->send(200);
 

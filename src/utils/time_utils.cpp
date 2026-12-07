@@ -8,40 +8,104 @@
 #include <core/network.h>
 #include <ezTime.h>
 #include <esp_task_wdt.h>
+#include <core/ManagerLock.h>
+#include <core/worker.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 // External reference to boot time from main.cpp
 extern String deviceBootTime;
 
-// Local timezone object for proper timezone handling
-Timezone localTZ;
-static bool timezoneConfigured = false;
+// The local time zone. Every call on localTZ is inside the helpers below,
+// under tzMutex: the main loop, async_tcp, the printer task, the esp-mqtt task
+// and the worker all read the time, and the worker applies a looked-up zone.
+// The lock is held only around the ezTime call itself (pure arithmetic and
+// string building), never across a lookup, and nothing logs inside it.
+static Timezone localTZ;
+static SemaphoreHandle_t tzMutex = nullptr;
+static const uint32_t tzLockTimeoutMs = 100; // loop and async_tcp never wait longer
 
-// Apply a zone name to localTZ. "UTC" and "GMT" need no network lookup.
-static bool applyTimezone(const String &zoneName)
+// Olson name of the zone applied to localTZ, empty while none is (UTC is used).
+// Ours, because setPosix() clears ezTime's own. Under tzMutex.
+static String appliedOlson;
+
+bool timeUtilsBegin()
 {
-    if (zoneName == "UTC" || zoneName == "GMT")
+    if (tzMutex == nullptr)
     {
-        localTZ.setPosix(zoneName + "0");
-        return true;
+        tzMutex = xSemaphoreCreateMutex();
     }
-    return retryWithBackoff([&]() -> bool {
-        return localTZ.setLocation(zoneName);
-    }, 3, 1000); // 3 retries, 1s base delay
+    return tzMutex != nullptr;
+}
+
+// The local time in `format`, or UTC while no zone is applied
+static String localDateTime(const String &format)
+{
+    ManagerLock lock(tzMutex, "TZ", tzLockTimeoutMs);
+    if (lock.isLocked() && appliedOlson.length() > 0)
+    {
+        return localTZ.dateTime(format);
+    }
+    return UTC.dateTime(format);
+}
+
+// A UTC instant in the local zone, or in UTC while no zone is applied
+static String localDateTimeOf(time_t utcTime, const String &format)
+{
+    ManagerLock lock(tzMutex, "TZ", tzLockTimeoutMs);
+    if (lock.isLocked() && appliedOlson.length() > 0)
+    {
+        return localTZ.dateTime(utcTime, UTC_TIME, format);
+    }
+    return UTC.dateTime(utcTime, format);
+}
+
+// Hour (minute false) or minute (minute true) of the local time, UTC while none is applied
+static int localHourOrMinute(bool minute)
+{
+    ManagerLock lock(tzMutex, "TZ", tzLockTimeoutMs);
+    if (lock.isLocked() && appliedOlson.length() > 0)
+    {
+        return minute ? localTZ.minute() : localTZ.hour();
+    }
+    return minute ? UTC.minute() : UTC.hour();
+}
+
+static bool isZoneApplied(const String &zone)
+{
+    ManagerLock lock(tzMutex, "TZ", tzLockTimeoutMs);
+    // The cache gives the Olson name back with its case restored on a best
+    // effort only, so compare without case
+    return lock.isLocked() && appliedOlson.length() > 0 && appliedOlson.equalsIgnoreCase(zone);
+}
+
+// Put a zone on localTZ; waits on nothing but the lock.
+static bool applyZone(const String &olson, const String &posix)
+{
+    {
+        ManagerLock lock(tzMutex, "TZ", tzLockTimeoutMs);
+        if (lock.isLocked())
+        {
+            localTZ.setPosix(posix);
+            appliedOlson = olson;
+            return true;
+        }
+    }
+    LOG_ERROR("TIME", "Time zone %s not applied: lock busy", olson.c_str());
+    return false;
+}
+
+// The configured zone name
+static String configuredZone()
+{
+    const RuntimeConfig &config = getRuntimeConfig();
+    return config.timezone.length() > 0 ? config.timezone : String(defaultTimezone);
 }
 
 String getFormattedDateTime()
 {
     // Format: "Tue 22 Jul 2025 14:30"
-    // Use local timezone object for proper timezone handling
-    if (timezoneConfigured)
-    {
-        return localTZ.dateTime("D d M Y H:i");
-    }
-    else
-    {
-        // Fallback to UTC if timezone not set
-        return dateTime("D d M Y H:i");
-    }
+    return localDateTime("D d M Y H:i");
 }
 
 String formatCustomDate(String customDate)
@@ -176,11 +240,7 @@ String formatRFC2822Date(const String &rfc2822Date)
 
     // The feed gives GMT. Show it in local time, like every other timestamp.
     // Format to match other quick actions: "Mon 16 Aug 23:00"
-    if (timezoneConfigured)
-    {
-        return localTZ.dateTime(parsedTime, UTC_TIME, "D d M H:i");
-    }
-    return UTC.dateTime(parsedTime, "D d M H:i");
+    return localDateTimeOf(parsedTime, "D d M H:i");
 }
 
 String getISOTimestamp()
@@ -191,6 +251,24 @@ String getISOTimestamp()
 
 void setupTime()
 {
+    // Use the cached zone when it is the configured one. Read before the clock
+    // is set: ezTime refreshes a stale cache with a blocking lookup, but only
+    // when the clock says the cache is old, and an unset clock never does.
+    // Otherwise the device runs on UTC until the worker's lookup lands.
+    {
+        Timezone cacheReader;
+        String zone = configuredZone();
+        if (cacheReader.setCache(0) && cacheReader.getOlson().equalsIgnoreCase(zone))
+        {
+            applyZone(zone, cacheReader.getPosix());
+            LOG_NOTICE("TIME", "Time zone %s from the cache", zone.c_str());
+        }
+        else
+        {
+            LOG_NOTICE("TIME", "Time zone %s not cached, using UTC until it is looked up", zone.c_str());
+        }
+    }
+
     // Configure NTP servers from config
     for (int i = 0; i < ntpServerCount; i++)
     {
@@ -239,49 +317,8 @@ void setupTime()
     // Set ongoing sync interval
     setInterval(ntpSyncIntervalSeconds);
 
-    // Configure local timezone after NTP sync
-    if (timeStatus() == timeSet)
-    {
-        const RuntimeConfig &config = getRuntimeConfig();
-        String timezoneStr = config.timezone;
-        if (timezoneStr.length() == 0)
-        {
-            timezoneStr = defaultTimezone; // Fallback to config.h default
-        }
-
-        // Enable caching to NVS location 0 (50 bytes storage)
-        bool cacheLoaded = localTZ.setCache(0);
-
-        bool timezoneSet = false;
-        // The cache holds whatever zone was last looked up. Only trust it when it is
-        // the zone the owner has configured now.
-        if (cacheLoaded && localTZ.getOlson() == timezoneStr) {
-            timezoneSet = true;
-            timezoneConfigured = true;
-        } else {
-            if (cacheLoaded) {
-                LOG_NOTICE("TIME", "Cached time zone '%s' differs from configured '%s', looking up again",
-                           localTZ.getOlson().c_str(), timezoneStr.c_str());
-            }
-            timezoneSet = applyTimezone(timezoneStr);
-
-            if (timezoneSet) {
-                timezoneConfigured = true;
-            }
-        }
-
-        if (!timezoneSet)
-        {
-            timezoneConfigured = false;
-            LOG_WARNING("TIME", "Failed to set timezone %s after retries, using UTC", 
-                       timezoneStr.c_str());
-        }
-    }
-    else
-    {
-        timezoneConfigured = false;
-        LOG_WARNING("TIME", "Cannot set timezone - NTP sync failed");
-    }
+    // The zone is not looked up here: a lookup waits on the internet for
+    // seconds. maintainTimezone() queues it on the worker once that runs.
 }
 
 String getDeviceBootTime()
@@ -292,46 +329,19 @@ String getDeviceBootTime()
 String getMemoDate()
 {
     // Format: "24Aug25" (ddMmmyy)
-    // Use local timezone object for proper timezone handling
-    if (timezoneConfigured)
-    {
-        return localTZ.dateTime("dMy");
-    }
-    else
-    {
-        // Fallback to UTC if timezone not set
-        return dateTime("dMy");
-    }
+    return localDateTime("dMy");
 }
 
 String getMemoTime()
 {
     // Format: "12:30" (HH:MM)
-    // Use local timezone object for proper timezone handling
-    if (timezoneConfigured)
-    {
-        return localTZ.dateTime("H:i");
-    }
-    else
-    {
-        // Fallback to UTC if timezone not set
-        return dateTime("H:i");
-    }
+    return localDateTime("H:i");
 }
 
 String getMemoWeekday()
 {
     // Format: "Sunday" (full day name)
-    // Use local timezone object for proper timezone handling
-    if (timezoneConfigured)
-    {
-        return localTZ.dateTime("l");
-    }
-    else
-    {
-        // Fallback to UTC if timezone not set
-        return dateTime("l");
-    }
+    return localDateTime("l");
 }
 
 String getDeviceUptime()
@@ -346,17 +356,50 @@ String getDeviceUptime()
 
 bool updateTimezone(const String &newTimezone)
 {
-    bool timezoneSet = applyTimezone(newTimezone);
-
-    if (timezoneSet) {
-        timezoneConfigured = true;
-        LOG_NOTICE("TIME", "Time zone now %s", newTimezone.c_str());
-        return true;
-    } else {
-        LOG_WARNING("TIME", "Failed to update timezone to %s after retries", 
-                   newTimezone.c_str());
+    if (newTimezone.length() == 0 || newTimezone.length() > cfgMaxTimezoneLength || newTimezone.indexOf(' ') != -1)
+    {
+        LOG_WARNING("TIME", "Time zone name '%s' refused: empty, too long or has a space", newTimezone.c_str());
         return false;
     }
+    if (newTimezone == "UTC" || newTimezone == "GMT")
+    {
+        // No lookup: the rule is the name
+        return applyZone(newTimezone, newTimezone + "0");
+    }
+    // The lookup waits on the internet: the worker does it. A failure is
+    // logged there and the old zone stays; maintainTimezone() tries again.
+    return submitTimezoneJob(newTimezone);
+}
+
+bool timezoneLookup(const String &zone, String &olson, String &posix)
+{
+    // A scratch object, not localTZ: the lookup blocks for seconds and must
+    // not hold tzMutex. setCache(0) before setLocation(), so the lookup writes
+    // the cache (EEPROM address 0, 50 bytes) that the next boot reads. Each
+    // lookup opens its own UDP socket, so no network lock is needed.
+    Timezone scratch;
+    scratch.setCache(0);
+    bool found = retryWithBackoff([&]() -> bool {
+        return scratch.setLocation(zone);
+    }, 3, 1000); // 3 tries, 1 s base delay: the worker is not on the watchdog
+    if (!found)
+    {
+        LOG_WARNING("TIME", "Lookup of time zone %s failed after 3 tries, keeping the current zone", zone.c_str());
+        return false;
+    }
+    olson = scratch.getOlson();
+    posix = scratch.getPosix();
+    return true;
+}
+
+bool timezoneApply(const String &olson, const String &posix)
+{
+    if (!applyZone(olson, posix))
+    {
+        return false;
+    }
+    LOG_NOTICE("TIME", "Time zone now %s (%s)", olson.c_str(), posix.c_str());
+    return true;
 }
 
 bool isTimeSynced()
@@ -366,27 +409,23 @@ bool isTimeSynced()
 
 int getLocalHour()
 {
-    if (timezoneConfigured)
-    {
-        return localTZ.hour();
-    }
-    LOG_WARNING("TIME", "Local time zone not set, using UTC hour");
-    return UTC.hour();
+    return localHourOrMinute(false);
 }
 
 int getLocalMinute()
 {
-    if (timezoneConfigured)
-    {
-        return localTZ.minute();
-    }
-    return UTC.minute();
+    return localHourOrMinute(true);
 }
 
 void maintainTimezone()
 {
     static unsigned long lastTryMs = 0;
-    if (timezoneConfigured || timeStatus() != timeSet)
+    if (timeStatus() != timeSet)
+    {
+        return;
+    }
+    String zone = configuredZone();
+    if (isZoneApplied(zone))
     {
         return;
     }
@@ -400,15 +439,6 @@ void maintainTimezone()
         lastTryMs = 1; // 0 means "never tried"
     }
 
-    const RuntimeConfig &config = getRuntimeConfig();
-    String zone = config.timezone.length() > 0 ? config.timezone : String(defaultTimezone);
-    LOG_NOTICE("TIME", "NTP synced after boot: %s, setting time zone %s", getISOTimestamp().c_str(), zone.c_str());
-    if (applyTimezone(zone))
-    {
-        timezoneConfigured = true;
-    }
-    else
-    {
-        LOG_WARNING("TIME", "Time zone %s still not set, will retry", zone.c_str());
-    }
+    LOG_NOTICE("TIME", "Time zone %s not applied, queueing a lookup", zone.c_str());
+    updateTimezone(zone); // logs why when it cannot queue; tried again in 10 minutes
 }
