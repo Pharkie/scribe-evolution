@@ -45,7 +45,9 @@ String processMemoPlaceholders(const String &memoText)
 
 String expandPlaceholder(const String &placeholder)
 {
-    String content = placeholder.substring(1, placeholder.length() - 1); // Remove [ and ]
+    String rawContent = placeholder.substring(1, placeholder.length() - 1); // Remove [ and ]
+    // Lower-case only the keyword, never the arguments (pick options keep their capitals)
+    String content = rawContent;
     content.toLowerCase();
     
     // Simple placeholders
@@ -80,7 +82,7 @@ String expandPlaceholder(const String &placeholder)
     // Complex placeholders
     else if (content.startsWith("pick:"))
     {
-        String options = content.substring(5); // Remove "pick:"
+        String options = rawContent.substring(5); // Remove "pick:" (original case)
         return processPickPlaceholder(options);
     }
     else if (content.startsWith("dice:"))

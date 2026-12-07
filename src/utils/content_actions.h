@@ -46,7 +46,9 @@ enum class ContentActionType
     MEMO1,
     MEMO2,
     MEMO3,
-    MEMO4
+    MEMO4,
+    CHARACTER_TEST,
+    UNKNOWN // returned by the string parsers for anything unrecognised
 };
 
 /**

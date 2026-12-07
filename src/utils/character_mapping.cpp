@@ -2,6 +2,9 @@
 
 String cleanString(String input)
 {
+    // Emoji often carry a variation selector (U+FE0F). Strip it so the bare-symbol rules below match.
+    input.replace("\xEF\xB8\x8F", "");
+
     // A variants
     input.replace("À", "A");
     input.replace("Á", "A");
@@ -422,7 +425,7 @@ String cleanString(String input)
     input.replace("😔", ":(");
     input.replace("😕", ":/");
     input.replace("🙁", ":(");
-    input.replace("☹️", ":(");
+    input.replace("☹", ":(");
     input.replace("😣", ">:(");
     input.replace("😖", "X(");
     input.replace("😫", "argh");
@@ -449,7 +452,7 @@ String cleanString(String input)
     input.replace("😪", "tired");
 
     // Hearts and love
-    input.replace("❤️", "<3");
+    input.replace("❤", "<3");
     input.replace("🧡", "<3");
     input.replace("💛", "<3");
     input.replace("💚", "<3");
@@ -469,7 +472,7 @@ String cleanString(String input)
     input.replace("👍", "+1");
     input.replace("👎", "-1");
     input.replace("👌", "OK");
-    input.replace("✌️", "peace");
+    input.replace("✌", "peace");
     input.replace("🤞", "fingers crossed");
     input.replace("🤟", "love");
     input.replace("🤘", "rock");
@@ -478,10 +481,10 @@ String cleanString(String input)
     input.replace("👉", "->");
     input.replace("👆", "^");
     input.replace("👇", "v");
-    input.replace("☝️", "!");
+    input.replace("☝", "!");
     input.replace("✋", "stop");
     input.replace("🤚", "stop");
-    input.replace("🖐️", "5");
+    input.replace("🖐", "5");
     input.replace("🖖", "vulcan");
     input.replace("👋", "wave");
     input.replace("🤝", "shake");
@@ -490,7 +493,7 @@ String cleanString(String input)
     input.replace("👐", "open");
     input.replace("🤲", "pray");
     input.replace("🙏", "pray");
-    input.replace("✍️", "write");
+    input.replace("✍", "write");
     input.replace("💪", "strong");
 
     // Common symbols
@@ -500,17 +503,16 @@ String cleanString(String input)
     input.replace("🔥", "fire");
     input.replace("💧", "drop");
     input.replace("⚡", "zap");
-    input.replace("☀️", "sun");
+    input.replace("☀", "sun");
     input.replace("🌙", "moon");
-    input.replace("⭐", "star");
     input.replace("🌈", "rainbow");
-    input.replace("☁️", "cloud");
+    input.replace("☁", "cloud");
     input.replace("⛅", "cloudy");
-    input.replace("🌧️", "rain");
-    input.replace("⛈️", "storm");
-    input.replace("🌩️", "lightning");
-    input.replace("❄️", "snow");
-    input.replace("☃️", "snowman");
+    input.replace("🌧", "rain");
+    input.replace("⛈", "storm");
+    input.replace("🌩", "lightning");
+    input.replace("❄", "snow");
+    input.replace("☃", "snowman");
     input.replace("⛄", "snowman");
 
     // Food common
@@ -566,7 +568,6 @@ String cleanString(String input)
     input.replace("🍹", "tropical");
     input.replace("🍼", "bottle");
     input.replace("🥛", "milk");
-    input.replace("💧", "water");
 
     // Activities & Objects
     input.replace("🎵", "music");
@@ -575,42 +576,41 @@ String cleanString(String input)
     input.replace("🎧", "headphones");
     input.replace("📱", "phone");
     input.replace("💻", "laptop");
-    input.replace("🖥️", "computer");
-    input.replace("⌨️", "keyboard");
-    input.replace("🖱️", "mouse");
-    input.replace("🖨️", "printer");
+    input.replace("🖥", "computer");
+    input.replace("⌨", "keyboard");
+    input.replace("🖱", "mouse");
+    input.replace("🖨", "printer");
     input.replace("📷", "camera");
     input.replace("📹", "video");
     input.replace("📺", "TV");
     input.replace("📻", "radio");
     input.replace("⏰", "alarm");
-    input.replace("⏱️", "timer");
-    input.replace("⏲️", "timer");
-    input.replace("🕐", "1pm");
+    input.replace("⏱", "timer");
+    input.replace("⏲", "timer");
+    input.replace("🕐", "1 o'clock");
     input.replace("📚", "books");
     input.replace("📖", "book");
     input.replace("📝", "note");
-    input.replace("✏️", "pencil");
-    input.replace("🖊️", "pen");
-    input.replace("🖋️", "pen");
-    input.replace("🖍️", "crayon");
+    input.replace("✏", "pencil");
+    input.replace("🖊", "pen");
+    input.replace("🖋", "pen");
+    input.replace("🖍", "crayon");
     input.replace("📐", "ruler");
     input.replace("📏", "ruler");
-    input.replace("✂️", "scissors");
+    input.replace("✂", "scissors");
     input.replace("📎", "clip");
     input.replace("📌", "pin");
     input.replace("🔗", "link");
     input.replace("🔒", "lock");
     input.replace("🔓", "unlock");
     input.replace("🔑", "key");
-    input.replace("🗝️", "key");
+    input.replace("🗝", "key");
     input.replace("🔨", "hammer");
-    input.replace("⚒️", "hammer");
-    input.replace("🛠️", "tools");
-    input.replace("⚙️", "gear");
+    input.replace("⚒", "hammer");
+    input.replace("🛠", "tools");
+    input.replace("⚙", "gear");
     input.replace("🔧", "wrench");
     input.replace("🔩", "bolt");
-    input.replace("⚡", "power");
 
     // Transport
     input.replace("🚗", "car");
@@ -620,8 +620,8 @@ String cleanString(String input)
     input.replace("🚲", "bike");
     input.replace("🛴", "scooter");
     input.replace("🛵", "moped");
-    input.replace("🏍️", "motorcycle");
-    input.replace("✈️", "plane");
+    input.replace("🏍", "motorcycle");
+    input.replace("✈", "plane");
     input.replace("🚁", "helicopter");
     input.replace("🚂", "train");
     input.replace("🚃", "train");
@@ -640,34 +640,33 @@ String cleanString(String input)
     input.replace("⛵", "sail");
     input.replace("🛶", "canoe");
     input.replace("🚤", "speedboat");
-    input.replace("🛥️", "boat");
+    input.replace("🛥", "boat");
     input.replace("🚢", "ship");
     input.replace("⚓", "anchor");
 
-    // Final fallback for any remaining non-ASCII characters
+    // Final fallback for any remaining non-ASCII characters.
+    // Each run of unmapped characters becomes one space. Spaces the sender typed
+    // (indentation, alignment) are kept as they are.
     String result = "";
+    result.reserve(input.length());
+    bool lastWasFallback = false;
     for (int i = 0; i < input.length(); i++)
     {
         unsigned char c = input.charAt(i);
-        if (c >= 32 && c <= 126)
-        { // ASCII printable range
+        if ((c >= 32 && c <= 126) || c == 9 || c == 10 || c == 13)
+        { // ASCII printable range, tab, LF, CR
             result += (char)c;
-        }
-        else if (c == 9 || c == 10 || c == 13)
-        { // Tab, LF, CR
-            result += (char)c;
+            lastWasFallback = false;
         }
         else
         {
-            // Any unmapped character becomes a space to avoid control characters
-            result += " ";
+            // Any unmapped byte becomes a space to avoid control characters
+            if (!lastWasFallback)
+            {
+                result += " ";
+                lastWasFallback = true;
+            }
         }
-    }
-
-    // Clean up multiple consecutive spaces
-    while (result.indexOf("  ") != -1)
-    {
-        result.replace("  ", " ");
     }
 
     return result;
