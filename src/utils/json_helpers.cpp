@@ -13,7 +13,6 @@ void sendErrorResponse(AsyncWebServerRequest* request, int httpCode, const Strin
     request->send(httpCode, "application/json", responseString);
 }
 
-
 void sendRateLimitResponse(AsyncWebServerRequest* request)
 {
     sendErrorResponse(request, 429, getRateLimitReason());

@@ -79,7 +79,6 @@ String APIClient::fetchFromAPI(const String &url, const String &userAgent, int t
         return "";
     }
 
-
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
         return performSingleAPIRequest(url, userAgent, timeoutMs, result);
@@ -107,7 +106,6 @@ String APIClient::fetchFromAPIWithBearer(const String &url, const String &bearer
         LOG_ERROR("API", "Failed to acquire HTTP mutex!");
         return "";
     }
-
 
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
@@ -137,7 +135,6 @@ String APIClient::postToAPIWithBearer(const String &url, const String &bearerTok
         return "";
     }
 
-
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
         return performSinglePostAPIRequest(url, bearerToken, jsonPayload, userAgent, timeoutMs, result);
@@ -166,7 +163,6 @@ String APIClient::postToAPIWithCustomHeaders(const String &url, const String &js
         return "";
     }
 
-
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
         return performSingleCustomHeadersPostRequest(url, jsonPayload, userAgent, headers, headerCount, timeoutMs, result);
@@ -193,7 +189,6 @@ String APIClient::fetchFromAPIWithCustomHeaders(const String &url, const String 
         LOG_ERROR("API", "Failed to acquire HTTP mutex!");
         return "";
     }
-
 
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
@@ -322,7 +317,6 @@ bool APIClient::performSingleBearerAPIRequest(const String &url, const String &b
     httpClient->addHeader("Authorization", bearerToken);
     httpClient->addHeader("User-Agent", userAgent);
     httpClient->setTimeout(timeoutMs);
-
 
     esp_task_wdt_reset();
 

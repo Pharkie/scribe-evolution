@@ -289,7 +289,6 @@ String getDeviceBootTime()
     return deviceBootTime;
 }
 
-
 String getMemoDate()
 {
     // Format: "24Aug25" (ddMmmyy)
@@ -359,7 +358,6 @@ bool updateTimezone(const String &newTimezone)
         return false;
     }
 }
-
 
 bool isTimeSynced()
 {

@@ -29,15 +29,7 @@ CRGB hexToRgb(const String &hexColor)
     int g = (hexValue >> 8) & 0xFF;
     int b = hexValue & 0xFF;
 
-
     return CRGB(r, g, b);
-}
-
-String rgbToHex(const CRGB &color)
-{
-    char hexBuffer[8];
-    snprintf(hexBuffer, sizeof(hexBuffer), "#%02X%02X%02X", color.r, color.g, color.b);
-    return String(hexBuffer);
 }
 
 #endif // ENABLE_LEDS

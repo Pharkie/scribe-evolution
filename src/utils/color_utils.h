@@ -16,12 +16,5 @@
  */
 CRGB hexToRgb(const String &hexColor);
 
-/**
- * @brief Convert CRGB to hex string
- * @param color CRGB color object
- * @return Hex color string (e.g., "#FF0000")
- */
-String rgbToHex(const CRGB &color);
-
 #endif // ENABLE_LEDS
 #endif // COLOR_UTILS_H

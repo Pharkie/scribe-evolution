@@ -54,7 +54,6 @@ ContentActionResult executeContentActionWithTimeout(ContentActionType actionType
         content = generateNewsContent(timeoutMs);
         break;
 
-
     case ContentActionType::POKE:
         content = generatePokeContent();
         break;
@@ -109,7 +108,6 @@ ContentActionResult executeContentActionWithTimeout(ContentActionType actionType
         LOG_ERROR("CONTENT_ACTION", "%s generation returned no content", actionName.c_str());
         return ContentActionResult(false, "", "", "Failed to generate " + actionName + " content");
     }
-
 
     return ContentActionResult(true, actionName, content, "");
 }

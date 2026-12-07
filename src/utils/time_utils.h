@@ -9,7 +9,6 @@
 // Local timezone object for proper timezone handling
 extern Timezone localTZ;
 
-
 // Function declarations
 String getFormattedDateTime();
 String formatCustomDate(String customDate);
