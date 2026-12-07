@@ -137,7 +137,7 @@
                     <span class="font-medium">LED GPIO Pin:</span>
                     <span
                       class="font-mono"
-                      x-text="config.leds?.pin !== undefined ? (config.leds.pin === -1 ? '-1 (Not connected)' : `GPIO ${config.leds.pin}`) : 'Loading...'"
+                      x-text="config.leds.pin === -1 ? '-1 (Not connected)' : `GPIO ${config.leds.pin}`"
                     ></span>
                     <div class="text-xs text-gray-500 mt-1">
                       Configured in Device Settings
@@ -173,7 +173,7 @@
                 >
                   Brightness:
                   <span
-                    x-text="config.leds.brightness || 128"
+                    x-text="config.leds.brightness"
                     class="font-mono text-gray-700 dark:text-gray-300"
                   ></span
                   >/255
@@ -289,7 +289,7 @@
                     >
                       Speed:
                       <span
-                        x-text="speed || 50"
+                        x-text="speed"
                         class="font-mono text-gray-700 dark:text-gray-300"
                       ></span>
                     </label>
@@ -315,7 +315,7 @@
                     >
                       Intensity:
                       <span
-                        x-text="intensity || 50"
+                        x-text="intensity"
                         class="font-mono text-gray-700 dark:text-gray-300"
                       ></span>
                     </label>
@@ -338,7 +338,7 @@
                     >
                       Repeat Cycles:
                       <span
-                        x-text="cycles || 3"
+                        x-text="cycles"
                         class="font-mono text-gray-700 dark:text-gray-300"
                       ></span>
                     </label>

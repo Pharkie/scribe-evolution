@@ -293,8 +293,15 @@ void handleConfigGet(AsyncWebServerRequest *request)
     rainbow["speed"] = 50;
     rainbow["intensity"] = 50;
     rainbow["cycles"] = DEFAULT_LED_EFFECT_CYCLES;
-    JsonArray rainbowColors = rainbow["colors"].to<JsonArray>();
-    rainbowColors.add("#ff0000"); // Rainbow doesn't use colors but needs array
+    rainbow["colors"].to<JsonArray>(); // Rainbow uses no colours
+
+    // Knight Rider defaults
+    JsonObject knightRider = effectDefaults["knight_rider"].to<JsonObject>();
+    knightRider["speed"] = 50;
+    knightRider["intensity"] = 50;
+    knightRider["cycles"] = DEFAULT_LED_EFFECT_CYCLES;
+    JsonArray knightRiderColors = knightRider["colors"].to<JsonArray>();
+    knightRiderColors.add(config.ledEffects.knightRider.defaultColor);
 
     // GPIO information for frontend validation
     JsonObject gpio = configDoc["gpio"].to<JsonObject>();

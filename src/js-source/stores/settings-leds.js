@@ -7,19 +7,21 @@ import {
 
 export function createSettingsLedsStore() {
   return {
-    loaded: false, // Simple loading flag (starts false)
+    loaded: false,
     error: null,
     saving: false,
     initialized: false,
-    config: {}, // Empty object (populated on load)
+    // null until loaded; the page renders only after load (x-if)
+    config: null,
+    originalConfig: null,
 
-    // Effects playground (temporary, not saved to config)
-    effect: "chase_single", // Must reflect default option in the select
-    speed: 50,
-    intensity: 50,
-    cycles: 3,
-    colors: ["#0062ff"],
-    originalConfig: {},
+    // Effects playground (not saved). Starts from the firmware's defaults
+    // for the chosen effect (GET /api/config leds.effectDefaults).
+    effect: "chase_single", // Must match the first option in the select
+    speed: null,
+    intensity: null,
+    cycles: null,
+    colors: null,
     testingEffect: false,
     // Test button state
     // Label state: 'started' | 'error' | null
@@ -50,12 +52,12 @@ export function createSettingsLedsStore() {
     get hasChanges() {
       // Only check system settings that are actually saved (not playground effects)
       const currentSystemSettings = {
-        count: this.config.leds?.count,
-        brightness: this.config.leds?.brightness,
+        count: this.config.leds.count,
+        brightness: this.config.leds.brightness,
       };
       const originalSystemSettings = {
-        count: this.originalConfig.leds?.count,
-        brightness: this.originalConfig.leds?.brightness,
+        count: this.originalConfig.leds.count,
+        brightness: this.originalConfig.leds.brightness,
       };
       return (
         JSON.stringify(currentSystemSettings) !==
@@ -75,28 +77,21 @@ export function createSettingsLedsStore() {
       try {
         const data = await loadConfiguration();
 
-        // ✅ CRITICAL: Direct assignment to config object
-        this.config.leds = {
-          pin: data.leds?.pin ?? -1,
-          count: data.leds?.count ?? 30,
-          effect: data.leds?.effect ?? "chase_single",
-          brightness: data.leds?.brightness ?? 128,
-          speed: data.leds?.speed ?? 50,
-          intensity: data.leds?.intensity ?? 50,
-          cycles: data.leds?.cycles ?? 3,
-          colors: data.leds?.colors ?? ["#0062ff", "#ff0000", "#00ff00"],
+        this.config = {
+          leds: {
+            pin: data.leds.pin,
+            count: data.leds.count,
+            brightness: data.leds.brightness,
+            effectDefaults: data.leds.effectDefaults,
+          },
         };
-
         this.originalConfig = {
-          leds: JSON.parse(JSON.stringify(this.config.leds)),
+          leds: {
+            count: data.leds.count,
+            brightness: data.leds.brightness,
+          },
         };
 
-        // Initialize playground controls from config (keeps UI/state in sync)
-        this.effect = this.config.leds.effect || "chase_single";
-        this.speed = this.config.leds.speed || 50;
-        this.intensity = this.config.leds.intensity || 50;
-        this.cycles = this.config.leds.cycles || 3;
-        // Derive default colors based on effect
         this.updateEffectParams();
 
         this.loaded = true; // Mark as loaded AFTER data assignment
@@ -125,7 +120,6 @@ export function createSettingsLedsStore() {
         await saveConfiguration(partialConfig);
 
         // Success - update original config for system settings only (not playground effects)
-        this.originalConfig.leds = this.originalConfig.leds || {};
         this.originalConfig.leds.count = this.config.leds.count;
         this.originalConfig.leds.brightness = this.config.leds.brightness;
 
@@ -133,7 +127,7 @@ export function createSettingsLedsStore() {
         window.location.href = "/settings/?saved=leds";
       } catch (error) {
         console.error("Error saving configuration:", error);
-        this.error = error.message || "Failed to save configuration";
+        this.error = error.message;
         this.showErrorMessage(this.error);
         this.saving = false;
       }
@@ -145,34 +139,26 @@ export function createSettingsLedsStore() {
 
     showColorControls() {
       return (
-        this.config.leds &&
-        (this.effect === "chase_single" ||
-          this.effect === "chase_multi" ||
-          this.effect === "matrix" ||
-          this.effect === "twinkle" ||
-          this.effect === "pulse" ||
-          this.effect === "knight_rider")
+        this.effect === "chase_single" ||
+        this.effect === "chase_multi" ||
+        this.effect === "matrix" ||
+        this.effect === "twinkle" ||
+        this.effect === "pulse" ||
+        this.effect === "knight_rider"
       );
     },
 
+    // Reset the playground to the firmware's defaults for the chosen effect.
+    // An effect the firmware sends no defaults for is an error, not a guess.
     updateEffectParams() {
-      // Reset colors based on C++ config requirements
-      if (this.effect === "chase_single") {
-        this.colors = ["#0062ff"]; // Blue (DEFAULT_CHASE_SINGLE_COLOR)
-      } else if (this.effect === "chase_multi") {
-        this.colors = ["#ff0000", "#00ff00", "#0000ff"]; // Red, Green, Blue
-      } else if (this.effect === "matrix") {
-        this.colors = ["#00ff00"]; // Green (DEFAULT_MATRIX_COLOR)
-      } else if (this.effect === "twinkle") {
-        this.colors = ["#ffff00"]; // Yellow (DEFAULT_TWINKLE_COLOR)
-      } else if (this.effect === "pulse") {
-        this.colors = ["#800080"]; // Purple (DEFAULT_PULSE_COLOR)
-      } else if (this.effect === "rainbow") {
-        // Rainbow effect uses no explicit colors
-        this.colors = [];
-      } else if (this.effect === "knight_rider") {
-        this.colors = ["#87CEEB"]; // Light blue (DEFAULT_KNIGHT_RIDER_COLOR)
+      const defaults = this.config.leds.effectDefaults[this.effect];
+      if (!defaults) {
+        throw new Error(`No firmware defaults for LED effect "${this.effect}"`);
       }
+      this.speed = defaults.speed;
+      this.intensity = defaults.intensity;
+      this.cycles = defaults.cycles;
+      this.colors = [...defaults.colors];
     },
 
     get testButtonLabel() {
@@ -194,7 +180,7 @@ export function createSettingsLedsStore() {
       this.testingEffect = true;
       try {
         // Create effect parameters object (exclude system settings like brightness)
-        let colors = this.colors || ["#0062ff"];
+        let colors = this.colors;
 
         // Only send relevant colors based on C++ config requirements
         if (
@@ -215,9 +201,9 @@ export function createSettingsLedsStore() {
 
         const effectParams = {
           effect: this.effect,
-          speed: this.speed || 50,
-          intensity: this.intensity || 50,
-          cycles: this.cycles || 3,
+          speed: this.speed,
+          intensity: this.intensity,
+          cycles: this.cycles,
           colors: colors,
         };
 
