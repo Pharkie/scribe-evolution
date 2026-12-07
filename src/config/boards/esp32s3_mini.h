@@ -1,44 +1,33 @@
-/**
- * @file esp32s3_mini.h
- * @brief Pin definitions for ESP32-S3-SuperMini board
- * @author Adam Knowles
- * @date 2025
- *
- * ESP32-S3 Characteristics:
- * - Dual core Xtensa LX7 @ 240MHz
- * - GPIOs 0-48 (49 total)
- * - 3x UART, 2x I2C, 4x SPI, 8x PWM
- * - 8x RMT channels (for FastLED)
- * - Built-in USB Serial/JTAG on GPIO 19/20
- * - Strapping pins: GPIO 0, 3, 45, 46
- * - Built-in RGB LED on GPIO 48
- *
- * Pin Assignments (from Andrius):
- * - Printer: TX=10, RX=9 (UART1 on SuperMini header)
- * - LED Strip: GPIO 1 (data line)
- * - Buttons: 5 (JOKE), 6 (RIDDLE), 7 (QUOTE), 8 (QUIZ)
- * - Status LED: GPIO 48 (built-in RGB)
- *
- * GPIO Safety Guide:
- * - SAFE: Most GPIOs 1-46 except strapping pins and USB
- * - AVOID: 0 (strapping), 3 (strapping), 19 (USB D-), 20 (USB D+),
- *          45 (strapping), 46 (strapping)
- */
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
+//
+// ESP32-S3 Characteristics:
+// - Dual core Xtensa LX7 @ 240MHz
+// - GPIOs 0-48 (49 total)
+// - 3x UART, 2x I2C, 4x SPI, 8x PWM
+// - 8x RMT channels (for FastLED)
+// - Built-in USB Serial/JTAG on GPIO 19/20
+// - Strapping pins: GPIO 0, 3, 45, 46
+// - Built-in RGB LED on GPIO 48
+//
+// Pin Assignments (from Andrius):
+// - Printer: TX=10, RX=9 (UART1 on SuperMini header)
+// - LED Strip: GPIO 1 (data line)
+// - Buttons: 5 (JOKE), 6 (RIDDLE), 7 (QUOTE), 8 (QUIZ)
+// - Status LED: GPIO 48 (built-in RGB)
+//
+// GPIO Safety Guide:
+// - SAFE: Most GPIOs 1-46 except strapping pins and USB
+// - AVOID: 0 (strapping), 3 (strapping), 19 (USB D-), 20 (USB D+),
+//          45 (strapping), 46 (strapping)
 
 #ifndef ESP32S3_MINI_H
 #define ESP32S3_MINI_H
-
-// ============================================================================
-// BOARD IDENTIFICATION
-// ============================================================================
 
 #define BOARD_NAME "ESP32-S3-mini"
 #define BOARD_MAX_GPIO 48
 #define BOARD_HAS_EFUSES false
 
-// ============================================================================
-// PIN ASSIGNMENTS (from Andrius - ESP32-S3-SuperMini)
-// ============================================================================
+// Pin assignments (from Andrius - ESP32-S3-SuperMini)
 
 #define BOARD_LED_STRIP_PIN 1       // LED strip data on GPIO 1 (available, safe, on header)
 #define BOARD_PRINTER_TX_PIN 10     // UART1 TX (to printer RX) - SuperMini header GPIO 1-13 only
@@ -48,10 +37,6 @@
 
 // Button pins (physical hardware order: sequential GPIO 5,6,7,8)
 static const int BOARD_BUTTON_PINS[4] = {5, 6, 7, 8};  // JOKE, RIDDLE, QUOTE, QUIZ
-
-// ============================================================================
-// GPIO VALIDATION DATA
-// ============================================================================
 
 // GPIO types
 enum GPIOType {
@@ -89,10 +74,6 @@ static const int BOARD_GPIO_MAP_SIZE = sizeof(BOARD_GPIO_MAP) / sizeof(BOARD_GPI
 // Strapping and avoid pins
 static const int BOARD_STRAPPING_PINS[] = {0, 3, 45, 46};
 static const int BOARD_AVOID_PINS[] = {0, 3, 19, 20, 45, 46};
-
-// ============================================================================
-// VALIDATION HELPER FUNCTIONS
-// ============================================================================
 
 // Check if GPIO number is valid for this board
 inline bool isValidGPIO(int pin) {
