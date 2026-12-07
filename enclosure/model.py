@@ -865,7 +865,13 @@ def deviations():
     out = {}
     lb = trimesh.load(D / "3D models/Fusion export/Lower base.3mf").geometry["Lower base"]
     b = base()[0]
-    out["base flank"] = deviation(b, lb, [3 + 2 * i for i in range(11)], range(0, 360, 20))
+    # the rocker's pad stands out of the flank by design (stage 5): measured on
+    # its own, so the flank's figure still shows any other departure
+    o = rocker_frame().position
+    ra = math.degrees(math.atan2(o.Y, o.X)) % 360
+    zs = [3 + 2 * i for i in range(11)]
+    out["base flank"] = deviation(b, lb, zs, [a for a in range(0, 360, 20) if abs((a - ra + 180) % 360 - 180) > 15])
+    out["the rocker's pad (by design)"] = deviation(b, lb, zs, [round(ra)])
     out["base top, the collar's shelf (by design)"] = deviation(b, lb, [23.5, 24.0, 24.5, 24.9], range(0, 360, 20))
     bt = trimesh.load(D / "3D models/Fusion export/Buttons.3mf").geometry["Button top right"]
     bt.apply_translation((0, 0, CAP_U + P.CAP_SKIRT - 27.0))
@@ -983,9 +989,9 @@ OPEN = {
 
 
 NOT_GATED = {
-    "base.stl": "needs support at the tops of its three back-wall openings (USB-C, barrel jack, "
-                "rocker): flat ceilings held on two sides only, which Bambu bridges with support off. "
-                "Their shape is the owner's call",
+    "base.stl": "needs support at the tops of two back-wall openings (USB-C, barrel jack): flat "
+                "ceilings held on two sides only, which Bambu bridges with support off. Their shape is "
+                "the owner's call. The rocker's opening, through its 2.0 panel, passes since stage 5",
     "stem.stl": "needs support under its top spigot's two snap arms: each arm's underside is a flat "
                 "ceiling over its slit for most of its length (14 mm of arm on a 10 mm spigot leaves no "
                 "room for a 45 degree underside). Its mesh is also open (91 edges) where the neck meets the "
@@ -1129,7 +1135,7 @@ def main():
     if not a.fast:
         for k, v in deviations().items():
             print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")
-    viewer = {"title": "Scribe Evolution enclosure, stage 4", "floor_z": 0,
+    viewer = {"title": "Scribe Evolution enclosure, stage 5", "floor_z": 0,
               "hidden": ["References/Ref stem (Urban Circles)"],
               "frame": "Base shell", "storage_prefix": "scribe-enclosure",
               "prints": TEST_PRINTS + PART_PRINTS,
