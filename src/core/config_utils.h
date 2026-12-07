@@ -67,7 +67,7 @@ inline ValidationResult validateDeviceConfig()
     const char *deviceOwner = getDeviceOwnerKey();
 
     // Validate deviceOwner
-    if (!isValidString(deviceOwner, 32, "Device owner", error))
+    if (!isValidString(deviceOwner, cfgMaxOwnerLength, "Device owner", error))
     {
         return ValidationResult(false, error.c_str());
     }

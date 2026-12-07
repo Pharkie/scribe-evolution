@@ -46,7 +46,7 @@ void ConfigManager::begin() {
 }
 
 // Helper function to validate and get string from NVS with fallback - saves default if missing
-String getNVSString(Preferences &prefs, const char *key, const String &defaultValue, int maxLength = 1000)
+String getNVSString(Preferences &prefs, const char *key, const String &defaultValue, int maxLength)
 {
     if (!prefs.isKey(key))
     {
@@ -170,7 +170,7 @@ bool ConfigManager::loadNVSConfigInternal()
     bool boardTypeWasMissing = !prefs.isKey(NVS_BOARD_TYPE);
 
     // Load saved board type (getNVSString will save currentBoardType if missing)
-    String savedBoardType = getNVSString(prefs, NVS_BOARD_TYPE, currentBoardType, 50);
+    String savedBoardType = getNVSString(prefs, NVS_BOARD_TYPE, currentBoardType, cfgMaxBoardTypeLength);
 
     // Reset GPIO pins if board type was missing or mismatched (hardware change detected)
     // Note: We no longer check if GPIO differs from default - users can customize pins via web interface
@@ -201,8 +201,8 @@ bool ConfigManager::loadNVSConfigInternal()
     }
 
     // Load device configuration
-    g_runtimeConfig.deviceOwner = getNVSString(prefs, NVS_DEVICE_OWNER, defaultDeviceOwner, 32);
-    g_runtimeConfig.timezone = getNVSString(prefs, NVS_DEVICE_TIMEZONE, defaultTimezone, 50);
+    g_runtimeConfig.deviceOwner = getNVSString(prefs, NVS_DEVICE_OWNER, defaultDeviceOwner, cfgMaxOwnerLength);
+    g_runtimeConfig.timezone = getNVSString(prefs, NVS_DEVICE_TIMEZONE, defaultTimezone, cfgMaxTimezoneLength);
 
     // Load hardware GPIO configuration (now board-aware)
     g_runtimeConfig.printerTxPin = getNVSInt(prefs, NVS_PRINTER_TX_PIN, defaultPrinterTxPin, 0, BOARD_MAX_GPIO);
@@ -214,27 +214,27 @@ bool ConfigManager::loadNVSConfigInternal()
     g_runtimeConfig.buttonGpios[3] = getNVSInt(prefs, NVS_BUTTON4_GPIO, BOARD_BUTTON_PINS[3], 0, BOARD_MAX_GPIO);
 
     // Load WiFi configuration
-    g_runtimeConfig.wifiSSID = getNVSString(prefs, NVS_WIFI_SSID, defaultWifiSSID, 32);
-    g_runtimeConfig.wifiPassword = getNVSString(prefs, NVS_WIFI_PASSWORD, defaultWifiPassword, 63);
+    g_runtimeConfig.wifiSSID = getNVSString(prefs, NVS_WIFI_SSID, defaultWifiSSID, cfgMaxSsidLength);
+    g_runtimeConfig.wifiPassword = getNVSString(prefs, NVS_WIFI_PASSWORD, defaultWifiPassword, cfgMaxWifiPasswordLength);
     g_runtimeConfig.wifiConnectTimeoutMs = wifiConnectTimeoutMs; // Runtime-only constant from system_constants.h
 
     // Load MQTT configuration (write default if missing)
     g_runtimeConfig.mqttEnabled = getNVSBool(prefs, NVS_MQTT_ENABLED, defaultMqttEnabled);
     g_runtimeConfig.mqttServer = getNVSString(prefs, NVS_MQTT_SERVER, defaultMqttServer, mqttMaxServerLength);
     g_runtimeConfig.mqttPort = getNVSInt(prefs, NVS_MQTT_PORT, defaultMqttPort, 1, 65535);
-    g_runtimeConfig.mqttUsername = getNVSString(prefs, NVS_MQTT_USERNAME, defaultMqttUsername, 100);
-    g_runtimeConfig.mqttPassword = getNVSString(prefs, NVS_MQTT_PASSWORD, defaultMqttPassword, 100);
+    g_runtimeConfig.mqttUsername = getNVSString(prefs, NVS_MQTT_USERNAME, defaultMqttUsername, cfgMaxMqttUserLength);
+    g_runtimeConfig.mqttPassword = getNVSString(prefs, NVS_MQTT_PASSWORD, defaultMqttPassword, cfgMaxMqttPasswordLength);
 
     // Load API configuration (non-user configurable APIs remain as constants)
     g_runtimeConfig.jokeAPI = jokeAPI;
     g_runtimeConfig.quoteAPI = quoteAPI;
     g_runtimeConfig.triviaAPI = triviaAPI;
     g_runtimeConfig.newsAPI = newsAPI;
-    g_runtimeConfig.chatgptApiToken = getNVSString(prefs, NVS_CHATGPT_TOKEN, defaultChatgptApiToken, 300);
-    g_runtimeConfig.anthropicApiKey = getNVSString(prefs, NVS_ANTHROPIC_KEY, defaultAnthropicApiKey, 300);
-    g_runtimeConfig.googleApiKey = getNVSString(prefs, NVS_GOOGLE_KEY, defaultGoogleApiKey, 300);
-    g_runtimeConfig.aiProvider = getNVSString(prefs, NVS_AI_PROVIDER, defaultAiProvider, 50);
-    g_runtimeConfig.aiModel = getNVSString(prefs, NVS_AI_MODEL, defaultAiModel, 100);
+    g_runtimeConfig.chatgptApiToken = getNVSString(prefs, NVS_CHATGPT_TOKEN, defaultChatgptApiToken, cfgMaxApiKeyLength);
+    g_runtimeConfig.anthropicApiKey = getNVSString(prefs, NVS_ANTHROPIC_KEY, defaultAnthropicApiKey, cfgMaxApiKeyLength);
+    g_runtimeConfig.googleApiKey = getNVSString(prefs, NVS_GOOGLE_KEY, defaultGoogleApiKey, cfgMaxApiKeyLength);
+    g_runtimeConfig.aiProvider = getNVSString(prefs, NVS_AI_PROVIDER, defaultAiProvider, cfgMaxAiProviderLength);
+    g_runtimeConfig.aiModel = getNVSString(prefs, NVS_AI_MODEL, defaultAiModel, cfgMaxAiModelLength);
     g_runtimeConfig.aiTemperature = getNVSFloat(prefs, NVS_AI_TEMPERATURE, defaultAiTemperature, 0.0f, 2.0f);
     g_runtimeConfig.aiMaxTokens = getNVSInt(prefs, NVS_AI_MAX_TOKENS, defaultAiMaxTokens, 50, 500);
     g_runtimeConfig.chatgptApiEndpoint = chatgptApiEndpoint;
@@ -249,7 +249,7 @@ bool ConfigManager::loadNVSConfigInternal()
     g_runtimeConfig.unbiddenInkStartHour = getNVSInt(prefs, NVS_UNBIDDEN_START_HOUR, defaultUnbiddenInkStartHour, 0, 24);
     g_runtimeConfig.unbiddenInkEndHour = getNVSInt(prefs, NVS_UNBIDDEN_END_HOUR, defaultUnbiddenInkEndHour, 0, 24);
     g_runtimeConfig.unbiddenInkFrequencyMinutes = getNVSInt(prefs, NVS_UNBIDDEN_FREQUENCY, defaultUnbiddenInkFrequencyMinutes, minUnbiddenInkFrequencyMinutes, maxUnbiddenInkFrequencyMinutes);
-    g_runtimeConfig.unbiddenInkPrompt = getNVSString(prefs, NVS_UNBIDDEN_PROMPT, defaultUnbiddenInkPrompt, 500);
+    g_runtimeConfig.unbiddenInkPrompt = getNVSString(prefs, NVS_UNBIDDEN_PROMPT, defaultUnbiddenInkPrompt, maxPromptCharacters);
 
     // Load button configuration (4 buttons, 6 fields each = 24 keys)
     for (int i = 0; i < 4; i++)
@@ -257,16 +257,16 @@ bool ConfigManager::loadNVSConfigInternal()
         String buttonPrefix = "btn" + String(i + 1) + "_";
 
         // Load button actions from NVS (use defaults if missing)
-        g_runtimeConfig.buttonShortActions[i] = getNVSString(prefs, (buttonPrefix + "short_act").c_str(), defaultButtonActions[i].shortAction, 20);
-        g_runtimeConfig.buttonLongActions[i] = getNVSString(prefs, (buttonPrefix + "long_act").c_str(), defaultButtonActions[i].longAction, 20);
+        g_runtimeConfig.buttonShortActions[i] = getNVSString(prefs, (buttonPrefix + "short_act").c_str(), defaultButtonActions[i].shortAction, cfgMaxButtonActionLength);
+        g_runtimeConfig.buttonLongActions[i] = getNVSString(prefs, (buttonPrefix + "long_act").c_str(), defaultButtonActions[i].longAction, cfgMaxButtonActionLength);
 
         // Load MQTT topics and LED effects
-        g_runtimeConfig.buttonShortMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "short_mq").c_str(), defaultButtonActions[i].shortMqttTopic, 128);
-        g_runtimeConfig.buttonLongMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "long_mq").c_str(), defaultButtonActions[i].longMqttTopic, 128);
+        g_runtimeConfig.buttonShortMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "short_mq").c_str(), defaultButtonActions[i].shortMqttTopic, maxMqttTopicLength);
+        g_runtimeConfig.buttonLongMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "long_mq").c_str(), defaultButtonActions[i].longMqttTopic, maxMqttTopicLength);
 
         // LED effects, with defaults from defaultButtonActions
-        g_runtimeConfig.buttonShortLedEffects[i] = getNVSString(prefs, (buttonPrefix + "short_led").c_str(), defaultButtonActions[i].shortLedEffect, 20);
-        g_runtimeConfig.buttonLongLedEffects[i] = getNVSString(prefs, (buttonPrefix + "long_led").c_str(), defaultButtonActions[i].longLedEffect, 20);
+        g_runtimeConfig.buttonShortLedEffects[i] = getNVSString(prefs, (buttonPrefix + "short_led").c_str(), defaultButtonActions[i].shortLedEffect, cfgMaxLedEffectLength);
+        g_runtimeConfig.buttonLongLedEffects[i] = getNVSString(prefs, (buttonPrefix + "long_led").c_str(), defaultButtonActions[i].longLedEffect, cfgMaxLedEffectLength);
     }
 
     // Load LED configuration (board-aware GPIO limits)
@@ -279,10 +279,10 @@ bool ConfigManager::loadNVSConfigInternal()
     g_runtimeConfig.ledEffects = getDefaultLedEffectsConfig();
 
     // Load memo configuration (4 memo slots)
-    g_runtimeConfig.memos[0] = getNVSString(prefs, NVS_MEMO_1, defaultMemo1, 500);
-    g_runtimeConfig.memos[1] = getNVSString(prefs, NVS_MEMO_2, defaultMemo2, 500);
-    g_runtimeConfig.memos[2] = getNVSString(prefs, NVS_MEMO_3, defaultMemo3, 500);
-    g_runtimeConfig.memos[3] = getNVSString(prefs, NVS_MEMO_4, defaultMemo4, 500);
+    g_runtimeConfig.memos[0] = getNVSString(prefs, NVS_MEMO_1, defaultMemo1, MEMO_MAX_LENGTH);
+    g_runtimeConfig.memos[1] = getNVSString(prefs, NVS_MEMO_2, defaultMemo2, MEMO_MAX_LENGTH);
+    g_runtimeConfig.memos[2] = getNVSString(prefs, NVS_MEMO_3, defaultMemo3, MEMO_MAX_LENGTH);
+    g_runtimeConfig.memos[3] = getNVSString(prefs, NVS_MEMO_4, defaultMemo4, MEMO_MAX_LENGTH);
 
     prefs.end();
     return true;

@@ -948,7 +948,7 @@ void handleTestMQTT(AsyncWebServerRequest *request)
     String username = doc["username"];
     String password = doc["password"] | "";
 
-    if (!MQTTManager::isValidServerName(server) || port < 1 || port > 65535 || username.length() > 100 || password.length() > 100)
+    if (!MQTTManager::isValidServerName(server) || port < 1 || port > 65535 || username.length() > cfgMaxMqttUserLength || password.length() > cfgMaxMqttPasswordLength)
     {
         sendValidationError(request, ValidationResult(false, "Invalid MQTT test parameters"));
         return;
@@ -1023,7 +1023,7 @@ void handleTestChatGPT(AsyncWebServerRequest *request)
         sendValidationError(request, ValidationResult(false, "API token cannot be blank"));
         return;
     }
-    if (token.length() > 300)
+    if (token.length() > cfgMaxApiKeyLength)
     {
         sendValidationError(request, ValidationResult(false, "API token too long"));
         return;

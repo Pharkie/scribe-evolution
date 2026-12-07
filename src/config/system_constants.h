@@ -189,6 +189,23 @@ static const int stringBufferSize = 64;                                // Standa
 static const int maxWifiPasswordLength = 64;                           // Max WiFi password length
 static const int minJokeLength = 10;                                   // Minimum joke length to be considered valid
 
+// Config string limits: the longest value the settings API accepts and the
+// NVS loader expects. The registry and config_loader.cpp use only these names
+// (with mqttMaxServerLength, maxMqttTopicLength, maxPromptCharacters and
+// MEMO_MAX_LENGTH), so the two cannot drift apart.
+static const int cfgMaxOwnerLength = 32;         // "scribe-" + owner is the mDNS name; also in the MQTT topic
+static const int cfgMaxTimezoneLength = 50;      // IANA name
+static const int cfgMaxSsidLength = 32;          // 802.11 limit
+static const int cfgMaxWifiPasswordLength = 63;  // WPA2 passphrase limit
+static const int cfgMaxMqttUserLength = 100;
+static const int cfgMaxMqttPasswordLength = 100;
+static const int cfgMaxApiKeyLength = 300;
+static const int cfgMaxAiProviderLength = 50;
+static const int cfgMaxAiModelLength = 100;
+static const int cfgMaxButtonActionLength = 20;
+static const int cfgMaxLedEffectLength = 20;
+static const int cfgMaxBoardTypeLength = 50;     // NVS board_type (BOARD_NAME)
+
 // Restarts and safe mode (src/core/system_health.*)
 static const uint32_t restartPrepareMs = 500;          // eFuse rails off this long before esp_restart()
 static const uint32_t restartTaskStackBytes = 4096;    // scheduleRestart's one-shot task
