@@ -6,12 +6,58 @@
 #include <core/ManagerLock.h>
 #include <esp_task_wdt.h>
 
+static_assert(ledStripMaxCurrentMa > 300 * ledIdleCurrentMa,
+              "the strip's idle draw alone would exceed its current limit");
+
 static SemaphoreHandle_t outputMutex = nullptr;
 static CLEDController *statusController = nullptr;
 static CLEDController *stripController = nullptr;
 
 // Written by LedEffects, read once per frame here; a byte store is atomic
 static volatile uint8_t stripBrightness = 0;
+
+// Power-limit log state, touched only under outputMutex
+static bool powerLimited = false;
+static unsigned long lastPowerLimitLogMs = 0;
+static bool powerLimitLogged = false;
+
+// The highest brightness, at most `requested`, that keeps the strip's
+// estimated draw under ledStripMaxCurrentMa: ledChannelFullCurrentMa per
+// colour channel at 255, scaled by the pixel value and the brightness, plus
+// ledIdleCurrentMa for every LED, lit or not. Runs under outputMutex.
+static uint8_t powerLimitedBrightness(const CRGB *leds, int count, uint8_t requested)
+{
+    uint32_t channelSum = 0;
+    for (int i = 0; i < count; i++)
+    {
+        channelSum += leds[i].r + leds[i].g + leds[i].b;
+    }
+
+    // At most 300 x 765 x 20 x 255 = 1.17e9, inside 32 bits
+    const uint32_t litMa = channelSum * ledChannelFullCurrentMa * requested / (255UL * 255UL);
+    const uint32_t budgetMa = ledStripMaxCurrentMa - count * ledIdleCurrentMa;
+
+    if (litMa <= budgetMa)
+    {
+        powerLimited = false;
+        return requested;
+    }
+
+    // Current scales with brightness, so scale brightness by budget / estimate
+    const uint8_t limited = (uint8_t)((uint32_t)requested * budgetMa / litMa);
+
+    const unsigned long now = millis();
+    if (!powerLimited && (!powerLimitLogged || now - lastPowerLimitLogMs >= ledPowerLimitLogIntervalMs))
+    {
+        LOG_NOTICE("LEDS", "power limit: strip brightness %u -> %u (%lu mA estimated at %u, limit %d mA)",
+                   requested, limited, (unsigned long)(litMa + count * ledIdleCurrentMa), requested,
+                   ledStripMaxCurrentMa);
+        lastPowerLimitLogMs = now;
+        powerLimitLogged = true;
+    }
+    powerLimited = true;
+    return limited;
+}
 
 bool ledOutputBeginStatus(CRGB *led)
 {
@@ -139,7 +185,8 @@ bool ledShowAll()
     }
     if (stripController != nullptr)
     {
-        stripController->showLeds(stripBrightness);
+        stripController->showLeds(
+            powerLimitedBrightness(stripController->leds(), stripController->size(), stripBrightness));
     }
     return true;
 }

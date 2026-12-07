@@ -6,8 +6,9 @@
 // that two tasks must not touch at once. So both controllers (the status LED
 // and the strip) are registered here, and every frame goes out through
 // ledShowAll(), which shows both under one mutex: the status LED at full
-// brightness, the strip at its own brightness. No other code calls
-// FastLED.addLeds(), FastLED.show() or FastLED.setBrightness().
+// brightness, the strip at its own brightness under the power limit
+// (ledStripMaxCurrentMa). No other code calls FastLED.addLeds(),
+// FastLED.show() or FastLED.setBrightness().
 //
 // The pixel arrays belong to their owners (StatusLed, LedEffects), which
 // write them under their own locks. A frame sent while the other owner is
