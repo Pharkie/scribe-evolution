@@ -175,6 +175,11 @@ TEST_FOOT_CLEAR = 1.0             # [decision] under the switch's pins, standing
 TEST_LED_ARC = 60.0               # [decision, 60-80] along the wall, at the strip: 9 LEDs at
                                   # 6.25. Centred at 45 degrees, between the corbels at 0
                                   # and 90 (70 would reach them)
+# The rocker panel test (stage 6): the real base round the rocker's pad.
+TEST_ROCKER_FRAME = 3.0           # [decision, 2-5] wall kept past the pad each side and above
+TEST_FOOT = (12.0, 1.6)           # [decision] a flat foot inwards from the coupon's foot:
+                                  # how far, how thick. Not part of the base: it stands the
+                                  # 3 mm wall up on the bed and is what you hold
 
 # The four user buttons are NOT on the PCB (KiCad, HW_buttons sheet): GPIO 5-8
 # come out on J3, J4, J5, J6 (JST XH 2-pin); each MX switch is wired back to one.

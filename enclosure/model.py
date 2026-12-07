@@ -1081,7 +1081,7 @@ def test_print():
         bb = part.bounding_box()
         part = part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
         out.append((name, part))
-    return out + [("test_led_channel", test_led_channel())]
+    return out + [("test_led_channel", test_led_channel()), ("test_rocker_panel", test_rocker_panel())]
 
 
 def test_led_channel():
@@ -1108,6 +1108,35 @@ def test_led_channel():
     if vol(piece & strip) > 0.001:
         sys.exit(f"LED channel test: the strip does not fit the channel ({vol(piece & strip):.2f} mm3)")
     return laid(piece.moved(Rot(0, 0, -45.0)))
+
+
+def test_rocker_panel():
+    """The rocker panel test (stage 6): the real base round the rocker's pad,
+    TEST_ROCKER_FRAME past it each side and above, from the base's own foot,
+    on a flat foot inwards (TEST_FOOT). It prints as the base does, bottom
+    down, so the opening's top is the same 2.0 bridge and its sides the same
+    vertical walls. Push the rocker in from outside: it tests the opening's
+    size and the clips' grip on the 2.0 panel."""
+    b = base()[0]
+    pw, ph = rocker_pad_wh()
+    m = P.TEST_ROCKER_FRAME
+    z1 = rocker_z() + ph / 2 + m
+    win = rocker_box(pw + 2 * m, 80, -16.0, 6.0) & Box(200, 200, z1 - P.LID_FLOOR).moved(
+        Pos(0, 0, (z1 + P.LID_FLOOR) / 2))
+    piece = b & win
+    fl, ft = P.TEST_FOOT
+    a, bb = ell_ab(P.LID_FLOOR)
+    foot = rocker_box(pw + 2 * m, 80, -fl - 4.0, 0.0) & Box(200, 200, ft).moved(Pos(0, 0, P.LID_FLOOR + ft / 2))
+    foot &= extrude(Plane.XY.offset(P.LID_FLOOR - 1) * Ellipse(a - 1.0, bb - 1.0), ft + 2)
+    piece += foot
+    # the whole pad, panel and opening are in it, as in the base
+    pad = rocker_box(pw, ph, -12.0, 1.0)
+    if abs(vol(b & pad) - vol(piece & pad)) > 0.01:
+        sys.exit("rocker panel test: the window cuts the pad")
+    if vol(piece & rocker_dummy(body_only=True)) > 0.001:
+        sys.exit("rocker panel test: the rocker's body does not go through it")
+    o = rocker_frame().position
+    return laid(piece.moved(Rot(0, 0, -math.degrees(math.atan2(o.Y, o.X)) - 90)))
 
 
 def write_test_print(folder=OUT):
@@ -1198,13 +1227,18 @@ TEST_PRINTS = [
     {"name": "test_led_channel", "label": "LED channel test: an arc of the base wall", "file": "test_led_channel.3mf",
      "test": True, "plate": "LED channel test", "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down, as the base. Push the 5.0 x 2.6 strip into the channel and light it"},
+    {"name": "test_rocker_panel", "label": "Rocker panel test: the pad, opening and panel", "file": "test_rocker_panel.3mf",
+     "test": True, "plate": "Rocker panel test", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Bottom down on its foot, as the base. Push the rocker in from outside"},
 ]
 
 
 TEST_PLATES = [{"name": "Button test", "filament": {"material": "PLA", "colour": "white"},
                 "note": "One key: fit a Baby Kangaroo and a 2U Gateron stabiliser"},
                {"name": "LED channel test", "filament": {"material": "PLA", "colour": "white"},
-                "note": "Does the strip slide in, and how evenly does the cover spread its light"}]
+                "note": "Does the strip slide in, and how evenly does the cover spread its light"},
+               {"name": "Rocker panel test", "filament": {"material": "PLA", "colour": "white"},
+                "note": "Does the rocker go in and its clips hold on the 2.0 panel"}]
 
 
 def test_group(pieces):
