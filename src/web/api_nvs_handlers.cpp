@@ -119,8 +119,7 @@ void handleNVSDump(AsyncWebServerRequest *request)
         // LED Configuration (only when ENABLE_LEDS is defined)
         {NVS_LED_PIN, "int", "LED strip GPIO pin", false, 0, 39},
         {NVS_LED_COUNT, "int", "Number of LEDs", false, 1, 1000},
-        {NVS_LED_BRIGHTNESS, "int", "LED brightness", false, 1, 255},
-        {NVS_LED_REFRESH_RATE, "int", "LED refresh rate", false, 10, 120}
+        {NVS_LED_BRIGHTNESS, "int", "LED brightness", false, 1, 255}
 #endif
     };
 

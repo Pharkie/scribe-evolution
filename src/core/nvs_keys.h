@@ -58,7 +58,6 @@ constexpr const char *NVS_UNBIDDEN_PROMPT = "unbidden_prompt";
 constexpr const char *NVS_LED_PIN = "led_pin";
 constexpr const char *NVS_LED_COUNT = "led_count";
 constexpr const char *NVS_LED_BRIGHTNESS = "led_brightness";
-constexpr const char *NVS_LED_REFRESH_RATE = "led_refresh";
 
 // Memo Configuration Keys
 constexpr const char *NVS_MEMO_1 = "memo_1";
