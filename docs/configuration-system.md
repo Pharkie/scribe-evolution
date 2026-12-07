@@ -1,134 +1,62 @@
-# Configuration System
+# Configuration
 
-## Overview
+Scribe Evolution keeps its settings in two places:
 
-Scribe Evolution separates compile‑time defaults from runtime settings persisted in NVS (ESP32 Preferences).
+1. **`src/config/device_config.h`**: first-boot values you compile in.
+2. **NVS** (the ESP32's settings storage): the values the device actually uses.
+   You change them in the web interface under Settings.
 
-## Core Principle
+On boot the firmware reads every setting from NVS. A setting that is not in NVS
+yet (a new board, or after an erase) is filled from `device_config.h` and saved.
+After that, `device_config.h` is not read again for that setting: changing it
+and reflashing does nothing until the setting is erased from NVS.
 
-Defaults in `config.h` are ONLY seeds; runtime code must read from `RuntimeConfig` (loaded from NVS).
+## device_config.h
 
-## Configuration Layers
+Copy the example, then fill in what you want the board to start with:
 
-### 1) `config.h` (compile‑time defaults)
-
-- **Purpose**: Initial default values for first-time setup
-- **Usage**: Only to populate missing values in `config.json`
-- **Rule**: Application code should NEVER access these directly
-
-### 2) NVS (runtime configuration)
-
-- **Purpose**: Active configuration values
-- **Usage**: Loaded at boot via `config_loader`; updated by web UI/API
-- **Rule**: Single source of truth for user‑configurable settings
-
-## File Structure
-
-```
-src/core/
-├── config.h.example   # Defaults template (copy to config.h, gitignored)
-├── config.h           # Local copy (not tracked)
-├── config_loader.h    # Runtime configuration API
-└── config_loader.cpp  # Loads/saves NVS
+```bash
+cp src/config/device_config.h.example src/config/device_config.h
 ```
 
-## Configuration Categories
+The file is git-ignored. If it is missing, the first build copies the example
+for you, with placeholder values, and the board starts in setup mode (see the
+[Quick Start Guide](quick-start.md)).
 
-### Runtime Defaults (User-Configurable)
+| Setting | What it is |
+| --- | --- |
+| `defaultWifiSSID`, `defaultWifiPassword` | Your WiFi network (2.4 GHz) |
+| `defaultDeviceOwner` | The printer's name. Its web address becomes `http://scribe-<name>.local` |
+| `defaultTimezone` | An IANA time zone, for example `Europe/London` |
+| `defaultMqttEnabled`, `defaultMqttServer`, `defaultMqttPort`, `defaultMqttUsername`, `defaultMqttPassword` | Remote printing (see [MQTT Integration](mqtt-integration.md)) |
+| `defaultEnableUnbiddenInk`, `defaultChatgptApiToken`, `defaultAnthropicApiKey`, `defaultGoogleApiKey` | Unbidden Ink, the AI content feature, and the key for your AI provider |
+| `defaultUnbiddenInkStartHour`, `defaultUnbiddenInkEndHour`, `defaultUnbiddenInkFrequencyMinutes` | When Unbidden Ink prints, and how often |
 
-These values in `config.h` are prefixed with `default*` and seed NVS on first boot:
+You can leave every value as a placeholder and set it all from the web
+interface instead. Filling them in saves typing after a flash erase.
 
-```cpp
-// Example: WiFi settings
-static const char *defaultWifiSSID = "YOUR_WIFI_SSID";
-static const char *defaultWifiPassword = "YOUR_WIFI_PASSWORD";
+## Pins
 
-// Example: MQTT settings
-static const char *defaultMqttServer = "mqtt.example.com";
-static const int defaultMqttPort = 8883;
+Each board's default pins (printer, buttons, LEDs) come from its file in
+`src/config/boards/`. The pins in use are NVS settings, changed under
+Settings, and the web interface only offers pins that are safe on that board.
+
+## Starting again
+
+To go back to the values in `device_config.h`, erase the flash and reflash
+both images (see [Build Instructions](build-instructions.md)):
+
+```bash
+pio run -e s3-pcb-dev -t erase
 ```
 
-### Backend Constants (Fixed at Compile-time)
+## Keeping secrets out of the repo
 
-These values are NOT user‑configurable and are used directly:
+`device_config.h` holds your WiFi password and API keys and is compiled into
+the firmware. Keep it private. The release script (`npm run firmware`) builds
+from a copy with every string replaced by a placeholder, and
+`npm run config:check` tells you whether `device_config.h.example` holds a real
+value before you commit it.
 
-```cpp
-// Example: Hardware pins
-static const int defaultPrinterTxPin = BOARD_PRINTER_TX_PIN; // board default (system_constants.h), overridden by the NVS setting
-static const int statusLEDPin = 8;
-
-// Example: System limits
-static const int maxCharacters = 1000;
-static const unsigned long watchdogTimeoutSeconds = 8;
-```
-
-## Proper Usage Patterns
-
-### ✅ CORRECT – Use `RuntimeConfig` (via `config_loader`)
-
-```cpp
-const RuntimeConfig& cfg = getRuntimeConfig();
-String ssid = cfg.wifiSSID;
-String password = cfg.wifiPassword;
-String mqttServer = cfg.mqttServer;
-```
-
-### ❌ WRONG – Direct access to defaults
-
-```cpp
-// NEVER do this in application code
-String ssid = defaultWifiSSID;  // BAD!
-String password = defaultWifiPassword;  // BAD!
-```
-
-Internals: defaults are applied inside `config_loader` only when NVS keys are missing.
-
-## Configuration Flow
-
-1. On boot, `loadRuntimeConfig()` populates `RuntimeConfig` (creating missing keys with defaults).
-2. Web UI/API updates write back to NVS.
-3. Application code always reads from `RuntimeConfig`.
-
-## Special Cases
-
-### GPIO Pin Configuration
-
-- **GPIO pins**: Board defaults come from `src/config/boards/*.h` at compile time; the pins in use are runtime NVS settings, editable in the web UI and checked against the board's safe-pin list
-- **Button actions/MQTT topics/LED effects**: User‑configurable via NVS
-
-## Best Practices
-
-1. **New Configuration Values**:
-   - Add `default*` value in `config.h`
-   - Add getter/setter methods in `ConfigManager`
-   - Update web interface to allow user modification
-   - Always access via `ConfigManager` in application code
-
-2. **Constants vs Defaults**:
-   - If users should be able to change it → Make it a `default*` value
-   - If it's hardware-dependent or system critical → Make it a constant
-
-3. **Validation**:
-   - Always validate configuration values when loading from `config.json`
-   - Fall back to defaults for invalid values
-   - Log configuration issues appropriately
-
-## Testing Configuration Changes
-
-When modifying config:
-
-1. Erase NVS or remove relevant keys to test default seeding
-2. Verify UI changes persist across reboots
-3. Confirm no direct access to `default*` variables
-
-## Security Considerations
-
-- NVS contains sensitive data (WiFi passwords, API tokens)
-- Defaults in `config.h` are compiled into firmware; keep the file gitignored
-- There is no login. Config endpoints that change state use the same strict same-origin checks as every other state-changing endpoint (custom header, JSON content type, `Origin` must match `Host`, `Host` must be the device itself)
-
----
-
-**Remember**: Default values are like a template - they're only used to create
-the initial configuration file. Once `config.json` exists, it becomes the
-authoritative source for all runtime settings.
+The web interface never shows a stored password or API key. It shows whether
+one is set; leaving the field empty keeps the stored one.
