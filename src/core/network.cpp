@@ -3,6 +3,7 @@
 #include "logging.h"
 #include "config_utils.h"
 #include "config_loader.h"
+#include "system_health.h"
 #include <esp_task_wdt.h>
 #include <mdns.h>
 #include <Preferences.h>
@@ -79,6 +80,15 @@ void initializeStatusLED()
 
 void updateStatusLED()
 {
+    // Safe mode overrides the WiFi colours: something crashed the device
+    // bootLoopResetLimit times in a row (see system_health.h)
+    if (isSafeMode())
+    {
+        StatusLed::setBlink(CRGB::Magenta, 500, "Safe mode");
+        StatusLed::update();
+        return;
+    }
+
     // WS2812 RGB LED on custom PCB - color-coded status
     switch (currentWiFiMode)
     {
@@ -338,9 +348,9 @@ static void handleFallbackAPRetry()
 
     if (WiFi.status() == WL_CONNECTED)
     {
-        LOG_NOTICE("WIFI", "Saved WiFi is back: restarting to leave setup mode");
-        delay(200); // Let the log line out
-        ESP.restart();
+        // Logged by the restart task; later calls while it waits are ignored
+        scheduleRestart(0, "saved WiFi is back, leaving setup mode");
+        return;
     }
 
     if (now - apStaRetryStarted > apStaRetryTimeoutMs)

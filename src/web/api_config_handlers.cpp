@@ -13,6 +13,7 @@
 #include <utils/time_utils.h>
 #include <core/network.h>
 #include <core/mqtt_handler.h>
+#include <core/system_health.h>
 #include <content/unbidden_ink.h>
 #include <hardware/hardware_buttons.h>
 #include <leds/LedEffects.h>
@@ -639,19 +640,17 @@ void handleConfigPost(AsyncWebServerRequest *request)
         serializeJson(response, jsonResponse);
         request->send(200, "application/json", jsonResponse);
 
-        // Schedule restart after response is sent
-        delay(2000);  // Give frontend time to show overlay
-        ESP.restart();
+        // From its own task, so this handler returns and the response goes out;
+        // the delay gives the page time to show its restart overlay
+        scheduleRestart(wifiChangeRestartDelayMs, "wifi change");
         return;
     }
 
-    // Handle AP mode restart (existing logic)
+    // Saved from setup mode: restart to join the network
     if (isAPMode())
     {
-        LOG_NOTICE("WEB", "Device in AP-STA mode - rebooting to connect to new WiFi configuration");
         request->send(200);
-        delay(1000);
-        ESP.restart();
+        scheduleRestart(setupSavedRestartDelayMs, "settings saved in setup mode");
         return;
     }
 
@@ -864,16 +863,10 @@ void handleSetupPost(AsyncWebServerRequest *request)
 
     request->send(200);
 
-    // In AP-STA mode, reboot after short delay to connect to new WiFi
+    // In setup mode, restart to join the new network once the response is out
     if (isAPMode())
     {
-        LOG_NOTICE("WEB", "Device in AP-STA mode - rebooting to connect to new WiFi configuration");
-        // Use async callback instead of blocking delay
-        static WiFiEventId_t eventId = WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info)
-                                                    { ESP.restart(); }, ARDUINO_EVENT_WIFI_AP_STOP);
-
-        // Schedule restart in next loop iteration
-        WiFi.mode(WIFI_STA); // This will trigger AP stop and restart
+        scheduleRestart(setupSavedRestartDelayMs, "setup saved");
     }
 }
 

@@ -189,6 +189,15 @@ static const int stringBufferSize = 64;                                // Standa
 static const int maxWifiPasswordLength = 64;                           // Max WiFi password length
 static const int minJokeLength = 10;                                   // Minimum joke length to be considered valid
 
+// Restarts and safe mode (src/core/system_health.*)
+static const uint32_t restartPrepareMs = 500;          // eFuse rails off this long before esp_restart()
+static const uint32_t restartTaskStackBytes = 4096;    // scheduleRestart's one-shot task
+static const int bootLoopResetLimit = 3;               // Quick crashes in a row that start safe mode
+static const unsigned long bootLoopWindowMs = ScribeTime::Seconds(60); // A crash sooner than this after boot is "quick"
+static const unsigned long safeModeExitMs = ScribeTime::Minutes(10);   // Safe mode restarts normally after this long
+static const uint32_t wifiChangeRestartDelayMs = 2000;  // Settings page shows its restart overlay meanwhile
+static const uint32_t setupSavedRestartDelayMs = 1000;  // Lets the setup page's response go out
+
 // MQTT topics: scribe-evolution/print/<printer> and scribe-evolution/status/<id>
 namespace MqttTopics {
     // Base namespace
