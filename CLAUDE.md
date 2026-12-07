@@ -7,7 +7,6 @@ instructions say "Select", not "Click".
 
 The only target is the owner's custom PCB, RevA: ESP32-S3-MINI-1-N8, 8 MB
 flash, no PSRAM. Envs: `s3-pcb-dev` (debug) and `s3-pcb-prod` (release).
-Ignore the other envs in platformio.ini; they are being removed.
 
 ## Build and upload
 
