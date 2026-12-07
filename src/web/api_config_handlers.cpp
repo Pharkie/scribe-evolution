@@ -1051,13 +1051,9 @@ void handleTestChatGPT(AsyncWebServerRequest *request)
     String bearer = String("Bearer ") + token;
     String response = fetchFromAPIWithBearer(chatgptApiTestEndpoint, bearer, apiUserAgent, 6000);
 
-    JsonDocument out;
     if (response.length() > 0)
     {
-        out["success"] = true;
-        String resp;
-        serializeJson(out, resp);
-        request->send(200, "application/json", resp);
+        request->send(200);
     }
     else
     {

@@ -5,8 +5,8 @@
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
 
-// GET /api/diagnostics: chip, reset reason, temperature, uptime, heap
-// (free, largest block), flash and filesystem use
+// GET /api/diagnostics: firmware version, chip, reset reason, temperature,
+// uptime, heap (free, largest block), flash and filesystem use
 void handleDiagnostics(AsyncWebServerRequest *request);
 
 // POST /api/print-mqtt {topic, header, body}: publish to another printer
@@ -16,8 +16,8 @@ void handlePrintMQTT(AsyncWebServerRequest *request);
 // GET /api/wifi-scan (throttled by handleWiFiScanThrottled): blocks ~2 s
 void handleWiFiScan(AsyncWebServerRequest *request);
 
-// POST /api/test-wifi {ssid, password}, AP setup mode: tries to join and
-// answers {success, rssi}; blocks up to 6.5 s
+// POST /api/test-wifi {ssid, password}, AP setup mode: tries to join, then
+// leaves; blocks up to 6.5 s
 void handleTestWiFi(AsyncWebServerRequest *request);
 
 // POST /api/print-ap-details: prints the fallback AP name and password.

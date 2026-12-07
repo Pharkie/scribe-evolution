@@ -45,12 +45,11 @@ AP setup mode.
 - Anything that prints, changes state or spends AI credit is POST, never GET.
 - A POST answers 200 with an empty body, or non-200 with `{"error": "..."}`
   (`sendErrorResponse`, `sendValidationError`). GETs answer JSON.
-- Exceptions: `POST /api/content/{type}` (parameters in the query string)
-  returns `{header, body}`. Three more still send a body the frontend reads,
-  until it stops reading them: `POST /api/config` answers
-  `{restart: true, reason: "wifi_change"}` before it restarts onto a new
-  network, `/api/test-wifi` answers `{success, rssi}`, and `/api/test-chatgpt`
-  answers `{success}`. Don't add more.
+- Two exceptions, both read by the frontend: `POST /api/content/{type}`
+  (parameters in the query string) returns `{header, body}`, and
+  `POST /api/config` answers `{"restart": true, "reason": "wifi_change"}`
+  when the WiFi network changed, so the settings page can show its restart
+  overlay before the device restarts. Don't add more.
 - An unknown `/api` URL gets 404 `{"error": "Not found"}`; any other unknown
   URL gets `/404.html`. In AP setup mode every unknown URL redirects to setup.
 - Validate every input: settings through `config_field_registry.cpp`, other

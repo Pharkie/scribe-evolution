@@ -9,6 +9,7 @@
 #include <core/logging.h>
 #include <core/network.h>
 #include <core/mqtt_handler.h>
+#include <core/printer_discovery.h>
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <WiFi.h>
@@ -32,6 +33,7 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     JsonObject microcontroller = doc["microcontroller"].to<JsonObject>();
 
     // Hardware information
+    doc["firmwareVersion"] = getFirmwareVersion();
     microcontroller["chipModel"] = ESP.getChipModel();
     microcontroller["chipRevision"] = ESP.getChipRevision();
     microcontroller["cpuFrequencyMhz"] = ESP.getCpuFreqMHz();
@@ -467,13 +469,9 @@ void handleTestWiFi(AsyncWebServerRequest *request)
 
     if (connected)
     {
-        JsonDocument resp;
-        resp["success"] = true;
-        resp["rssi"] = rssi;
-        String out;
-        serializeJson(resp, out);
+        LOG_NOTICE("WEB", "WiFi test: joined '%s' at %d dBm", ssid.c_str(), rssi);
         releaseMutex();
-        request->send(200, "application/json", out);
+        request->send(200);
         return;
     }
 
@@ -501,6 +499,8 @@ void handleTestWiFi(AsyncWebServerRequest *request)
         }
     }
 
+    LOG_WARNING("WEB", "WiFi test: '%s' failed: %s (reason %d)", ssid.c_str(), message,
+                (int)lastStaDisconnectReason);
     releaseMutex();
     sendErrorResponse(request, statusCode, message);
 }
