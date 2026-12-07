@@ -91,13 +91,6 @@ bool queueContentForPrinting(const ContentActionResult &result);
 bool executeAndQueueContent(ContentActionType actionType, const String &customData = "");
 
 /**
- * @brief Convert endpoint path to content action type
- * @param endpoint The API endpoint path (e.g., "/api/joke")
- * @return ContentActionType or nullopt if endpoint not recognized
- */
-ContentActionType endpointToActionType(const String &endpoint);
-
-/**
  * @brief Convert content action type to action name string
  * @param actionType The content action type
  * @return String action name (e.g., "JOKE", "RIDDLE")

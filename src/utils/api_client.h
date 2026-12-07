@@ -137,15 +137,6 @@ inline String postToAPIWithBearer(const String &url, const String &bearerToken, 
 }
 
 /**
- * @brief Simple template replacement function
- * @param templateStr The template string with {{PLACEHOLDER}} markers
- * @param placeholder The placeholder name (without braces)
- * @param value The value to replace the placeholder with
- * @return String with placeholder replaced
- */
-String replaceTemplate(String templateStr, const String &placeholder, const String &value);
-
-/**
  * @brief Reverse a string (utility function for answer obfuscation)
  * @param str String to reverse
  * @return Reversed string

@@ -178,12 +178,6 @@ public:
     bool applyConfigChanges(JsonObject jsonObj, String& errorMsg);
 
     /**
-     * @brief Factory reset - erase all NVS data and reload defaults (thread-safe)
-     * @return true if factory reset was successful
-     */
-    bool factoryResetNVS();
-
-    /**
      * @brief Initialize NVS configuration system
      * @return true if initialization successful
      */
@@ -195,12 +189,6 @@ public:
      * @return true if NVS was initialized successfully
      */
     bool initializeNVSConfig();
-
-    /**
-     * @brief Check NVS schema version and migrate if needed
-     * @return true if schema is current or migration successful
-     */
-    bool checkAndMigrateNVSSchema();
 
     /**
      * @brief Load default configuration from config.h constants (internal use)
@@ -217,7 +205,6 @@ private:
     // Internal helpers (mutex already held by caller)
     bool loadNVSConfigInternal();
     bool saveNVSConfigInternal(const RuntimeConfig &config);
-    bool factoryResetNVSInternal();
 
     SemaphoreHandle_t mutex = nullptr;
     bool initialized = false;
@@ -252,14 +239,6 @@ inline void setRuntimeConfig(const RuntimeConfig &config) {
 }
 
 /**
- * @brief Factory reset - erase all NVS data and reload defaults (thread-safe)
- * Wrapper for ConfigManager::instance().factoryResetNVS()
- */
-inline bool factoryResetNVS() {
-    return ConfigManager::instance().factoryResetNVS();
-}
-
-/**
  * @brief Initialize NVS configuration system
  * Wrapper for ConfigManager::instance().initializeConfigSystem()
  */
@@ -273,14 +252,6 @@ inline bool initializeConfigSystem() {
  */
 inline bool initializeNVSConfig() {
     return ConfigManager::instance().initializeNVSConfig();
-}
-
-/**
- * @brief Check NVS schema version and migrate if needed
- * Wrapper for ConfigManager::instance().checkAndMigrateNVSSchema()
- */
-inline bool checkAndMigrateNVSSchema() {
-    return ConfigManager::instance().checkAndMigrateNVSSchema();
 }
 
 // ============================================================================

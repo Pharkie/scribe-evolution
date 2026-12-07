@@ -582,63 +582,6 @@ void MQTTManager::handleConnection()
     }
 }
 
-void MQTTManager::updateSubscription()
-{
-    if (!initialized)
-    {
-        LOG_ERROR("MQTT", "MQTTManager not initialized - call begin() first!");
-        return;
-    }
-
-    ManagerLock lock(mutex, "MQTT");
-    if (!lock.isLocked())
-    {
-        LOG_ERROR("MQTT", "Failed to acquire MQTT mutex!");
-        return;
-    }
-
-    esp_mqtt_client_handle_t handle = client.load();
-    if (handle == nullptr || !connected)
-    {
-        LOG_VERBOSE("MQTT", "MQTT not connected, subscription will be updated on next connection");
-        return;
-    }
-
-    String newTopic = buildLocalPrintTopic();
-    if (newTopic == subscribedPrintTopic)
-    {
-        return;
-    }
-
-    if (subscribedPrintTopic.length() > 0)
-    {
-        if (esp_mqtt_client_unsubscribe(handle, subscribedPrintTopic.c_str()) != -1)
-        {
-            LOG_NOTICE("MQTT", "Unsubscribed from old topic: %s", subscribedPrintTopic.c_str());
-        }
-        else
-        {
-            LOG_WARNING("MQTT", "Failed to unsubscribe from old topic: %s", subscribedPrintTopic.c_str());
-        }
-        subscribedPrintTopic = "";
-    }
-
-    if (newTopic.length() == 0)
-    {
-        return; // buildLocalPrintTopic() already said why
-    }
-
-    if (esp_mqtt_client_subscribe(handle, newTopic.c_str(), 0) != -1)
-    {
-        subscribedPrintTopic = newTopic;
-        LOG_NOTICE("MQTT", "Subscribed to new topic: %s", newTopic.c_str());
-    }
-    else
-    {
-        LOG_ERROR("MQTT", "Failed to subscribe to new topic: %s", newTopic.c_str());
-    }
-}
-
 bool MQTTManager::publishMessage(const String& topic, const String& header, const String& body)
 {
     if (!initialized)

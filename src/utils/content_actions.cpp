@@ -184,28 +184,6 @@ bool executeAndQueueContent(ContentActionType actionType, const String &customDa
     return queueContentForPrinting(result);
 }
 
-ContentActionType endpointToActionType(const String &endpoint)
-{
-    if (endpoint == "/api/joke")
-        return ContentActionType::JOKE;
-    if (endpoint == "/api/riddle")
-        return ContentActionType::RIDDLE;
-    if (endpoint == "/api/quote")
-        return ContentActionType::QUOTE;
-    if (endpoint == "/api/quiz")
-        return ContentActionType::QUIZ;
-    if (endpoint == "/api/news")
-        return ContentActionType::NEWS;
-    if (endpoint == "/api/poke")
-        return ContentActionType::POKE;
-    if (endpoint == "/api/user-message")
-        return ContentActionType::USER_MESSAGE;
-    if (endpoint == "/api/unbidden-ink")
-        return ContentActionType::UNBIDDEN_INK;
-
-    return ContentActionType::UNKNOWN;
-}
-
 String actionTypeToString(ContentActionType actionType)
 {
     switch (actionType)

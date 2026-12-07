@@ -66,11 +66,6 @@ String createOfflinePayload()
     return payload;
 }
 
-void setupPrinterDiscovery()
-{
-    LOG_VERBOSE("MQTT", "Printer discovery system initialized");
-}
-
 void publishPrinterStatus()
 {
     if (!MQTTManager::instance().isConnected())

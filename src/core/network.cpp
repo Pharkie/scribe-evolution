@@ -2,8 +2,6 @@
 #include "logging.h"
 #include "config_utils.h"
 #include "config_loader.h"
-#include <content/content_generators.h>
-#include <utils/content_actions.h>
 #include <esp_task_wdt.h>
 #include <ESP32Ping.h>
 #include <Preferences.h>
@@ -469,48 +467,11 @@ bool isAPMode()
     return currentWiFiMode == WIFI_MODE_AP_FALLBACK;
 }
 
-bool isAPSTAMode()
-{
-    // Currently AP-STA mode is represented by WIFI_MODE_AP_FALLBACK
-    return isAPMode();
-}
-
 void handleDNSServer()
 {
     if (currentWiFiMode == WIFI_MODE_AP_FALLBACK)
     {
         // Process DNS requests - this will redirect all domain queries to our AP IP
         dnsServer.processNextRequest();
-    }
-}
-
-// === AP Details Printing ===
-void printAPDetailsOnStartup()
-{
-    // Only print if we're actually in AP mode
-    if (currentWiFiMode != WIFI_MODE_AP_FALLBACK)
-    {
-        return;
-    }
-    
-    // Generate the AP details content using the shared function
-    String apContent = generateAPDetailsContent();
-    
-    if (apContent.length() > 0)
-    {
-        // Create a content action result and queue for printing
-        ContentActionResult result(true, "NETWORK INFO", apContent);
-        if (queueContentForPrinting(result))
-        {
-            LOG_NOTICE("NETWORK", "AP connection details queued for printing");
-        }
-        else
-        {
-            LOG_ERROR("NETWORK", "Failed to queue AP details for printing");
-        }
-    }
-    else
-    {
-        LOG_ERROR("NETWORK", "Failed to generate AP details content");
     }
 }

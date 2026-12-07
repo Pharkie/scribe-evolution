@@ -23,10 +23,3 @@ void sendRateLimitResponse(AsyncWebServerRequest* request)
     sendErrorResponse(request, 429, getRateLimitReason());
 }
 
-JsonDocument createErrorResponse(const String &errorMessage)
-{
-    JsonDocument response;
-    response["error"] = errorMessage;
-    return response;
-}
-

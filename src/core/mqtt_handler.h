@@ -60,9 +60,6 @@ public:
     /** Drive the state machine (create the client when due). Call from loop(). */
     void handleConnection();
 
-    /** Re-subscribe if the printer name (and so the print topic) changed. */
-    void updateSubscription();
-
     /** Publish a print message {header, body, sender, timestamp} to topic. */
     bool publishMessage(const String& topic, const String& header, const String& body);
 
@@ -175,14 +172,6 @@ private:
  */
 inline void handleMQTTConnection() {
     MQTTManager::instance().handleConnection();
-}
-
-/**
- * @brief Update MQTT subscription to new topic
- * Wrapper for MQTTManager::instance().updateSubscription()
- */
-inline void updateMQTTSubscription() {
-    MQTTManager::instance().updateSubscription();
 }
 
 /**

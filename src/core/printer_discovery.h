@@ -6,7 +6,6 @@
 #include <vector>
 #include "shared_types.h"
 
-void setupPrinterDiscovery();
 void handlePrinterDiscovery();
 void publishPrinterStatus();
 void onPrinterStatusMessage(const String &topic, const String &payload);

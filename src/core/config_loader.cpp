@@ -132,12 +132,6 @@ float getNVSFloat(Preferences &prefs, const char *key, float defaultValue, float
     return value;
 }
 
-// Helper function to validate and get port from NVS with fallback - ensures valid port range
-int getNVSPort(Preferences &prefs, const char *key, int defaultValue)
-{
-    return getNVSInt(prefs, key, defaultValue, 1, 65535);
-}
-
 // Public method: loadRuntimeConfig (thread-safe)
 bool ConfigManager::loadRuntimeConfig()
 {
@@ -663,27 +657,6 @@ bool ConfigManager::applyConfigChanges(JsonObject jsonObj, String& errorMsg)
     return true;
 }
 
-// Public method: factoryResetNVS (thread-safe)
-bool ConfigManager::factoryResetNVS()
-{
-    if (!initialized) {
-        LOG_ERROR("CONFIG", "ConfigManager not initialized - call begin() first!");
-        return false;
-    }
-
-    // Acquire mutex using RAII
-    ManagerLock lock(mutex, "CONFIG");
-    if (!lock.isLocked()) {
-        LOG_ERROR("CONFIG", "Failed to acquire ConfigManager mutex!");
-        return false;
-    }
-
-    bool result = factoryResetNVSInternal();
-
-    // Mutex automatically released by ManagerLock destructor
-    return result;
-}
-
 // Public method: initializeConfigSystem
 bool ConfigManager::initializeConfigSystem()
 {
@@ -713,15 +686,6 @@ bool ConfigManager::initializeNVSConfig()
     return true;
 }
 
-// Public method: checkAndMigrateNVSSchema
-bool ConfigManager::checkAndMigrateNVSSchema()
-{
-    // For now, just return true - migration logic would go here if needed
-    // This could check version numbers, migrate old key names, etc.
-    LOG_NOTICE("CONFIG", "NVS schema check complete (no migration needed)");
-    return true;
-}
-
 // ============================================================================
 // DIRECT ACCESS FUNCTIONS (NO MUTEX - READ-ONLY)
 // ============================================================================
@@ -741,36 +705,4 @@ void loadDefaultConfig()
 {
     // Call internal version directly (this is only called during initialization before mutex exists)
     ConfigManager::instance().loadDefaultConfigInternal();
-}
-
-// Internal helper: factoryResetNVSInternal (mutex already held)
-bool ConfigManager::factoryResetNVSInternal()
-{
-    LOG_NOTICE("CONFIG", "Performing factory reset - erasing all NVS data");
-
-    // Erase entire NVS partition
-    esp_err_t err = nvs_flash_erase();
-    if (err != ESP_OK)
-    {
-        LOG_ERROR("CONFIG", "Failed to erase NVS: %s", esp_err_to_name(err));
-        return false;
-    }
-
-    // Reinitialize NVS
-    err = nvs_flash_init();
-    if (err != ESP_OK)
-    {
-        LOG_ERROR("CONFIG", "Failed to reinitialize NVS after erase: %s", esp_err_to_name(err));
-        return false;
-    }
-
-    // Load defaults from config.h
-    if (!loadNVSConfigInternal())
-    {
-        LOG_ERROR("CONFIG", "Failed to load default configuration after factory reset");
-        return false;
-    }
-
-    LOG_NOTICE("CONFIG", "Factory reset completed - using defaults from config.h");
-    return true;
 }

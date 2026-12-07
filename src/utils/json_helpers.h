@@ -11,6 +11,5 @@
 
 void sendErrorResponse(AsyncWebServerRequest* request, int httpCode, const String &errorMessage);
 void sendRateLimitResponse(AsyncWebServerRequest* request);
-JsonDocument createErrorResponse(const String &errorMessage);
 
 #endif

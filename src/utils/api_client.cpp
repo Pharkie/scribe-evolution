@@ -515,13 +515,6 @@ bool APIClient::performSingleCustomHeadersPostRequest(const String &url, const S
     return false;
 }
 
-// Utility functions (not part of singleton)
-String replaceTemplate(String templateStr, const String &placeholder, const String &value) {
-    String marker = "{{" + placeholder + "}}";
-    templateStr.replace(marker, value);
-    return templateStr;
-}
-
 // Reverses by UTF-8 code point, so multi-byte letters (e, with acute accent etc.)
 // keep their bytes in order and stay valid.
 String reverseString(const String &str) {

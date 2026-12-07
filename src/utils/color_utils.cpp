@@ -42,45 +42,6 @@ CRGB hexToRgb(const String &hexColor)
     return CRGB(r, g, b);
 }
 
-CRGB rgbToRgb(int r, int g, int b)
-{
-    // Clamp values to valid range
-    r = constrain(r, 0, 255);
-    g = constrain(g, 0, 255);
-    b = constrain(b, 0, 255);
-
-    return CRGB(r, g, b);
-}
-
-bool isValidHexColor(const String &hexColor)
-{
-    String cleanHex = hexColor;
-
-    // Remove # if present
-    if (cleanHex.startsWith("#"))
-    {
-        cleanHex = cleanHex.substring(1);
-    }
-
-    // Check length
-    if (cleanHex.length() != 6)
-    {
-        return false;
-    }
-
-    // Check if all characters are valid hex
-    for (int i = 0; i < cleanHex.length(); i++)
-    {
-        char c = cleanHex.charAt(i);
-        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f')))
-        {
-            return false;
-        }
-    }
-
-    return true;
-}
-
 String rgbToHex(const CRGB &color)
 {
     char hexBuffer[8];
