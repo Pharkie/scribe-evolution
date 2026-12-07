@@ -36,7 +36,7 @@
 // What the worker does
 enum class WorkKind : uint8_t
 {
-    CONTENT,        // executeContentAction(action, customData, sender)
+    CONTENT,        // executeContentAction(action, customData)
     AI_TEST,        // check an OpenAI API key (customData) against the models endpoint
     PUBLISH,        // content already given (header, customData as body): nothing to generate
     STATUS,         // nothing to generate: deliver() builds and publishes the status

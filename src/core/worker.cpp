@@ -172,7 +172,7 @@ static JobResult runJob(const WorkJob &job)
         return {true, String(), String(), String()};
     }
 
-    ContentActionResult result = executeContentAction(job.action, job.customData, "");
+    ContentActionResult result = executeContentAction(job.action, job.customData);
     if (!result.success)
     {
         return {false, String(), String(), result.errorMessage};

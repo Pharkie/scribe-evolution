@@ -12,8 +12,7 @@
 #include <freertos/semphr.h>
 
 ContentActionResult executeContentAction(ContentActionType actionType,
-                                         const String &customData,
-                                         const String &sender)
+                                         const String &customData)
 {
 
     String content;

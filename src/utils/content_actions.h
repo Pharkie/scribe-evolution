@@ -49,12 +49,10 @@ enum class ContentActionType
  * @brief Execute a content action and return formatted result
  * @param actionType The type of content to generate
  * @param customData Optional custom data (e.g., for user messages)
- * @param sender Optional sender name (for MQTT formatting)
  * @return ContentActionResult with success status and formatted content
  */
 ContentActionResult executeContentAction(ContentActionType actionType,
-                                         const String &customData = "",
-                                         const String &sender = "");
+                                         const String &customData = "");
 
 /**
  * @brief Queue content for local printing: "header\n\nbody" on the print queue,
