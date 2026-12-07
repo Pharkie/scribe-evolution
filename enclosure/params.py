@@ -49,13 +49,27 @@ BASE_ELLIPSES = [                 # [the original]
 CAP_DOME = [                      # [the original]
     (47.5, 0.0), (46.37, 0.5), (45.3, 1.0), (44.15, 1.5), (42.88, 2.0), (41.5, 2.5),
     (39.96, 3.0), (38.19, 3.5), (36.04, 4.0), (33.19, 4.5), (31.09, 4.75), (29.0, 5.0), (27.0, 5.0)]
-# Neck: Urban Circles' "Straight Neck + Upper base" (Project Scribe.3mf object 1),
-# (z in its own frame, r). Its neck is r 9.3; ours is r 15 for the bore, so the
-# flares keep the original's curve, offset outwards by NECK_OFFSET.
-UC_FOOT_FLARE = [(-13.5, 21.22), (-11.5, 19.33), (-9.5, 17.67), (-7.5, 16.22), (-5.5, 14.95),
-                 (-3.5, 13.83), (-1.5, 12.86), (0.5, 12.02), (2.5, 11.3), (4.5, 10.7),
+# Neck: Urban Circles' "Straight Neck + Upper base" (Project Scribe.3mf object 1,
+# out/ref/stem.stl), sampled 7 Dec 2026 (stage 3) by sections of the mesh.
+# Foot flare: (z in its own frame, r), from where it is wider than our pole
+# down to the neck. Stage 3 uses it as it is: the neck is the original's r 9.3.
+UC_FOOT_FLARE = [(-20.0, 29.91), (-19.0, 28.21), (-18.0, 26.68), (-17.0, 25.28), (-16.0, 24.01),
+                 (-15.0, 22.83), (-13.5, 21.22), (-11.5, 19.33), (-9.5, 17.67), (-7.5, 16.22),
+                 (-5.5, 14.95), (-3.5, 13.83), (-1.5, 12.86), (0.5, 12.02), (2.5, 11.3), (4.5, 10.7),
                  (6.5, 10.21), (8.5, 9.83), (10.5, 9.56), (12.5, 9.39), (14.5, 9.31)]  # [the original]
-UC_HEAD_FLARE = [(105.0, 9.3), (110.0, 9.76), (115.0, 10.76), (120.0, 12.19)]  # [the original]
+# Head flare: (z, r, centre shift towards the lean). It is not round about the
+# axis: it leans with the top, its centre moving 1.4 towards the side the top
+# faces. 124 and 126 are carried on past the top plane, which cuts them.
+UC_HEAD_FLARE = [(104.0, 9.3, 0.03), (106.0, 9.33, 0.04), (108.0, 9.48, 0.13), (110.0, 9.74, 0.25),
+                 (112.0, 10.07, 0.41), (114.0, 10.47, 0.57), (116.0, 10.93, 0.75), (118.0, 11.47, 0.94),
+                 (120.0, 12.1, 1.14), (122.0, 12.85, 1.4), (124.0, 13.7, 1.65), (126.0, 14.6, 1.9)]
+                                  # [the original] to 122; 124 and 126 [scaled] on
+UC_TOP_Z = 124.97                 # [the original] the top plane's height on the axis
+HEAD_TILT = 10.0                  # [the original] the stem's angled top, fitted to the
+                                  # mesh's top face: 9.9 (area-weighted normal) to 10.3
+                                  # (plane fit), facing the head's back. The head sits
+                                  # on it, so it leans back 10 degrees and the printer's
+                                  # paper exit faces up towards the user
 UC_NECK_R = 9.3                   # [the original]
 
 # --- the button ring -------------------------------------------------------
@@ -195,14 +209,35 @@ LID_FLOOR = 2.5                   # [decision, 2-3]
 # J8 (PH 5-pin) + J9 (XH 2-pin) go to the printer; J7 (XH 3-pin) to the LEDs
 # (firmware: strip data GPIO14, strip eFuse GPIO10). A PH-5 housing is
 # 12 x 4.5 [guess from JST's drawing class]; the bore lets it through.
-CABLE_BORE = 16.0                 # [decision, 14-18] stem bore and deck hole
-STEM_D = 30.0                     # [Fusion] neck bbox +-15
+# Stage 3 (Adam: the 30 mm stem "changes the whole look"): the neck is the
+# original's 18.6, with a round bore. What passes: the printer's data (J8, PH
+# 5-pin) and power (J9, XH 2-pin) leads, each with its PCB-end housing on, one
+# at a time, biggest first, beside the LED strip lying flat on the bore's wall.
+# J7's lead never passes: it feeds the strip's start in the base. check
+# bore_passes() holds this. A slot-shaped bore was tried on paper and lost:
+# inside a round 18.6 neck a slot 13 x 5.5 leaves less room for the wires
+# beside a connector than a round 14.6 bore, which passes the PH-5 on its
+# diagonal (12.8) with 0.9 to spare.
+CABLE_BORE = 14.6                 # [decision, 14.2-15] neck bore (round) and the deck's hole
+NECK_WALL = 2.0                   # [decision, 1.6-2.4] five 0.42 lines; the neck is a
+                                  # 104 mm2 PLA tube carrying the head
+PH5_HOUSING = (12.0, 4.5)         # [guess, JST PH drawing class] J8's housing, w x d
+XH2_HOUSING = (7.4, 5.75)         # [guess, JST XH drawing class] J9's housing, w x d
+CONNECTOR_CLEAR = 0.3             # [decision] round a housing as it is pulled through
+WIRE_OD = 1.1                     # [guess] a 26 AWG lead's insulation
+STEM_D = CABLE_BORE + 2 * NECK_WALL  # DERIVED 18.6 = the original's (UC_NECK_R 9.3)
 STEM_TOP_Z = 129.6                # [Fusion] neck reaches z 129.6
 STEM_SPIGOT_L = 10.0              # [decision, 8-14] push-in length at each end
 STEM_KEY_W = 4.0                  # [decision, 3-5] key, so neither joint twists the strip
 NECK_R = STEM_D / 2               # ours, r 15
 NECK_OFFSET = NECK_R - UC_NECK_R  # DERIVED 5.7: the original's flares, moved out
-SPIGOT_R = 13.0                   # [decision] spigot at each stem joint (bore r 8 inside)
+SPIGOT_R = 10.8                   # [decision, 10.5-11.5] spigot at each stem joint (stage 3:
+                                  # was 13, wider than the slim stem's top): bore 7.3
+                                  # inside, 1.3 wall behind each snap arm's slit
+SNAP_ANGLES = (90.0, 270.0)       # [decision] the arms front and back, across the head's
+                                  # lean, so their 45 degree undersides stay at 44 when the
+                                  # top spigot leans 10 (at 0 and 180 they would be 35)
+KEY_ANGLE = 0.0                   # [decision] the key, between the arms
 SLEEVE_WALL = 3.0                 # [decision, 2.5-4] the socket round a spigot
 SLEEVE_BOT_MIN = 1.0              # sleeve bottom above the tallest connector near it
 # Moulded snaps (the guide's pattern): two curved arms in each spigot's wall,

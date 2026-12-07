@@ -22,7 +22,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from build123d import (Axis, Box, Color, Compound, Cylinder, Ellipse, Location, Part, Plane,
+from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, Location, Part, Plane,
                        Polyline, Pos, Rot, Spline, Line, Wire, export_gltf, export_stl,
                        fillet, import_step, import_stl, loft, make_face, revolve, Mesher, extrude,
                        Cone)
@@ -79,6 +79,8 @@ BOARD_Z = P.LID_FLOOR + P.BOSS_H                  # board underside
 BOARD_TOP = BOARD_Z + P.PCB_T
 HEAD_Z0 = P.STEM_TOP_Z                            # where the neck meets the head
 WALL = P.LED_COVER                                # the base wall everywhere but the band
+# the head's lean: about x through the stem's top on the axis, +z towards -y (the back)
+TILT = Pos(0, 0, HEAD_Z0) * Rot(P.HEAD_TILT, 0, 0) * Pos(0, 0, -HEAD_Z0)
 LED_W_THICK = P.LED_COVER + P.LED_STRIP_T + P.LED_CHANNEL_FIT + 1.2   # with the band's lip
 POCKET_D = P.MX_TOP_HOUSING[1] - (P.CAP_SEAT - P.REST_GAP) + P.POCKET_TOP_CLEAR
 
@@ -146,9 +148,10 @@ def ref_pcb():
 
 
 def head_box():
-    """The head's centre and size in the assembly frame."""
+    """The head's centre and size before it is tilted (TILT): its floor on
+    the stem's top plane at the axis."""
     w, d, h = P.HEAD_BOX
-    return (0.0, 0.0, HEAD_Z0 - 3.0 + h / 2), (w, d, h)
+    return (0.0, 0.0, HEAD_Z0 + h / 2), (w, d, h)
 
 
 def ref_printer():
@@ -157,7 +160,7 @@ def ref_printer():
     bw, bl = P.PRN_OPENING
     body = Box(bw - 0.4, P.PRN_DEPTH, bl - 0.4).moved(Pos(0, front - P.PRN_PANEL_T - P.PRN_DEPTH / 2 + P.PRN_PANEL_T, cz))
     bezel = Box(P.PRN_BODY[0], 2.0, P.PRN_BODY[1]).moved(Pos(0, front + 1.0, cz))
-    return named(body + bezel, "Ref printer CSN-A4L", "printer")
+    return named((body + bezel).moved(TILT), "Ref printer CSN-A4L", "printer")
 
 
 # ---------------------------------------------------------------- the base
@@ -287,9 +290,9 @@ def spigot(z0, length, name_fit=0.0):
     sideways along its layers. A hook at the tip clicks into a groove."""
     r = P.SPIGOT_R
     s = Cylinder(r, length).moved(Pos(0, 0, z0 + length / 2))
-    s += Box(P.STEM_KEY_W, 1.2, length).moved(Pos(0, r + 0.4, z0 + length / 2))       # the key (+y)
+    s += Box(P.STEM_KEY_W, 1.2, length).moved(Pos(0, r + 0.4, z0 + length / 2)).moved(Rot(0, 0, P.KEY_ANGLE - 90))  # the key
     top = z0 + length
-    for side in (0, 180):
+    for side in P.SNAP_ANGLES:
         arc = P.SNAP_ARC / r                       # radians
         a0 = math.radians(side) - arc / 2
         # slit behind the arm (vertical walls: 0.6), and the end gap (1.0)
@@ -329,12 +332,44 @@ def socket_cut(z0, length):
     r = P.SPIGOT_R + P.FIT
     c = Cylinder(r, length + 0.5).moved(Pos(0, 0, z0 + (length + 0.5) / 2 - 0.01))
     c += Cone(r, P.CABLE_BORE / 2, r - P.CABLE_BORE / 2).moved(Pos(0, 0, z0 + length + 0.5 + (r - P.CABLE_BORE / 2) / 2 - 0.01))
-    c += Box(P.STEM_KEY_W + 2 * P.FIT, 1.2 + P.FIT + 0.4, length + 0.5).moved(Pos(0, r + 0.6, z0 + (length + 0.5) / 2 - 0.01))
+    c += Box(P.STEM_KEY_W + 2 * P.FIT, 1.2 + P.FIT + 0.4, length + 0.5).moved(Pos(0, r + 0.6, z0 + (length + 0.5) / 2 - 0.01)).moved(Rot(0, 0, P.KEY_ANGLE - 90))
     top = z0 + length
     # groove: square floor (holds), 45 degree roof (prints)
-    g = Cylinder(r + P.SNAP_HOOK + 0.2, 1.8).moved(Pos(0, 0, top - 1.2 - 0.8 - 0.1 + 0.9))
-    g += Cone(r + P.SNAP_HOOK + 0.2, r, P.SNAP_HOOK + 0.2).moved(Pos(0, 0, top - 2.1 + 1.8 + (P.SNAP_HOOK + 0.2) / 2))
+    # (stage 3: the floor was 0.7 above the hook's underside, so the spigot
+    # could never seat; now 0.1 below it. The hook spans top - 2.8 to top - 1.2)
+    g_lo = top - 2.8 - 0.1
+    g = Cylinder(r + P.SNAP_HOOK + 0.2, 1.8).moved(Pos(0, 0, g_lo + 0.9))
+    g += Cone(r + P.SNAP_HOOK + 0.2, r, P.SNAP_HOOK + 0.2).moved(Pos(0, 0, g_lo + 1.8 + (P.SNAP_HOOK + 0.2) / 2))
     return c + g
+
+
+def bundle_d(n):
+    """A loose bundle of n leads, as one round: WIRE_OD x sqrt(n) x 1.15."""
+    return P.WIRE_OD * math.sqrt(n) * 1.15 if n else 0.0
+
+
+def bore_passes():
+    """The housings go through the round bore one at a time, biggest first
+    (J8's PH-5, then J9's XH-2), each pressed against the wall, beside the LED
+    strip flat on the far wall and the leads already through. A housing w x d
+    sits with its far edge on the chord where it is w wide; what is left of
+    the bore past it must take the strip and the bundle."""
+    R = P.CABLE_BORE / 2
+    c = P.CONNECTOR_CLEAR
+    out = []
+    already = 0
+    for what, (w, d), n in (("J8's PH-5 housing", P.PH5_HOUSING, 5), ("J9's XH-2 housing", P.XH2_HOUSING, 2)):
+        half = w / 2 + c
+        if half >= R:
+            out.append((what, False, f"{what}: {w} wide, the bore is {P.CABLE_BORE}"))
+            continue
+        chord = math.sqrt(R * R - half * half)
+        left = R + chord - d - c
+        need = P.LED_STRIP_T + bundle_d(already)
+        out.append((what, left >= need, f"bore {P.CABLE_BORE}: {what} passes with {left:.2f} left beside it, "
+                                         f"the strip and {already} leads need {need:.2f}"))
+        already += n
+    return out
 
 
 def snap_strain():
@@ -444,34 +479,44 @@ def caps(press=0.0):
 
 # ---------------------------------------------------------------- the stem
 def stem_profile_pts():
-    """(r, z) up the outside: the pole, the original's foot flare, the neck,
-    the original's head flare; each flare offset out by NECK_OFFSET."""
-    off = P.NECK_OFFSET
-    foot = [(r + off, z) for z, r in P.UC_FOOT_FLARE]
-    # where the original's flare is as wide as the pole: start there
+    """(r, z) up the outside: the pole, then the original's foot flare from
+    where it is as wide as the pole down to its neck, r 9.3 [the original]."""
+    foot = [(r, z) for z, r in P.UC_FOOT_FLARE]
     z_start = None
     for (r0, z0), (r1, z1) in zip(foot, foot[1:]):
         if r1 <= P.POLE_R <= r0:
             z_start = z0 + (P.POLE_R - r0) / (r1 - r0) * (z1 - z0)
-    flare = [(P.POLE_R, POLE_TOP)] + [(r, POLE_TOP + z - z_start) for r, z in foot if z > z_start]
-    hz = P.UC_HEAD_FLARE
-    head = [(r + off, HEAD_Z0 - (hz[-1][0] - z)) for z, r in hz]
-    return flare, head
+    return [(P.POLE_R, POLE_TOP)] + [(r, POLE_TOP + z - z_start) for r, z in foot if z > z_start]
+
+
+def head_flare_z(z_uc):
+    """The original's head flare height z_uc in the assembly: its top plane
+    meets the axis at HEAD_Z0."""
+    return HEAD_Z0 - (P.UC_TOP_Z - z_uc)
 
 
 def stem():
-    flare, head = stem_profile_pts()
-    r_in = P.CABLE_BORE / 2
-    edges = [Line((r_in, 0, PLATE_TOP), (P.POLE_R, 0, PLATE_TOP)),
+    """The slim stem (stage 3): the pole, the original's foot flare down to
+    its r 9.3 neck, the neck, and the original's head flare, which leans with
+    the top: a loft of its sections, each centre moved towards the back.
+    Cut on top by the tilted plane (HEAD_TILT, facing the back), with the
+    keyed snap spigot standing square to it."""
+    flare = stem_profile_pts()
+    r_n = P.STEM_D / 2
+    z_neck_top = head_flare_z(P.UC_HEAD_FLARE[0][0]) + 2.0
+    edges = [Line((0, 0, PLATE_TOP), (P.POLE_R, 0, PLATE_TOP)),
              Line((P.POLE_R, 0, PLATE_TOP), (P.POLE_R, 0, POLE_TOP)),
              Spline(*[(r, 0, z) for r, z in flare]),
-             Line((flare[-1][0], 0, flare[-1][1]), (head[0][0], 0, head[0][1])),
-             Spline(*[(r, 0, z) for r, z in head]),
-             Line((head[-1][0], 0, HEAD_Z0), (r_in, 0, HEAD_Z0)),
-             Line((r_in, 0, HEAD_Z0), (r_in, 0, PLATE_TOP))]
+             Line((flare[-1][0], 0, flare[-1][1]), (r_n, 0, z_neck_top)),
+             Line((r_n, 0, z_neck_top), (0, 0, z_neck_top)),
+             Line((0, 0, z_neck_top), (0, 0, PLATE_TOP))]
     s = revolve(make_face(Wire(edges)), Axis.Z, 360)
+    secs = [Pos(0, -c, head_flare_z(z)) * Circle(r) for z, r, c in P.UC_HEAD_FLARE]
+    s += loft(secs, ruled=False)
+    s &= Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
+    s -= Cylinder(P.CABLE_BORE / 2, 400).moved(Pos(0, 0, 150))
     s -= socket_cut(PLATE_TOP, P.STEM_SPIGOT_L)
-    s += spigot(HEAD_Z0, P.STEM_SPIGOT_L)
+    s += spigot(HEAD_Z0, P.STEM_SPIGOT_L).moved(TILT)
     return [named(s, "Stem", "white")]
 
 
@@ -488,12 +533,10 @@ def head():
     # thin the front to the printer's latch gap round the opening
     shell -= Box(ow + 10, t - P.PRN_PANEL_T + 0.01, oh + 10).moved(Pos(0, front - t + (t - P.PRN_PANEL_T) / 2 - 0.005, cz))
     # sleeve for the stem's top spigot
-    z_b = cz - h / 2
     sl = Cylinder(P.SPIGOT_R + P.FIT + P.SLEEVE_WALL, P.STEM_SPIGOT_L + 2).moved(Pos(0, 0, HEAD_Z0 + (P.STEM_SPIGOT_L + 2) / 2))
     shell += sl & inner.moved(Pos(0, 0, 0))
-    shell -= Cylinder(P.SPIGOT_R + P.FIT, HEAD_Z0 - z_b + 1).moved(Pos(0, 0, (HEAD_Z0 + z_b) / 2 - 0.5))
     shell -= socket_cut(HEAD_Z0, P.STEM_SPIGOT_L)
-    return [named(shell, "Head shell (block-out)", "white")]
+    return [named(shell.moved(TILT), "Head shell (block-out)", "white")]
 
 
 def led_path():
@@ -502,12 +545,14 @@ def led_path():
     lo = P.LED_BAND_Z[0]
     strip = ell_loft([lo, lo + P.LED_STRIP_W], WALL + 0.2) - ell_loft([lo - 1, lo + P.LED_STRIP_W + 1], WALL + 0.2 + P.LED_STRIP_T)
     strip -= port_sector()
+    y_r = math.sqrt((P.CABLE_BORE / 2) ** 2 - (P.LED_STRIP_W / 2) ** 2) - 0.8 - 0.1
     riser = Box(P.LED_STRIP_W, 1.6, HEAD_Z0 + 12 - PLATE_BOT).moved(
-        Pos(0, -(P.CABLE_BORE / 2 - 1.0), (HEAD_Z0 + 12 + PLATE_BOT) / 2))
+        Pos(0, -y_r, (HEAD_Z0 + 12 + PLATE_BOT) / 2))
     (cx, cy, cz), (w, d, h) = head_box()
     y_loop = cy + d / 2 - P.PRN_DEPTH - 12
     loop = Box(w - 2 * WALL, P.LED_STRIP_W, h - 2 * WALL).moved(Pos(cx, y_loop, cz)) - \
         Box(w - 2 * WALL - 2 * P.LED_STRIP_T, P.LED_STRIP_W + 2, h - 2 * WALL - 2 * P.LED_STRIP_T).moved(Pos(cx, y_loop, cz))
+    loop = loop.moved(TILT)
     return [named(strip, "LED strip base channel", "led"), named(riser, "LED strip up the stem", "led"),
             named(loop, "LED strip head loop (behind the printer)", "led")]
 
@@ -574,10 +619,21 @@ def checks(fast=False):
     notes.append(f"thinnest cap roof: over the pocket's outer corner (r {r_po:.1f}) {roof:.2f}")
     if roof < P.CAP_ROOF:
         fails.append(f"cap roof over the pocket's outer corner is {roof:.2f}, need {P.CAP_ROOF}")
+    for what, ok, note in bore_passes():
+        notes.append(note)
+        if not ok:
+            fails.append(f"the stem's bore does not pass {what}")
     s = snap_strain()
     notes.append(f"snap strain going in {100 * s:.2f}% (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
     if s > P.SNAP_STRAIN_MAX:
         fails.append(f"snap strain {s:.4f} over {P.SNAP_STRAIN_MAX}")
+    # each spigot seats in its socket: nothing of one inside the other
+    # (stage 2's hooks sat 0.7 below their groove; seen to fail before the fix)
+    st = stem()[0]
+    for other, what in ((head()[0], "the head"), (plate()[0], "the switch plate")):
+        v = vol(st & other)
+        if v > 0.01:
+            fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
     if fast:
         return fails, notes
     # each cap clears its neighbours and the pole all through its travel
@@ -753,8 +809,11 @@ def assembly(press=0.0, test_pieces=None):
         if kids:
             groups.append(Compound(children=kids, label=name))
     (cx, cy, cz), (w, d, h) = head_box()
-    grp("References", [ref_mesh("Ref stem (Urban Circles)", "stem.stl"),
-                       ref_mesh("Ref head (Urban Circles)", "head.stl"), ref_printer()])
+    # the UC stem turned to face as ours, its top plane on ours; the UC head
+    # (refs.py stands it 3 below HEAD_Z0) on the plane and tilted as ours
+    grp("References", [ref_mesh("Ref stem (Urban Circles)", "stem.stl",
+                                Pos(0, 0, HEAD_Z0 - P.UC_TOP_Z) * Rot(0, 0, 180)),
+                       ref_mesh("Ref head (Urban Circles)", "head.stl", TILT * Pos(0, 0, 3.0)), ref_printer()])
     grp("PCB RevA", ref_pcb())
     grp("Base", base() + lid() + plate() + [rocker_dummy()])
     sd = switch_dummies()
