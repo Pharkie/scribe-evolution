@@ -20,7 +20,6 @@ const bundles = {
   "page-settings-leds": "src/js-source/pages/settings-leds.js",
   "page-settings-unbidden-ink": "src/js-source/pages/settings-unbidden-ink.js",
   "page-diagnostics-overview": "src/js-source/pages/diagnostics-overview.js",
-  "page-404": "src/js-source/pages/404.js",
 };
 
 async function buildAll(minify) {
