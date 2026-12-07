@@ -78,7 +78,7 @@ bridge_tls_version tlsv1.2
 # Topic routing
 # Syntax: topic <pattern> <direction> <qos> [local_prefix] [remote_prefix]
 # direction: in (remote→local), out (local→remote), both (bidirectional)
-topic scribe/# both 0
+topic scribe-evolution/# both 0
 ```
 
 > ⚠️ **About `cleansession`:**
@@ -357,7 +357,7 @@ Send a test message from your Scribe printer to verify end-to-end connectivity.
 Log into HiveMQ Cloud console and check for:
 
 - Active bridge connection from your HA broker
-- Messages appearing in the `scribe/#` topic
+- Messages appearing in the `scribe-evolution/#` topic
 
 Press `Ctrl+C` to exit log view.
 
@@ -389,7 +389,7 @@ Restart Home Assistant.
 
 1. In Home Assistant, go to **Settings** → **Devices & Services** → **MQTT** → **Configure**
 2. Select **Listen to a topic**
-3. Enter topic: `scribe/#`
+3. Enter topic: `scribe-evolution/#`
 4. Select **Start listening**
 5. Publish a test message to your HiveMQ broker:
    ```json
@@ -404,7 +404,7 @@ Restart Home Assistant.
 ### Test Home Assistant → HiveMQ
 
 1. On the same screen, select **Publish a packet**
-2. Topic: `scribe/inbox`
+2. Topic: `scribe-evolution/print/my-printer`
 3. Payload:
    ```json
    {
@@ -433,7 +433,7 @@ automation:
     action:
       - service: mqtt.publish
         data:
-          topic: "scribe-evolution/print/YourPrinterName"
+          topic: "scribe-evolution/print/my-printer"
           payload: >
             {
               "header": "GOOD MORNING",
@@ -447,7 +447,7 @@ automation:
 Manually publish to your Scribe topic using **Developer Tools** → **Actions**:
 
 1. Type "mqtt" in search bar and choose "Publish" action
-2. Set topic: `scribe-evolution/print/Krists`
+2. Set topic: `scribe-evolution/print/my-printer`
 3. Tick **Payload** then paste:
    ```json
    {

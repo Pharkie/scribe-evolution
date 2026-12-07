@@ -18,7 +18,7 @@ Development Workflow:
 
 1. Start mock server: `npm start` (from mock-server/ directory)
 2. Access at http://localhost:3001/
-3. Make frontend changes in /src/data/
+3. Make frontend changes in src/web-static/, src/js-source/ and src/css-source/, then run `npm run build` (the mock server serves the built data/ folder)
 4. Test against mock API
 5. When ready, build and deploy to ESP32
    </paved_path>

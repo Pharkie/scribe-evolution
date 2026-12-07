@@ -19,7 +19,7 @@ Compile-time board selection with runtime validation.
 
 ### ESP32-C3-mini (Standard Development Board)
 
-- **File**: `board_esp32c3_mini.h`
+- **File**: `esp32c3_mini.h`
 - **Build Flag**: `-DBOARD_ESP32C3_MINI`
 - **GPIO Range**: 0-21 (22 pins)
 - **Default Printer TX**: GPIO 21 (UART1)
@@ -31,7 +31,7 @@ Compile-time board selection with runtime validation.
 
 ### ESP32-S3-mini (Standard Development Board)
 
-- **File**: `board_esp32s3_mini.h`
+- **File**: `esp32s3_mini.h`
 - **Build Flag**: `-DBOARD_ESP32S3_MINI`
 - **GPIO Range**: 0-48 (49 pins)
 - **Default Printer**: TX=GPIO 44, RX=-1 (disabled), DTR=-1 (disabled) (UART1)
@@ -43,7 +43,7 @@ Compile-time board selection with runtime validation.
 
 ### ESP32-S3-custom-PCB (Custom PCB with eFuse Protection)
 
-- **File**: `board_esp32s3_custom_pcb.h`
+- **File**: `esp32s3_custom_pcb.h`
 - **Build Flag**: `-DBOARD_ESP32S3_CUSTOM_PCB`
 - **Base**: Extends ESP32-S3-mini
 - **Default Printer**: TX=GPIO 43, RX=GPIO 44, DTR=GPIO 15 (bidirectional UART with flow control)
@@ -59,7 +59,7 @@ Compile-time board selection with runtime validation.
 ### Board Selection Flow
 
 1. PlatformIO sets board flag in `build_flags` (e.g., `-DBOARD_ESP32C3_MINI`)
-2. `board_config.h` detects flag and includes correct board header
+2. `board_pins.h` detects flag and includes correct board header
 3. Compile-time macros provide board-specific defaults
 4. Runtime functions validate against hardware
 
@@ -264,7 +264,7 @@ Add detection to `board_pins.h`:
 Create environment in `platformio.ini`:
 
 ```ini
-[env:yourboard-prod]
+[env:<your-new-env>]
 platform = ...
 board = ...
 build_flags =
@@ -277,7 +277,7 @@ build_flags =
 ### Step 4: Test
 
 ```bash
-pio run -e yourboard-prod
+pio run -e <your-new-env>
 ```
 
 ## GPIO Safety Classification
@@ -343,7 +343,7 @@ The board system is designed for easy expansion:
 **Variants of Existing Boards**:
 
 - Create new header that `#include`s base board
-- Override only what changes (see `board_esp32s3_custom_pcb.h`)
+- Override only what changes (see `esp32s3_custom_pcb.h`)
 
 **Completely New Boards**:
 

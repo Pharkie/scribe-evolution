@@ -27,29 +27,30 @@ Scribe Evolution supports two ESP32-S3 configurations:
 
 ## Partition Layout
 
-The 8MB flash is partitioned as follows:
+The PCB (8MB flash) uses `partitions_8mb_ota.csv`:
 
 ```
-Offset    Size      Name        Type      Purpose
-0x9000    20KB      nvs         data/nvs  Configuration storage
-0xe000    8KB       otadata     data/ota  OTA boot selector
-0x10000   2.5MB     factory     app       Main firmware (64KB aligned)
-0x290000  2.5MB     ota_0       app       OTA update partition (64KB aligned)
-0x510000  ~3MB      littlefs    data      Web assets and files
+Offset     Size      Name      Type       Purpose
+0x9000     32KB      nvs       data/nvs   Configuration storage
+0x11000    8KB       otadata   data/ota   OTA boot selector
+0x20000    2.5MB     app0      app/ota_0  Firmware
+0x2A0000   2.5MB     app1      app/ota_1  Second slot (unused: no OTA code yet)
+0x520000   2.9MB     littlefs  data/spiffs  Web assets and files
 ```
+
+The 4MB S3 mini uses `partitions_4mb_no_ota.csv` (app at `0x20000`, 1.94MB; filesystem at `0x210000`, 1.94MB). The CSV files in the project root are the source of truth.
 
 ### Important Alignment Requirements
 
-**ESP32-S3 requires app partitions to be 64KB (0x10000) aligned.**
-
-The factory partition starts at `0x10000` instead of `0x12000` (which would cause a build error). This is different from ESP32-C3 which is more flexible with alignment.
+**App partitions must be 64KB (0x10000) aligned.** With a 32KB NVS and the OTA data partition in front, the first aligned address is `0x20000`, so that is where the app starts (not `0x10000`).
 
 ## Build Environments
 
 ### Production Build
 
 ```bash
-pio run -e s3-4mb-prod
+pio run -e s3-pcb-prod      # the custom PCB
+pio run -e s3-4mb-prod      # the 4MB S3 mini
 ```
 
 - Optimized size (`-Os`)
@@ -108,17 +109,17 @@ The S3 has significantly more RAM than the C3 (327KB vs 400KB), providing headro
 
 ## Key Differences from ESP32-C3
 
-| Feature           | ESP32-C3   | ESP32-S3 Mini      |
-| ----------------- | ---------- | ------------------ |
-| Flash Size        | 4MB        | 8MB                |
-| OTA Support       | No         | Yes                |
-| App Partition     | 2MB        | 2.5MB (x2 for OTA) |
-| Filesystem        | ~2MB       | ~3MB               |
-| Bootloader Offset | 0x0000     | 0x0000             |
-| App Alignment     | Flexible   | 64KB required      |
-| Upload Speed      | 460800     | 921600             |
-| Cores             | 1 (RISC-V) | 2 (Xtensa LX7)     |
-| RAM               | 400KB      | 327KB              |
+| Feature           | ESP32-C3   | ESP32-S3 Mini       |
+| ----------------- | ---------- | ------------------- |
+| Flash Size        | 4MB        | 8MB                 |
+| OTA Support       | No         | Table only, no code |
+| App Partition     | 1.94MB     | 2.5MB (x2 for OTA)  |
+| Filesystem        | ~1.94MB    | ~2.9MB              |
+| Bootloader Offset | 0x0000     | 0x0000              |
+| App Alignment     | Flexible   | 64KB required       |
+| Upload Speed      | 460800     | 921600              |
+| Cores             | 1 (RISC-V) | 2 (Xtensa LX7)      |
+| RAM               | 400KB      | 327KB               |
 
 ## OTA Support (Future)
 

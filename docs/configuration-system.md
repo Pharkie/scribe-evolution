@@ -40,8 +40,8 @@ These values in `config.h` are prefixed with `default*` and seed NVS on first bo
 
 ```cpp
 // Example: WiFi settings
-static const char *defaultWifiSSID = "MooseCave";
-static const char *defaultWifiPassword = "password123";
+static const char *defaultWifiSSID = "YOUR_WIFI_SSID";
+static const char *defaultWifiPassword = "YOUR_WIFI_PASSWORD";
 
 // Example: MQTT settings
 static const char *defaultMqttServer = "mqtt.example.com";
@@ -54,7 +54,7 @@ These values are NOT user‑configurable and are used directly:
 
 ```cpp
 // Example: Hardware pins
-static const int TX_PIN = 21;
+static const int defaultPrinterTxPin = BOARD_PRINTER_TX_PIN; // board default (system_constants.h), overridden by the NVS setting
 static const int statusLEDPin = 8;
 
 // Example: System limits
@@ -85,7 +85,7 @@ Internals: defaults are applied inside `config_loader` only when NVS keys are mi
 
 ## Configuration Flow
 
-1. On boot, `loadNVSConfig()` populates `RuntimeConfig` (creating missing keys with defaults).
+1. On boot, `loadRuntimeConfig()` populates `RuntimeConfig` (creating missing keys with defaults).
 2. Web UI/API updates write back to NVS.
 3. Application code always reads from `RuntimeConfig`.
 
@@ -93,7 +93,7 @@ Internals: defaults are applied inside `config_loader` only when NVS keys are mi
 
 ### GPIO Pin Configuration
 
-- **GPIO pins**: Fixed at compile‑time (hardware‑dependent constants)
+- **GPIO pins**: Board defaults come from `src/config/boards/*.h` at compile time; the pins in use are runtime NVS settings, editable in the web UI and checked against the board's safe-pin list
 - **Button actions/MQTT topics/LED effects**: User‑configurable via NVS
 
 ## Best Practices
@@ -125,7 +125,7 @@ When modifying config:
 
 - NVS contains sensitive data (WiFi passwords, API tokens)
 - Defaults in `config.h` are compiled into firmware; keep the file gitignored
-- All config endpoints require authentication (STA mode) and CSRF for POST
+- There is no login. Config endpoints that change state use the same strict same-origin checks as every other state-changing endpoint (custom header, JSON content type, `Origin` must match `Host`, `Host` must be the device itself)
 
 ---
 

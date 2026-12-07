@@ -6,9 +6,9 @@ This document covers the hardware requirements, wiring, and assembly for the Scr
 
 Scribe Evolution supports multiple ESP32 variants:
 
-- **ESP32-C3** - Main supported board, compact and cost-effective (4MB flash)
-- **ESP32-S3 Mini** - Enhanced variant with more flash (8MB), OTA support capability, and more processing power
-- **Lolin32 Lite** - Original ESP32 board (4MB flash)
+- **Scribe Evolution custom PCB (RevA)** - ESP32-S3-MINI-1-N8, 8MB flash, no PSRAM, with eFuse-protected printer and LED power. This is the main supported board (`s3-pcb-dev`, `s3-pcb-prod`).
+- **ESP32-S3 Mini** - Dev board with 4MB flash and 2MB PSRAM (`s3-4mb-*`)
+- **ESP32-C3 Mini** - 4MB flash, LEDs off because FastLED crashes on the C3 (`c3-4mb-*`)
 
 ### Basics
 
@@ -105,7 +105,7 @@ Unused wires can be removed from the connector to reduce clutter and confusion.
 ├── VCC → Printer Power VH
 ├── GND → Common Ground Rail
 │
-ESP32 (C3/S3/Lolin32)
+ESP32 (C3/S3 dev boards; the PCB has this wiring built in)
 ├── GND → Common Ground Rail
 ├── 5V ← Power Supply
 ├── GPIO21 (default; configurable) → Printer TTL RX

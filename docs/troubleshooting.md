@@ -182,7 +182,7 @@ Power Supply 5V → Printer POWER VH
 - **Flash Issues**: Storage may be full or corrupted
 - **Validation Errors**: Check for input validation failures
 - **Network Issues**: Settings requests may be timing out
-- **Auth/CSRF**: If POST fails with 403, ensure the UI was loaded from `/` (session cookie set). The UI sends a CSRF token automatically in headers.
+- **Same-origin check**: If a POST fails with 403, the request was refused for a wrong `Origin`, a `Host` that is not the device, a missing custom header, or a wrong content type. Use the web UI from the device's own address (for example `http://scribe-name.local/`), not through a proxy or another hostname. There is no login or cookie to refresh.
 
 ### Content Generation Issues
 

@@ -1,5 +1,7 @@
 # MQTT Topic Consolidation & Restructuring Plan
 
+> **Historical.** This is the plan, not the reference. The topics the firmware really uses are `scribe-evolution/print/<name>` (name in lower case) and `scribe-evolution/status/<id>`, defined in `src/config/system_constants.h` (`MqttTopics`). Any `scribe/{name}/print` form below was not shipped.
+
 **Status:** ✅ COMPLETED - Implemented October 21, 2025
 **Date:** October 19, 2025 (Planned) | October 21, 2025 (Implemented)
 **Breaking Change:** ⚠️ YES - All existing MQTT subscriptions will break

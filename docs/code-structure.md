@@ -1,6 +1,6 @@
 # Code Structure Overview
 
-Current layout and responsibilities for the Scribe Evolution ESP32‑C3 Thermal Printer codebase.
+Current layout and responsibilities for the Scribe Evolution thermal printer codebase (ESP32‑S3 PCB first, C3 and S3-mini also supported).
 
 ## Table of Contents
 
@@ -54,6 +54,7 @@ docs/                        # Documentation
 ## Web Assets (source → output)
 
 - Source directories
+  - `src/web-static/` (HTML, images, fonts, manifest: copied to `data/`)
   - `src/css-source/` (Tailwind input)
   - `src/js-source/` (ES modules: api, stores, pages)
 - Build output (served by firmware)
@@ -125,13 +126,13 @@ The web layer provides the HTTP interface and web-based control panel.
 - **`api_handlers.h`** & **`api_handlers.cpp`**: API endpoints for content
   generation
 - **`validation.{h,cpp}`**: Input validation and rate limiting
-- **`auth_middleware.{h,cpp}`**: Session cookie auth, CSRF for POST, public path rules
+- **Request guard** (same-origin checks): see `src/web/CLAUDE.md` for the file and header name
 
 ### Notes
 
 - AP mode (setup): captive portal, setup endpoints are public.
-- STA mode: all `/api/*` endpoints require session auth (including `/api/routes` and `/api/timezones`).
-- CSRF protection required on POST/PUT/DELETE (client sends `X-CSRF-Token`, cookie provided on index).
+- There is no login and there are no sessions or cookies: anyone on the home network can use the device.
+- The defence is strict same-origin checking. A request that changes state, prints or spends AI credit must carry the UI's custom header (and a JSON content type where it has a body). A request whose `Origin` does not match its `Host` is refused, and the `Host` must be the device's own name or address (DNS-rebinding defence). There is no wildcard CORS.
 
 ## Content System
 
