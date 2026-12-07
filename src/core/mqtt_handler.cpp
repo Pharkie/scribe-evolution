@@ -528,9 +528,28 @@ void MQTTManager::handleConnection()
             return;
         }
 
-        // What the last settings save asked for, applied here with the lock
-        // held and the settings current (safe mode never posts a request)
-        int request = pendingRequest.exchange(REQUEST_NONE);
+        // What the last settings save asked for (safe mode never posts one).
+        // loop() opens its ConfigScope before this pass runs, so a save that
+        // published its settings and posted after that would be applied
+        // against the pass's old snapshot. So a request is applied only on a
+        // pass after the one that first saw it, and only if no new post came
+        // in between: that pass opened its scope after the post, hence after
+        // the save published, and reads the new settings.
+        int request = REQUEST_NONE;
+        if (pendingRequest.load() != REQUEST_NONE)
+        {
+            uint32_t posts = postCount.load();
+            if (requestSeen && posts == seenPostCount)
+            {
+                request = pendingRequest.exchange(REQUEST_NONE);
+                requestSeen = false;
+            }
+            else
+            {
+                seenPostCount = posts;
+                requestSeen = true;
+            }
+        }
         if (request == REQUEST_STOP || request == REQUEST_RESTART)
         {
             LOG_NOTICE("MQTT", "Stopping MQTT client (settings changed)");
@@ -743,6 +762,7 @@ void MQTTManager::postRequest(Request request)
             next = REQUEST_RESTART;
         }
     } while (!pendingRequest.compare_exchange_weak(pending, next));
+    postCount++;
 }
 
 void MQTTManager::requestStart() { postRequest(REQUEST_START); }

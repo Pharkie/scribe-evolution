@@ -156,6 +156,9 @@ private:
     // What the last settings save asked for; handleConnection() applies it
     enum Request { REQUEST_NONE = 0, REQUEST_START, REQUEST_STOP, REQUEST_RESTART };
     std::atomic<int> pendingRequest{REQUEST_NONE};
+    std::atomic<uint32_t> postCount{0};  // Bumped by every post, after pendingRequest is set
+    uint32_t seenPostCount = 0;          // postCount when a pass first saw the pending request; mutex held
+    bool requestSeen = false;            // A pass has seen the pending request and let it wait; mutex held
     void postRequest(Request request);
 
     MQTTState mqttState = MQTT_STATE_DISABLED;
