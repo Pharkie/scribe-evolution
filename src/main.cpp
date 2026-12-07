@@ -73,12 +73,34 @@ static void enqueueStartupSlip()
 
 void setup()
 {
+  // 1. Rails and inputs, before anything can take long. Both eFuse enables and
+  // the two LED data lines (behind buffers whose inputs would float) are
+  // driven LOW at once: this ends the period in which a pad held HIGH across
+  // a reset keeps a rail on. Pins come from the board header only.
+  const int lowAtBoot[] = {BOARD_EFUSE_PRINTER_PIN, BOARD_EFUSE_LED_PIN, BOARD_LED_STRIP_PIN, BOARD_STATUS_LED_PIN};
+  for (int pin : lowAtBoot)
+  {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+  }
+  // DTR (GPIO 15) probe before the printer's rail comes on; logged below
+  printerManager.probeDtrBeforePower();
+  // Reset reason and the crash-loop record (logs nothing yet); safe mode is known from here
+  systemHealthBegin();
+
   // Bluetooth is never used: give its memory back to the heap
   esp_bt_controller_mem_release(ESP_BT_MODE_BTDM);
 
   unsigned long bootStartTime = millis();
 
-  // USB CDC: wait up to serialTimeoutMs for a host so the first lines are seen
+  // 2. Every lock and queue that a log line or a later step can touch. A log
+  // line takes no lock (LogManager has its own queue, made in begin()); the
+  // others are made by their owners' begin() calls, each before its first
+  // use (see the report). The print queue is the one that needs to exist
+  // before anything can enqueue, so it is made here.
+  bool printQueueCreated = printQueueBegin();
+
+  // 3. USB CDC: wait up to serialTimeoutMs for a host so the first lines are seen
   Serial.begin(115200);
   while (!Serial && (millis() - bootStartTime < serialTimeoutMs))
   {
@@ -91,7 +113,11 @@ void setup()
   LogManager::instance().log('I', "BOOT", "Scribe Evolution %s built %s %s for %s, reset: %s, heap %uK free, %uK largest",
                              FIRMWARE_VERSION, BUILD_DATE, BUILD_TIME, BOARD_NAME,
                              getResetReasonName(), heapFreeK(), heapLargestK());
-  systemHealthBegin();
+  systemHealthReport();
+  if (!printQueueCreated)
+  {
+    LOG_ERROR("BOOT", "Print queue not created: nothing can print");
+  }
 
   // CORE_DEBUG_LEVEL is set in platformio.ini (varies by build type)
   esp_log_level_set("WebServer", static_cast<esp_log_level_t>(CORE_DEBUG_LEVEL));
@@ -139,13 +165,14 @@ void setup()
   esp_task_wdt_add(NULL);
 
   // Set the clock before APIClient and MQTT start (NTP needs the internet)
-  if (currentWiFiMode == WIFI_MODE_STA_CONNECTED)
+  // (skipped in safe mode: it waits on the network)
+  if (currentWiFiMode == WIFI_MODE_STA_CONNECTED && !isSafeMode())
   {
     setupTime();
   }
 
   APIClient::instance().begin();
-  MQTTManager::instance().begin();
+  MQTTManager::instance().begin(); // Makes the lock only; the client is not started in safe mode
 
   deviceBootTime = getISOTimestamp();
 
@@ -156,18 +183,29 @@ void setup()
     LOG_ERROR("BOOT", "Configuration system initialization failed");
   }
 
-  // Initialize printer hardware (eFuse + UART only, no commands sent yet)
-  printerManager.initialize();
+  // Initialize printer hardware (eFuse + UART only, no commands sent yet).
+  // In safe mode the eFuse stays LOW: the printer task switches it on for the
+  // first print job, then waits the settle time.
+  if (isSafeMode())
+  {
+    LOG_WARNING("BOOT", "Safe mode: printer stays off until the first print job");
+  }
+  else
+  {
+    printerManager.initialize();
+  }
 
-  // The printer task prints every job; it waits printerSettleMs after the
-  // eFuse came on before its first byte, and configures the printer per job
-  printQueueBegin();
+  // The printer task prints every job; before each job it waits until
+  // printerSettleMs after the eFuse came on, and it configures the printer per job
   startPrinterTask();
 
-  setupmDNS();
+  if (!isSafeMode())
+  {
+    setupmDNS();
+  }
 
-  // Start MQTT client (if enabled and not in AP mode)
-  if (!isAPMode() && isMQTTEnabled())
+  // Start MQTT client (if enabled and not in AP mode; never in safe mode)
+  if (!isSafeMode() && !isAPMode() && isMQTTEnabled())
   {
     startMQTTClient(true); // true = immediate connection on boot (WiFi is already stable)
   }
@@ -176,12 +214,15 @@ void setup()
   server.begin();
 
   // Initialize Unbidden Ink (AI-generated content scheduler)
-  initializeUnbiddenInk();
+  if (!isSafeMode())
+  {
+    initializeUnbiddenInk();
+  }
 
   // Initialize hardware buttons (GPIOs, mutex, state array)
   initializeHardwareButtons();
 
-  if (!ledEffects().begin())
+  if (!isSafeMode() && !ledEffects().begin())
   {
     LOG_ERROR("BOOT", "LED effects initialization failed");
   }
@@ -191,7 +232,11 @@ void setup()
   delay(200);
   // Now updateStatusLED() in loop() will take over with WiFi status
 
-  enqueueStartupSlip();
+  // No startup slip in safe mode: the printer is off until something asks for a print
+  if (!isSafeMode())
+  {
+    enqueueStartupSlip();
+  }
 
   // One line an agent can grep for: "BOOT: ready"
   float bootSeconds = (millis() - bootStartTime) / 1000.0f;
@@ -223,12 +268,18 @@ void setup()
 // the boot LED effect begins
 void postSetup()
 {
-  // Trigger boot LED chase effect (1 cycle)
-  ledEffects().startEffectCycles("chase_single", 1);
+  // Trigger boot LED chase effect (1 cycle); the strip is not started in safe mode
+  if (!isSafeMode())
+  {
+    ledEffects().startEffectCycles("chase_single", 1);
+  }
 }
 
 void loop()
 {
+  // One settings snapshot for this whole pass
+  ConfigScope configScope;
+
   // Run post-setup tasks once on first loop iteration
   static bool firstRun = true;
   if (firstRun)
@@ -257,7 +308,7 @@ void loop()
   ledEffects().update();
 
   // Handle MQTT connection and messages (only in STA mode when MQTT enabled)
-  if (currentWiFiMode == WIFI_MODE_STA_CONNECTED && isMQTTEnabled())
+  if (!isSafeMode() && currentWiFiMode == WIFI_MODE_STA_CONNECTED && isMQTTEnabled())
   {
     handleMQTTConnection();
     handlePrinterDiscovery();
@@ -282,7 +333,7 @@ void loop()
   }
 
   // Check Unbidden Ink schedule (only if WiFi connected for API calls)
-  if (WiFi.status() == WL_CONNECTED)
+  if (!isSafeMode() && WiFi.status() == WL_CONNECTED)
   {
     checkUnbiddenInk();
   }

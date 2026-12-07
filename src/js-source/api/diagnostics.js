@@ -20,6 +20,22 @@ export async function loadConfiguration() {
   return response.json();
 }
 
+// POST /api/printer/power-cycle: queued behind any prints; success is 200
+// with an empty body
+export async function powerCyclePrinter() {
+  const response = await apiFetch("/api/printer/power-cycle", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(
+      errorData.error || `Power-cycle failed: HTTP ${response.status}`,
+    );
+  }
+}
+
 // POST /api/print-local: success is 200 with an empty body
 export async function printLocalContent(content) {
   const response = await apiFetch("/api/print-local", {

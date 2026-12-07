@@ -36,6 +36,20 @@ private:
     void advancePaperInternal(int lines);
     void printWrappedInternal(const String& text);
 
+    // GPIO 15 (DTR) probe: one reading with the pull-up and one with the
+    // pull-down. Equal readings: the printer drives the line. Readings that
+    // follow the pull: it floats.
+    struct DtrProbe
+    {
+        bool taken = false;
+        int pullUp = -1;
+        int pullDown = -1;
+    };
+    DtrProbe dtrBeforePower;
+    DtrProbe dtrAfterPower;
+    static DtrProbe probeDtrPin();
+    static void logDtrProbe(const char *when, const DtrProbe &probe);
+
 public:
     PrinterManager();
     ~PrinterManager();
@@ -52,6 +66,19 @@ public:
     void initialize();
     bool isReady() const { return ready.load(std::memory_order_acquire); }
     unsigned long getPowerOnMs() const { return powerOnMs.load(std::memory_order_acquire); }
+
+    // Reads GPIO 15 with each pull and keeps the result (logs nothing: the
+    // first call runs before the log queue exists). Leaves the pin INPUT_PULLUP.
+    void probeDtrBeforePower();
+    // Same, once the printer has had printerSettleMs to power up; logs both probes
+    void probeDtrAfterPower();
+    // DTR level now (0 or 1), for the start and end of each job
+    int dtrLevel() const;
+
+    // eFuse LOW for printerPowerCycleOffMs, then HIGH; the power-on time
+    // restarts, so the next job waits the settle time again. If the printer
+    // never started, runs initialize() instead. Printer task only.
+    void powerCycle();
 
     // Only the printer task (src/core/print_queue.cpp) calls this; everyone
     // else queues a job with enqueuePrint()

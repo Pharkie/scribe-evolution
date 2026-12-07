@@ -10,8 +10,9 @@ Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
   web, a log line on MQTT and buttons). One printer task (core 1, priority
   2) prints the jobs in order and is the only code that writes to the
   UART; it is on the watchdog only while it prints a job. Before its first
-  byte it waits `printerSettleMs` after the eFuse came on
-  (`getPowerOnMs()`).
+  byte of every job it waits until `printerSettleMs` have passed since the
+  eFuse came on (`getPowerOnMs()`), so the first job after a power-cycle
+  waits too.
 - The printer is mounted upside down. `configureInternal()` sends ESC @, the
   heating settings, then ESC { 1 (180 degree rotation) at the start of
   every print job (about 350 ms), because the printer forgets them whenever
@@ -24,10 +25,20 @@ Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
   If the mutex or the UART fails, it goes back LOW and `isReady()` stays
   false: the printer task drops jobs with an error line.
   The eFuse is believed to be the latch-off kind: after a fault only a power
-  cycle (or a full reboot) brings the printer back. Nothing re-arms it yet.
-- DTR is driven as an output, HIGH. On CSN printers DTR is probably the
-  printer's busy output, so this may fight it and does no flow control. Open
-  question; don't build on it.
+  cycle (or a full reboot) brings the printer back. `powerCycle()` (eFuse
+  LOW for `printerPowerCycleOffMs`, then HIGH) does it: it is a job on the
+  print queue (`enqueuePowerCycle()`, `POST /api/printer/power-cycle`, the
+  button on the diagnostics page), run by the printer task, never on
+  async_tcp. `setup()` drives GPIO 9, 10, 14 and 16 LOW first of all. In safe
+  mode the eFuse stays LOW until the first print job switches it on.
+- DTR (GPIO 15) is an input with pull-up and no flow control
+  (`printerDtrFlowControl = false`). On CSN printers it is probably the
+  printer's busy output. At boot `setup()` reads it with pull-up and
+  pull-down before the printer is powered, and the printer task does so again
+  after the first settle wait; both are logged (`DTR` tag): equal readings
+  mean the printer drives the line, readings that follow the pull mean it
+  floats. Each print job logs the level at its start and end. Don't build
+  flow control until the owner has read those lines.
 - `PrinterManager` methods take its mutex through `ManagerLock`; the
   `...Internal` methods expect the caller to hold it.
 

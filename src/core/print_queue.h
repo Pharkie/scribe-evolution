@@ -33,6 +33,11 @@ bool startPrinterTask();
 // Returns false (and logs why) if the queue is full or was never created.
 bool enqueuePrint(const String &text, PrintSource source);
 
+// Queues a printer power-cycle (eFuse off, then on), run by the printer task
+// in order with the prints. Never blocks; false (and a log line) if the queue
+// is full or was never created.
+bool enqueuePowerCycle();
+
 // Jobs waiting (not counting one being printed), for diagnostics
 unsigned printQueueWaiting();
 

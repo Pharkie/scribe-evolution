@@ -140,8 +140,12 @@ static void startOneShotTimer(esp_timer_cb_t callback, const char *name, uint64_
     }
 }
 
+static uint32_t bootQuickCrashes = 0;
+
 void systemHealthBegin()
 {
+    // Logs nothing: this runs in the first lines of setup(), before the log
+    // queue exists. systemHealthReport() says what was found.
     bootResetReason = esp_reset_reason();
 
     portENTER_CRITICAL(&rtcHealthMux);
@@ -165,20 +169,23 @@ void systemHealthBegin()
         rtcHealth.quickCrashes = 0;
     }
     rtcHealth.survivedWindow = 0;
-    uint32_t quickCrashes = rtcHealth.quickCrashes;
+    bootQuickCrashes = rtcHealth.quickCrashes;
     sealRecord();
     portEXIT_CRITICAL(&rtcHealthMux);
 
-    safeMode = quickCrashes >= (uint32_t)bootLoopResetLimit;
+    safeMode = bootQuickCrashes >= (uint32_t)bootLoopResetLimit;
+}
 
+void systemHealthReport()
+{
     if (bootCulprit[0] != '\0')
     {
         LOG_WARNING("HEALTH", "Previous boot restarted for: %s", bootCulprit);
     }
-    if (quickCrashes > 0)
+    if (bootQuickCrashes > 0)
     {
         LOG_WARNING("HEALTH", "%s, crash %u of %d in a row within %lu s of boot", getResetReasonName(),
-                    (unsigned)quickCrashes, bootLoopResetLimit, bootLoopWindowMs / 1000);
+                    (unsigned)bootQuickCrashes, bootLoopResetLimit, bootLoopWindowMs / 1000);
     }
     if (safeMode)
     {

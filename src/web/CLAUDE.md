@@ -80,7 +80,8 @@ send `"wifi": {"ssid": "...", "openNetwork": true}`, which clears the stored
 WiFi password (the flag is not stored). `/api/test-mqtt` uses the stored
 password only for the stored server, port and username.
 `/api/print-ap-details` prints the AP password on paper instead of returning
-it.
+it. `POST /api/printer/power-cycle` queues a printer eFuse off/on on the
+print queue (200 empty body, 503 when the queue is full).
 
 Pins are fixed on RevA. `GET /api/config` returns `"pinsFixed": true` and the
 pins in use (printer, buttons, LED strip, `device.statusLedPin`), which the

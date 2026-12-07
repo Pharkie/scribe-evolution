@@ -156,6 +156,8 @@ static const uint32_t printerTaskStackBytes = 6144;   // Printer task stack
 static const UBaseType_t printerTaskPriority = 2;     // Above loop (1), below async_tcp (3)
 static const int printQueueDepth = 6;                 // Jobs waiting to print; a full queue is refused, not waited on
 static const unsigned long printerSettleMs = 2000;    // After the eFuse switches the printer on, wait this long before its first byte
+static const unsigned long printerPowerCycleOffMs = 1500; // A power-cycle holds the printer eFuse LOW this long, so the rail falls and a tripped eFuse re-arms
+static const bool printerDtrFlowControl = false;      // DTR is only read and logged until the owner has read the probe lines (printer.cpp)
 
 // System Performance Settings
 static const unsigned long memCheckIntervalMs = ScribeTime::Minutes(5);    // Gap between HEAP lines on serial

@@ -20,6 +20,8 @@
 #include <core/shared_types.h>
 #include <utils/time_utils.h>
 #include <core/print_queue.h>
+#include <core/system_health.h>
+#include <freertos/task.h>
 
 void handleDiagnostics(AsyncWebServerRequest *request)
 {
@@ -40,46 +42,29 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     microcontroller["cpuFrequencyMhz"] = ESP.getCpuFreqMHz();
     microcontroller["sdkVersion"] = ESP.getSdkVersion();
 
-    // Reset reason
-    esp_reset_reason_t resetReason = esp_reset_reason();
-    const char *resetReasonStr = "Unknown";
-    switch (resetReason)
+    // Why this boot happened, and what the last boot said when it restarted
+    microcontroller["resetReason"] = getResetReasonName();
+    microcontroller["restartCulprit"] = getRestartCulprit();
+    microcontroller["safeMode"] = isSafeMode();
+    microcontroller["unscopedConfigReads"] = getUnscopedConfigReads();
+    microcontroller["printQueueWaiting"] = printQueueWaiting();
+
+    // Stack high-water marks: the least free stack, in bytes, each task has
+    // ever had (a small number is a task close to overflowing)
+    JsonObject stacks = microcontroller["stackHighWater"].to<JsonObject>();
+    const char *taskNames[] = {"loopTask", "async_tcp", "printer", "LogWriter"};
+    for (const char *name : taskNames)
     {
-    case ESP_RST_POWERON:
-        resetReasonStr = "Power-on";
-        break;
-    case ESP_RST_EXT:
-        resetReasonStr = "External reset";
-        break;
-    case ESP_RST_SW:
-        resetReasonStr = "Software reset";
-        break;
-    case ESP_RST_PANIC:
-        resetReasonStr = "Panic/exception";
-        break;
-    case ESP_RST_INT_WDT:
-        resetReasonStr = "Interrupt watchdog";
-        break;
-    case ESP_RST_TASK_WDT:
-        resetReasonStr = "Task watchdog";
-        break;
-    case ESP_RST_WDT:
-        resetReasonStr = "Other watchdog";
-        break;
-    case ESP_RST_DEEPSLEEP:
-        resetReasonStr = "Deep sleep";
-        break;
-    case ESP_RST_BROWNOUT:
-        resetReasonStr = "Brownout";
-        break;
-    case ESP_RST_SDIO:
-        resetReasonStr = "SDIO reset";
-        break;
-    default:
-        resetReasonStr = "Unknown";
-        break;
+        TaskHandle_t task = xTaskGetHandle(name);
+        if (task == nullptr)
+        {
+            stacks[name] = nullptr; // Not running (e.g. no printer task yet)
+        }
+        else
+        {
+            stacks[name] = (uint32_t)uxTaskGetStackHighWaterMark(task);
+        }
     }
-    microcontroller["resetReason"] = resetReasonStr;
 
     // Internal temperature sensor; null when the reading is implausible
     float temp = temperatureRead();
@@ -99,6 +84,7 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     // Memory information
     JsonObject memory = microcontroller["memory"].to<JsonObject>();
     memory["freeHeap"] = ESP.getFreeHeap();
+    memory["minFreeHeap"] = ESP.getMinFreeHeap();
     memory["totalHeap"] = ESP.getHeapSize();
     memory["usedHeap"] = ESP.getHeapSize() - ESP.getFreeHeap();
 
@@ -523,6 +509,23 @@ void handlePrintAPDetails(AsyncWebServerRequest *request)
     if (!enqueuePrint(content, PrintSource::WEB))
     {
         sendErrorResponse(request, 503, "Printer busy: too many messages waiting, try again shortly");
+        return;
+    }
+    request->send(200);
+}
+
+void handlePrinterPowerCycle(AsyncWebServerRequest *request)
+{
+    if (isRateLimited())
+    {
+        sendRateLimitResponse(request);
+        return;
+    }
+
+    // The printer task does it, in order with the prints
+    if (!enqueuePowerCycle())
+    {
+        sendErrorResponse(request, 503, "Printer busy: too many jobs waiting, try again shortly");
         return;
     }
     request->send(200);

@@ -94,16 +94,83 @@ void PrinterManager::initialize()
         return;
     }
 
-    // Configure DTR pin for hardware flow control (if present)
-    if (config.printerDtrPin != -1)
-    {
-        pinMode(config.printerDtrPin, OUTPUT);
-        digitalWrite(config.printerDtrPin, HIGH);  // DTR active = ready to receive
-    }
+    // DTR (GPIO 15) is probably the printer's busy output: an input, read for
+    // the log only (printerDtrFlowControl is false)
+    pinMode(BOARD_PRINTER_DTR_PIN, INPUT_PULLUP);
 
     // Mark printer as ready - the UART is initialized. The printer task waits
     // printerSettleMs from powerOnMs before it sends the first byte.
     ready.store(true, std::memory_order_release); // Force memory barrier for multi-core visibility
+}
+
+PrinterManager::DtrProbe PrinterManager::probeDtrPin()
+{
+    DtrProbe probe;
+    pinMode(BOARD_PRINTER_DTR_PIN, INPUT_PULLUP);
+    delay(2); // Let a floating pad follow the pull
+    probe.pullUp = digitalRead(BOARD_PRINTER_DTR_PIN);
+    pinMode(BOARD_PRINTER_DTR_PIN, INPUT_PULLDOWN);
+    delay(2);
+    probe.pullDown = digitalRead(BOARD_PRINTER_DTR_PIN);
+    pinMode(BOARD_PRINTER_DTR_PIN, INPUT_PULLUP);
+    probe.taken = true;
+    return probe;
+}
+
+void PrinterManager::logDtrProbe(const char *when, const DtrProbe &probe)
+{
+    if (!probe.taken)
+    {
+        LOG_WARNING("DTR", "Probe %s: not taken", when);
+        return;
+    }
+    const char *verdict = probe.pullUp == probe.pullDown ? "same with both pulls: the line is driven"
+                                                         : "follows the pull: the line floats";
+    LOG_NOTICE("DTR", "GPIO %d probe %s: %d with pull-up, %d with pull-down (%s); flow control %s",
+               BOARD_PRINTER_DTR_PIN, when, probe.pullUp, probe.pullDown, verdict,
+               printerDtrFlowControl ? "on" : "off");
+}
+
+void PrinterManager::probeDtrBeforePower()
+{
+    dtrBeforePower = probeDtrPin();
+}
+
+void PrinterManager::probeDtrAfterPower()
+{
+    dtrAfterPower = probeDtrPin();
+    logDtrProbe("before power", dtrBeforePower);
+    logDtrProbe("after power", dtrAfterPower);
+}
+
+int PrinterManager::dtrLevel() const
+{
+    return digitalRead(BOARD_PRINTER_DTR_PIN);
+}
+
+void PrinterManager::powerCycle()
+{
+    if (!isReady())
+    {
+        // Never started, or init failed and left it unpowered: try a normal start
+        LOG_WARNING("PRINTER", "Power-cycle on a printer that is not ready: starting it");
+        initialize();
+        return;
+    }
+
+    ManagerLock lock(mutex, "PRINTER", 5000);
+    if (!lock.isLocked())
+    {
+        LOG_ERROR("PRINTER", "Failed to acquire printer mutex - power-cycle aborted");
+        return;
+    }
+
+    LOG_NOTICE("PRINTER", "Power-cycling the printer: eFuse off for %lu ms", printerPowerCycleOffMs);
+    powerOffInternal();
+    delay(printerPowerCycleOffMs);
+    esp_task_wdt_reset();
+    digitalWrite(BOARD_EFUSE_PRINTER_PIN, HIGH);
+    powerOnMs.store(millis(), std::memory_order_release);
 }
 
 // Internal methods: the caller already holds the mutex

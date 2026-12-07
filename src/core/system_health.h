@@ -18,10 +18,17 @@
 #include <Arduino.h>
 
 /**
- * @brief Read the reset reason and the RTC record, count a crash loop, start
- * the window and safe-mode timers. Call once in setup(), after LogManager.
+ * @brief Read the reset reason and the RTC record and count a crash loop.
+ * Logs nothing and takes no lock: call it in the first lines of setup(),
+ * before Serial.begin(), so isSafeMode() is known before anything else.
  */
 void systemHealthBegin();
+
+/**
+ * @brief Log what systemHealthBegin() found and start the boot-window and
+ * safe-mode timers. Call once in setup(), after LogManager::begin().
+ */
+void systemHealthReport();
 
 /**
  * @brief Why this boot happened, e.g. "panic" or "software restart"

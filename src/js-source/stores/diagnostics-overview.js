@@ -5,6 +5,7 @@ import {
   loadDiagnostics,
   loadConfiguration,
   printLocalContent,
+  powerCyclePrinter,
 } from "../api/diagnostics.js";
 
 function formatBytes(bytes) {
@@ -36,6 +37,10 @@ export function createDiagnosticsOverviewStore() {
     printing: false,
     printError: null,
 
+    cycling: false,
+    cycleError: null,
+    cycleQueued: false,
+
     async loadData() {
       this.loaded = false;
       this.error = null;
@@ -62,6 +67,35 @@ export function createDiagnosticsOverviewStore() {
 
     get resetReason() {
       return this.mc.resetReason;
+    },
+
+    get restartCulprit() {
+      return this.mc.restartCulprit;
+    },
+
+    get safeMode() {
+      return this.mc.safeMode;
+    },
+
+    get unscopedConfigReads() {
+      return this.mc.unscopedConfigReads;
+    },
+
+    get printQueueWaiting() {
+      return this.mc.printQueueWaiting;
+    },
+
+    get minFreeHeapText() {
+      return formatBytes(this.mc.memory.minFreeHeap);
+    },
+
+    // [task name, bytes of stack never used] for each task; null when the
+    // task is not running
+    get stacks() {
+      return Object.entries(this.mc.stackHighWater).map(([name, bytes]) => [
+        name,
+        bytes === null ? "not running" : formatBytes(bytes),
+      ]);
     },
 
     get heapPercent() {
@@ -106,6 +140,21 @@ export function createDiagnosticsOverviewStore() {
       if (percent < 50) return "bg-green-500 dark:bg-green-400";
       if (percent < 80) return "bg-yellow-500 dark:bg-yellow-400";
       return "bg-red-500 dark:bg-red-400";
+    },
+
+    async powerCycle() {
+      this.cycling = true;
+      this.cycleError = null;
+      this.cycleQueued = false;
+      try {
+        await powerCyclePrinter();
+        this.cycleQueued = true;
+      } catch (error) {
+        console.error("Printer power-cycle failed:", error);
+        this.cycleError = error.message;
+      } finally {
+        this.cycling = false;
+      }
     },
 
     async printCharacterTest() {

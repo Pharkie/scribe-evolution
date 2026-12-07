@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "mqtt_handler.h"
+#include "system_health.h"
 #include <utils/time_utils.h>
 #include <core/print_queue.h>
 #include <web/validation.h>
@@ -617,6 +618,11 @@ bool MQTTManager::isEnabled()
 
 void MQTTManager::startClient(bool immediate)
 {
+    if (isSafeMode())
+    {
+        LOG_WARNING("MQTT", "Safe mode: MQTT client not started");
+        return;
+    }
     if (!initialized)
     {
         LOG_ERROR("MQTT", "MQTTManager not initialized - call begin() first!");

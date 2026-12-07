@@ -5,8 +5,9 @@
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
 
-// GET /api/diagnostics: firmware version, chip, reset reason, temperature,
-// uptime, heap (free, largest block), flash and filesystem use
+// GET /api/diagnostics: firmware version, chip, reset reason, restart culprit,
+// safe mode, temperature, uptime, heap (free, minimum ever, largest block),
+// task stack high-water marks, print queue, flash and filesystem use
 void handleDiagnostics(AsyncWebServerRequest *request);
 
 // POST /api/print-mqtt {topic, header, body}: publish to another printer
@@ -23,5 +24,9 @@ void handleTestWiFi(AsyncWebServerRequest *request);
 // POST /api/print-ap-details: prints the fallback AP name and password.
 // The AP password is never returned by any API; the device prints it instead.
 void handlePrintAPDetails(AsyncWebServerRequest *request);
+
+// POST /api/printer/power-cycle: queues a printer eFuse off/on (200, empty
+// body), run by the printer task after the jobs ahead of it; 503 if the queue is full
+void handlePrinterPowerCycle(AsyncWebServerRequest *request);
 
 #endif // API_SYSTEM_HANDLERS_H
