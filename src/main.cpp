@@ -154,7 +154,7 @@ void setup()
   currentWiFiMode = connectToWiFi();
 
   // Initialize LogManager after WiFi (needs to know connection mode for logging context)
-  LogManager::instance().begin(115200, 8, 512); // Queue: 256→8 entries (saves 124KB)
+  LogManager::instance().begin();
 
   // Configure ESP32 system component log levels
   // CORE_DEBUG_LEVEL is set in platformio.ini (varies by build type)
