@@ -37,7 +37,7 @@ struct MQTTTestContext; // Private to mqtt_handler.cpp
  * - startClient() marks MQTT wanted; loop() (handleConnection) creates ONE
  *   esp-mqtt client when WiFi is up. esp-mqtt then reconnects by itself after
  *   broker or WiFi drops, so no client is ever created per reconnect.
- * - stopClient() detaches the client at once (its events are ignored from
+ * - A stop request (settings save) detaches the client at once (its events are ignored from
  *   then on) and hands it to a short-lived task that calls
  *   esp_mqtt_client_stop() + esp_mqtt_client_destroy(), so no caller blocks.
  * - testConnection() uses its own short-lived client and never touches the
@@ -71,16 +71,24 @@ public:
     bool isEnabled();
 
     /**
-     * Mark MQTT wanted. @param immediate connect on next loop pass
+     * Mark MQTT wanted (boot only; a settings save uses requestStart()).
+     * @param immediate connect on next loop pass
      * @return false (logged) if the lock stayed busy for mqttCallerLockTimeoutMs
      */
     bool startClient(bool immediate = true);
 
     /**
-     * Stop and free the client; no more messages are queued after this returns.
-     * @return false (logged) if the lock stayed busy for mqttCallerLockTimeoutMs
+     * Settings-save requests. Each records what the save wants and returns at
+     * once; handleConnection() applies it on loop's next pass that gets the
+     * lock, with the settings current then. A request made while another is
+     * pending combines: stop replaces anything before it, restart replaces
+     * anything, and start after a pending stop becomes a restart (the later
+     * request decides the end state, and a restart reaches it from any state).
+     * Safe mode starts nothing: all three do nothing there.
      */
-    bool stopClient();
+    void requestStart();   // MQTT was switched on
+    void requestStop();    // MQTT was switched off
+    void requestRestart(); // Broker settings changed while on: stop, then start
 
     bool isConnected();
 
@@ -100,8 +108,9 @@ public:
      * Build this printer's inbox topic from its name. Returns "" (and logs) if
      * the name is empty, too long, or holds '/', '+', '#' or a space, so the
      * printer never subscribes to a wildcard or a truncated topic.
+     * @param logErrors false for the per-pass check that the topic still matches
      */
-    static String buildLocalPrintTopic();
+    static String buildLocalPrintTopic(bool logErrors = true);
 
 private:
     MQTTManager() = default;
@@ -119,6 +128,7 @@ private:
     bool startClientInternal();
     void detachClientInternal();
     void subscribeInternal(esp_mqtt_client_handle_t handle);
+    void moveSubscriptionInternal(esp_mqtt_client_handle_t handle);
 
     // esp-mqtt task side
     static esp_err_t eventHandler(esp_mqtt_event_handle_t event);
@@ -143,6 +153,11 @@ private:
     std::atomic<bool> needPublishStatus{false};
     std::atomic<bool> needSubscribe{false};
 
+    // What the last settings save asked for; handleConnection() applies it
+    enum Request { REQUEST_NONE = 0, REQUEST_START, REQUEST_STOP, REQUEST_RESTART };
+    std::atomic<int> pendingRequest{REQUEST_NONE};
+    void postRequest(Request request);
+
     MQTTState mqttState = MQTT_STATE_DISABLED;
     unsigned long lastStartAttempt = 0;
 
@@ -153,7 +168,8 @@ private:
     String brokerPassword;
     String lwtTopic;
     String lwtPayload;
-    String subscribedPrintTopic;  // Only touched with mutex held (never by the esp-mqtt task)
+    String subscribedPrintTopic;  // Print topic subscribed now ("" if none); only touched with mutex held
+    String attemptedPrintTopic;   // Topic built at the last subscribe attempt, even if refused ("" if invalid); mutex held
 
     // Inbound fragment reassembly (esp-mqtt task only)
     String rxTopic;
@@ -201,12 +217,9 @@ inline bool startMQTTClient(bool immediate = true) {
     return MQTTManager::instance().startClient(immediate);
 }
 
-/**
- * @brief Stop MQTT client
- * Wrapper for MQTTManager::instance().stopClient()
- */
-inline bool stopMQTTClient() {
-    return MQTTManager::instance().stopClient();
-}
+/** Wrappers for the settings-save requests (see MQTTManager::requestStart) */
+inline void requestMQTTStart() { MQTTManager::instance().requestStart(); }
+inline void requestMQTTStop() { MQTTManager::instance().requestStop(); }
+inline void requestMQTTRestart() { MQTTManager::instance().requestRestart(); }
 
 #endif // MQTT_HANDLER_H

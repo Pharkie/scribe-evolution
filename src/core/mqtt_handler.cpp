@@ -70,13 +70,14 @@ bool MQTTManager::isValidServerName(const String& server)
 // mDNS adds after a clash. network.cpp looks for N = 2..9, so 2 more characters.
 static const int mqttPrinterNameMaxLength = cfgMaxOwnerLength + 2;
 
-String MQTTManager::buildLocalPrintTopic()
+String MQTTManager::buildLocalPrintTopic(bool logErrors)
 {
     String name = getLocalPrinterName().c_str();
 
     if (name.length() == 0 || name.length() > (unsigned int)mqttPrinterNameMaxLength)
     {
-        LOG_ERROR("MQTT", "Printer name must be 1-%d characters (is %u): not subscribing to a print topic",
+        if (logErrors)
+            LOG_ERROR("MQTT", "Printer name must be 1-%d characters (is %u): not subscribing to a print topic",
                   mqttPrinterNameMaxLength, name.length());
         return "";
     }
@@ -85,7 +86,8 @@ String MQTTManager::buildLocalPrintTopic()
         char c = name.charAt(i);
         if (c == '/' || c == '+' || c == '#' || c == ' ' || c < 32)
         {
-            LOG_ERROR("MQTT", "Printer name '%s' contains '/', '+', '#', a space or a control character: not subscribing to a print topic",
+            if (logErrors)
+                LOG_ERROR("MQTT", "Printer name '%s' contains '/', '+', '#', a space or a control character: not subscribing to a print topic",
                       name.c_str());
             return "";
         }
@@ -94,7 +96,8 @@ String MQTTManager::buildLocalPrintTopic()
     String topic = MqttTopics::buildPrintTopic(name);
     if (topic.length() > (unsigned int)maxMqttTopicLength)
     {
-        LOG_ERROR("MQTT", "Print topic would be %u characters (max %d): not subscribing",
+        if (logErrors)
+            LOG_ERROR("MQTT", "Print topic would be %u characters (max %d): not subscribing",
                   topic.length(), maxMqttTopicLength);
         return "";
     }
@@ -197,6 +200,7 @@ void MQTTManager::detachClientInternal()
     needSubscribe = false;
     needPublishStatus = false;
     subscribedPrintTopic = "";
+    attemptedPrintTopic = "";
 
     if (handle != nullptr)
     {
@@ -209,6 +213,8 @@ void MQTTManager::detachClientInternal()
 void MQTTManager::subscribeInternal(esp_mqtt_client_handle_t handle)
 {
     String printTopic = buildLocalPrintTopic();
+    attemptedPrintTopic = printTopic;
+    subscribedPrintTopic = "";
     bool printTopicOk = false;
     if (printTopic.length() > 0)
     {
@@ -234,6 +240,37 @@ void MQTTManager::subscribeInternal(esp_mqtt_client_handle_t handle)
     {
         LOG_NOTICE("MQTT", "Subscribed to %s and printer discovery", subscribedPrintTopic.c_str());
     }
+}
+
+// The printer name follows the mDNS name in use, which can change after
+// MQTT subscribed (another device took the name and IDF renamed us). Move the
+// subscription to the topic built now; the mutex is held.
+void MQTTManager::moveSubscriptionInternal(esp_mqtt_client_handle_t handle)
+{
+    String oldTopic = subscribedPrintTopic;
+    String newTopic = buildLocalPrintTopic();
+    attemptedPrintTopic = newTopic;
+
+    if (oldTopic.length() > 0)
+    {
+        esp_mqtt_client_unsubscribe(handle, oldTopic.c_str());
+        subscribedPrintTopic = "";
+    }
+    if (newTopic.length() > 0)
+    {
+        if (esp_mqtt_client_subscribe(handle, newTopic.c_str(), 0) != -1)
+        {
+            subscribedPrintTopic = newTopic;
+        }
+        else
+        {
+            LOG_ERROR("MQTT", "Failed to subscribe to %s", newTopic.c_str());
+        }
+    }
+    LOG_NOTICE("MQTT", "Printer name changed: print topic moved from '%s' to '%s'",
+               oldTopic.c_str(), subscribedPrintTopic.c_str());
+
+    needPublishStatus = true; // The retained status carries the new name
 }
 
 // Teardown on its own task: esp_mqtt_client_stop() waits for the esp-mqtt
@@ -491,6 +528,24 @@ void MQTTManager::handleConnection()
             return;
         }
 
+        // What the last settings save asked for, applied here with the lock
+        // held and the settings current (safe mode never posts a request)
+        int request = pendingRequest.exchange(REQUEST_NONE);
+        if (request == REQUEST_STOP || request == REQUEST_RESTART)
+        {
+            LOG_NOTICE("MQTT", "Stopping MQTT client (settings changed)");
+            detachClientInternal();
+            mqttState = MQTT_STATE_DISABLED;
+            lastStartAttempt = 0;
+        }
+        if ((request == REQUEST_START || request == REQUEST_RESTART) && isEnabled() &&
+            mqttState == MQTT_STATE_DISABLED)
+        {
+            LOG_NOTICE("MQTT", "Enabling MQTT client (settings changed)");
+            mqttState = MQTT_STATE_ENABLED_DISCONNECTED;
+            lastStartAttempt = 0; // Connect on this pass
+        }
+
         switch (mqttState)
         {
         case MQTT_STATE_DISABLED:
@@ -511,9 +566,16 @@ void MQTTManager::handleConnection()
         case MQTT_STATE_RUNNING:
         {
             esp_mqtt_client_handle_t handle = client.load();
-            if (handle != nullptr && connected && needSubscribe.exchange(false))
+            if (handle != nullptr && connected)
             {
-                subscribeInternal(handle);
+                if (needSubscribe.exchange(false))
+                {
+                    subscribeInternal(handle);
+                }
+                else if (buildLocalPrintTopic(false) != attemptedPrintTopic)
+                {
+                    moveSubscriptionInternal(handle);
+                }
             }
             break;
         }
@@ -661,29 +723,31 @@ bool MQTTManager::startClient(bool immediate)
     return true;
 }
 
-bool MQTTManager::stopClient()
+void MQTTManager::postRequest(Request request)
 {
-    if (!initialized)
+    if (isSafeMode())
     {
-        LOG_ERROR("MQTT", "MQTTManager not initialized - call begin() first!");
-        return false;
+        LOG_WARNING("MQTT", "Safe mode: MQTT change ignored");
+        return;
     }
-
-    LOG_NOTICE("MQTT", "Stopping MQTT client");
-
-    // Called from the settings save (async_tcp): never wait long
-    ManagerLock lock(mutex, "MQTT", mqttCallerLockTimeoutMs);
-    if (!lock.isLocked())
+    int pending = pendingRequest.load();
+    int next;
+    do
     {
-        LOG_ERROR("MQTT", "stop refused: MQTT lock busy for %u ms", (unsigned)mqttCallerLockTimeoutMs);
-        return false;
-    }
-
-    detachClientInternal();
-    mqttState = MQTT_STATE_DISABLED;
-    lastStartAttempt = 0;
-    return true;
+        // Stop and restart decide the end state whatever came before; start
+        // after a pending stop or restart is a restart (the old client, if
+        // any, must go before the new settings apply)
+        next = request;
+        if (request == REQUEST_START && (pending == REQUEST_STOP || pending == REQUEST_RESTART))
+        {
+            next = REQUEST_RESTART;
+        }
+    } while (!pendingRequest.compare_exchange_weak(pending, next));
 }
+
+void MQTTManager::requestStart() { postRequest(REQUEST_START); }
+void MQTTManager::requestStop() { postRequest(REQUEST_STOP); }
+void MQTTManager::requestRestart() { postRequest(REQUEST_RESTART); }
 
 bool MQTTManager::isConnected()
 {

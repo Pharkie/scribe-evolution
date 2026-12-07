@@ -565,28 +565,26 @@ void handleConfigPost(AsyncWebServerRequest *request)
     }
 
 
-    // Handle dynamic MQTT start/stop. Each gives up after
-    // mqttCallerLockTimeoutMs if a publish holds the MQTT lock (logged); the
-    // settings are saved either way and the page is told to save again.
-    bool mqttApplied = true;
+    // MQTT changes are requests: loop applies them on its next pass that gets
+    // the MQTT lock, so a publish holding it cannot make a change get lost
     if (mqttStateChanged)
     {
         if (newConfig.mqttEnabled)
         {
-            LOG_NOTICE("WEB", "MQTT enabled - starting client");
-            mqttApplied = startMQTTClient(true);  // true = immediate connection
+            LOG_NOTICE("WEB", "MQTT enabled - requesting start");
+            requestMQTTStart();
         }
         else
         {
-            LOG_NOTICE("WEB", "MQTT disabled - stopping client");
-            mqttApplied = stopMQTTClient();
+            LOG_NOTICE("WEB", "MQTT disabled - requesting stop");
+            requestMQTTStop();
         }
     }
     else if (mqttSettingsChanged)
     {
         // MQTT settings changed but was already enabled - restart cleanly
-        LOG_NOTICE("WEB", "MQTT settings updated - restarting client");
-        mqttApplied = stopMQTTClient() && startMQTTClient(true);  // true = immediate reconnection
+        LOG_NOTICE("WEB", "MQTT settings updated - requesting restart");
+        requestMQTTRestart();
     }
 
     // Handle dynamic UnbiddenInk start/stop (startUnbiddenInk refuses in safe mode)
@@ -626,12 +624,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
         // From its own task, so this handler returns and the response goes out;
         // the delay gives the page time to show its restart overlay
         scheduleRestart(wifiChangeRestartDelayMs, "wifi change");
-        return;
-    }
-
-    if (!mqttApplied)
-    {
-        sendErrorResponse(request, 503, "Settings saved, but MQTT was busy and did not restart: save again");
         return;
     }
 

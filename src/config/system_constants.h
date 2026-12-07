@@ -36,7 +36,7 @@ static const int mqttMaxServerLength = 128;                                    /
 static const size_t mqttMinFreeBlockForTls = 32 * 1024;                        // Largest free heap block needed before starting a TLS client
 static const int mqttMaxInboundPrintsPerMinute = 10;                           // Inbound prints accepted per minute, the rest are dropped
 static const uint32_t mqttLoopLockTimeoutMs = 50;                              // loop() skips an MQTT pass rather than wait longer for the lock
-static const uint32_t mqttCallerLockTimeoutMs = 100;                           // start/stop (setup, settings save) give up on the lock after this
+static const uint32_t mqttCallerLockTimeoutMs = 100;                           // startClient (setup) gives up on the lock after this
 
 // Unbidden Ink prompt presets (autoprompts) - optimized for thermal printer output
 static const char *unbiddenInkPromptCreative =
