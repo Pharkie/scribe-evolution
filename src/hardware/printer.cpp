@@ -108,6 +108,17 @@ void PrinterManager::configurePrinter()
         return;
     }
 
+    configureInternal();
+}
+
+// Internal methods: the caller already holds the mutex
+
+// Reset, heating settings, then 180 degree rotation. Sent at boot and again at
+// the start of every print job: the printer forgets them when its power comes
+// on after the ESP32's (USB first, then the rocker) or after its eFuse trips,
+// and without them every print comes out upside down until a reboot.
+void PrinterManager::configureInternal()
+{
     // Initialize printer with ESC @ (reset command)
     uart->write(0x1B);
     uart->write('@'); // ESC @
@@ -124,8 +135,6 @@ void PrinterManager::configurePrinter()
     // Enable 180° rotation (which also reverses the line order)
     sendRotationCommandInternal();
 }
-
-// Internal methods: the caller already holds the mutex
 
 // 180 degree rotation (ESC { 1), which also reverses the line order
 void PrinterManager::sendRotationCommandInternal()
@@ -251,6 +260,8 @@ void PrinterManager::printWithHeader(const String& headerText, const String& bod
     // Feed watchdog before starting thermal printing
     esp_task_wdt_reset();
 
+    configureInternal();
+
     // Print body text first (appears at bottom after rotation)
     printWrappedInternal(cleanBodyText);
 
@@ -281,6 +292,8 @@ void PrinterManager::printStartupMessage()
     }
 
     esp_task_wdt_reset();
+
+    configureInternal();
 
     if (isAPMode())
     {

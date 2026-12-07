@@ -5,12 +5,13 @@ Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
 - Pins come from the NVS settings, with defaults in
   `src/config/boards/esp32s3_custom_pcb.h`: TX 43, RX 44, DTR 15. RX is set
   up but never read.
-- The printer is mounted upside down. `configurePrinter()` sends ESC @, the
-  heating settings, then ESC { 1 (180 degree rotation) once at boot.
-  Rotation also reverses the line order, so `printWrappedInternal()` prints
-  lines last to first and the header after the body. If the printer is still
-  booting when ESC { 1 arrives, every print until the next reboot comes out
-  reversed.
+- The printer is mounted upside down. `configureInternal()` sends ESC @, the
+  heating settings, then ESC { 1 (180 degree rotation), at boot and again at
+  the start of every print job (about 350 ms), because the printer forgets
+  them whenever its power comes on after the ESP32's: USB first and the
+  rocker later, or after its eFuse trips. Rotation also reverses the line
+  order, so `printWrappedInternal()` prints lines last to first and the
+  header after the body.
 - The printer's power rail has an eFuse, switched on (GPIO 9 HIGH) in
   `initialize()` just before the UART starts, which stops boot gibberish.
   The eFuse is believed to be the latch-off kind: after a fault only a power

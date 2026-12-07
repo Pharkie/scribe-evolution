@@ -29,6 +29,7 @@ private:
     HardwareSerial* uart;  // A pointer, created in initialize(), so no UART is set up by a global constructor
 
     // Private helper methods - MUST be called with mutex already held
+    void configureInternal(); // ESC @, heating, rotation: at boot and before every job
     void sendRotationCommandInternal();
     void setInverseInternal(bool enable);
     void advancePaperInternal(int lines);
