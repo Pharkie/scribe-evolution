@@ -5,6 +5,10 @@
 #include <core/logging.h>
 #include <core/ManagerLock.h>
 #include <core/system_health.h>
+#include <core/mqtt_handler.h>
+#include <core/printer_discovery.h>
+#include <core/system_health.h>
+#include <leds/LedEffects.h>
 #include <utils/api_client.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
@@ -21,6 +25,8 @@ struct WorkJob
     Delivery delivery;
     PrintSource printSource; // PRINT
     uint32_t webJobId;       // WEB_RESULT
+    String topic;            // MQTT_TOPIC
+    String header;           // PUBLISH
 };
 
 // A web job slot. FREE, or a job from POST until webJobResultTtlMs after it ends.
@@ -60,6 +66,9 @@ static std::atomic<uint32_t> jobStartedMs{0};
 static std::atomic<uint8_t> jobKind{0};
 static std::atomic<uint8_t> jobAction{0};
 
+// True while a STATUS job waits or runs: at most one at a time
+static std::atomic<bool> statusJobQueued{false};
+
 static bool isTerminal(SlotState s) { return s == SlotState::DONE || s == SlotState::FAILED; }
 
 // A finished slot past its time is as good as free. Call under jobsMutex.
@@ -93,9 +102,18 @@ static WebJobSlot *findSlot(uint32_t id)
 
 static String kindName(WorkKind kind, ContentActionType action)
 {
-    if (kind == WorkKind::AI_TEST)
+    switch (kind)
     {
+    case WorkKind::AI_TEST:
         return "ai-test";
+    case WorkKind::PUBLISH:
+        return "publish";
+    case WorkKind::STATUS:
+        return "status";
+    case WorkKind::LED_POWER_CYCLE:
+        return "led-power-cycle";
+    case WorkKind::CONTENT:
+        break;
     }
     String name = actionTypeToString(action);
     name.toLowerCase();
@@ -124,6 +142,23 @@ static JobResult runJob(const WorkJob &job)
         }
         return {true, String(), String(), String()};
     }
+    if (job.kind == WorkKind::PUBLISH)
+    {
+        return {true, job.header, job.customData, String()};
+    }
+    if (job.kind == WorkKind::STATUS)
+    {
+        return {true, String(), String(), String()};
+    }
+    if (job.kind == WorkKind::LED_POWER_CYCLE)
+    {
+        // Logs why on failure; the strip is not started in safe mode
+        if (!ledEffects().powerCycle())
+        {
+            return {false, String(), String(), "LED strip power-cycle failed"};
+        }
+        return {true, String(), String(), String()};
+    }
 
     ContentActionResult result = executeContentAction(job.action, job.customData, "");
     if (!result.success)
@@ -133,7 +168,7 @@ static JobResult runJob(const WorkJob &job)
     return {true, result.header, result.body, String()};
 }
 
-// Where the result goes. P2b-2 adds MQTT_TOPIC and STATUS here, P2c TIMEZONE.
+// Where the result goes. P2c adds TIMEZONE here.
 static void deliver(const WorkJob &job, JobResult &result)
 {
     switch (job.delivery)
@@ -172,6 +207,38 @@ static void deliver(const WorkJob &job, JobResult &result)
         slot->doneAt = millis();
         return;
     }
+    case Delivery::MQTT_TOPIC:
+    {
+        if (!result.success)
+        {
+            LOG_ERROR("WORKER", "%s for %s not sent: %s", kindName(job.kind, job.action).c_str(),
+                      job.topic.c_str(), result.error.c_str());
+            return;
+        }
+        // The worker is the only task that publishes; publishMessage logs why it fails
+        if (publishMQTTMessage(job.topic, result.header, result.body))
+        {
+            LOG_NOTICE("WORKER", "%s sent over MQTT to %s", kindName(job.kind, job.action).c_str(),
+                       job.topic.c_str());
+        }
+        else
+        {
+            LOG_ERROR("WORKER", "%s not sent over MQTT to %s", kindName(job.kind, job.action).c_str(),
+                      job.topic.c_str());
+        }
+        return;
+    }
+    case Delivery::STATUS:
+        // Cleared first: a heartbeat during the publish queues the next one
+        statusJobQueued.store(false);
+        publishPrinterStatus();
+        return;
+    case Delivery::NONE:
+        if (!result.success)
+        {
+            LOG_ERROR("WORKER", "%s failed: %s", kindName(job.kind, job.action).c_str(), result.error.c_str());
+        }
+        return;
     }
 }
 
@@ -318,7 +385,44 @@ static bool enqueueWork(WorkJob *job)
 
 bool submitPrintJob(ContentActionType action, PrintSource source, const String &customData)
 {
-    WorkJob *job = new WorkJob{WorkKind::CONTENT, action, customData, Delivery::PRINT, source, 0};
+    WorkJob *job = new WorkJob{WorkKind::CONTENT, action, customData, Delivery::PRINT, source, 0, String(), String()};
+    return enqueueWork(job);
+}
+
+bool submitMqttJob(ContentActionType action, const String &topic)
+{
+    WorkJob *job = new WorkJob{WorkKind::CONTENT, action, String(), Delivery::MQTT_TOPIC, PrintSource::BUTTON, 0,
+                               topic, String()};
+    return enqueueWork(job);
+}
+
+bool submitPublishJob(const String &topic, const String &header, const String &body)
+{
+    WorkJob *job = new WorkJob{WorkKind::PUBLISH, ContentActionType::USER_MESSAGE, body, Delivery::MQTT_TOPIC,
+                               PrintSource::WEB, 0, topic, header};
+    return enqueueWork(job);
+}
+
+bool submitStatusJob()
+{
+    if (statusJobQueued.exchange(true))
+    {
+        return true; // One already waits; it will publish the current status
+    }
+    WorkJob *job = new WorkJob{WorkKind::STATUS, ContentActionType::UNKNOWN, String(), Delivery::STATUS,
+                               PrintSource::WEB, 0, String(), String()};
+    if (!enqueueWork(job))
+    {
+        statusJobQueued.store(false);
+        return false;
+    }
+    return true;
+}
+
+bool submitLedPowerCycleJob()
+{
+    WorkJob *job = new WorkJob{WorkKind::LED_POWER_CYCLE, ContentActionType::UNKNOWN, String(), Delivery::NONE,
+                               PrintSource::WEB, 0, String(), String()};
     return enqueueWork(job);
 }
 
@@ -369,7 +473,7 @@ uint32_t submitWebJob(WorkKind kind, ContentActionType action, const String &cus
         chosen->state = SlotState::PENDING;
     }
 
-    WorkJob *job = new WorkJob{kind, action, customData, Delivery::WEB_RESULT, PrintSource::WEB, id};
+    WorkJob *job = new WorkJob{kind, action, customData, Delivery::WEB_RESULT, PrintSource::WEB, id, String(), String()};
     if (!enqueueWork(job))
     {
         // Give the slot back

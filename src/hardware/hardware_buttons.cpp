@@ -26,7 +26,7 @@ static SemaphoreHandle_t buttonActionMutex = nullptr;
 // Action timeout configuration
 
 // Forward declarations
-static bool buildButtonContent(const String &actionType, const String &sender, ContentActionResult &out);
+static void sendButtonActionOverMqtt(int buttonIndex, const String &actionType, const String &topic);
 static void queueLocalButtonAction(int buttonIndex, const String &actionType);
 bool handleButtonActionSync(int buttonIndex, bool isLongPress);
 
@@ -383,25 +383,9 @@ bool handleButtonActionSync(int buttonIndex, bool isLongPress)
     // Execute action based on MQTT configuration
     if (actionType.length() > 0)
     {
-        ContentActionResult result(false, "", "", "");
         if (mqttTopic.length() > 0)
         {
-            // MQTT path: generate content and send it over MQTT only
-            String sender = config.deviceOwner;
-            if (buildButtonContent(actionType, sender, result))
-            {
-                if (publishMQTTMessage(mqttTopic, result.header, result.body))
-                {
-                    LOG_NOTICE("BUTTONS", "button %d: %s sent over MQTT to %s",
-                               buttonIndex + 1, actionType.c_str(), mqttTopic.c_str());
-                }
-                else
-                {
-                    LOG_ERROR("BUTTONS", "button %d: %s not sent over MQTT to %s",
-                              buttonIndex + 1, actionType.c_str(), mqttTopic.c_str());
-                }
-            }
-            // On failure buildButtonContent logged why
+            sendButtonActionOverMqtt(buttonIndex, actionType, mqttTopic);
         }
         else
         {
@@ -493,29 +477,38 @@ static void queueLocalButtonAction(int buttonIndex, const String &actionType)
 }
 
 /**
- * @brief Generate a button action's content on loop, without the HTTP layer.
- * Actions that need the internet are refused while WiFi is not connected.
+ * @brief A button bound to an MQTT topic: one worker job generates the
+ * content (offline actions too) and publishes it, so loop never waits on the
+ * internet or the broker. A full work queue flashes the strip red.
  */
-static bool buildButtonContent(const String &actionType, const String &sender, ContentActionResult &out)
+static void sendButtonActionOverMqtt(int buttonIndex, const String &actionType, const String &topic)
 {
     ContentActionType contentAction = stringToActionType(actionType);
     if (contentAction == ContentActionType::UNKNOWN)
     {
         LOG_ERROR("BUTTONS", "Unknown action '%s'", actionType.c_str());
-        return false;
+        return;
     }
 
-    if (!isOfflineAction(contentAction) && (isAPMode() || WiFi.status() != WL_CONNECTED))
+    if (isAPMode() || WiFi.status() != WL_CONNECTED)
     {
-        LOG_WARNING("BUTTONS", "%s skipped: WiFi not connected (status %d)", actionType.c_str(), (int)WiFi.status());
-        return false;
+        LOG_WARNING("BUTTONS", "%s to %s skipped: WiFi not connected (status %d)", actionType.c_str(),
+                    topic.c_str(), (int)WiFi.status());
+        return;
     }
 
-    out = executeContentAction(contentAction, "", sender);
-    if (!out.success)
+    if (submitMqttJob(contentAction, topic))
     {
-        LOG_ERROR("BUTTONS", "%s: no content generated: %s", actionType.c_str(), out.errorMessage.c_str());
-        return false;
+        LOG_NOTICE("BUTTONS", "button %d: %s for %s queued for the worker", buttonIndex + 1, actionType.c_str(),
+                   topic.c_str());
+        return;
     }
-    return true;
+
+    // submitMqttJob logged why; show it on the strip (not started in safe mode)
+    LOG_WARNING("BUTTONS", "button %d: %s for %s refused: work queue full", buttonIndex + 1, actionType.c_str(),
+                topic.c_str());
+    if (!isSafeMode())
+    {
+        ledEffects().startEffectCycles("pulse", 1, CRGB::Red);
+    }
 }

@@ -13,9 +13,12 @@
 // - PRINT: the result goes on the print queue (enqueuePrint)
 // - WEB_RESULT: the result goes into a web job slot, which the page polls
 //   through GET /api/jobs/{id}
-// MQTT_TOPIC and STATUS (MQTT publishes) arrive in round 2's P2b-2, TIMEZONE
-// (the time zone lookup) in P2c: each is a new Delivery value and a case in
-// worker.cpp's deliver().
+// - MQTT_TOPIC: the result is published to an MQTT topic (a button bound to
+//   a topic, POST /api/print-mqtt)
+// - STATUS: this printer's retained status is published (heartbeat, connect)
+// - NONE: nothing to deliver (the LED strip power-cycle)
+// The worker is the only task that publishes over MQTT. TIMEZONE (the time
+// zone lookup) arrives in P2c: a new Delivery value and a case in deliver().
 //
 // Supervision: the worker publishes when its job started and what it is. An
 // esp_timer looks every workerCheckIntervalMs; a job older than
@@ -32,16 +35,22 @@
 // What the worker does
 enum class WorkKind : uint8_t
 {
-    CONTENT, // executeContentAction(action, customData, sender)
-    AI_TEST  // check an OpenAI API key (customData) against the models endpoint
+    CONTENT,        // executeContentAction(action, customData, sender)
+    AI_TEST,        // check an OpenAI API key (customData) against the models endpoint
+    PUBLISH,        // content already given (header, customData as body): nothing to generate
+    STATUS,         // nothing to generate: deliver() builds and publishes the status
+    LED_POWER_CYCLE // ledEffects().powerCycle(); no result
 };
 
 // Where the result goes
 enum class Delivery : uint8_t
 {
-    PRINT,     // the print queue, as printSource
-    WEB_RESULT // the web job slot webJobId
-    // MQTT_TOPIC, STATUS: P2b-2. TIMEZONE: P2c.
+    PRINT,      // the print queue, as printSource
+    WEB_RESULT, // the web job slot webJobId
+    MQTT_TOPIC, // publishMessage(topic, header, body)
+    STATUS,     // publishPrinterStatus()
+    NONE        // the job's own work is all there is
+    // TIMEZONE: P2c.
 };
 
 /**
@@ -62,6 +71,34 @@ TaskHandle_t workerTaskHandle();
  * @return false (logged) when the work queue is full or was never created
  */
 bool submitPrintJob(ContentActionType action, PrintSource source, const String &customData = "");
+
+/**
+ * @brief Generate content and publish it to an MQTT topic (a button bound to
+ * a topic). Never blocks.
+ * @return false (logged) when the work queue is full
+ */
+bool submitMqttJob(ContentActionType action, const String &topic);
+
+/**
+ * @brief Publish content already given to an MQTT topic (POST /api/print-mqtt).
+ * Never blocks.
+ * @return false (logged) when the work queue is full: answer 503
+ */
+bool submitPublishJob(const String &topic, const String &header, const String &body);
+
+/**
+ * @brief Publish this printer's status. At most one waits at a time: a call
+ * while one is queued does nothing. Never blocks.
+ * @return false (logged) when the work queue is full; the next heartbeat tries again
+ */
+bool submitStatusJob();
+
+/**
+ * @brief Power-cycle the LED strip on the worker (it waits ~100 ms with the
+ * strip's eFuse off). Never blocks.
+ * @return false (logged) when the work queue is full: answer 503
+ */
+bool submitLedPowerCycleJob();
 
 /**
  * @brief Take a web job slot and queue the job. Never blocks.

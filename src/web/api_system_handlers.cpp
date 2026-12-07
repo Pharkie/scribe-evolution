@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_system_handlers.h"
+#include <core/worker.h>
 #include "api_handlers.h"
 #include "validation.h"
 #include "web_server.h"
@@ -218,16 +219,15 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
         }
     }
     
-    // Use centralized MQTT publishing function
-    bool success = publishMQTTMessage(topic, header, bodyContent);
-    
-    if (success) {
-        LOG_NOTICE("WEB", "MQTT message sent to %s", topic.c_str());
-        request->send(200);
-    } else {
-        LOG_ERROR("WEB", "Failed to send MQTT message to topic: %s", topic.c_str());
-        sendErrorResponse(request, 500, "Failed to send MQTT message - broker error");
+    // The worker publishes: async_tcp never waits on the broker. 200 means
+    // queued; a publish that then fails is logged by the worker.
+    if (!submitPublishJob(topic, header, bodyContent))
+    {
+        sendErrorResponse(request, 503, "Busy: too many jobs waiting, try again shortly");
+        return;
     }
+    LOG_NOTICE("WEB", "MQTT message to %s queued for the worker", topic.c_str());
+    request->send(200);
 }
 
 void handleWiFiScan(AsyncWebServerRequest *request)

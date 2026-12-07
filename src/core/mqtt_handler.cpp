@@ -13,6 +13,7 @@
 #include <esp_crt_bundle.h> // WiFiClientSecure's: arduino_esp_crt_bundle_attach
 #include <WiFi.h>
 #include <esp_task_wdt.h>
+#include "worker.h"
 
 struct MQTTTestContext
 {
@@ -514,11 +515,11 @@ void MQTTManager::handleConnection()
         shouldPublish = connected && needPublishStatus.exchange(false);
     }
 
-    // Publish after releasing the mutex (publishPrinterStatus takes it again)
+    // The worker publishes (this pass has released the mutex); a full work
+    // queue is logged and the next heartbeat publishes instead
     if (shouldPublish)
     {
-        publishPrinterStatus();
-        esp_task_wdt_reset();
+        submitStatusJob();
     }
 }
 
@@ -566,6 +567,8 @@ bool MQTTManager::publishMessage(const String& topic, const String& header, cons
     return publishRawMessage(topic, payload, false);
 }
 
+// Called only on the worker task (worker.cpp's deliver()): a publish can wait
+// on the network while it holds the mutex
 bool MQTTManager::publishRawMessage(const String& topic, const String& payload, bool retained)
 {
     if (!initialized)

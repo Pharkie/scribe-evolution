@@ -11,7 +11,8 @@
 #include <web/web_server.h>
 #include <WiFi.h>
 #include <esp_chip_info.h>
-#include <esp_task_wdt.h>
+#include <core/worker.h>
+#include <core/system_health.h>
 #include <atomic>
 
 // Written by the esp-mqtt task, read by async_tcp and loop(): always under
@@ -89,14 +90,15 @@ void publishPrinterStatus()
     doc["status"] = "online";
     doc["lastPowerOn"] = getDeviceBootTime();
     doc["timezone"] = getRuntimeConfig().timezone; // The zone the owner set, not the build default
+    // Why this printer last restarted, as /api/diagnostics names them;
+    // receivers read only the fields they know and ignore these
+    doc["resetReason"] = getResetReasonName();
+    doc["restartCulprit"] = getRestartCulprit();
 
     String payload;
     serializeJson(doc, payload);
 
     bool published = MQTTManager::instance().publishRawMessage(statusTopic, payload, true);
-
-    // Feed watchdog after potentially blocking MQTT publish operation
-    esp_task_wdt_reset();
 
     if (!published)
     {
@@ -239,7 +241,9 @@ void handlePrinterDiscovery()
 
     if (currentTime - lastStatusPublish > printerDiscoveryHeartbeatIntervalMs)
     {
-        publishPrinterStatus();
+        // The worker publishes; a full work queue is logged and the next
+        // heartbeat tries again
+        submitStatusJob();
         expireStalePrinters();
         lastStatusPublish = currentTime;
     }
