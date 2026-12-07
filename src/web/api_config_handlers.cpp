@@ -13,6 +13,7 @@
 #include <utils/time_utils.h>
 #include <core/network.h>
 #include <core/mqtt_handler.h>
+#include <core/system_health.h>
 #include <content/unbidden_ink.h>
 #include <hardware/hardware_buttons.h>
 #include <leds/LedEffects.h>
@@ -22,6 +23,7 @@
 #include <Preferences.h>
 #include <utils/api_client.h>
 #include <config/system_constants.h>
+#include <memory>
 
 void handleConfigGet(AsyncWebServerRequest *request)
 {
@@ -303,24 +305,10 @@ void handleConfigGet(AsyncWebServerRequest *request)
     JsonArray knightRiderColors = knightRider["colors"].to<JsonArray>();
     knightRiderColors.add(config.ledEffects.knightRider.defaultColor);
 
-    // GPIO information for frontend validation
-    JsonObject gpio = configDoc["gpio"].to<JsonObject>();
-    JsonArray availablePins = gpio["availablePins"].to<JsonArray>();
-    JsonArray safePins = gpio["safePins"].to<JsonArray>();
-    JsonObject pinDescriptions = gpio["pinDescriptions"].to<JsonObject>();
-
-    // Add all GPIO information for current board
-    for (int i = 0; i < BOARD_GPIO_MAP_SIZE; i++)
-    {
-        int pin = BOARD_GPIO_MAP[i].pin;
-        availablePins.add(pin);
-        pinDescriptions[String(pin)] = BOARD_GPIO_MAP[i].description;
-
-        if (isSafeGPIO(pin))
-        {
-            safePins.add(pin);
-        }
-    }
+    // Every pin is hard-wired on this board: the pages show them as text and
+    // POST refuses them
+    configDoc["pinsFixed"] = true;
+    device["statusLedPin"] = statusLEDPin;
 
     // Check if JSON document has overflowed before serialization
     if (configDoc.overflowed())
@@ -489,23 +477,43 @@ void handleConfigPost(AsyncWebServerRequest *request)
         return;
     }
 
-    // Apply changes directly to g_runtimeConfig (zero-copy validation + mutation)
-    // This validates and mutates in-place, rolling back on validation failure
+    // Validate on a private copy first: no side effects, and it tells the
+    // time zone step what would be saved
+    std::unique_ptr<RuntimeConfig> candidate(new RuntimeConfig(currentConfig));
     String errorMsg;
-    if (!ConfigManager::instance().applyConfigChanges(jsonObj, errorMsg))
+    if (!ConfigManager::applyJsonToConfig(*candidate, jsonObj, errorMsg))
     {
         sendValidationError(request, ValidationResult(false, errorMsg));
         return;
     }
 
-    // Get reference to updated config (after successful mutation)
-    // NOTE: This is now a non-const reference so we can set LED effects below
-    RuntimeConfig& newConfig = const_cast<RuntimeConfig&>(getRuntimeConfig());
+    // Apply a changed time zone BEFORE saving, so a zone that cannot be set is
+    // refused and nothing is stored. In AP mode there is no internet to look
+    // the zone up: it is saved and maintainTimezone() applies it later.
+    if (currentTimezone != candidate->timezone && !isAPMode())
+    {
+        LOG_NOTICE("WEB", "Timezone changed from %s to %s - updating immediately",
+                   currentTimezone.c_str(), candidate->timezone.c_str());
+        if (!updateTimezone(candidate->timezone))
+        {
+            LOG_WARNING("WEB", "Failed to update timezone to %s - nothing saved", candidate->timezone.c_str());
+            sendErrorResponse(request, 502, "Could not set the time zone (time zone lookup failed). Nothing was saved; try again.");
+            return;
+        }
+    }
+    candidate.reset();
 
-    // Set default LED effects configuration (not in JSON, always loaded from code)
-    newConfig.ledEffects = getDefaultLedEffectsConfig();
+    // Save: a fresh copy of the current settings, changed, stored, then made
+    // current. This request's ConfigScope moves to the new settings.
+    int saveStatus = ConfigManager::instance().applyConfigChanges(jsonObj, errorMsg);
+    if (saveStatus != 200)
+    {
+        sendErrorResponse(request, saveStatus, errorMsg);
+        return;
+    }
+    const RuntimeConfig &newConfig = getRuntimeConfig();
 
-    // Check change states after mutation (using captured pre-mutation values)
+    // Check change states after the save (against the values captured before)
     bool mqttStateChanged = (currentMqttEnabled != newConfig.mqttEnabled);
 
     // Check if MQTT settings changed (only matters if MQTT is enabled)
@@ -559,29 +567,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
         }
     }
 
-    // Apply a changed time zone BEFORE saving, so a zone that cannot be set is
-    // refused and nothing half-applied is stored. In AP mode there is no internet
-    // to look the zone up: it is saved and maintainTimezone() applies it later.
-    if (currentTimezone != newConfig.timezone && !isAPMode())
-    {
-        LOG_NOTICE("WEB", "Timezone changed from %s to %s - updating immediately",
-                   currentTimezone.c_str(), newConfig.timezone.c_str());
-        if (!updateTimezone(newConfig.timezone))
-        {
-            LOG_WARNING("WEB", "Failed to update timezone to %s - rolling back", newConfig.timezone.c_str());
-            loadRuntimeConfig(); // memory back to what NVS holds
-            sendErrorResponse(request, 502, "Could not set the time zone (time zone lookup failed). Nothing was saved; try again.");
-            return;
-        }
-    }
-
-    // Save to NVS for persistence (config already mutated in-place by applyConfigChanges)
-    if (!saveNVSConfig(newConfig))
-    {
-        LOG_ERROR("WEB", "Failed to save configuration to NVS");
-        sendErrorResponse(request, 500, "Failed to save configuration");
-        return;
-    }
 
     // Handle dynamic MQTT start/stop
     if (mqttStateChanged)
@@ -639,19 +624,17 @@ void handleConfigPost(AsyncWebServerRequest *request)
         serializeJson(response, jsonResponse);
         request->send(200, "application/json", jsonResponse);
 
-        // Schedule restart after response is sent
-        delay(2000);  // Give frontend time to show overlay
-        ESP.restart();
+        // From its own task, so this handler returns and the response goes out;
+        // the delay gives the page time to show its restart overlay
+        scheduleRestart(wifiChangeRestartDelayMs, "wifi change");
         return;
     }
 
-    // Handle AP mode restart (existing logic)
+    // Saved from setup mode: restart to join the network
     if (isAPMode())
     {
-        LOG_NOTICE("WEB", "Device in AP-STA mode - rebooting to connect to new WiFi configuration");
         request->send(200);
-        delay(1000);
-        ESP.restart();
+        scheduleRestart(setupSavedRestartDelayMs, "settings saved in setup mode");
         return;
     }
 
@@ -729,39 +712,36 @@ void handleMemosPost(AsyncWebServerRequest *request)
         return;
     }
 
-    // Get current config and update memo fields
-    RuntimeConfig currentConfig = getRuntimeConfig();
+    // Validate every memo sent before saving any
     const char *memoNames[] = {"memo1", "memo2", "memo3", "memo4"};
-
-    // Update each memo with validation
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < MEMO_COUNT; i++)
     {
-        if (memosDoc[memoNames[i]].is<const char*>())
+        if (memosDoc[memoNames[i]].is<const char*>() && strlen(memosDoc[memoNames[i]].as<const char *>()) > MEMO_MAX_LENGTH)
         {
-            String memoContent = memosDoc[memoNames[i]].as<String>();
-
-            // Validate memo length
-            if (memoContent.length() > MEMO_MAX_LENGTH)
-            {
-                sendErrorResponse(request, 400,
-                                  String("Memo ") + String(i + 1) + " exceeds maximum length of " + String(MEMO_MAX_LENGTH) + " characters");
-                return;
-            }
-
-            currentConfig.memos[i] = memoContent;
+            sendErrorResponse(request, 400,
+                              String("Memo ") + String(i + 1) + " exceeds maximum length of " + String(MEMO_MAX_LENGTH) + " characters");
+            return;
         }
     }
 
-    // Save updated config to NVS through centralized system
-    if (!saveNVSConfig(currentConfig))
+    String errorMsg;
+    int saveStatus = ConfigManager::instance().update(
+        [&memosDoc, &memoNames](RuntimeConfig &config, String &) {
+            for (int i = 0; i < MEMO_COUNT; i++)
+            {
+                if (memosDoc[memoNames[i]].is<const char*>())
+                {
+                    config.memos[i] = memosDoc[memoNames[i]].as<String>();
+                }
+            }
+            return true;
+        },
+        errorMsg);
+    if (saveStatus != 200)
     {
-        LOG_ERROR("WEB", "Failed to save memo configuration to NVS");
-        sendErrorResponse(request, 500, "Failed to save memo configuration");
+        sendErrorResponse(request, saveStatus, errorMsg);
         return;
     }
-
-    // Update runtime config
-    setRuntimeConfig(currentConfig);
 
     request->send(200);
     LOG_NOTICE("WEB", "Memos saved");
@@ -770,6 +750,13 @@ void handleMemosPost(AsyncWebServerRequest *request)
 void handleSetupPost(AsyncWebServerRequest *request)
 {
     extern String getRequestBody(AsyncWebServerRequest * request);
+
+    // Limited even in setup mode, where anyone on the setup network can post
+    if (isRateLimitedInAnyMode())
+    {
+        sendRateLimitResponse(request);
+        return;
+    }
 
     // Get request body
     String body = getRequestBody(request);
@@ -818,45 +805,37 @@ void handleSetupPost(AsyncWebServerRequest *request)
     JsonObject regDevice = registryDoc["device"].to<JsonObject>();
     regDevice["owner"] = device["owner"];
     regDevice["timezone"] = device["timezone"];
-    const char *pinFields[] = {"printerTxPin", "printerRxPin", "printerDtrPin"};
-    for (const char *pinField : pinFields)
-    {
-        if (!device[pinField].isNull())
-        {
-            regDevice[pinField] = device[pinField];
-        }
-    }
     JsonObject regWifi = registryDoc["wifi"].to<JsonObject>();
     regWifi["ssid"] = device["wifi"]["ssid"];
     regWifi["password"] = device["wifi"]["password"];
 
+    // Validate on a private copy first (no side effects)
+    JsonObject registryObj = registryDoc.as<JsonObject>();
+    std::unique_ptr<RuntimeConfig> candidate(new RuntimeConfig(getRuntimeConfig()));
     String errorMsg;
-    if (!ConfigManager::instance().applyConfigChanges(registryDoc.as<JsonObject>(), errorMsg))
+    if (!ConfigManager::applyJsonToConfig(*candidate, registryObj, errorMsg))
     {
         sendValidationError(request, ValidationResult(false, errorMsg));
         return;
     }
 
-    const RuntimeConfig &newConfig = getRuntimeConfig();
-
     // Time zone first (setup normally runs in AP mode, where there is no internet
     // to look it up: then it is saved and maintainTimezone() applies it later)
-    if (currentTimezone != newConfig.timezone && !isAPMode())
+    if (currentTimezone != candidate->timezone && !isAPMode())
     {
-        if (!updateTimezone(newConfig.timezone))
+        if (!updateTimezone(candidate->timezone))
         {
-            LOG_WARNING("WEB", "Setup: failed to update timezone to %s - rolling back", newConfig.timezone.c_str());
-            loadRuntimeConfig();
+            LOG_WARNING("WEB", "Setup: failed to update timezone to %s - nothing saved", candidate->timezone.c_str());
             sendErrorResponse(request, 502, "Could not set the time zone (time zone lookup failed). Nothing was saved; try again.");
             return;
         }
     }
+    candidate.reset();
 
-    // Save to NVS for persistence
-    if (!saveNVSConfig(newConfig))
+    int saveStatus = ConfigManager::instance().applyConfigChanges(registryObj, errorMsg);
+    if (saveStatus != 200)
     {
-        LOG_ERROR("WEB", "Failed to save setup configuration to NVS");
-        sendErrorResponse(request, 500, "Failed to save configuration");
+        sendErrorResponse(request, saveStatus, errorMsg);
         return;
     }
 
@@ -864,16 +843,10 @@ void handleSetupPost(AsyncWebServerRequest *request)
 
     request->send(200);
 
-    // In AP-STA mode, reboot after short delay to connect to new WiFi
+    // In setup mode, restart to join the new network once the response is out
     if (isAPMode())
     {
-        LOG_NOTICE("WEB", "Device in AP-STA mode - rebooting to connect to new WiFi configuration");
-        // Use async callback instead of blocking delay
-        static WiFiEventId_t eventId = WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info)
-                                                    { ESP.restart(); }, ARDUINO_EVENT_WIFI_AP_STOP);
-
-        // Schedule restart in next loop iteration
-        WiFi.mode(WIFI_STA); // This will trigger AP stop and restart
+        scheduleRestart(setupSavedRestartDelayMs, "setup saved");
     }
 }
 
@@ -891,28 +864,6 @@ void handleSetupGet(AsyncWebServerRequest *request)
     JsonObject wifi = device["wifi"].to<JsonObject>();
     wifi["ssid"] = "";
     wifi["password"] = "";
-
-    // Optional printer settings with current runtime config defaults
-    const RuntimeConfig &config = getRuntimeConfig();
-    device["printerTxPin"] = config.printerTxPin;
-    device["printerRxPin"] = config.printerRxPin;
-    device["printerDtrPin"] = config.printerDtrPin;
-
-    // Minimal GPIO info for the printer pin selector
-    JsonObject gpio = setupDoc["gpio"].to<JsonObject>();
-    JsonArray safePins = gpio["safePins"].to<JsonArray>();
-    JsonObject pinDescriptions = gpio["pinDescriptions"].to<JsonObject>();
-
-    // Only include safe pins for setup
-    for (int i = 0; i < BOARD_GPIO_MAP_SIZE; i++)
-    {
-        int pin = BOARD_GPIO_MAP[i].pin;
-        if (isSafeGPIO(pin))
-        {
-            safePins.add(pin);
-            pinDescriptions[String(pin)] = BOARD_GPIO_MAP[i].description;
-        }
-    }
 
     String response;
     serializeJson(setupDoc, response);
@@ -955,7 +906,7 @@ void handleTestMQTT(AsyncWebServerRequest *request)
     String username = doc["username"];
     String password = doc["password"] | "";
 
-    if (!MQTTManager::isValidServerName(server) || port < 1 || port > 65535 || username.length() > 100 || password.length() > 100)
+    if (!MQTTManager::isValidServerName(server) || port < 1 || port > 65535 || username.length() > cfgMaxMqttUserLength || password.length() > cfgMaxMqttPasswordLength)
     {
         sendValidationError(request, ValidationResult(false, "Invalid MQTT test parameters"));
         return;
@@ -1030,7 +981,7 @@ void handleTestChatGPT(AsyncWebServerRequest *request)
         sendValidationError(request, ValidationResult(false, "API token cannot be blank"));
         return;
     }
-    if (token.length() > 300)
+    if (token.length() > cfgMaxApiKeyLength)
     {
         sendValidationError(request, ValidationResult(false, "API token too long"));
         return;

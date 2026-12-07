@@ -8,6 +8,7 @@
 #include <config/config.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
+#include <functional>
 
 /**
  * @brief Runtime configuration structure combining NVS-backed and compile-time settings
@@ -107,22 +108,42 @@ struct RuntimeConfig
 };
 
 /**
+ * @brief Pins the current settings for this task while it exists
+ *
+ * Settings live in three slots. Readers use the current one; a save fills a
+ * free slot and then makes it current, so a reader never sees a half-written
+ * settings struct. A scope pins the slot that was current when it opened,
+ * for the whole unit of work (a web request, a job), so every read in it sees
+ * the same settings. Scopes nest; the outermost one pins. Cheap: a spinlock
+ * for a few instructions, never a wait.
+ */
+class ConfigScope
+{
+public:
+    ConfigScope();
+    ~ConfigScope();
+    ConfigScope(const ConfigScope &) = delete;
+    ConfigScope &operator=(const ConfigScope &) = delete;
+};
+
+/**
+ * @brief Changes a settings slot; returns false with a message to refuse.
+ * Runs under the writer mutex on a private copy of the current settings.
+ */
+using ConfigMutator = std::function<bool(RuntimeConfig &config, String &errorMsg)>;
+
+/**
  * @class ConfigManager
- * @brief Thread-safe singleton for NVS/LittleFS configuration operations
+ * @brief Owns the settings slots and NVS
  *
- * Provides mutex-protected access to NVS (Non-Volatile Storage) and LittleFS
- * for saving/loading configuration. Read operations (getRuntimeConfig) remain
- * direct for performance.
- *
- * Thread Safety:
- * - Write operations (save/set/reset) use mutex protection
- * - Read operations remain direct (no mutex needed for const reads)
- * - Safe for concurrent access from AsyncWebServer, buttons, and main loop
+ * Reads: getRuntimeConfig(), inside a ConfigScope where possible.
+ * Writes: update() (and the wrappers below), one writer at a time under a
+ * writer mutex that only writers take, bounded by configWriterLockTimeoutMs.
  *
  * Usage:
  *   ConfigManager::instance().begin();  // Call once in setup()
- *   ConfigManager::instance().saveNVSConfig(config);  // Thread-safe save
- *   const RuntimeConfig& config = getRuntimeConfig();  // Direct read
+ *   int status = ConfigManager::instance().update(mutator, errorMsg);
+ *   const RuntimeConfig& config = getRuntimeConfig();
  */
 class ConfigManager
 {
@@ -130,42 +151,41 @@ public:
     static ConfigManager& instance();
 
     /**
-     * @brief Initialize ConfigManager (creates mutex)
-     * Must be called once in setup() before any config operations
+     * @brief Create the writer mutex. Call once in setup() before any load or save
      */
     void begin();
 
     /**
-     * @brief Load configuration from NVS storage
-     * If NVS is empty or invalid, populates with defaults from config.h
+     * @brief Load the settings from NVS into a free slot and make it current
+     * If NVS cannot be opened, the compile-time defaults are used instead.
      * @return true if loaded from NVS; false if it fell back to the compile-time defaults (callers must treat that as a failure)
      */
     bool loadRuntimeConfig();
 
     /**
-     * @brief Save complete configuration to NVS storage (thread-safe)
-     * @param config Configuration to save
-     * @return true if configuration was saved successfully
+     * @brief Change the settings: copy the current slot into a free one, run
+     * the mutator on the copy, save the changed keys to NVS, then make the
+     * copy current. The calling task's ConfigScope (if any) moves to the new
+     * slot, so the caller reads its own change straight after.
+     * @return An HTTP status: 200 saved; 400 the mutator refused (errorMsg
+     * says why); 503 another save holds the lock or no slot is free ("busy");
+     * 500 NVS refused the write (the old values are written back)
      */
-    bool saveNVSConfig(const RuntimeConfig &config);
+    int update(const ConfigMutator &mutator, String &errorMsg);
 
     /**
-     * @brief Update the global runtime configuration (thread-safe)
-     * @param config New configuration to set
+     * @brief Apply a JSON settings object (POST /api/config layout) to a
+     * config: every field through the registry, then the provider/model
+     * check, then the values that are never stored. No side effects outside
+     * `config`, so a handler can try it on a copy first.
      */
-    void setRuntimeConfig(const RuntimeConfig &config);
+    static bool applyJsonToConfig(RuntimeConfig &config, JsonObject jsonObj, String &errorMsg);
 
     /**
-     * @brief Apply JSON config changes directly to runtime config (thread-safe, zero-copy)
-     * @param jsonObj JSON object with partial configuration updates
-     * @param errorMsg Output parameter for validation error message
-     * @return true if all fields were validated and applied successfully
-     *
-     * This method validates and applies changes in-place to the global config.
-     * On validation failure, automatically rolls back by reloading from NVS.
-     * This eliminates the need for defensive copying before validation.
+     * @brief update() with applyJsonToConfig(): validate and save JSON changes
+     * @return HTTP status, as update()
      */
-    bool applyConfigChanges(JsonObject jsonObj, String& errorMsg);
+    int applyConfigChanges(JsonObject jsonObj, String &errorMsg);
 
     /**
      * @brief Initialize NVS configuration system
@@ -192,11 +212,13 @@ private:
     ConfigManager(const ConfigManager&) = delete;
     ConfigManager& operator=(const ConfigManager&) = delete;
 
-    // Internal helpers (mutex already held by caller)
-    bool loadNVSConfigInternal();
+    // Internal helpers (writer mutex already held by caller)
+    bool loadNVSConfigInternal(RuntimeConfig &config);
     bool saveNVSConfigInternal(const RuntimeConfig &config);
+    int takeFreeSlot();                 // -1 if none
+    void publishSlot(int slot);         // make current; move the caller's pin
 
-    SemaphoreHandle_t mutex = nullptr;
+    SemaphoreHandle_t writerMutex = nullptr;
     bool initialized = false;
 };
 
@@ -211,19 +233,17 @@ inline bool loadRuntimeConfig() {
 }
 
 /**
- * @brief Save complete configuration to NVS storage (thread-safe)
- * Wrapper for ConfigManager::instance().saveNVSConfig()
+ * @brief Replace every setting with `config` and save it (through update())
+ * @return true if saved
  */
 inline bool saveNVSConfig(const RuntimeConfig &config) {
-    return ConfigManager::instance().saveNVSConfig(config);
-}
-
-/**
- * @brief Update the global runtime configuration (thread-safe)
- * Wrapper for ConfigManager::instance().setRuntimeConfig()
- */
-inline void setRuntimeConfig(const RuntimeConfig &config) {
-    ConfigManager::instance().setRuntimeConfig(config);
+    String errorMsg;
+    return ConfigManager::instance().update(
+               [&config](RuntimeConfig &slot, String &) {
+                   slot = config;
+                   return true;
+               },
+               errorMsg) == 200;
 }
 
 /**
@@ -242,13 +262,20 @@ inline bool initializeNVSConfig() {
     return ConfigManager::instance().initializeNVSConfig();
 }
 
-// Direct read access, no mutex
-
 /**
- * @brief Get the current runtime configuration (direct read, no mutex)
- * @return Reference to the runtime configuration
+ * @brief The settings: this task's pinned slot inside a ConfigScope, else the
+ * current slot (counted as an unscoped read). Never blocks.
+ *
+ * Outside a scope the reference stays good until the second save after this
+ * one plus configSlotReuseGraceMs; don't hold it across slow work.
  */
 const RuntimeConfig &getRuntimeConfig();
+
+/**
+ * @brief Reads made outside any ConfigScope since boot (should reach 0 once
+ * every task's work runs in a scope)
+ */
+uint32_t getUnscopedConfigReads();
 
 /**
  * @brief Load default configuration from config.h constants

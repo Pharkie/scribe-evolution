@@ -13,7 +13,7 @@
  */
 bool isValidIANATimezone(const String& timezone) {
     // Basic format validation for IANA timezone strings
-    if (timezone.length() == 0 || timezone.length() > 50) {
+    if (timezone.length() == 0 || timezone.length() > cfgMaxTimezoneLength) {
         return false;
     }
     
@@ -81,37 +81,34 @@ const int VALID_LED_EFFECTS_COUNT = 7;
 const char* const VALID_AI_PROVIDERS[] = {"openai", "anthropic", "google"};
 const int VALID_AI_PROVIDERS_COUNT = 3;
 
-// Printer name length: "scribe-evolution/print/" (23) + name must fit the 64-byte
-// topic buffer, and "scribe-" + name must fit the mDNS hostname buffer
-static const int maxPrinterNameLength = 32;
 
 // Configuration field registry - single source of truth
 const ConfigFieldDef CONFIG_FIELDS[] = {
     // Device configuration
-    {"device.owner", ValidationType::PRINTER_NAME, offsetof(RuntimeConfig, deviceOwner), 0, 0, nullptr, 0, maxPrinterNameLength},
-    {"device.timezone", ValidationType::IANA_TIMEZONE, offsetof(RuntimeConfig, timezone), 0, 0, nullptr, 0, 50},
-    {"device.printerTxPin", ValidationType::GPIO, offsetof(RuntimeConfig, printerTxPin), 0, 0, nullptr, 0, 0},
-    {"device.printerRxPin", ValidationType::GPIO_OR_DISABLED, offsetof(RuntimeConfig, printerRxPin), 0, 0, nullptr, 0, 0},
-    {"device.printerDtrPin", ValidationType::GPIO_OR_DISABLED, offsetof(RuntimeConfig, printerDtrPin), 0, 0, nullptr, 0, 0},
+    {"device.owner", ValidationType::PRINTER_NAME, offsetof(RuntimeConfig, deviceOwner), 0, 0, nullptr, 0, cfgMaxOwnerLength},
+    {"device.timezone", ValidationType::IANA_TIMEZONE, offsetof(RuntimeConfig, timezone), 0, 0, nullptr, 0, cfgMaxTimezoneLength},
+    {"device.printerTxPin", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, printerTxPin), 0, 0, nullptr, 0, 0},
+    {"device.printerRxPin", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, printerRxPin), 0, 0, nullptr, 0, 0},
+    {"device.printerDtrPin", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, printerDtrPin), 0, 0, nullptr, 0, 0},
     
     // WiFi configuration
-    {"wifi.ssid", ValidationType::NON_EMPTY_STRING, offsetof(RuntimeConfig, wifiSSID), 0, 0, nullptr, 0, 32},
-    {"wifi.password", ValidationType::STRING, offsetof(RuntimeConfig, wifiPassword), 0, 0, nullptr, 0, 63},
+    {"wifi.ssid", ValidationType::NON_EMPTY_STRING, offsetof(RuntimeConfig, wifiSSID), 0, 0, nullptr, 0, cfgMaxSsidLength},
+    {"wifi.password", ValidationType::STRING, offsetof(RuntimeConfig, wifiPassword), 0, 0, nullptr, 0, cfgMaxWifiPasswordLength},
     
     // MQTT configuration
     {"mqtt.enabled", ValidationType::BOOLEAN, offsetof(RuntimeConfig, mqttEnabled), 0, 0, nullptr, 0, 0},
-    {"mqtt.server", ValidationType::HOSTNAME, offsetof(RuntimeConfig, mqttServer), 0, 0, nullptr, 0, 128},
+    {"mqtt.server", ValidationType::HOSTNAME, offsetof(RuntimeConfig, mqttServer), 0, 0, nullptr, 0, mqttMaxServerLength},
     {"mqtt.port", ValidationType::RANGE_INT, offsetof(RuntimeConfig, mqttPort), 1, 65535, nullptr, 0, 0},
-    {"mqtt.username", ValidationType::STRING, offsetof(RuntimeConfig, mqttUsername), 0, 0, nullptr, 0, 100},
-    {"mqtt.password", ValidationType::STRING, offsetof(RuntimeConfig, mqttPassword), 0, 0, nullptr, 0, 100},
+    {"mqtt.username", ValidationType::STRING, offsetof(RuntimeConfig, mqttUsername), 0, 0, nullptr, 0, cfgMaxMqttUserLength},
+    {"mqtt.password", ValidationType::STRING, offsetof(RuntimeConfig, mqttPassword), 0, 0, nullptr, 0, cfgMaxMqttPasswordLength},
     
     // Unbidden Ink configuration
     {"unbiddenInk.enabled", ValidationType::BOOLEAN, offsetof(RuntimeConfig, unbiddenInkEnabled), 0, 0, nullptr, 0, 0},
-    {"unbiddenInk.chatgptApiToken", ValidationType::API_KEY, offsetof(RuntimeConfig, chatgptApiToken), 0, 0, nullptr, 0, 300},
-    {"unbiddenInk.anthropicApiKey", ValidationType::API_KEY, offsetof(RuntimeConfig, anthropicApiKey), 0, 0, nullptr, 0, 300},
-    {"unbiddenInk.googleApiKey", ValidationType::API_KEY, offsetof(RuntimeConfig, googleApiKey), 0, 0, nullptr, 0, 300},
-    {"unbiddenInk.aiProvider", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, aiProvider), 0, 0, VALID_AI_PROVIDERS, VALID_AI_PROVIDERS_COUNT, 50},
-    {"unbiddenInk.aiModel", ValidationType::MODEL_NAME, offsetof(RuntimeConfig, aiModel), 0, 0, nullptr, 0, 100},
+    {"unbiddenInk.chatgptApiToken", ValidationType::API_KEY, offsetof(RuntimeConfig, chatgptApiToken), 0, 0, nullptr, 0, cfgMaxApiKeyLength},
+    {"unbiddenInk.anthropicApiKey", ValidationType::API_KEY, offsetof(RuntimeConfig, anthropicApiKey), 0, 0, nullptr, 0, cfgMaxApiKeyLength},
+    {"unbiddenInk.googleApiKey", ValidationType::API_KEY, offsetof(RuntimeConfig, googleApiKey), 0, 0, nullptr, 0, cfgMaxApiKeyLength},
+    {"unbiddenInk.aiProvider", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, aiProvider), 0, 0, VALID_AI_PROVIDERS, VALID_AI_PROVIDERS_COUNT, cfgMaxAiProviderLength},
+    {"unbiddenInk.aiModel", ValidationType::MODEL_NAME, offsetof(RuntimeConfig, aiModel), 0, 0, nullptr, 0, cfgMaxAiModelLength},
     {"unbiddenInk.aiTemperature", ValidationType::RANGE_FLOAT, offsetof(RuntimeConfig, aiTemperature), 0, 2, nullptr, 0, 0},
     {"unbiddenInk.aiMaxTokens", ValidationType::RANGE_INT, offsetof(RuntimeConfig, aiMaxTokens), 50, 500, nullptr, 0, 0},
     {"unbiddenInk.startHour", ValidationType::RANGE_INT, offsetof(RuntimeConfig, unbiddenInkStartHour), 0, 24, nullptr, 0, 0},
@@ -120,30 +117,30 @@ const ConfigFieldDef CONFIG_FIELDS[] = {
     {"unbiddenInk.prompt", ValidationType::NON_EMPTY_STRING, offsetof(RuntimeConfig, unbiddenInkPrompt), 0, 0, nullptr, 0, maxPromptCharacters},
 
     // Button GPIO configuration
-    {"buttons.button1.gpio", ValidationType::GPIO, offsetof(RuntimeConfig, buttonGpios[0]), 0, 0, nullptr, 0, 0},
-    {"buttons.button2.gpio", ValidationType::GPIO, offsetof(RuntimeConfig, buttonGpios[1]), 0, 0, nullptr, 0, 0},
-    {"buttons.button3.gpio", ValidationType::GPIO, offsetof(RuntimeConfig, buttonGpios[2]), 0, 0, nullptr, 0, 0},
-    {"buttons.button4.gpio", ValidationType::GPIO, offsetof(RuntimeConfig, buttonGpios[3]), 0, 0, nullptr, 0, 0},
+    {"buttons.button1.gpio", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, buttonGpios[0]), 0, 0, nullptr, 0, 0},
+    {"buttons.button2.gpio", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, buttonGpios[1]), 0, 0, nullptr, 0, 0},
+    {"buttons.button3.gpio", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, buttonGpios[2]), 0, 0, nullptr, 0, 0},
+    {"buttons.button4.gpio", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, buttonGpios[3]), 0, 0, nullptr, 0, 0},
     
     // Button action configuration
-    {"buttons.button1.shortAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortActions[0]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, 20},
-    {"buttons.button1.longAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongActions[0]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, 20},
-    {"buttons.button2.shortAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortActions[1]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, 20},
-    {"buttons.button2.longAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongActions[1]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, 20},
-    {"buttons.button3.shortAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortActions[2]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, 20},
-    {"buttons.button3.longAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongActions[2]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, 20},
-    {"buttons.button4.shortAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortActions[3]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, 20},
-    {"buttons.button4.longAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongActions[3]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, 20},
+    {"buttons.button1.shortAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortActions[0]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, cfgMaxButtonActionLength},
+    {"buttons.button1.longAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongActions[0]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, cfgMaxButtonActionLength},
+    {"buttons.button2.shortAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortActions[1]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, cfgMaxButtonActionLength},
+    {"buttons.button2.longAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongActions[1]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, cfgMaxButtonActionLength},
+    {"buttons.button3.shortAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortActions[2]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, cfgMaxButtonActionLength},
+    {"buttons.button3.longAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongActions[2]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, cfgMaxButtonActionLength},
+    {"buttons.button4.shortAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortActions[3]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, cfgMaxButtonActionLength},
+    {"buttons.button4.longAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongActions[3]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, cfgMaxButtonActionLength},
     
     // Button LED effect configuration
-    {"buttons.button1.shortLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortLedEffects[0]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, 20},
-    {"buttons.button1.longLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongLedEffects[0]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, 20},
-    {"buttons.button2.shortLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortLedEffects[1]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, 20},
-    {"buttons.button2.longLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongLedEffects[1]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, 20},
-    {"buttons.button3.shortLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortLedEffects[2]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, 20},
-    {"buttons.button3.longLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongLedEffects[2]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, 20},
-    {"buttons.button4.shortLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortLedEffects[3]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, 20},
-    {"buttons.button4.longLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongLedEffects[3]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, 20},
+    {"buttons.button1.shortLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortLedEffects[0]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, cfgMaxLedEffectLength},
+    {"buttons.button1.longLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongLedEffects[0]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, cfgMaxLedEffectLength},
+    {"buttons.button2.shortLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortLedEffects[1]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, cfgMaxLedEffectLength},
+    {"buttons.button2.longLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongLedEffects[1]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, cfgMaxLedEffectLength},
+    {"buttons.button3.shortLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortLedEffects[2]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, cfgMaxLedEffectLength},
+    {"buttons.button3.longLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongLedEffects[2]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, cfgMaxLedEffectLength},
+    {"buttons.button4.shortLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortLedEffects[3]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, cfgMaxLedEffectLength},
+    {"buttons.button4.longLedEffect", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonLongLedEffects[3]), 0, 0, VALID_LED_EFFECTS, VALID_LED_EFFECTS_COUNT, cfgMaxLedEffectLength},
     
     // Button MQTT topic configuration
     {"buttons.button1.shortMqttTopic", ValidationType::MQTT_TOPIC, offsetof(RuntimeConfig, buttonShortMqttTopics[0]), 0, 0, nullptr, 0, maxMqttTopicLength},
@@ -156,7 +153,7 @@ const ConfigFieldDef CONFIG_FIELDS[] = {
     {"buttons.button4.longMqttTopic", ValidationType::MQTT_TOPIC, offsetof(RuntimeConfig, buttonLongMqttTopics[3]), 0, 0, nullptr, 0, maxMqttTopicLength},
     
     // LED configuration
-    {"leds.pin", ValidationType::GPIO, offsetof(RuntimeConfig, ledPin), 0, 0, nullptr, 0, 0},
+    {"leds.pin", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, ledPin), 0, 0, nullptr, 0, 0},
     {"leds.count", ValidationType::RANGE_INT, offsetof(RuntimeConfig, ledCount), 1, 300, nullptr, 0, 0},
     // Brightness 1-255: the NVS loader resets 0 to the default, so 0 cannot be kept
     {"leds.brightness", ValidationType::RANGE_INT, offsetof(RuntimeConfig, ledBrightness), 1, 255, nullptr, 0, 0},
@@ -243,25 +240,10 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
             return true;
         }
         
-        case ValidationType::GPIO: {
-            int gpio = value.as<int>();
-            if (!isValidGPIO(gpio) || !isSafeGPIO(gpio)) {
-                errorMsg = String(field->jsonPath) + " invalid GPIO pin: " + String(gpio) + " - " + String(getGPIODescription(gpio));
-                return false;
-            }
-            *reinterpret_cast<int*>(fieldPtr) = gpio;
-            return true;
-        }
-        
-        case ValidationType::GPIO_OR_DISABLED: {
-            int gpio = value.as<int>();
-            if (gpio != -1 && (!isValidGPIO(gpio) || !isSafeGPIO(gpio))) {
-                errorMsg = String(field->jsonPath) + " invalid GPIO pin: " + String(gpio) + " - " + String(getGPIODescription(gpio));
-                return false;
-            }
-            *reinterpret_cast<int*>(fieldPtr) = gpio;
-            return true;
-        }
+        case ValidationType::FIXED_PIN:
+            // Listed so the caller learns why, rather than "unknown field"
+            errorMsg = "Pins are fixed on this board";
+            return false;
 
         case ValidationType::HOSTNAME: {
             String str = value.as<String>();

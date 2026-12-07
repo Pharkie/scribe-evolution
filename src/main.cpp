@@ -14,6 +14,7 @@
 #include "core/shared_types.h"
 #include "web/web_server.h"
 #include "core/network.h"
+#include "core/system_health.h"
 #include "hardware/printer.h"
 #include "core/mqtt_handler.h"
 #include "core/printer_discovery.h"
@@ -31,35 +32,6 @@ AsyncWebServer server(webServerPort);
 
 // ISO time of this boot, read by time_utils for the diagnostics page
 String deviceBootTime = "";
-
-static const char *resetReasonName(esp_reset_reason_t reason)
-{
-  switch (reason)
-  {
-  case ESP_RST_POWERON:
-    return "power-on";
-  case ESP_RST_EXT:
-    return "external pin";
-  case ESP_RST_SW:
-    return "software restart";
-  case ESP_RST_PANIC:
-    return "panic";
-  case ESP_RST_INT_WDT:
-    return "interrupt watchdog";
-  case ESP_RST_TASK_WDT:
-    return "task watchdog";
-  case ESP_RST_WDT:
-    return "other watchdog";
-  case ESP_RST_DEEPSLEEP:
-    return "deep sleep";
-  case ESP_RST_BROWNOUT:
-    return "brownout";
-  case ESP_RST_SDIO:
-    return "SDIO";
-  default:
-    return "unknown";
-  }
-}
 
 static unsigned heapFreeK() { return ESP.getFreeHeap() / 1024; }
 static unsigned heapLargestK() { return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024; }
@@ -83,7 +55,8 @@ void setup()
   // are what anyone reading the port looks for first
   LogManager::instance().log('I', "BOOT", "Scribe Evolution %s built %s %s for %s, reset: %s, heap %uK free, %uK largest",
                              FIRMWARE_VERSION, BUILD_DATE, BUILD_TIME, BOARD_NAME,
-                             resetReasonName(esp_reset_reason()), heapFreeK(), heapLargestK());
+                             getResetReasonName(), heapFreeK(), heapLargestK());
+  systemHealthBegin();
 
   // CORE_DEBUG_LEVEL is set in platformio.ini (varies by build type)
   esp_log_level_set("WebServer", static_cast<esp_log_level_t>(CORE_DEBUG_LEVEL));

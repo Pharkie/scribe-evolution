@@ -23,6 +23,12 @@ struct ValidationResult
 bool isRateLimited();
 
 /**
+ * @brief The same per-client limit, applied in AP setup mode too (for the
+ * setup save, which anyone in range of the setup network can reach)
+ */
+bool isRateLimitedInAnyMode();
+
+/**
  * @brief Set the client the next isRateLimited() call counts against
  * @note Called by guardedHandler before each /api handler runs
  */

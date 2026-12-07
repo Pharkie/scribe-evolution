@@ -14,7 +14,9 @@ Every `/api/*` route is registered in `web_server.cpp` as
 Never register an `/api` route without `guardedHandler`. It refuses:
 
 1. 403 when the Host header is not the device's IP, `<mdns>.local` or `<mdns>`
-   (DNS-rebinding defence). In AP setup mode the setup DNS answers every
+   (DNS-rebinding defence). `<mdns>` is the name in use: if another device
+   on the network has the same name, IDF renames this one to `<name>-2` and
+   so on, and `getRegisteredMdnsHostname()` reads that back. In AP setup mode the setup DNS answers every
    name with the AP address, so only that bare IP is accepted; static files
    and `/setup.html` are served only on it, and captive probes and every other
    host name get a redirect to the absolute `http://<AP IP>/setup.html`.
@@ -26,11 +28,14 @@ Never register an `/api` route without `guardedHandler`. It refuses:
    does not store such bodies.
 5. 415 when a request with a body is not `Content-Type: application/json`.
 
-Then it records the client IP for the rate limiter, runs the handler, and frees
-any body the handler did not read. The rate limit itself (per client IP,
-`validation.cpp`) applies only where a handler calls `isRateLimited()`:
-printing, content, MQTT send, `/api/config` and the 404 handler. It is off in
-AP setup mode.
+Then it records the client IP for the rate limiter, opens a `ConfigScope`
+(the whole request reads one settings snapshot; see `src/core/CLAUDE.md`),
+runs the handler, and frees any body the handler did not read. The rate
+limit itself (per client IP, `validation.cpp`) applies only where a handler
+calls `isRateLimited()`: printing, content, MQTT send, `/api/config` and the
+404 handler. It is off in AP setup mode, where captive-portal probes would
+trip it, except on `POST /api/setup`, which calls `isRateLimitedInAnyMode()`:
+anyone in range of the setup network can reach it.
 
 - Static files (STA mode) use `setFilter(isAllowedHost)`. The SSE stream
   `/mqtt-printers` uses `passiveRequestFilter` (Host + origin; EventSource cannot
@@ -50,6 +55,12 @@ AP setup mode.
   `POST /api/config` answers `{"restart": true, "reason": "wifi_change"}`
   when the WiFi network changed, so the settings page can show its restart
   overlay before the device restarts. Don't add more.
+- A settings save (`POST /api/config`, `/api/setup`, `/api/memos`) can also
+  answer 503 when another save holds the settings or no slot is free (try
+  again), and 500 when NVS refused the write (the previous values are
+  written back and stay in use).
+- Never restart in a handler: answer, then `scheduleRestart()`
+  (`src/core/CLAUDE.md`).
 - An unknown `/api` URL gets 404 `{"error": "Not found"}`; any other unknown
   URL gets `/404.html`. In AP setup mode every unknown URL redirects to setup.
 - Validate every input: settings through `config_field_registry.cpp`, other
@@ -71,15 +82,22 @@ password only for the stored server, port and username.
 `/api/print-ap-details` prints the AP password on paper instead of returning
 it.
 
-String fields in `config_field_registry.cpp` each carry a `maxLength` equal to
-what the NVS loader keeps, and a character rule where the value ends up in a
+Pins are fixed on RevA. `GET /api/config` returns `"pinsFixed": true` and the
+pins in use (printer, buttons, LED strip, `device.statusLedPin`), which the
+settings pages show as text; any pin field in a `POST /api/config` gets 400
+"Pins are fixed on this board". `/api/setup` neither returns nor takes pins.
+
+String fields in `config_field_registry.cpp` each carry a `maxLength` (the
+`cfgMax*` constants, the same ones the NVS loader uses), and a character rule where the value ends up in a
 host name, topic, header or URL (owner, MQTT server, AI model, button topics,
 and the three AI API keys, which must be printable ASCII with no spaces).
 `/api/setup` validates through the same registry. `mqtt.server` goes through
 `MQTTManager::isValidServerName()`, `device.owner` must match `[A-Za-z0-9-]{1,32}`,
 and `unbiddenInk.aiProvider` / `aiModel` must be a provider and one of that
-provider's models (checked in `ConfigManager::applyConfigChanges()` against
-`AIProviderFactory::isModelSupported()`). A changed time zone is applied with
-`updateTimezone()` before the config is saved (a failure rolls back and returns
-502); in AP setup mode, where there is no internet, it is saved and
-`maintainTimezone()` applies it from the main loop later.
+provider's models (checked in `ConfigManager::applyJsonToConfig()` against
+`AIProviderFactory::isModelSupported()`). The handler validates the whole
+change on a copy first, so a 400 changes nothing. A changed time zone is then
+applied with `updateTimezone()`, outside any lock, before the save (a failure
+returns 502 and nothing is saved); in AP setup mode, where there is no
+internet, it is saved and `maintainTimezone()` applies it from the main loop
+later.

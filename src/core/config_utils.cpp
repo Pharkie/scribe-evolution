@@ -10,8 +10,7 @@
 
 void validateConfig()
 {
-    // On failure it has logged why and loaded the compile-time defaults.
-    // A board change is handled (and logged) inside it too.
+    // On failure it has logged why and loaded the compile-time defaults
     loadRuntimeConfig();
 
     ValidationResult result = validateDeviceConfig();
@@ -21,54 +20,8 @@ void validateConfig()
         LOG_ERROR("CONFIG", "Invalid configuration: %s", result.errorMessage.c_str());
     }
 
-    // GPIO validation - check for conflicts between buttons, status LED, and LED strip
-    const RuntimeConfig &config = getRuntimeConfig();
-    int usedGpios[64]; // Support up to 64 GPIOs (ESP32-S3 has up to 48)
-    int usedCount = 0;
-    bool gpioConflict = false;
-
-    // Add button GPIOs
-    for (int i = 0; i < numHardwareButtons; i++)
-    {
-        usedGpios[usedCount++] = config.buttonGpios[i];
-    }
-
-    // Add status LED GPIO
-    usedGpios[usedCount++] = statusLEDPin;
-
-    // Add LED strip GPIO from runtime config
-    usedGpios[usedCount++] = config.ledPin;
-
-    // Check for duplicate GPIOs
-    for (int i = 0; i < usedCount && !gpioConflict; i++)
-    {
-        for (int j = i + 1; j < usedCount; j++)
-        {
-            if (usedGpios[i] == usedGpios[j])
-            {
-                LOG_ERROR("CONFIG", "GPIO %d is assigned twice: check the button and LED pin settings", usedGpios[i]);
-                gpioConflict = true;
-                break;
-            }
-        }
-    }
-
-    // Validate GPIO ranges (board-specific)
-    for (int i = 0; i < usedCount && !gpioConflict; i++)
-    {
-        // Check if GPIO is valid for this board
-        if (!isValidGPIO(usedGpios[i]))
-        {
-            LOG_ERROR("CONFIG", "GPIO %d does not exist on %s (0-%d)", usedGpios[i], BOARD_NAME, BOARD_MAX_GPIO);
-            gpioConflict = true;
-        }
-
-        // Warn about unsafe GPIOs (strapping, USB, flash, etc.)
-        if (!isSafeGPIO(usedGpios[i]))
-        {
-            LOG_WARNING("CONFIG", "GPIO %d is a pin to avoid (%s)", usedGpios[i], getGPIODescription(usedGpios[i]));
-        }
-    }
+    // Pins need no check here: they are the board's, checked at compile time
+    // (boardFixedPinsAreSound() in the board header)
 }
 
 // One boot line with the pins in use, for reading a button or printer fault

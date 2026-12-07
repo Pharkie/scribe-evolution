@@ -14,12 +14,11 @@ enum class ValidationType {
     STRING,              // Any string value (including empty)
     NON_EMPTY_STRING,    // String that cannot be empty
     IANA_TIMEZONE,       // Valid IANA timezone string
-    GPIO,                // GPIO pin number (validates safety)
+    FIXED_PIN,           // A pin: always refused, every pin is fixed on this board
     RANGE_INT,           // Integer within min/max range
     RANGE_FLOAT,         // Float within min/max range
     BOOLEAN,             // Boolean true/false
     ENUM_STRING,         // String that must match one of provided options
-    GPIO_OR_DISABLED,    // GPIO pin number, or -1 for "not connected"
     HOSTNAME,            // Empty, or a host name / IP: letters, digits, '.', '-'
     PRINTER_NAME,        // Device owner: letters, digits, '-' (used in mDNS name and MQTT topic)
     MODEL_NAME,          // AI model id: letters, digits, '.', '_', '-' (goes into a URL path)

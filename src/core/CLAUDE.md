@@ -5,9 +5,28 @@ Settings and NVS, WiFi and the setup AP, MQTT, locks, logging.
 ## Settings
 
 - `RuntimeConfig` (`config_loader.h`) holds the NVS-backed settings and a
-  few compile-time constants. Read it with `getRuntimeConfig()` (no lock).
-  Change it only through ConfigManager (`saveNVSConfig`, `setRuntimeConfig`,
-  `applyConfigChanges`), which takes its mutex.
+  few compile-time constants, in three slots. One is current.
+- Read with `getRuntimeConfig()`: never blocks. Inside a `ConfigScope` it
+  returns the slot that was current when the scope opened, for the whole
+  scope; outside one it returns the current slot and counts an unscoped
+  read (`getUnscopedConfigReads()`). Open one scope per unit of work
+  (`guardedHandler` does, for every `/api` request); scopes nest. Don't
+  hold an unscoped reference across slow work: after two more saves and
+  `configSlotReuseGraceMs` its slot can be reused. loop, the MQTT task and
+  the buttons still read unscoped (round 2, P2a/P2b place their scopes).
+- Change settings only through `ConfigManager::update(mutator, errorMsg)`
+  (or `applyConfigChanges(json)` / `saveNVSConfig(config)`, which wrap it).
+  It takes the writer mutex (only writers do; `configWriterLockTimeoutMs`),
+  copies the current slot into a free one, runs the mutator on the copy,
+  saves the changed keys, then makes the copy current and moves the
+  caller's scope to it. It returns an HTTP status: 400 refused, 503 busy
+  (another save, or no free slot), 500 NVS failed (old values written
+  back). Never write a slot any other way.
+- `ConfigManager::applyJsonToConfig()` validates a JSON change on any copy
+  without side effects: handlers try it first, then do slow steps (time
+  zone lookup) without a lock, then save.
+- String limits are the `cfgMax*` block in `system_constants.h`; the
+  registry and the loader use only those names.
 - NVS namespaces: `scribe-app` for settings; `scribe-ap` for the setup AP
   password, made once per device by `network.cpp` and never returned by any
   API.
@@ -15,8 +34,18 @@ Settings and NVS, WiFi and the setup AP, MQTT, locks, logging.
   the button keys built in a loop (`btn1_short_act` and so on).
 - On load, a missing key is written with its default and an out-of-range
   number is replaced by its default; an over-long string is kept as stored.
-  If the stored `board_type` is not this board, the GPIO keys reset to the
-  board's defaults.
+- Pins are not settings: the loader puts the board's pins in every slot
+  and removes pin keys older firmware stored (`NVS_LEGACY_PIN_KEYS`).
+
+## Restarts and safe mode
+
+Restart only with `scheduleRestart(delayMs, reason)` (`system_health.h`):
+never `ESP.restart()` or `delay()` then restart in a handler. A 4 KB task
+waits, drives the eFuse enables (GPIO 9, 10) LOW for `restartPrepareMs`
+and restarts; the reason is kept in RTC memory and logged at the next
+boot. Three crashes in a row, each under `bootLoopWindowMs` after its
+boot, start safe mode (`isSafeMode()`): magenta status LED, a normal
+restart after `safeModeExitMs`.
 
 ## Adding a setting
 
@@ -48,6 +77,8 @@ prefix, and is read from there; it needs no NVS key or registry entry.
   takes that mutex.
 - `LOG_*` takes no application lock, so it is safe under a manager mutex,
   but never inside a critical section or spinlock: a log line allocates.
+- The settings writer mutex comes first in the lock order: a mutator may
+  not take another manager's lock. The settings spinlock is a leaf.
 - Logging format and levels: see the root CLAUDE.md. Never print to
   `Serial` directly; LogManager's writer task does.
 

@@ -60,12 +60,16 @@ static RateLimitSlot &rateLimitSlotFor(uint32_t ip)
 
 bool isRateLimited()
 {
-    // Disable rate limiting completely in AP mode for initial setup
+    // Off in AP setup mode: captive-portal probes would trip it
     extern bool isAPMode();
     if (isAPMode()) {
         return false;
     }
+    return isRateLimitedInAnyMode();
+}
 
+bool isRateLimitedInAnyMode()
+{
     RateLimitSlot &slot = rateLimitSlotFor(currentRateLimitClient);
     unsigned long currentTime = millis();
 
