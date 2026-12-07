@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "printer.h"
 #include <utils/time_utils.h>
 #include <core/logging.h>
@@ -10,25 +11,16 @@
 #include <esp_task_wdt.h>
 #include <atomic>
 
-// ============================================================================
-// PrinterManager Implementation
-// ============================================================================
+PrinterManager printerManager;
 
-// Global PrinterManager singleton
-// Force into .data section to prevent re-initialization
-__attribute__((section(".data"))) PrinterManager printerManager;
-
+// The UART and the mutex are created in initialize()
 PrinterManager::PrinterManager()
-    : mutex(nullptr), ready(false), uart(nullptr)  // Initialize uart pointer to nullptr
+    : mutex(nullptr), ready(false), uart(nullptr)
 {
-    // UART will be allocated in initialize()
-    // Mutex will be created in initialize()
 }
 
 PrinterManager::~PrinterManager()
 {
-    Serial.printf("[EMERGENCY-DESTROY] PrinterManager destructor called on object at %p, mutex=%p\n", this, mutex);
-
     if (uart != nullptr)
     {
         uart->end();
@@ -38,7 +30,6 @@ PrinterManager::~PrinterManager()
 
     if (mutex != nullptr)
     {
-        Serial.printf("[EMERGENCY-DESTROY] Deleting mutex at %p\n", mutex);
         vSemaphoreDelete(mutex);
         mutex = nullptr;
     }
@@ -61,7 +52,7 @@ void PrinterManager::initialize()
 
         if (mutex == nullptr)
         {
-            LOG_ERROR("PRINTER", "Failed to create printer mutex!");
+            LOG_ERROR("PRINTER", "Failed to create printer mutex");
             return;
         }
     }
@@ -76,14 +67,12 @@ void PrinterManager::initialize()
 
     // Get board-specific printer configuration
     const RuntimeConfig &config = getRuntimeConfig();
-    // const BoardPinDefaults &boardDefaults = getBoardDefaults();
 
     // Enable printer eFuse if present (custom PCB only)
     // MUST happen immediately before UART init to prevent printer boot gibberish
 #if BOARD_HAS_EFUSES
     pinMode(BOARD_EFUSE_PRINTER_PIN, OUTPUT);
     digitalWrite(BOARD_EFUSE_PRINTER_PIN, HIGH);
-    LOG_VERBOSE("PRINTER", "Printer eFuse enabled (GPIO %d)", BOARD_EFUSE_PRINTER_PIN);
 #endif
 
     // Ensure clean state - call end() first to clear any stale state
@@ -99,7 +88,6 @@ void PrinterManager::initialize()
     {
         pinMode(config.printerDtrPin, OUTPUT);
         digitalWrite(config.printerDtrPin, HIGH);  // DTR active = ready to receive
-        LOG_VERBOSE("PRINTER", "DTR pin configured (GPIO %d)", config.printerDtrPin);
     }
 
     // ESP32-S3 requires extra time for UART hardware to fully initialize
@@ -110,12 +98,6 @@ void PrinterManager::initialize()
 
     // Mark printer as ready - the UART is initialized
     ready.store(true, std::memory_order_release); // Force memory barrier for multi-core visibility
-
-    LOG_VERBOSE("PRINTER", "UART initialized (TX=%d, RX=%d, DTR=%d)",
-                config.printerTxPin, config.printerRxPin, config.printerDtrPin);
-
-    LOG_VERBOSE("PRINTER", "Printer hardware init complete - ready = %s",
-                ready.load() ? "TRUE" : "FALSE");
 }
 
 void PrinterManager::configurePrinter()
@@ -143,22 +125,17 @@ void PrinterManager::configurePrinter()
 
     // Enable 180° rotation (which also reverses the line order)
     sendRotationCommandInternal();
-
-    LOG_VERBOSE("PRINTER", "Printer configured and ready for printing");
 }
 
-// ============================================================================
-// Internal Methods (assume mutex is already held by caller)
-// ============================================================================
+// Internal methods: the caller already holds the mutex
 
+// 180 degree rotation (ESC { 1), which also reverses the line order
 void PrinterManager::sendRotationCommandInternal()
 {
-    LOG_VERBOSE("PRINTER", "Setting printer to 180° rotation mode (reverse line order)");
     uart->write(0x1B);
     uart->write('{');
     uart->write(0x01); // ESC { 1
     delay(200);
-    LOG_VERBOSE("PRINTER", "Printer rotation mode configured");
 }
 
 void PrinterManager::setInverseInternal(bool enable)
@@ -246,22 +223,7 @@ void PrinterManager::printWrappedInternal(const String& text)
     }
 }
 
-// ============================================================================
-// Public Methods (acquire mutex via ManagerLock)
-// ============================================================================
-
-void PrinterManager::sendRotationCommand()
-{
-    // Acquire printer mutex using RAII lock
-    ManagerLock lock(mutex, "PRINTER", 5000);
-    if (!lock.isLocked())
-    {
-        LOG_ERROR("PRINTER", "Failed to acquire printer mutex - rotation command aborted");
-        return;
-    }
-
-    sendRotationCommandInternal();
-}
+// Public methods: each takes the mutex through ManagerLock
 
 void PrinterManager::printWithHeader(const String& headerText, const String& bodyText)
 {
@@ -320,7 +282,6 @@ void PrinterManager::printStartupMessage()
         return;
     }
 
-    // Feed watchdog after first log (network logging can be slow)
     esp_task_wdt_reset();
 
     if (isAPMode())
@@ -331,8 +292,6 @@ void PrinterManager::printStartupMessage()
         {
             // Feed watchdog before thermal printing (can be slow)
             esp_task_wdt_reset();
-
-            LOG_VERBOSE("PRINTER", "Printing AP setup message");
 
             advancePaperInternal(1);
 
@@ -373,8 +332,6 @@ void PrinterManager::printStartupMessage()
         // Feed watchdog before thermal printing (can be slow)
         esp_task_wdt_reset();
 
-        LOG_VERBOSE("PRINTER", "Printing startup message");
-
         advancePaperInternal(1);
 
         // Feed watchdog before the actual printing
@@ -402,16 +359,9 @@ void PrinterManager::printStartupMessage()
     // Mutex automatically released by ManagerLock destructor
 }
 
-// ============================================================================
-// Free Function - printMessage()
-// Accesses global currentMessage and calls printerManager
-// ============================================================================
-
+// Prints the global currentMessage
 void printMessage()
 {
-    LOG_VERBOSE("PRINTER", "printMessage() called - printerReady = %s",
-                printerManager.isReady() ? "TRUE" : "FALSE");
-
     // Copy message data while holding mutex (to avoid holding mutex during slow print operation)
     // CRITICAL: Must force deep copy since Arduino String uses reference counting
     String timestamp;
@@ -426,7 +376,7 @@ void printMessage()
     }
     else
     {
-        LOG_ERROR("PRINTER", "Failed to acquire mutex for currentMessage");
+        LOG_ERROR("PRINTER", "currentMessage lock not free after 100 ms, nothing printed");
         return;
     }
 

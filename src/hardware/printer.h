@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef PRINTER_H
 #define PRINTER_H
 
@@ -25,7 +26,7 @@ private:
     SemaphoreHandle_t mutex;
     alignas(4) std::atomic<bool> ready;  // 4-byte aligned for ESP32-S3 atomic operations
     const int maxCharsPerLine = 32;
-    HardwareSerial* uart;  // CHANGED: Use pointer to avoid global constructor issues
+    HardwareSerial* uart;  // A pointer, created in initialize(), so no UART is set up by a global constructor
 
     // Private helper methods - MUST be called with mutex already held
     void sendRotationCommandInternal();
@@ -33,12 +34,8 @@ private:
     void advancePaperInternal(int lines);
     void printWrappedInternal(const String& text);
 
-    // Friend declarations for debugging access
-    friend void printMessage();
-    friend void emergencyCheckPrinterMutex();
-
 public:
-    PrinterManager();  // CHANGED: No parameter needed, constructs own UART
+    PrinterManager();
     ~PrinterManager();
 
     // Delete copy and move to prevent accidental copying
@@ -55,9 +52,6 @@ public:
     // Thread-safe printing operations - all acquire mutex internally
     void printWithHeader(const String& headerText, const String& bodyText);
     void printStartupMessage();
-
-    // Send rotation command to printer (180° mode for upside-down mounting)
-    void sendRotationCommand();
 };
 
 // Global printer manager instance

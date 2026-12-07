@@ -1,13 +1,10 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef HARDWARE_BUTTONS_H
 #define HARDWARE_BUTTONS_H
 
 #include <config/config.h>
 #include <core/logging.h>
 #include <Arduino.h>
-
-// ========================================
-// HARDWARE BUTTON MANAGEMENT
-// ========================================
 
 // Button state tracking
 struct ButtonState

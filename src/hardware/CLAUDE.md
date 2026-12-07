@@ -1,132 +1,27 @@
-# Hardware - CLAUDE.md
+# Hardware: printer and buttons
 
-<system_context>
-Hardware interfaces: thermal printer and physical buttons.
-Direct GPIO control with safety validation.
-Printer supports bidirectional communication (RX) and hardware flow control (DTR) on custom PCB.
-</system_context>
+Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
 
-<critical_notes>
+- Pins come from the NVS settings, with defaults in
+  `src/config/boards/esp32s3_custom_pcb.h`: TX 43, RX 44, DTR 15. RX is set
+  up but never read.
+- The printer is mounted upside down. `configurePrinter()` sends ESC @, the
+  heating settings, then ESC { 1 (180 degree rotation) once at boot.
+  Rotation also reverses the line order, so `printWrappedInternal()` prints
+  lines last to first and the header after the body. If the printer is still
+  booting when ESC { 1 arrives, every print until the next reboot comes out
+  reversed.
+- The printer's power rail has an eFuse, switched on (GPIO 9 HIGH) in
+  `initialize()` just before the UART starts, which stops boot gibberish.
+  The eFuse is believed to be the latch-off kind: after a fault only a power
+  cycle (or a full reboot) brings the printer back. Nothing re-arms it yet.
+- DTR is driven as an output, HIGH. On CSN printers DTR is probably the
+  printer's busy output, so this may fight it and does no flow control. Open
+  question; don't build on it.
+- `PrinterManager` methods take its mutex through `ManagerLock`; the
+  `...Internal` methods expect the caller to hold it.
 
-- ALWAYS validate GPIO pins with isValidGPIO() and isSafeGPIO()
-- Use debouncing for all button inputs
-- Check printer buffer availability before sending
-- ESP32-C3 has limited safe GPIO pins
-- Custom PCB has eFuse power control - enabled in `printer.cpp` before UART init
-- RX/DTR pins configurable: -1 = disabled (mini boards), GPIO = enabled (custom PCB)
-  </critical_notes>
-
-<paved_path>
-Button Pattern:
-
-1. Configure GPIO as input with pullup
-2. Implement debouncing with millis() timing
-3. Handle press events with rate limiting
-
-Printer Pattern:
-
-1. Enable eFuse (custom PCB only) before UART init
-2. Initialize UART with TX (always), RX (optional), DTR (optional)
-3. Configure DTR pin HIGH if enabled (ready to receive)
-4. Check buffer space before writing
-5. Use character mapping for special characters
-   </paved_path>
-
-<patterns>
-// GPIO validation (CRITICAL)
-if (!isValidGPIO(pin) || !isSafeGPIO(pin)) {
-    logger.log("Invalid GPIO pin: " + String(pin));
-    return false;
-}
-
-// Button debouncing
-static unsigned long lastPress = 0;
-const unsigned long DEBOUNCE_MS = 250;
-
-if (digitalRead(BUTTON_PIN) == LOW &&
-millis() - lastPress > DEBOUNCE_MS) {
-handleButtonPress();
-lastPress = millis();
-}
-
-// Printer buffer check
-if (printer.availableForWrite() < message.length()) {
-delay(100); // Wait for buffer space
-return false;
-}
-
-// Safe printing with bidirectional communication
-bool printMessage(const String& content) {
-if (!printer.connected()) return false;
-
-    String mapped = mapSpecialCharacters(content);
-    printer.print(mapped);
-    return true;
-
-}
-
-// eFuse power control (custom PCB only)
-#if BOARD_HAS_EFUSES
-pinMode(BOARD_EFUSE_PRINTER_PIN, OUTPUT);
-digitalWrite(BOARD_EFUSE_PRINTER_PIN, HIGH);
-LOG_VERBOSE("PRINTER", "Printer eFuse enabled (GPIO %d)", BOARD_EFUSE_PRINTER_PIN);
-#endif
-
-// UART initialization with optional RX/DTR
-uart->begin(9600, SERIAL_8N1, config.printerRxPin, config.printerTxPin);
-
-// DTR hardware flow control (optional)
-if (config.printerDtrPin != -1) {
-pinMode(config.printerDtrPin, OUTPUT);
-digitalWrite(config.printerDtrPin, HIGH); // DTR active = ready to receive
-LOG_VERBOSE("PRINTER", "DTR enabled on GPIO %d", config.printerDtrPin);
-}
-
-// Reading printer status (bidirectional communication)
-// The CSN-A4L supports realtime status queries
-// NOTE: Requires RX pin configured (printerRxPin != -1)
-bool checkPrinterStatus() {
-if (config.printerRxPin == -1) {
-return false; // RX not configured
-}
-
-    // Request realtime status (DLE EOT n)
-    printer.write(0x10); // DLE
-    printer.write(0x04); // EOT
-    printer.write(0x01); // Status type 1 (printer status)
-
-    // Wait for response
-    unsigned long timeout = millis() + 100;
-    while (!printer.available() && millis() < timeout) {
-        delay(1);
-    }
-
-    if (printer.available()) {
-        uint8_t status = printer.read();
-        // Bit 3: Paper end sensor status
-        // Bit 5: Overheating
-        return (status & 0x28) == 0;  // No paper end, no overheating
-    }
-
-    return false;  // Timeout or no response
-
-}
-</patterns>
-
-<common_tasks>
-Adding new button:
-
-1. Validate GPIO pin is safe for ESP32-C3
-2. Configure as INPUT_PULLUP
-3. Add debouncing logic
-4. Implement action handler
-5. Test press/release behavior
-   </common_tasks>
-
-<fatal_implications>
-
-- Skip GPIO validation = Hardware damage (magic smoke)
-- No debouncing = Ghost presses and spam
-- No buffer checks = Lost data/corruption
-- Wrong UART config = Communication failure
-  </fatal_implications>
+Buttons (`hardware_buttons.cpp`): four, active low, polled from `loop()`.
+A short press acts on release, a long press (2 s) acts while held. Each
+press, release and long press logs one `BUTTONS` NOTICE line, numbered 1-4
+as on the settings page. Rate limits are in `system_constants.h`.
