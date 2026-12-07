@@ -249,16 +249,15 @@ void setupSTAModeRoutes()
     // SSE for real-time updates
     sseEvents.onConnect([](AsyncEventSourceClient *client)
                         {
-        // Cap concurrent clients (the new client is already counted)
-        if (sseEvents.count() > (size_t)maxSseClients) {
-            LOG_WARNING("WEB", "SSE client limit (%d) reached - closing new client", maxSseClients);
-            client->close();
-            return;
-        }
         String printerData = getDiscoveredPrintersJson();
         client->send(printerData.c_str(), "printer-update", millis()); });
-    // Host and origin checks (EventSource cannot send the custom header)
-    sseEvents.setFilter(passiveRequestFilter);
+    // Client cap, then Host and origin checks (EventSource cannot send the
+    // custom header). The cap is enforced here, before the client object
+    // exists: closing a client from onConnect frees it while the library's
+    // constructor is still using it. A refused request falls through to 404.
+    sseEvents.setFilter([](AsyncWebServerRequest *request)
+                        { return sseEvents.count() < (size_t)maxSseClients &&
+                                 passiveRequestFilter(request); });
     server.addHandler(&sseEvents);
     registerRoute("GET", "/mqtt-printers", "Server-sent events");
 
