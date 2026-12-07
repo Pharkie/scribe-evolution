@@ -170,6 +170,29 @@ const int watchdogTimeoutSeconds = 8; // Watchdog timeout in seconds
 // Printer Discovery Heartbeat
 static const unsigned long printerDiscoveryHeartbeatIntervalMs = ScribeTime::Minutes(1); // 1 minute heartbeat interval
 
+// LED output (src/leds/LedOutput.cpp, LedEffects.cpp)
+static const unsigned long ledOutputLockTimeoutMs = 50; // A frame takes ~5 ms on the wire at 160 LEDs; a caller kept waiting longer skips its frame
+// Strip current ceiling. The strip's 5 V comes from the one TPS5430 buck
+// (3 A), which also feeds the 3V3 regulator, the 74AHCT125 and the status
+// LED (allow ~0.5 A), through the TPS259230 eFuse U4. Its limit is
+// IOL = 0.7 A + 3e-5 x RILIM (TI SLVSCV0B rev B, eq. 3): with R5 = 47 kOhm,
+// 2.11 A typical, about 1.8 A minimum (the datasheet's 45.3 kOhm row is
+// 1.79-2.42 A). Above IOL the eFuse holds the current, the strip browns out
+// and the eFuse latches off on overheating. 1500 mA stays 0.3 A under the
+// eFuse's minimum (room for estimate error and WS2812 PWM ripple) and 1 A
+// under what the buck has spare. 160 LEDs at full white would want ~9.6 A.
+static const int ledStripMaxCurrentMa = 1500;
+static const int ledChannelFullCurrentMa = 20; // One WS2812 colour channel at 255 (white = 60 mA); lower it once measured
+static const int ledIdleCurrentMa = 1;         // One WS2812 showing black still draws this
+static const unsigned long ledPowerLimitLogIntervalMs = ScribeTime::Minutes(1); // At most one "power limit" line this often
+// The built-in RMT driver keeps a 4-byte item per bit, 24 bits per LED, in
+// one block allocated at the strip's first frame (plus 128 bytes). FastLED's
+// own controller would allocate 4 times this; LedOutput's StripController
+// does not
+static const int ledRmtBytesPerLed = 96;
+static const unsigned long ledEfuseOffMs = 100;   // powerCycle(): EN low this long; also clears a latched TPS259230
+static const unsigned long ledEfuseSettleMs = 20; // powerCycle(): after EN high, before the first frame
+
 // Input Validation Limits
 static const unsigned long minRequestIntervalMs = 100;                 // 100ms minimum between requests
 static const unsigned long maxRequestsPerMinute = 60;                  // 60 requests per minute

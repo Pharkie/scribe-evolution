@@ -43,7 +43,7 @@ bool Matrix::update(CRGB *leds, int ledCount, int &effectStep, int &effectDirect
 {
     if (!initialized || !matrixDrops)
     {
-        return true; // Continue running but do nothing
+        return false; // Nothing drawn
     }
 
     float deltaTime = calculateDeltaTime();
@@ -53,7 +53,9 @@ bool Matrix::update(CRGB *leds, int ledCount, int &effectStep, int &effectDirect
     float updateInterval = 0.1f - ((float)(config.speed - 1) / 99.0f) * 0.09f; // 0.01-0.1 seconds
     timeAccumulator += deltaTime;
 
-    if (timeAccumulator >= updateInterval)
+    // Draws once per updateInterval (10-100 ms by speed); frames in between change nothing
+    const bool drew = timeAccumulator >= updateInterval;
+    if (drew)
     {
         timeAccumulator -= updateInterval;
 
@@ -150,7 +152,7 @@ bool Matrix::update(CRGB *leds, int ledCount, int &effectStep, int &effectDirect
         allowSpawning = true;
     }
 
-    return true; // Continue running (cycle boundary handled above)
+    return drew;
 }
 
 void Matrix::reset()

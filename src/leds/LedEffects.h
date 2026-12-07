@@ -33,15 +33,18 @@ public:
     static LedEffects& getInstance();
 
     /**
-     * @brief Initialize the LED strip and effects manager
-     * Must be called in setup() before using any effects
+     * @brief Register the strip (sized to the configured LED count), switch
+     * its eFuse on and clear it. Must be called in setup() before using any
+     * effects, after StatusLed::begin(). On failure the eFuse stays off.
      * @return true if initialization successful, false otherwise
      */
     bool begin();
 
     /**
      * @brief Reinitialize LED strip with new configuration
-     * Used when LED settings are changed at runtime
+     * Used when LED settings are changed at runtime. Brightness and effect
+     * settings apply at once; a new pin or LED count applies after a reboot
+     * (FastLED never grows the strip's RMT buffer), and returns false.
      * @param pin GPIO pin for LED strip data
      * @param count Number of LEDs in the strip
      * @param brightness LED brightness (0-255)
@@ -95,6 +98,15 @@ public:
      */
     void updateEffectConfig(const LedEffectsConfig &newConfig);
 
+    /**
+     * @brief Switch the strip's 5 V off and on again (eFuse EN low for
+     * ledEfuseOffMs), which also clears a latched TPS259230 after an
+     * overload. Stops the running effect. Blocks for about 120 ms, so call
+     * it from loop or a worker task, not from a web handler.
+     * @return false if the LEDs were busy or never started
+     */
+    bool powerCycle();
+
 private:
     // Private constructor for singleton pattern
     LedEffects();
@@ -110,7 +122,7 @@ private:
     SemaphoreHandle_t mutex;
     bool initialized;
 
-    // LED strip array pointer
+    // The strip's pixels; null until the strip is registered (once per boot)
     CRGB *leds;
 
     // Runtime LED configuration
@@ -142,9 +154,8 @@ private:
     EffectBase *currentEffect;
     EffectRegistry *effectRegistry;
 
-    // FastLED initialization tracking (only call addLeds once per pin)
-    bool fastledInitialized;
-    int fastledInitPin;
+    // True while powerCycle() has the strip's power off; no effect may start
+    bool powerCycling;
 
     // Internal methods - MUST be called with mutex already held
     bool reinitializeInternal(int pin, int count, int brightness,
