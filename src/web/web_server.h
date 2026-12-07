@@ -70,8 +70,6 @@ void setupStaticAssets();
  */
 String getDiscoveredPrintersJson();
 
-// Removed: handlePrinterUpdates (no longer used)
-
 /**
  * @brief Handle captive portal redirects in AP mode
  */
@@ -81,12 +79,6 @@ void handleCaptivePortal(AsyncWebServerRequest *request);
  * @brief Helper function for handling chunked uploads (DRY principle)
  */
 void handleChunkedUpload(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
-
-/**
- * @brief Check if current request should be redirected to settings in AP mode
- * @param request The request to check
- * @return true if redirect is needed
- */
 
 /**
  * @brief /api/content/{type} with rate limit and prompt length cap
@@ -107,12 +99,5 @@ void handleWiFiScanThrottled(AsyncWebServerRequest *request);
  * Notifies all connected clients when printer status changes
  */
 void sendPrinterUpdate();
-
-/**
- * @brief Send system status notifications via SSE
- * @param status Status type (e.g., "connected", "error", "info")
- * @param message Human-readable status message
- */
-void sendSystemStatus(const String &status, const String &message = "");
 
 #endif // WEB_SERVER_H

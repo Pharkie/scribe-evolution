@@ -68,14 +68,6 @@ void handleCaptivePortal(AsyncWebServerRequest *request)
     request->redirect(setupPageUrl());
 }
 
-// Helper functions for POST body handling using request's built-in storage
-void storeRequestBody(AsyncWebServerRequest *request, const String &body)
-{
-    // Use the request's built-in _tempObject to store the body
-    // This automatically cleans up when the request is destroyed
-    request->_tempObject = new String(body);
-}
-
 String getRequestBody(AsyncWebServerRequest *request)
 {
     if (request->_tempObject)
@@ -348,9 +340,6 @@ void setupStaticAssets()
     setupStaticFileServing(false);
 }
 
-// Simple, robust real-time updates via smart polling
-static String lastPrinterListHash = "";
-
 // Helper function to get printer JSON data for SSE
 String getDiscoveredPrintersJson()
 {
@@ -383,8 +372,6 @@ String getDiscoveredPrintersJson()
     return response;
 }
 
-// Removed handlePrinterUpdates (unused)
-
 // ========================================
 // SSE (Server-Sent Events) Functions
 // ========================================
@@ -396,21 +383,5 @@ void sendPrinterUpdate()
         String printerData = getDiscoveredPrintersJson();
         sseEvents.send(printerData.c_str(), "printer-update", millis());
         LOG_VERBOSE("WEB", "Sent SSE printer update to %d clients", sseEvents.count());
-    }
-}
-
-void sendSystemStatus(const String &status, const String &message)
-{
-    if (sseEvents.count() > 0)
-    {
-        JsonDocument doc;
-        doc["status"] = status;
-        doc["message"] = message;
-        doc["timestamp"] = millis();
-
-        String statusData;
-        serializeJson(doc, statusData);
-        sseEvents.send(statusData.c_str(), "system-status", millis());
-        LOG_VERBOSE("WEB", "Sent SSE system status: %s", status.c_str());
     }
 }

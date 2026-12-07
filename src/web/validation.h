@@ -59,14 +59,6 @@ String getRateLimitReason();
 ValidationResult validateMessage(const String &message, int maxLength = -1);
 
 /**
- * @brief Validate memo content (allows empty memos)
- * @param memo The memo content to validate
- * @param maxLength Maximum allowed length (-1 for default)
- * @return ValidationResult with validation status and error message
- */
-ValidationResult validateMemo(const String &memo, int maxLength = -1);
-
-/**
  * @brief Validate JSON payload
  * @param jsonString The JSON string to validate
  * @param requiredFields Array of required field names
@@ -88,33 +80,9 @@ bool isValidApiKey(const String &key);
 
 ValidationResult validateMQTTTopic(const String &topic);
 
-/**
- * @brief Validate HTTP parameter
- * @param param The parameter value to validate
- * @param paramName The parameter name for error messages
- * @param maxLength Maximum allowed length
- * @param allowEmpty Whether empty values are allowed
- * @return ValidationResult with validation status and error message
- */
-ValidationResult validateParameter(const String &param, const String &paramName, int maxLength = 1000, bool allowEmpty = false);
-
-/**
- * @brief Validate optional remote parameter (for MQTT sending)
- * @param request The async web server request
- * @return ValidationResult with validation status and error message
- */
-ValidationResult validateRemoteParameter(AsyncWebServerRequest* request);
-
 // ========================================
 // UTILITY FUNCTIONS
 // ========================================
-
-/**
- * @brief URL decode a string (handle %XX encoding)
- * @param str String to decode
- * @return Decoded string
- */
-String urlDecode(String str);
 
 /**
  * @brief Send validation error response for async requests
