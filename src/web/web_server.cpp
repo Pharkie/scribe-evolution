@@ -244,10 +244,11 @@ void setupAPModeRoutes()
                   { request->redirect(setupPageUrl()); });
     }
 
-    // Block diagnostics and settings pages in AP mode
-    server.on("^\\/diagnostics\\/.*", HTTP_GET, [](AsyncWebServerRequest *request)
+    // Block diagnostics and settings pages in AP mode. The library treats a
+    // path as a regex only when it starts with ^ and ends with $.
+    server.on("^\\/diagnostics(?:\\/.*)?$", HTTP_GET, [](AsyncWebServerRequest *request)
               { request->redirect(setupPageUrl()); });
-    server.on("^\\/settings\\/.*", HTTP_GET, [](AsyncWebServerRequest *request)
+    server.on("^\\/settings(?:\\/.*)?$", HTTP_GET, [](AsyncWebServerRequest *request)
               { request->redirect(setupPageUrl()); });
 
     // Static files with captive portal defaults
