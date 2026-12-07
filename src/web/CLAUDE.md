@@ -50,11 +50,24 @@ anyone in range of the setup network can reach it.
 - Anything that prints, changes state or spends AI credit is POST, never GET.
 - A POST answers 200 with an empty body, or non-200 with `{"error": "..."}`
   (`sendErrorResponse`, `sendValidationError`). GETs answer JSON.
-- Two exceptions, both read by the frontend: `POST /api/content/{type}`
-  (parameters in the query string) returns `{header, body}`, and
-  `POST /api/config` answers `{"restart": true, "reason": "wifi_change"}`
-  when the WiFi network changed, so the settings page can show its restart
-  overlay before the device restarts. Don't add more.
+- Two exceptions, both read by the frontend:
+  - Worker jobs. `POST /api/content/{type}` (parameters in the query string)
+    and `POST /api/test-chatgpt` answer **202 `{"job": id}`**, or 503 when
+    all `webJobSlots` slots are pending or running or the work queue is
+    full. Nothing is generated on async_tcp: the worker runs the job
+    (`src/core/worker.h`). `GET /api/jobs/{id}` answers 200
+    `{"state":"pending"}`, `{"state":"done","header","body"}` (body may be
+    `""`) or `{"state":"failed","error"}`, and 404 for an unknown id or one
+    that ended more than `webJobResultTtlMs` ago. A new job evicts the
+    oldest finished one, never a pending one. The pages call these only
+    through `pollJob()` (`src/js-source/api/http.js`).
+  - `POST /api/config` answers `{"restart": true, "reason": "wifi_change"}`
+    when the WiFi network changed, so the settings page can show its
+    restart overlay before the device restarts.
+
+  Don't add more.
+- A handler never waits on the internet: anything that calls APIClient is a
+  worker job.
 - A settings save (`POST /api/config`, `/api/setup`, `/api/memos`) can also
   answer 503 when another save holds the settings or no slot is free (try
   again), and 500 when NVS refused the write (the previous values are

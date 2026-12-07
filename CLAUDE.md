@@ -55,9 +55,14 @@ asked; don't build test envs. A USB port goes in the git-ignored
 
 - Every POST answers **200 with an empty body**, or **non-200 with JSON
   `{"error": "..."}`**; the client reads the body only on failure. Two
-  exceptions: `POST /api/content/{type}` returns `{header, body}`, and
-  `POST /api/config` returns `{"restart": true, "reason": "wifi_change"}`
-  when the WiFi network changed.
+  exceptions: `POST /api/content/{type}` and `/api/test-chatgpt` answer
+  **202 `{"job": id}`** (503 when busy), and the page polls
+  `GET /api/jobs/{id}` with `pollJob()` until `{"state":"done","header","body"}`
+  or `{"state":"failed","error"}`; `POST /api/config` returns
+  `{"restart": true, "reason": "wifi_change"}` when the WiFi network changed.
+- Online content and every HTTPS call run only on the worker task
+  (`src/core/worker.h`), never in a handler or on loop (one exception until
+  round 2's P2b-2: a button that sends to MQTT).
 - No login. Every `/api` route goes through `guardedHandler` (same-origin
   checks, `X-Scribe-Request: 1`, JSON bodies), and the frontend calls the API
   only through `apiFetch()` (`src/js-source/api/http.js`). See
@@ -84,7 +89,7 @@ the template with `x-if`.
 - Logging, config, MQTT, the HTTP client and LEDs are mutex-guarded
   singletons (`ManagerLock`), started in `setup()` before any task uses them.
 - Content generators return the body; `executeContentAction`
-  (`src/utils/content_actions.cpp`) adds the header. Web: `{header, body}`.
+  (`src/utils/content_actions.cpp`) adds the header. Web (a finished job): `{header, body}`.
   MQTT: `{header, body, sender}`. Printed: header, blank line, body.
 
 ## Logging

@@ -51,6 +51,23 @@ boot. Three crashes in a row, each under `bootLoopWindowMs` after its
 boot, start safe mode (`isSafeMode()`): magenta status LED, a normal
 restart after `safeModeExitMs`.
 
+## The worker
+
+`worker.{h,cpp}`: one task (core 0, priority 1, `workerStackBytes`) fed by a
+queue of jobs (`workQueueDepth`). **Online content and every APIClient call
+run only on the worker**, never on loop or async_tcp (both are on the 8 s
+watchdog; a TLS handshake or an AI reply can take longer). Online content is
+JOKE, QUOTE, QUIZ, NEWS, UNBIDDEN_INK and the AI key test; memos, riddle,
+poke and the character test read only the device and may also run on loop
+for a button. Producers never wait: `submitPrintJob()` (buttons, Unbidden
+Ink) and `submitWebJob()` (web, see `src/web/CLAUDE.md`) return false or 0
+on a full queue. Each job runs in its own `ConfigScope`. Its result is
+delivered to the print queue or a web job slot (`jobsMutex`, held only to
+copy Strings); a new delivery (MQTT publish, time zone) is a `Delivery`
+value and a case in `deliver()`. The worker is not on the watchdog: a timer
+restarts the device when a job passes `workerJobHardLimitMs`, culprit
+`worker:<kind>`. Button MQTT sends still generate on loop until P2b-2.
+
 ## Adding a setting
 
 1. First-boot value `default<Name>` in `src/config/system_constants.h`.
