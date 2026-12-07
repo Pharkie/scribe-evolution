@@ -26,9 +26,35 @@ static int g_current = 0;
 static portMUX_TYPE g_slotMux = portMUX_INITIALIZER_UNLOCKED;
 static std::atomic<uint32_t> g_unscopedReads{0};
 
-// This task's pin: the slot it reads and how many scopes are open
-static thread_local int8_t t_pinSlot = -1;
-static thread_local uint16_t t_pinDepth = 0;
+// Each task's pin: the slot it reads and how many scopes it has open. A fixed
+// table keyed by task handle, not thread_local: ESP-IDF copies the whole
+// thread-local segment onto every task's stack, the 1 KB IPC tasks' included
+// (see the thread_local rule in the root CLAUDE.md). An entry is free while
+// depth is 0. Tasks that open a ConfigScope today: the async web server task
+// (guardedHandler). Round 2 adds loop, the MQTT print task and the button
+// task; the rest is margin. A full table is a programming error: abort.
+struct ConfigPin
+{
+    TaskHandle_t task;
+    int8_t slot;
+    uint16_t depth;
+};
+static const int configPinTableSize = 8;
+static ConfigPin g_pins[configPinTableSize] = {};
+
+// This task's open entry, or nullptr. Only the owning task writes its entry's
+// task field while depth > 0, so another task's read cannot match by mistake.
+static ConfigPin *findOwnPin(TaskHandle_t me)
+{
+    for (int i = 0; i < configPinTableSize; i++)
+    {
+        if (g_pins[i].depth > 0 && g_pins[i].task == me)
+        {
+            return &g_pins[i];
+        }
+    }
+    return nullptr;
+}
 
 static_assert(sizeof(RuntimeConfig) * configSlotCount < 6144, "Three settings slots must stay under 6 KB of static RAM");
 
@@ -38,26 +64,54 @@ static void fillDefaultConfig(RuntimeConfig &config);
 
 ConfigScope::ConfigScope()
 {
-    if (t_pinDepth++ > 0)
-    {
-        return; // An outer scope already pins a slot
-    }
+    TaskHandle_t me = xTaskGetCurrentTaskHandle();
+    bool full = false;
     portENTER_CRITICAL(&g_slotMux);
-    t_pinSlot = g_current;
-    g_slotPins[g_current]++;
+    ConfigPin *pin = findOwnPin(me);
+    if (pin != nullptr)
+    {
+        pin->depth++; // An outer scope already pins a slot
+    }
+    else
+    {
+        for (int i = 0; i < configPinTableSize && pin == nullptr; i++)
+        {
+            if (g_pins[i].depth == 0)
+            {
+                pin = &g_pins[i];
+            }
+        }
+        if (pin == nullptr)
+        {
+            full = true;
+        }
+        else
+        {
+            pin->task = me;
+            pin->slot = g_current;
+            pin->depth = 1;
+            g_slotPins[g_current]++;
+        }
+    }
     portEXIT_CRITICAL(&g_slotMux);
+    if (full)
+    {
+        LOG_ERROR("CONFIG", "All %d settings pin entries are in use: raise configPinTableSize", configPinTableSize);
+        abort();
+    }
 }
 
 ConfigScope::~ConfigScope()
 {
-    if (--t_pinDepth > 0)
-    {
-        return;
-    }
+    TaskHandle_t me = xTaskGetCurrentTaskHandle();
     portENTER_CRITICAL(&g_slotMux);
-    g_slotPins[t_pinSlot]--;
+    ConfigPin *pin = findOwnPin(me);
+    if (pin != nullptr && --pin->depth == 0)
+    {
+        g_slotPins[pin->slot]--;
+        pin->task = nullptr;
+    }
     portEXIT_CRITICAL(&g_slotMux);
-    t_pinSlot = -1;
 }
 
 // Singleton instance (Meyer's singleton - thread-safe in C++11+)
@@ -116,10 +170,11 @@ void ConfigManager::publishSlot(int slot)
     g_slotRetiredAt[g_current] = now == 0 ? 1 : now;
     g_slotRetiredAt[slot] = 0;
     g_current = slot;
-    if (t_pinDepth > 0)
+    ConfigPin *pin = findOwnPin(xTaskGetCurrentTaskHandle());
+    if (pin != nullptr)
     {
-        g_slotPins[t_pinSlot]--;
-        t_pinSlot = slot;
+        g_slotPins[pin->slot]--;
+        pin->slot = slot;
         g_slotPins[slot]++;
     }
     portEXIT_CRITICAL(&g_slotMux);
@@ -691,9 +746,11 @@ const RuntimeConfig &getRuntimeConfig()
         // Only in setup(), before the first load
         loadDefaultConfig();
     }
-    if (t_pinDepth > 0)
+    // Lock-free: only this task writes its own entry
+    const ConfigPin *pin = findOwnPin(xTaskGetCurrentTaskHandle());
+    if (pin != nullptr)
     {
-        return g_slots[t_pinSlot];
+        return g_slots[pin->slot];
     }
     g_unscopedReads.fetch_add(1, std::memory_order_relaxed);
     portENTER_CRITICAL(&g_slotMux);
