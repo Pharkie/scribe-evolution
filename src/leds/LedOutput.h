@@ -29,11 +29,10 @@ bool ledOutputBeginStatus(CRGB *led);
 
 /**
  * Registers the strip: count WS2812s on GPIO pin, data in leds. Once per
- * boot: FastLED sizes the strip's RMT buffer at its first frame
- * (count x ledRmtBytesPerLed, one block) and never grows it, so another pin
- * or count needs a reboot. The caller checks the heap first.
- * @return false for a pin with no case in the switch, or before
- *         ledOutputBeginStatus()
+ * boot: the strip's RMT buffer is allocated at its first frame
+ * (count x ledRmtBytesPerLed, one block) and never grows, so another pin or
+ * count needs a reboot. The caller checks the pin (isSafeGPIO) and the heap.
+ * @return false if run twice, or before ledOutputBeginStatus()
  */
 bool ledOutputBeginStrip(int pin, CRGB *leds, int count);
 

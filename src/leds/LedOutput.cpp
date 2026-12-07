@@ -5,6 +5,7 @@
 #include <core/logging.h>
 #include <core/ManagerLock.h>
 #include <esp_task_wdt.h>
+#include <platforms/esp/32/rmt_4/idf4_rmt_impl.h>
 
 static_assert(ledStripMaxCurrentMa > 300 * ledIdleCurrentMa,
               "the strip's idle draw alone would exceed its current limit");
@@ -59,6 +60,69 @@ static uint8_t powerLimitedBrightness(const CRGB *leds, int count, uint8_t reque
     return limited;
 }
 
+// WS2812B's bit timings (CPU cycles) as FastLED's own controller has them
+struct Ws2812Timings
+{
+    int t1, t2, t3;
+};
+template <int P, int T1, int T2, int T3, EOrder O, int X, bool F, int W>
+constexpr Ws2812Timings timingsOf(const ClocklessController<P, T1, T2, T3, O, X, F, W> *)
+{
+    return {T1, T2, T3};
+}
+static constexpr Ws2812Timings ws2812Timings =
+    timingsOf(static_cast<const WS2812B<BOARD_STATUS_LED_PIN, GRB> *>(nullptr));
+
+// The strip's controller. It sends frames exactly as FastLED's WS2812B does
+// on the built-in RMT driver (ClocklessController and RmtController::
+// loadAllPixelsToRmtSymbolData in 3.10.3), with one change: FastLED's
+// initPulseBuffer() allocates 4 times the pulse items it fills (384 bytes per
+// LED instead of 96), but only on its first call. So the first call here asks
+// for a quarter of the frame plus one byte's worth, which leaves at least 32
+// zero items after the frame: the end marker the stock buffer also relies on.
+// The frame never grows after registration (LedEffects reboots for that).
+// The pin is a runtime value, checked by isSafeGPIO() before registration.
+class StripController : public CPixelLEDController<GRB>
+{
+public:
+    explicit StripController(int pin)
+        : mRmt(pin, ws2812Timings.t1, ws2812Timings.t2, ws2812Timings.t3,
+               FASTLED_RMT_MAX_CHANNELS, FASTLED_RMT_BUILTIN_DRIVER)
+    {
+    }
+
+    void init() override {}
+    uint16_t getMaxRefreshRate() const override { return 400; }
+
+protected:
+    void showPixels(PixelController<GRB> &pixels) override
+    {
+        PixelIterator it = pixels.as_iterator(this->getRgbw());
+        const int frameBytes = it.size() * 3;
+        if (!mBufferSized)
+        {
+            mRmt.initPulseBuffer(frameBytes / 4 + 1);
+            mBufferSized = true;
+        }
+        mRmt.initPulseBuffer(frameBytes); // allocated already: only rewinds
+        while (it.has(1))
+        {
+            uint8_t r, g, b;
+            it.loadAndScaleRGB(&r, &g, &b);
+            mRmt.ingest(r);
+            mRmt.ingest(g);
+            mRmt.ingest(b);
+            it.advanceData();
+            it.stepDithering();
+        }
+        mRmt.showPixels();
+    }
+
+private:
+    ESP32RMTController mRmt;
+    bool mBufferSized = false;
+};
+
 bool ledOutputBeginStatus(CRGB *led)
 {
     if (outputMutex != nullptr)
@@ -102,53 +166,7 @@ bool ledOutputBeginStrip(int pin, CRGB *leds, int count)
         return false;
     }
 
-    // addLeds needs the pin at compile time: one case per GPIO the strip may use
-#define STRIP_CASE(p) \
-    case p: stripController = &FastLED.addLeds<WS2812B, p, GRB>(leds, count); break;
-
-    switch (pin)
-    {
-        STRIP_CASE(0)
-        STRIP_CASE(1)
-        STRIP_CASE(2)
-        STRIP_CASE(3)
-        STRIP_CASE(4)
-        STRIP_CASE(5)
-        STRIP_CASE(6)
-        STRIP_CASE(7)
-        STRIP_CASE(8)
-        STRIP_CASE(9)
-        STRIP_CASE(10)
-        STRIP_CASE(11)
-        STRIP_CASE(12)
-        STRIP_CASE(13)
-        STRIP_CASE(14)
-        STRIP_CASE(15)
-        STRIP_CASE(16)
-        STRIP_CASE(17)
-        STRIP_CASE(18)
-        STRIP_CASE(20)
-        STRIP_CASE(21)
-        STRIP_CASE(33)
-        STRIP_CASE(34)
-        STRIP_CASE(35)
-        STRIP_CASE(36)
-        STRIP_CASE(37)
-        STRIP_CASE(38)
-        STRIP_CASE(39)
-        STRIP_CASE(40)
-        STRIP_CASE(41)
-        STRIP_CASE(42)
-        STRIP_CASE(43)
-        STRIP_CASE(44)
-        STRIP_CASE(47)
-        STRIP_CASE(48)
-    default:
-        LOG_ERROR("LEDS", "GPIO %d has no case in the strip switch (a code bug)", pin);
-        return false;
-    }
-
-#undef STRIP_CASE
+    stripController = &FastLED.addLeds(new StripController(pin), leds, count);
 
     stripController->setDither(DISABLE_DITHER);
     return true;

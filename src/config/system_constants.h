@@ -185,10 +185,11 @@ static const int ledStripMaxCurrentMa = 1500;
 static const int ledChannelFullCurrentMa = 20; // One WS2812 colour channel at 255 (white = 60 mA); lower it once measured
 static const int ledIdleCurrentMa = 1;         // One WS2812 showing black still draws this
 static const unsigned long ledPowerLimitLogIntervalMs = ScribeTime::Minutes(1); // At most one "power limit" line this often
-// FastLED 3.10.3's built-in RMT driver keeps a 4-byte item per bit, 24 bits
-// per LED, and allocates 4 times that (idf4_rmt_impl.cpp initPulseBuffer):
-// 384 bytes per LED in one block, at the strip's first frame
-static const int ledRmtBytesPerLed = 384;
+// The built-in RMT driver keeps a 4-byte item per bit, 24 bits per LED, in
+// one block allocated at the strip's first frame (plus 128 bytes). FastLED's
+// own controller would allocate 4 times this; LedOutput's StripController
+// does not
+static const int ledRmtBytesPerLed = 96;
 static const unsigned long ledEfuseOffMs = 100;   // powerCycle(): EN low this long; also clears a latched TPS259230
 static const unsigned long ledEfuseSettleMs = 20; // powerCycle(): after EN high, before the first frame
 
