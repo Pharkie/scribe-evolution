@@ -192,10 +192,16 @@ static const int heatingInterval = 250;    // Heating interval (200-250ms)
 
 // System Performance Settings
 static const unsigned long memCheckIntervalMs = ScribeTime::Minutes(1);    // 60 seconds (memory check frequency)
-static const unsigned long reconnectIntervalMs = ScribeTime::Seconds(5);   // 5 seconds (WiFi reconnection interval)
+static const unsigned long reconnectIntervalMs = ScribeTime::Seconds(15);  // Gap between WiFi.begin() retries while disconnected (DHCP can take several seconds)
 static const unsigned long wifiConnectTimeoutMs = ScribeTime::Seconds(15); // 15 seconds timeout for WiFi connection
 static const char *fallbackAPSSID = "Scribe-setup";
-static const char *fallbackAPPassword = "scribe123";
+// Fallback AP password: random per device, made on first use and kept in NVS
+// (namespace "scribe-ap"), printed on the setup slip. Filled by network.cpp
+// at the start of connectToWiFi(), before anything reads it.
+static const int fallbackAPPasswordLength = 10;
+extern char fallbackAPPassword[fallbackAPPasswordLength + 1];
+static const unsigned long apStaRetryIntervalMs = ScribeTime::Minutes(2);  // In fallback AP mode, try the saved WiFi again this often
+static const unsigned long apStaRetryTimeoutMs = ScribeTime::Seconds(20);  // How long each of those tries may take
 static const int statusLEDPin = BOARD_STATUS_LED_PIN; // Board-specific status LED pin
 static const int webServerPort = 80;                  // HTTP port for web server
 const int watchdogTimeoutSeconds = 8; // Watchdog timeout in seconds
