@@ -1015,8 +1015,12 @@ def main():
               "frame": "Base shell", "storage_prefix": "scribe-enclosure",
               "prints": TEST_PRINTS + PART_PRINTS,
               "plates": TEST_PLATES,
-              "motions": [{"label": "Press cap 1", "parts": ["Keys/Key caps/Key cap 1"], "type": "slide",
-                           "axis": [0, 0, -1], "range": [0, P.REST_GAP]}]}
+              # Plynth's motion format (a list of joints, and frames): the
+              # stage 3 form (type, axis, range) is no longer read, so Play
+              # and shot --motion found no motion at all
+              "motions": [{"label": "Press cap 1", "nodes": ["Key cap 1"],
+                           "joints": [{"slide": [0, 0, -1], "min": 0, "max": P.REST_GAP, "label": "Press"}],
+                           "frames": [[0, 0], [600, P.REST_GAP], [1200, P.REST_GAP], [1800, 0]]}]}
     (OUT / "viewer.json").write_text(json.dumps(viewer, indent=1))
     print("wrote", OUT / "assembly.glb", "and viewer.json")
 
