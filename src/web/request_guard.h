@@ -28,12 +28,6 @@ bool isAllowedHost(AsyncWebServerRequest *request);
 bool isSameOriginRequest(AsyncWebServerRequest *request);
 
 /**
- * @brief Filter for the SSE stream (Host + origin checks only;
- * EventSource cannot send custom headers).
- */
-bool passiveRequestFilter(AsyncWebServerRequest *request);
-
-/**
  * @brief Run an /api handler only if the request passes every guard check
  *
  * Checks, in order: Host, Origin/Sec-Fetch-Site, the X-Scribe-Request header,

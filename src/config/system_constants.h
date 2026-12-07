@@ -21,7 +21,6 @@ static const int baseDelayMs = 1000;                              // Base delay 
 // Web request guard (same-origin access model, no login; see src/web/CLAUDE.md)
 static const char *requestGuardHeaderName = "X-Scribe-Request"; // Custom header every /api request must carry
 static const char *requestGuardHeaderValue = "1";               // Required value of that header
-static const int maxSseClients = 4;                              // Max concurrent /mqtt-printers SSE clients
 
 // MQTT connection and retry settings
 // One esp-mqtt client is created per enable and reconnects by itself; it is
@@ -234,6 +233,9 @@ static const unsigned long minRequestIntervalMs = 100;                 // 100ms 
 static const unsigned long maxRequestsPerMinute = 60;                  // 60 requests per minute
 static const unsigned long rateLimitWindowMs = ScribeTime::Minutes(1); // 1 minute rate limit window
 static const int rateLimitClientSlots = 8;                             // Clients tracked by the per-IP rate limiter
+// Time zone, printer list and Wi-Fi test (P2c)
+static const unsigned long testWifiMinIntervalMs = ScribeTime::Seconds(10);  // POST /api/test-wifi: min gap after the last test ended (429 before it)
+static const unsigned long printerPollIntervalMs = ScribeTime::Seconds(15);  // The home page polls GET /api/printers this often; the page keeps its own constant (printerPollIntervalMs in stores/index.js), keep them equal
 static const unsigned long wifiScanMinIntervalMs = ScribeTime::Seconds(5); // Min gap between WiFi scans (scan blocks the web server)
 static const int maxControlCharPercent = 10;                           // Max control characters as percentage of message length
 static const int maxJsonPayloadSize = 8192;                            // 8KB max request body (all POSTs; larger gets 413)

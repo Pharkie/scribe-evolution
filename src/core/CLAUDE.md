@@ -29,8 +29,8 @@ Settings and NVS, WiFi and the setup AP, MQTT, locks, logging.
   (another save, or no free slot), 500 NVS failed (old values written
   back). Never write a slot any other way.
 - `ConfigManager::applyJsonToConfig()` validates a JSON change on any copy
-  without side effects: handlers try it first, then do slow steps (time
-  zone lookup) without a lock, then save.
+  without side effects: handlers try it first, then save. A slow step (the
+  time zone lookup) is queued on the worker after the save.
 - String limits are the `cfgMax*` block in `system_constants.h`; the
   registry and the loader use only those names.
 - NVS namespaces: `scribe-app` for settings; `scribe-ap` for the setup AP
@@ -76,6 +76,35 @@ copy Strings); a new delivery (MQTT publish, time zone) is a `Delivery`
 value and a case in `deliver()`. The worker is not on the watchdog: a timer
 restarts the device when a job passes `workerJobHardLimitMs`, culprit
 `worker:<kind>`.
+
+## Time zone
+
+`src/utils/time_utils.cpp`. **Every call on ezTime's `localTZ` is inside the
+small helpers at the top of that file, under `tzMutex`** (100 ms bound; the
+lock is held only around the ezTime call and nothing logs inside it). Check
+with `grep -n "localTZ\." src`: only the helpers match. Loop, async_tcp, the
+printer task, the esp-mqtt task and the worker read the time through
+`getFormattedDateTime()`, `getMemoTime()`, `getLocalHour()` and the others.
+
+The lookup (`setLocation`, a UDP query that waits up to 2 s, three tries)
+runs only on the worker: `updateTimezone()` validates the name and queues a
+TIMEZONE job, and never waits (UTC and GMT are applied at once, with no
+lookup). The job uses a scratch `Timezone` with `setCache(0)` set first, so
+the lookup writes the ezTime cache the next boot reads, and hands back
+`{olson, posix}`. The worker applies it with `setPosix()` under `tzMutex`
+(it is quick, so no hand-off to loop is needed) and stores the Olson name in
+our own `appliedOlson`, because `setPosix()` clears ezTime's. "The configured
+zone is applied" means `appliedOlson` equals the setting (compared without
+case: the cache restores case on a best effort only). No lookup or NTP query
+needs a network lock: each makes its own `WiFiUDP`.
+
+Boot never looks a zone up. `setupTime()` reads the cache before the clock is
+set (ezTime refreshes a stale cache with a blocking lookup, but only when the
+clock says it is old) and applies it when its zone is the configured one;
+otherwise the device runs on UTC and `maintainTimezone()` queues the lookup
+(once after the worker starts, then every minute from loop, at most every 10
+minutes per try, only with a synced clock). A failed lookup is logged and
+leaves the old zone applied.
 
 ## Adding a setting
 

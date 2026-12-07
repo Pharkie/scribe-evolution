@@ -22,9 +22,6 @@
 // Global variables
 extern AsyncWebServer server;
 
-// SSE event source for real-time updates
-AsyncEventSource sseEvents("/mqtt-printers");
-
 // Absolute URL, so the setup page always loads from the AP's own address:
 // that is the only Host the /api guard accepts in AP mode
 static String setupPageUrl()
@@ -168,20 +165,6 @@ void setupAPModeRoutes()
 
 void setupSTAModeRoutes()
 {
-    // SSE for real-time updates
-    sseEvents.onConnect([](AsyncEventSourceClient *client)
-                        {
-        String printerData = getDiscoveredPrintersJson();
-        client->send(printerData.c_str(), "printer-update", millis()); });
-    // Client cap, then Host and origin checks (EventSource cannot send the
-    // custom header). The cap is enforced here, before the client object
-    // exists: closing a client from onConnect frees it while the library's
-    // constructor is still using it. A refused request falls through to 404.
-    sseEvents.setFilter([](AsyncWebServerRequest *request)
-                        { return sseEvents.count() < (size_t)maxSseClients &&
-                                 passiveRequestFilter(request); });
-    server.addHandler(&sseEvents);
-
     // Connectivity check endpoints (return success, not redirects)
     server.on("/generate_204", HTTP_GET, [](AsyncWebServerRequest *request)
               { request->send(204); });
@@ -222,6 +205,11 @@ void setupAPIRoutes()
     // A content or AI test job's state, polled by the page after the 202
     server.on("^\\/api\\/jobs\\/([0-9]{1,10})$", HTTP_GET, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleJobGet);
+    });
+
+    // The discovered printers, polled by the home page every printerPollIntervalMs
+    server.on("/api/printers", HTTP_GET, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handlePrintersGet);
     });
 
     // Memo endpoints (regex for path parameters)
@@ -349,7 +337,7 @@ void setupStaticAssets()
     setupStaticFileServing(false);
 }
 
-// Helper function to get printer JSON data for SSE
+// The discovered printers as JSON, for GET /api/printers
 String getDiscoveredPrintersJson()
 {
     JsonDocument doc;
@@ -381,11 +369,8 @@ String getDiscoveredPrintersJson()
     return response;
 }
 
-void sendPrinterUpdate()
+// GET /api/printers: {"discoveredPrinters": [...online printers], "count", "ourPrinterId"}
+void handlePrintersGet(AsyncWebServerRequest *request)
 {
-    if (sseEvents.count() > 0) // Only send if there are connected clients
-    {
-        String printerData = getDiscoveredPrintersJson();
-        sseEvents.send(printerData.c_str(), "printer-update", millis());
-    }
+    request->send(200, "application/json", getDiscoveredPrintersJson());
 }

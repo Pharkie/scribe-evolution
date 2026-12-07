@@ -8,7 +8,6 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
-extern AsyncEventSource sseEvents;
 
 // Registers the AP (captive portal) or STA routes, by the current WiFi mode
 void setupWebServerRoutes(int maxChars);
@@ -64,7 +63,7 @@ void handleJobGet(AsyncWebServerRequest *request);
  */
 void handleWiFiScanThrottled(AsyncWebServerRequest *request);
 
-// Pushes the discovered-printer list to /mqtt-printers SSE clients
-void sendPrinterUpdate();
+// GET /api/printers: the discovered printers, polled by the home page
+void handlePrintersGet(AsyncWebServerRequest *request);
 
 #endif // WEB_SERVER_H

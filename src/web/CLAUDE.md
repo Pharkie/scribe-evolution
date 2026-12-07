@@ -37,9 +37,9 @@ calls `isRateLimited()`: printing, content, MQTT send, `/api/config` and the
 trip it, except on `POST /api/setup`, which calls `isRateLimitedInAnyMode()`:
 anyone in range of the setup network can reach it.
 
-- Static files (STA mode) use `setFilter(isAllowedHost)`. The SSE stream
-  `/mqtt-printers` uses `passiveRequestFilter` (Host + origin; EventSource cannot
-  send headers) and accepts at most `maxSseClients` clients.
+- Static files (STA mode) use `setFilter(isAllowedHost)`. There is no
+  server-sent event stream: the home page polls `GET /api/printers` every
+  `printerPollIntervalMs` (15 s), a guarded GET like any other.
 - Frontend: call the API only through `apiFetch()` in `src/js-source/api/http.js`,
   which adds the header. Never `fetch()` an `/api` URL directly.
 - Non-browser clients (curl, Shortcuts) must send `X-Scribe-Request: 1` and
@@ -66,6 +66,13 @@ anyone in range of the setup network can reach it.
     restart overlay before the device restarts.
 
   Don't add more.
+- `GET /api/printers` answers 200 `{"discoveredPrinters": [...], "count",
+  "ourPrinterId"}`: the online printers heard over MQTT, empty when MQTT is
+  off. The home page store (`pollPrinters()`) calls it once at start and then
+  every 15 s, only when MQTT is enabled.
+- `POST /api/test-wifi` (AP setup mode too) answers 429 `{"error"}` when the
+  rate limit trips (`isRateLimitedInAnyMode()`) or a test ended less than
+  `testWifiMinIntervalMs` (10 s) ago; 409 while one runs.
 - A handler never waits on the internet or the broker: anything that calls
   APIClient or publishes over MQTT is a worker job. `POST /api/print-mqtt`
   answers 200 once the publish is queued (a publish that then fails is

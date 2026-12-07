@@ -9,6 +9,10 @@ import {
 } from "../api/index.js";
 import { apiFetch } from "../api/http.js";
 
+// How often the printer list is fetched. Equals printerPollIntervalMs in
+// src/config/system_constants.h: change both together.
+const printerPollIntervalMs = 15000;
+
 // Confetti helpers to enforce consistent per-container parameters
 function fireConfetti3D(options = {}) {
   if (typeof confetti === "undefined") return Promise.resolve();
@@ -154,7 +158,6 @@ export function createIndexStore() {
           this.initializeRemotePrinterDiscovery();
         }
 
-        this.setupEventListeners();
         this.loaded = true;
       } catch (error) {
         console.error("Index: Config loading failed:", error);
@@ -203,7 +206,7 @@ export function createIndexStore() {
 
     // Initialize remote printer (MQTT) discovery
     initializeRemotePrinterDiscovery() {
-      this.setupSSEConnection();
+      this.pollPrinters();
     },
 
     // Update printer list from discovered printers
@@ -231,14 +234,6 @@ export function createIndexStore() {
           data: printer,
           selected: this.selectedPrinter === topic,
         });
-      });
-    },
-
-    // Setup event listeners
-    setupEventListeners() {
-      // Listen for printer updates from SSE
-      document.addEventListener("printersUpdated", (event) => {
-        this.updatePrinterList(event.detail.printers || []);
       });
     },
 
@@ -943,98 +938,22 @@ export function createIndexStore() {
       }
     },
 
-    // Setup SSE connection for remote printer (MQTT) discovery
-    setupSSEConnection() {
-      let eventSource = null;
-
-      const connectSSE = () => {
-        // Close existing connection if any
-        if (eventSource) {
-          eventSource.close();
+    // Fetch the discovered remote printers (MQTT) now and every
+    // printerPollIntervalMs. The next fetch is scheduled when this one ends, so
+    // a slow device is never asked twice at once.
+    async pollPrinters() {
+      try {
+        const response = await apiFetch("/api/printers");
+        if (!response.ok) {
+          throw new Error((await response.json()).error);
         }
-
-        // Create new SSE connection
-        eventSource = new EventSource("/mqtt-printers");
-
-        // Handle remote printer (MQTT) updates
-        eventSource.addEventListener("printer-update", (event) => {
-          try {
-            const data = JSON.parse(event.data);
-            this.updatePrintersFromData(data);
-          } catch (error) {
-            console.error("Error parsing remote printer (MQTT) update:", error);
-          }
-        });
-
-        // Handle system status updates (pipe into inline error state)
-        eventSource.addEventListener("system-status", (event) => {
-          try {
-            const data = JSON.parse(event.data);
-            const status = data.status;
-            const message = data.message || "";
-            if (status === "connected") {
-              // Clear error on successful connection
-              this.error = null;
-            } else if (status === "error" || status === "reconnecting") {
-              // Show status message as inline error
-              this.error =
-                message ||
-                (status === "reconnecting"
-                  ? "Reconnecting to printer service"
-                  : "System error");
-            }
-          } catch (error) {
-            console.error("Error parsing system status:", error);
-          }
-        });
-
-        // Handle connection errors
-        eventSource.onerror = (error) => {
-          console.error(
-            "SSE connection error for remote printer (MQTT) discovery:",
-            error,
-          );
-          // Surface as inline error
-          this.error = "Connection error: remote printer discovery";
-          // Attempt to reconnect after 5 seconds
-          setTimeout(() => {
-            connectSSE();
-          }, 5000);
-        };
-
-        // Handle successful connection
-        eventSource.onopen = () => {
-          // Connection established
-        };
-      };
-
-      // Start initial connection
-      connectSSE();
-
-      // Clean up on page unload
-      window.addEventListener("beforeunload", () => {
-        if (eventSource) {
-          eventSource.close();
-        }
-      });
-    },
-
-    updatePrintersFromData(data) {
-      if (data && data.discoveredPrinters) {
-        // Use updatePrinterList to properly build topics with buildPrintTopic()
+        const data = await response.json();
         this.updatePrinterList(data.discoveredPrinters);
-
-        // Also dispatch custom event for backward compatibility if needed
-        const event = new CustomEvent("printersUpdated", {
-          detail: {
-            printers: data.discoveredPrinters,
-          },
-        });
-        document.dispatchEvent(event);
+      } catch (error) {
+        console.error("Failed to load the remote printers (MQTT):", error);
       }
+      setTimeout(() => this.pollPrinters(), printerPollIntervalMs);
     },
-
-    // Removed SSE notification popups; using inline error state instead
   };
 
   return store;

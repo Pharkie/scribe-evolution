@@ -68,11 +68,6 @@ bool isSameOriginRequest(AsyncWebServerRequest *request)
     return true;
 }
 
-bool passiveRequestFilter(AsyncWebServerRequest *request)
-{
-    return isAllowedHost(request) && isSameOriginRequest(request);
-}
-
 void releaseRequestBody(AsyncWebServerRequest *request)
 {
     if (request->_tempObject)

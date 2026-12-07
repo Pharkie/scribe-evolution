@@ -13,12 +13,10 @@
 #include <esp_chip_info.h>
 #include <core/worker.h>
 #include <core/system_health.h>
-#include <atomic>
 
 // Written by the esp-mqtt task, read by async_tcp and loop(): always under
 // discoveryMutex(). Capped at maxOtherPrinters; stale entries expire.
 static std::vector<DiscoveredPrinter> discoveredPrinters;
-static std::atomic<bool> printerListChanged{false};
 
 static SemaphoreHandle_t discoveryMutex()
 {
@@ -160,7 +158,6 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
                 printer.timezone = boundedField(doc["timezone"], printer.timezone);
             }
             printer.lastSeen = now;
-            printerListChanged = true;
             return;
         }
     }
@@ -203,7 +200,6 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     newPrinter.timezone = boundedField(doc["timezone"], "");
     newPrinter.lastSeen = now;
     discoveredPrinters.push_back(newPrinter);
-    printerListChanged = true;
 
     LOG_NOTICE("MQTT", "Found printer %s (%s)", newPrinter.name.c_str(), printerId.c_str());
 }
@@ -224,7 +220,6 @@ static void expireStalePrinters()
             LOG_NOTICE("MQTT", "Lost printer %s (%s): no status for %lu s", it->name.c_str(),
                        it->printerId.c_str(), discoveredPrinterExpiryMs / 1000);
             it = discoveredPrinters.erase(it);
-            printerListChanged = true;
         }
         else
         {
@@ -246,13 +241,6 @@ void handlePrinterDiscovery()
         submitStatusJob();
         expireStalePrinters();
         lastStatusPublish = currentTime;
-    }
-
-    // Tell web clients from loop(), not from the esp-mqtt task, and outside
-    // the discovery lock (sendPrinterUpdate() reads the list again)
-    if (printerListChanged.exchange(false))
-    {
-        sendPrinterUpdate();
     }
 }
 
