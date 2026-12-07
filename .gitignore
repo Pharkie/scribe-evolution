@@ -12,6 +12,8 @@ config.json
 
 # Build artifacts
 *.bin
+# Source, not a build artifact: the CA bundle the firmware embeds (src/certs/make_ca_bundle.py)
+!src/certs/x509_crt_bundle.bin
 *.elf
 *.map
 firmware/
