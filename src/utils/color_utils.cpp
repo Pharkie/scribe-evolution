@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "color_utils.h"
 
-#if ENABLE_LEDS
-
 #include <core/logging.h>
 
 CRGB hexToRgb(const String &hexColor)
@@ -32,4 +30,3 @@ CRGB hexToRgb(const String &hexColor)
     return CRGB(r, g, b);
 }
 
-#endif // ENABLE_LEDS

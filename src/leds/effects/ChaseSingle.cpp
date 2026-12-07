@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "ChaseSingle.h"
 
-#if ENABLE_LEDS
-
 #include <core/logging.h>
 #include <config/config.h>
 #include <core/led_config.h>
@@ -86,4 +84,3 @@ void ChaseSingle::clearAllLEDs(CRGB *leds, int ledCount)
     }
 }
 
-#endif // ENABLE_LEDS

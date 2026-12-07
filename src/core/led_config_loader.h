@@ -4,8 +4,6 @@
 
 #include "led_config.h"
 
-#ifdef ENABLE_LEDS
-
 #include <ArduinoJson.h>
 
 /**
@@ -14,5 +12,4 @@
  */
 LedEffectsConfig getDefaultLedEffectsConfig();
 
-#endif // ENABLE_LEDS
 #endif // LED_CONFIG_LOADER_H

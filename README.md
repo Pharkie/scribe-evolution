@@ -53,7 +53,7 @@ Get your Scribe printer running in minutes with pre-built firmware. No coding ch
 
 ### Hardware setup
 
-- The Scribe Evolution custom PCB (ESP32‑S3, 8 MB flash), or an ESP32‑S3 mini / ESP32‑C3 Supermini dev board
+- The Scribe Evolution custom PCB (ESP32‑S3, 8 MB flash). The firmware targets this board only: for an ESP32‑S3 mini or ESP32‑C3 Supermini dev board, build [release v0.2.3](https://github.com/Pharkie/scribe-evolution/releases/tag/v0.2.3), the last one that supported them ([v0.2.2](https://github.com/Pharkie/scribe-evolution/releases/tag/v0.2.2) has pre-built images for them)
 - CSN‑A4L thermal printer (or compatible) and paper
 - 5V power supply (2.4A+ recommended, important)
 

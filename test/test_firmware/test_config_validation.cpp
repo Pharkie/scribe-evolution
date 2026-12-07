@@ -56,7 +56,7 @@ void test_hardware_configuration()
 {
     // Test hardware pin configuration
     TEST_ASSERT_GREATER_THAN(0, defaultPrinterTxPin);
-    TEST_ASSERT_LESS_THAN(50, defaultPrinterTxPin); // ESP32-C3 doesn't have 50+ GPIO pins
+    TEST_ASSERT_LESS_THAN(49, defaultPrinterTxPin); // the S3 has GPIO 0-48
 
     // Test button configuration
     TEST_ASSERT_EQUAL(4, numHardwareButtons);

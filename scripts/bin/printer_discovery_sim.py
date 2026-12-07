@@ -79,7 +79,7 @@ Interactive Commands:
 NOTE: Ctrl+C performs GRACEFUL shutdown - publishes offline status before disconnecting.
       This simulates a proper power-down sequence, not a network failure.
 
-Author: Generated for Scribe ESP32-C3 Thermal Printer project
+Author: Generated for the Scribe Evolution project
 Date: August 2025
 """
 

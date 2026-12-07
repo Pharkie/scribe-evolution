@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "LedEffects.h"
 
-#if ENABLE_LEDS
-
 #include <core/logging.h>
 #include <core/LogManager.h>
 #include <config/config.h>
@@ -97,11 +95,9 @@ bool LedEffects::begin()
     // Load configuration
     const RuntimeConfig &config = getRuntimeConfig();
 
-    // Enable LED eFuse if present (custom PCB only)
-#if BOARD_HAS_EFUSES
+    // Enable the LED strip eFuse
     pinMode(BOARD_EFUSE_LED_PIN, OUTPUT);
     digitalWrite(BOARD_EFUSE_LED_PIN, HIGH);
-#endif
 
     // The refresh rate is fixed at DEFAULT_LED_REFRESH_RATE (60 Hz)
     return reinitializeInternal(config.ledPin, config.ledCount, config.ledBrightness,
@@ -168,7 +164,7 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
     ledBrightness = brightness;
     ledUpdateInterval = 1000 / DEFAULT_LED_REFRESH_RATE; // Convert Hz to milliseconds
 
-    // Use static LED array (avoids ESP32-C3 RMT crash with heap allocation)
+    // Static array sized for MAX_LEDS, so the count can change without re-registering
     leds = staticLEDs;  // Point to static global array
 
     // Only initialize FastLED ONCE per pin - calling addLeds multiple times corrupts memory!
@@ -508,4 +504,3 @@ void LedEffects::updateEffectConfig(const LedEffectsConfig &newConfig)
     }
 }
 
-#endif // ENABLE_LEDS

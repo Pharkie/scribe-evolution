@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "Matrix.h"
 
-#if ENABLE_LEDS
-
 #include <core/led_config.h>
 
 Matrix::Matrix(const MatrixConfig &config)
@@ -187,4 +185,3 @@ int Matrix::random16(int max)
     return random(max);
 }
 
-#endif // ENABLE_LEDS

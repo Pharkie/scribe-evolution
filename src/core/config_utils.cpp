@@ -36,10 +36,8 @@ void validateConfig()
     // Add status LED GPIO
     usedGpios[usedCount++] = statusLEDPin;
 
-#if ENABLE_LEDS
     // Add LED strip GPIO from runtime config
     usedGpios[usedCount++] = config.ledPin;
-#endif
 
     // Check for duplicate GPIOs
     for (int i = 0; i < usedCount && !gpioConflict; i++)
@@ -85,12 +83,7 @@ void logGPIOUsageSummary()
         buttonGpios += String(config.buttonGpios[i]);
     }
 
-#if ENABLE_LEDS
     LOG_NOTICE("CONFIG", "GPIO: buttons %s, status LED %d, LED strip %d, printer TX %d RX %d DTR %d",
                buttonGpios.c_str(), statusLEDPin, config.ledPin, config.printerTxPin, config.printerRxPin,
                config.printerDtrPin);
-#else
-    LOG_NOTICE("CONFIG", "GPIO: buttons %s, status LED %d, printer TX %d RX %d DTR %d", buttonGpios.c_str(),
-               statusLEDPin, config.printerTxPin, config.printerRxPin, config.printerDtrPin);
-#endif
 }

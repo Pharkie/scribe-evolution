@@ -4,8 +4,6 @@
 
 #include "EffectBase.h"
 
-#if ENABLE_LEDS
-
 /**
  * @brief Matrix-style falling code effect
  * Creates falling drops of light with trailing fades like the Matrix movie
@@ -77,5 +75,4 @@ private:
     int random16(int max);
 };
 
-#endif // ENABLE_LEDS
 #endif // MATRIX_H

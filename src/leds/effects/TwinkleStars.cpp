@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "TwinkleStars.h"
 
-#if ENABLE_LEDS
-
 #include <core/led_config.h>
 
 TwinkleStars::TwinkleStars(const TwinkleConfig &config)
@@ -162,4 +160,3 @@ int TwinkleStars::random16(int max)
     return random(max);
 }
 
-#endif // ENABLE_LEDS

@@ -20,5 +20,5 @@
   "display": "standalone",
   "start_url": "/html/index.html",
   "scope": "/",
-  "description": "ESP32-C3 thermal printer with web interface"
+  "description": "Scribe Evolution WiFi thermal printer"
 }

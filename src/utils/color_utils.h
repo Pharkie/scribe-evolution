@@ -4,8 +4,6 @@
 
 #include <config/config.h>
 
-#if ENABLE_LEDS
-
 #include <Arduino.h>
 #include <FastLED.h>
 
@@ -16,5 +14,4 @@
  */
 CRGB hexToRgb(const String &hexColor);
 
-#endif // ENABLE_LEDS
 #endif // COLOR_UTILS_H

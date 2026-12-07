@@ -17,8 +17,8 @@ What it does:
    image flashed at 0x0.
 
 Release envs come from [release] envs in platformio.ini (the PCB only);
---env overrides them, e.g. --env c3-4mb-prod. --dry-run prints the flash
-layout it would merge for each env and builds nothing.
+--env overrides them. --dry-run prints the flash layout it would merge for
+each env and builds nothing.
 
 Every address in the merged image is read from the env's partition table, not
 assumed. If the table has an OTA data partition, boot_app0.bin is merged at
@@ -145,7 +145,7 @@ def read_partitions(csv_path):
 
 def flash_size_from_partitions(rows):
     """Flash size in MB: the end of the last partition, which these tables
-    fill exactly (4MB and 8MB tables here)."""
+    fill exactly (the 8MB table here)."""
     end = max(r["offset"] + r["size"] for r in rows)
     megabytes = end // (1024 * 1024)
     if end % (1024 * 1024) or megabytes not in (2, 4, 8, 16, 32):
@@ -180,12 +180,9 @@ def plan_merge(parser, environment, build_dir):
     Returns a dict: chip, flash_size, and `parts`, a list of
     (offset, Path, label) in address order.
     """
-    if environment.startswith(("c3-", "s3-")):
-        chip = "esp32c3" if environment.startswith("c3-") else "esp32s3"
-        bootloader_offset = 0x0
-    else:
-        chip = "esp32"
-        bootloader_offset = 0x1000
+    # Every env is the PCB's ESP32-S3, whose bootloader sits at 0x0.
+    chip = "esp32s3"
+    bootloader_offset = 0x0
 
     partitions_name = resolve_option(parser, environment, "board_build.partitions")
     partitions_csv = ROOT / partitions_name
@@ -327,7 +324,7 @@ def build_environment(work_dir, parser, environment):
         "-o",
         str(merged),
         # Keep what the build wrote into the bootloader header (qio on the
-        # PCB, dio on the C3) instead of forcing one mode.
+        # PCB) instead of forcing one mode.
         "--flash-mode",
         "keep",
         "--flash-freq",

@@ -5,9 +5,7 @@
 #include "api_system_handlers.h"
 #include "api_config_handlers.h"
 #include "api_memo_handlers.h"
-#if ENABLE_LEDS
 #include "api_led_handlers.h"
-#endif
 #include "validation.h"
 #include "request_guard.h"
 #include <utils/json_helpers.h>
@@ -262,15 +260,12 @@ void setupAPIRoutes()
         guardedHandler(request, handleTestChatGPT);
     }, NULL, handleChunkedUpload);
 
-
-#if ENABLE_LEDS
     server.on("/api/leds/test", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleLedEffect);
     }, NULL, handleChunkedUpload);
     server.on("/api/leds/off", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleLedOff);
     }, NULL, handleChunkedUpload);
-#endif
 }
 
 // Content generation with the checks the content handler leaves out:

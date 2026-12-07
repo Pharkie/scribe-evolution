@@ -23,12 +23,8 @@
 #include "content/content_generators.h"
 #include "utils/api_client.h"
 #include "content/unbidden_ink.h"
-#if ENABLE_LEDS
 #include "leds/LedEffects.h"
-#if defined(BOARD_ESP32S3_CUSTOM_PCB)
 #include "leds/StatusLed.h"
-#endif
-#endif
 
 AsyncWebServer server(webServerPort);
 
@@ -124,10 +120,8 @@ void setup()
   // Initialize status LED
   initializeStatusLED();
 
-#if defined(BOARD_ESP32S3_CUSTOM_PCB) && ENABLE_LEDS
   // Show purple blink during boot sequence
   StatusLed::setBlink(CRGB::Purple, 500, "Booting");
-#endif
 
   // Connect to WiFi (uses config loaded from NVS above)
   currentWiFiMode = connectToWiFi();
@@ -184,19 +178,15 @@ void setup()
   // Called here after other boot tasks to give printer time to wake up
   printerManager.configurePrinter();
 
-#if ENABLE_LEDS
   if (!ledEffects().begin())
   {
     LOG_ERROR("BOOT", "LED effects initialization failed");
   }
-#endif
 
   // Boot complete - show brief white flash before transitioning to WiFi status
-#if defined(BOARD_ESP32S3_CUSTOM_PCB) && ENABLE_LEDS
   StatusLed::setSolid(CRGB::White, "Boot complete");
   delay(200);
   // Now updateStatusLED() in loop() will take over with WiFi status
-#endif
 
   // One line an agent can grep for: "BOOT: ready"
   float bootSeconds = (millis() - bootStartTime) / 1000.0f;
@@ -227,10 +217,8 @@ void setup()
 // the boot LED effect and the startup slip begin
 void postSetup()
 {
-#if ENABLE_LEDS
   // Trigger boot LED chase effect (1 cycle)
   ledEffects().startEffectCycles("chase_single", 1);
-#endif
 
   // Print startup message
   printerManager.printStartupMessage();
@@ -264,10 +252,8 @@ void loop()
     checkHardwareButtons();
   }
 
-#if ENABLE_LEDS
   // Update LED effects
   ledEffects().update();
-#endif
 
   // Handle MQTT connection and messages (only in STA mode when MQTT enabled)
   if (currentWiFiMode == WIFI_MODE_STA_CONNECTED && isMQTTEnabled())
@@ -320,13 +306,9 @@ void loop()
     checkUnbiddenInk();
   }
 
-#if ENABLE_LEDS
   // Use shorter delay when LED effects active to allow 60 Hz updates
   // When LEDs OFF: 20 Hz loop (power efficient)
   // When LEDs ON: 100 Hz loop, LED update self-throttles to 60 Hz
   int loopDelay = ledEffects().isEffectRunning() ? 10 : smallDelayMs;
   delay(loopDelay);
-#else
-  delay(smallDelayMs); // Small delay to prevent excessive CPU usage
-#endif
 }

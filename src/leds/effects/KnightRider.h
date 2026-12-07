@@ -4,8 +4,6 @@
 
 #include <config/config.h>
 
-#if ENABLE_LEDS
-
 #include "EffectBase.h"
 
 /**
@@ -61,5 +59,4 @@ private:
     float easeInOutSine(float t);  // Breathing easing function (slow-fast-slow)
 };
 
-#endif // ENABLE_LEDS
 #endif // KNIGHT_RIDER_H

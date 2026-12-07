@@ -16,7 +16,7 @@ class HTTPClient;
  * Provides mutex-protected HTTPS requests to prevent concurrent access
  * from multiple tasks (AsyncWebServer, button tasks, Unbidden Ink).
  *
- * Thread-safe for multi-core ESP32 operation (S3 and C3):
+ * Thread-safe on the dual-core ESP32-S3:
  * - Public methods acquire mutex before HTTP operations
  * - Single WiFiClientSecure/HTTPClient instance prevents resource conflicts
  * - Prevents concurrent SSL/TCP operations

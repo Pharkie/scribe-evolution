@@ -4,8 +4,6 @@
 
 #include "EffectBase.h"
 
-#if ENABLE_LEDS
-
 /**
  * @brief Twinkling stars effect with random sparkles
  * Creates random twinkling points of light across the LED strip
@@ -79,5 +77,4 @@ private:
     int random16(int max);
 };
 
-#endif // ENABLE_LEDS
 #endif // TWINKLE_STARS_H

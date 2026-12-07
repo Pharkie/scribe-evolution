@@ -5,7 +5,7 @@
 // Device Configuration Keys
 constexpr const char *NVS_DEVICE_OWNER = "device_owner";
 constexpr const char *NVS_DEVICE_TIMEZONE = "device_timezone"; // Note: stored as device_timezone, not device_tz
-constexpr const char *NVS_BOARD_TYPE = "board_type";           // Board identifier (e.g., "C3_MINI", "S3_MINI", "S3_CUSTOM_PCB")
+constexpr const char *NVS_BOARD_TYPE = "board_type";           // BOARD_NAME of the board that wrote the GPIO keys
 
 // Hardware GPIO Configuration Keys
 constexpr const char *NVS_PRINTER_TX_PIN = "printer_tx_pin";
@@ -44,7 +44,7 @@ constexpr const char *NVS_UNBIDDEN_START_HOUR = "unbid_start_hr";
 constexpr const char *NVS_UNBIDDEN_END_HOUR = "unbid_end_hr";
 constexpr const char *NVS_UNBIDDEN_PROMPT = "unbidden_prompt";
 
-// LED Configuration Keys (only when ENABLE_LEDS is defined)
+// LED Configuration Keys
 constexpr const char *NVS_LED_PIN = "led_pin";
 constexpr const char *NVS_LED_COUNT = "led_count";
 constexpr const char *NVS_LED_BRIGHTNESS = "led_brightness";

@@ -35,7 +35,6 @@
  *
  * Thread Safety:
  * - Safe for ESP32-S3 dual-core (prevents Core 0 and Core 1 from concurrent access)
- * - Works on ESP32-C3 single-core (no concurrency, but pattern still valid)
  * - Non-copyable, non-movable to prevent accidental double-unlock
  */
 class ManagerLock

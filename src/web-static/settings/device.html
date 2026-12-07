@@ -375,11 +375,8 @@
               <div class="space-y-6">
                 <!-- GPIO Pin Configuration Grid -->
                 <div class="space-y-6">
-                  <!-- First Row: Printer and LED Strip (conditional) -->
-                  <div
-                    class="grid grid-cols-1 gap-6"
-                    :class="config.leds?.enabled ? 'sm:grid-cols-2' : 'sm:grid-cols-1'"
-                  >
+                  <!-- First Row: Printer and LED Strip -->
+                  <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
                     <!-- Printer Card -->
                     <div
                       class="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl p-5 shadow-lg"
@@ -476,9 +473,8 @@
                       </div>
                     </div>
 
-                    <!-- LED Strip Card (only show if LEDs enabled) -->
+                    <!-- LED Strip Card -->
                     <div
-                      x-show="config.leds?.enabled"
                       class="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl p-5 shadow-lg border-l-4 border-l-pink-600 dark:border-l-pink-500"
                     >
                       <div class="text-center mb-4">

@@ -2,12 +2,10 @@
 
 FastLED (pinned at 3.10.3) drives two WS2812 controllers: the strip
 (`LedEffects`, data on GPIO 14) and the PCB's single status LED (`StatusLed`,
-GPIO 16, shows the WiFi state). Everything here compiles only with
-`ENABLE_LEDS`; `src/core/led_stub.cpp` stands in when it is off.
+GPIO 16, shows the WiFi state). LEDs are always built.
 
 - **Keep `-DFASTLED_RMT_MAX_CHANNELS=1 -DFASTLED_RMT_BUILTIN_DRIVER=1`** in
-  platformio.ini. Without them FastLED uses its own RMT driver, which crashed
-  the ESP32-C3 in `FastLED.show()`.
+  platformio.ini. Without them FastLED uses its own, less stable RMT driver.
 - **The data pin is a template parameter.** `addLeds<WS2812B, pin, GRB>` needs
   a compile-time pin, hence the `FASTLED_INIT_CASE` switch over every usable
   GPIO. `addLeds` is called once per boot: changing the pin needs a reboot,

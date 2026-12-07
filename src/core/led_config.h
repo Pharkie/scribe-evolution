@@ -4,8 +4,6 @@
 
 #include <config/config.h>
 
-#ifdef ENABLE_LEDS
-
 #include <Arduino.h>
 
 // LED Hardware Configuration - Runtime Configurable Defaults
@@ -107,5 +105,4 @@ struct LedEffectsConfig
     KnightRiderConfig knightRider;
 };
 
-#endif // ENABLE_LEDS
 #endif // LED_CONFIG_H

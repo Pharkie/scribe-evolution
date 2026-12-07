@@ -37,9 +37,10 @@ interface instead. Filling them in saves typing after a flash erase.
 
 ## Pins
 
-Each board's default pins (printer, buttons, LEDs) come from its file in
-`src/config/boards/`. The pins in use are NVS settings, changed under
-Settings, and the web interface only offers pins that are safe on that board.
+The PCB's default pins (printer, buttons, LEDs) come from
+`src/config/boards/esp32s3_custom_pcb.h`. The pins in use are NVS settings,
+changed under Settings, and the web interface only offers pins that are safe
+on the board.
 
 ## Starting again
 
