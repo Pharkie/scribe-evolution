@@ -10,7 +10,7 @@
 #include "api_system_handlers.h"
 #include "api_handlers.h" // For shared utilities
 #include "validation.h"
-#include "web_server.h" // For addRegisteredRoutesToJson
+#include "web_server.h"
 #include <config/config.h>
 #include <core/config_loader.h>
 #include <core/config_utils.h>
@@ -185,32 +185,10 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     logging["fileEnabled"] = enableFileLogging;
     logging["betterstackEnabled"] = enableBetterStackLogging;
 
-    // Pages and endpoints moved to separate /api/routes endpoint
-
     // Serialize and send
     String response;
     serializeJson(doc, response);
     request->send(200, "application/json", response);
-}
-
-void handleRoutes(AsyncWebServerRequest *request)
-{
-    LOG_VERBOSE("WEB", "handleRoutes() called - listing pages and API endpoints");
-
-    // Use heap allocation for large JSON documents to prevent stack overflow
-    std::unique_ptr<JsonDocument> doc(new JsonDocument());
-    JsonObject routes = doc->to<JsonObject>();
-
-    // === PAGES AND ENDPOINTS ===
-    addRegisteredRoutesToJson(routes);
-
-    // Serialize and send
-    String response;
-    serializeJson(*doc, response);
-    
-    request->send(200, "application/json", response);
-    
-    LOG_VERBOSE("WEB", "Routes data sent (%zu bytes)", response.length());
 }
 
 void handlePrintMQTT(AsyncWebServerRequest *request)
