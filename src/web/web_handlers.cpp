@@ -10,90 +10,44 @@
 #include "web_handlers.h"
 #include "validation.h"
 #include <config/config.h>
-#include <core/config_utils.h>
 #include <core/logging.h>
-#include <utils/api_client.h>
-#include <ESPAsyncWebServer.h>
+#include <utils/json_helpers.h>
 #include <LittleFS.h>
-#include <ArduinoJson.h>
-
-// External declarations
-extern AsyncWebServer server;
-
-// ========================================
-// STATIC FILE HANDLERS
-// ========================================
 
 void handleNotFound(AsyncWebServerRequest *request)
 {
-    // Rate limit 404 requests to prevent abuse
+    // Rate limited: every unknown URL costs a log line and a file read
     setRateLimitClient(request->client()->remoteIP());
     if (isRateLimited())
     {
-        request->send(429, "text/plain", getRateLimitReason());
+        sendRateLimitResponse(request);
         return;
     }
 
+    // Truncate and flatten the URL so a request cannot forge log lines
     String uri = request->url();
-    String method = (request->method() == HTTP_GET) ? "GET" : "POST";
-
-    // Validate URI to prevent log injection
-    if (uri.length() > maxUriDisplayLength)
+    if (uri.length() > (unsigned int)maxUriDisplayLength)
     {
         uri = uri.substring(0, maxUriDisplayLength) + "...";
     }
-
-    // Remove any potential log injection characters
     uri.replace('\n', ' ');
     uri.replace('\r', ' ');
+    LOG_WARNING("WEB", "404 %s %s", request->methodToString(), uri.c_str());
 
-    // Build comprehensive 404 error message for logging
-    String errorDetails = "=== 404 Error === | Method: " + method + " | URI: " + uri + " | Args: " + String(request->args());
-
-    // Limit argument logging to prevent log flooding
-    int maxArgs = min((int)request->args(), 5);
-    for (int i = 0; i < maxArgs; i++)
+    if (request->url().startsWith("/api/"))
     {
-        String argName = request->argName(i);
-        String argValue = request->arg(i);
-
-        // Sanitize and truncate arguments
-        if (argName.length() > 50)
-            argName = argName.substring(0, 50) + "...";
-        if (argValue.length() > 100)
-            argValue = argValue.substring(0, 100) + "...";
-        argName.replace('\n', ' ');
-        argName.replace('\r', ' ');
-        argValue.replace('\n', ' ');
-        argValue.replace('\r', ' ');
-
-        errorDetails += " | " + argName + ": " + argValue;
-    }
-    errorDetails += " | ================";
-
-    LOG_WARNING("WEB", "%s", errorDetails.c_str());
-
-    // Serve static 404 page with correct status and headers - let AsyncWebServer handle compression
-    if (LittleFS.exists("/404.html") || LittleFS.exists("/404.html.gz"))
-    {
-        AsyncWebServerResponse *resp = request->beginResponse(LittleFS, "/404.html", "text/html");
-        resp->setCode(404);
-        resp->addHeader("Cache-Control", "no-cache");
-        request->send(resp);
+        sendErrorResponse(request, 404, "Not found");
         return;
     }
-    if (LittleFS.exists("/404.html"))
+
+    // NULL when the filesystem image has no 404.html (uploadfs not run)
+    AsyncWebServerResponse *resp = request->beginResponse(LittleFS, "/404.html", "text/html");
+    if (!resp)
     {
-        AsyncWebServerResponse *resp = request->beginResponse(LittleFS, "/404.html", "text/html");
-        resp->setCode(404);
-        resp->addHeader("Cache-Control", "no-cache");
-        request->send(resp);
+        request->send(404, "text/plain", "Not found");
         return;
     }
-    // Fallback plain response
-    request->send(404, "text/plain", "404 Not Found");
+    resp->setCode(404);
+    resp->addHeader("Cache-Control", "no-cache");
+    request->send(resp);
 }
-
-// ========================================
-// UTILITY FUNCTIONS
-// ========================================

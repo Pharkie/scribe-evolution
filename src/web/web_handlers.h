@@ -13,17 +13,7 @@
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
 
-// ========================================
-// STATIC FILE HANDLERS
-// ========================================
-
-/**
- * @brief Handle 404 not found requests
- */
+// STA mode 404: JSON {"error"} for /api/*, the static /404.html otherwise
 void handleNotFound(AsyncWebServerRequest *request);
-
-// ========================================
-// UTILITY FUNCTIONS
-// ========================================
 
 #endif // WEB_HANDLERS_H
