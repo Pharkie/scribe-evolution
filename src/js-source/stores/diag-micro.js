@@ -5,6 +5,7 @@
  */
 
 import { loadDiagnostics, loadConfiguration } from "../api/diagnostics.js";
+import { apiFetch } from "../api/http.js";
 
 /**
  * Create Diagnostics Device Alpine Store
@@ -95,7 +96,7 @@ export function createDiagnosticsMicrocontrollerStore() {
         const content = await response.text();
 
         // Print content using local print endpoint
-        const printResponse = await fetch("/api/print-local", {
+        const printResponse = await apiFetch("/api/print-local", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

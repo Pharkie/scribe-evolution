@@ -4,6 +4,8 @@
  * @description Focused module for loading config, printing, and quick actions
  */
 
+import { apiFetch } from "./http.js";
+
 /**
  * Load configuration from server API
  * @returns {Promise<Object>} Configuration object from server
@@ -12,7 +14,7 @@ export async function loadConfiguration() {
   try {
     console.log("API: Loading configuration from server...");
 
-    const response = await fetch("/api/config");
+    const response = await apiFetch("/api/config");
     if (!response.ok) {
       throw new Error(
         `Config API returned ${response.status}: ${response.statusText}`,
@@ -37,7 +39,7 @@ export async function printLocalContent(content) {
   try {
     console.log("API: Sending content to local printer...");
 
-    const response = await fetch("/api/print-local", {
+    const response = await apiFetch("/api/print-local", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: content }),
@@ -66,7 +68,7 @@ export async function printMQTT(header, body, topic) {
   try {
     console.log(`API: Sending content to MQTT printer on topic: ${topic}`);
 
-    const response = await fetch("/api/print-mqtt", {
+    const response = await apiFetch("/api/print-mqtt", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -97,8 +99,8 @@ export async function executeQuickAction(action) {
   try {
     console.log(`API: Executing quick action: ${action}`);
 
-    const response = await fetch(`/api/content/${action}`, {
-      method: "GET",
+    const response = await apiFetch(`/api/content/${action}`, {
+      method: "POST",
     });
 
     if (!response.ok) {
@@ -131,8 +133,8 @@ export async function generateUserMessage(message, target = "local-direct") {
       params.set("target", target);
     }
 
-    const response = await fetch(`/api/content/user-message?${params}`, {
-      method: "GET",
+    const response = await apiFetch(`/api/content/user-message?${params}`, {
+      method: "POST",
     });
 
     if (!response.ok) {
@@ -156,7 +158,7 @@ export async function loadMemos() {
   try {
     console.log("API: Loading memos from server...");
 
-    const response = await fetch("/api/memos");
+    const response = await apiFetch("/api/memos");
     if (!response.ok) {
       throw new Error(
         `Memos API returned ${response.status}: ${response.statusText}`,

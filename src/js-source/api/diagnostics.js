@@ -4,6 +4,8 @@
  * @description Focused module for loading diagnostics, config, and NVS data
  */
 
+import { apiFetch } from "./http.js";
+
 /**
  * Load diagnostics data from server API
  * @returns {Promise<Object>} Diagnostics object from server
@@ -12,7 +14,7 @@ export async function loadDiagnostics() {
   try {
     console.log("API: Loading diagnostics from server...");
 
-    const response = await fetch("/api/diagnostics");
+    const response = await apiFetch("/api/diagnostics");
     if (!response.ok) {
       throw new Error(
         `Diagnostics API returned ${response.status}: ${response.statusText}`,
@@ -36,7 +38,7 @@ export async function loadConfiguration() {
   try {
     console.log("API: Loading configuration from server...");
 
-    const response = await fetch("/api/config");
+    const response = await apiFetch("/api/config");
     if (!response.ok) {
       throw new Error(
         `Config API returned ${response.status}: ${response.statusText}`,
@@ -60,7 +62,7 @@ export async function loadNVSDump() {
   try {
     console.log("API: Loading NVS dump from server...");
 
-    const response = await fetch("/api/nvs-dump");
+    const response = await apiFetch("/api/nvs-dump");
     if (!response.ok) {
       throw new Error(
         `NVS dump API returned ${response.status}: ${response.statusText}`,
@@ -85,7 +87,7 @@ export async function executeQuickAction(action) {
   try {
     console.log(`API: Executing quick action: ${action}`);
 
-    const response = await fetch(`/api/${action}`, {
+    const response = await apiFetch(`/api/${action}`, {
       method: "GET",
     });
 
@@ -114,7 +116,7 @@ export async function printLocalContent(content) {
   try {
     console.log("API: Sending content to local printer...");
 
-    const response = await fetch("/api/print-local", {
+    const response = await apiFetch("/api/print-local", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: content }),
@@ -142,7 +144,7 @@ export async function loadRoutes() {
   try {
     console.log("API: Loading routes from server...");
 
-    const response = await fetch("/api/routes");
+    const response = await apiFetch("/api/routes");
     if (!response.ok) {
       throw new Error(
         `Routes API returned ${response.status}: ${response.statusText}`,

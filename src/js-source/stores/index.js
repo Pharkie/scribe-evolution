@@ -12,6 +12,7 @@ import {
   printMQTT,
   executeQuickAction,
 } from "../api/index.js";
+import { apiFetch } from "../api/http.js";
 
 // Confetti helpers to enforce consistent per-container parameters
 function fireConfetti3D(options = {}) {
@@ -904,7 +905,7 @@ export function createIndexStore() {
         this.printing = true;
 
         // Step 1: Get processed memo content (clean GET request)
-        const response = await fetch(`/api/memo/${memoId}`);
+        const response = await apiFetch(`/api/memo/${memoId}`);
 
         if (!response.ok) {
           throw new Error(`Failed to get memo: ${response.status}`);

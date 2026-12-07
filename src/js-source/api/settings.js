@@ -4,26 +4,7 @@
  * @description Focused module for loading and saving configuration data
  */
 
-/**
- * Handle 401 Unauthorized responses by reloading the page to get a new session
- * @param {Response} response - Fetch response object
- */
-function handleAuthError(response) {
-  if (response.status === 401) {
-    console.log("API: Session expired, reloading page for new session");
-    window.location.reload();
-    return true; // Indicates we handled the error
-  }
-  return false; // Not an auth error
-}
-
-// Read cookie value by name (for CSRF token)
-function getCookie(name) {
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) return parts.pop().split(";").shift();
-  return "";
-}
+import { apiFetch } from "./http.js";
 
 /**
  * Load configuration from server API
@@ -31,8 +12,7 @@ function getCookie(name) {
  */
 export async function loadConfiguration() {
   try {
-    const response = await fetch("/api/config");
-    if (handleAuthError(response)) return; // Will reload page, no return needed
+    const response = await apiFetch("/api/config");
     if (!response.ok) {
       throw new Error(
         `Config API returned ${response.status}: ${response.statusText}`,
@@ -54,16 +34,14 @@ export async function loadConfiguration() {
  */
 export async function saveConfiguration(configData) {
   try {
-    const response = await fetch("/api/config", {
+    const response = await apiFetch("/api/config", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-CSRF-Token": getCookie("scribe_csrf") || "",
       },
       body: JSON.stringify(configData),
     });
 
-    if (handleAuthError(response)) return; // Will reload page, no return needed
     if (!response.ok) {
       const errorText = await response.text();
       console.error("API: Server error response:", errorText);
@@ -95,11 +73,11 @@ export async function testUnbiddenInkGeneration(prompt) {
       ? `/api/content/unbidden-ink?prompt=${encodeURIComponent(prompt)}`
       : "/api/content/unbidden-ink";
 
-    const response = await fetch(url, {
-      method: "GET",
+    // POST: generating content can spend AI credit
+    const response = await apiFetch(url, {
+      method: "POST",
     });
 
-    if (handleAuthError(response)) return; // Will reload page, no return needed
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       let errorMessage =
@@ -131,16 +109,14 @@ export async function testUnbiddenInkGeneration(prompt) {
  */
 export async function printLocalContent(content) {
   try {
-    const response = await fetch("/api/print-local", {
+    const response = await apiFetch("/api/print-local", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-CSRF-Token": getCookie("scribe_csrf") || "",
       },
       body: JSON.stringify({ message: content }),
     });
 
-    if (handleAuthError(response)) return; // Will reload page, no return needed
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       throw new Error(
@@ -175,16 +151,14 @@ export async function triggerLedEffect(params) {
       );
     }
 
-    const response = await fetch("/api/leds/test", {
+    const response = await apiFetch("/api/leds/test", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-CSRF-Token": getCookie("scribe_csrf") || "",
       },
       body: JSON.stringify(params),
     });
 
-    if (handleAuthError(response)) return; // Will reload page, no return needed
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
@@ -203,15 +177,13 @@ export async function triggerLedEffect(params) {
  */
 export async function turnOffLeds() {
   try {
-    const response = await fetch("/api/leds/off", {
+    const response = await apiFetch("/api/leds/off", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-CSRF-Token": getCookie("scribe_csrf") || "",
       },
     });
 
-    if (handleAuthError(response)) return; // Will reload page, no return needed
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
@@ -234,12 +206,11 @@ export async function scanWiFiNetworks() {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 20000); // 20 second timeout
 
-    const response = await fetch("/api/wifi-scan", {
+    const response = await apiFetch("/api/wifi-scan", {
       signal: controller.signal,
     });
 
     clearTimeout(timeoutId);
-    if (handleAuthError(response)) return; // Will reload page, no return needed
     if (!response.ok) {
       throw new Error(
         `WiFi scan failed: ${response.status} - ${response.statusText}`,
@@ -268,8 +239,7 @@ export async function loadMemos() {
   try {
     console.log("API: Loading memos from server...");
 
-    const response = await fetch("/api/memos");
-    if (handleAuthError(response)) return; // Will reload page, no return needed
+    const response = await apiFetch("/api/memos");
     if (!response.ok) {
       throw new Error(
         `Memos API returned ${response.status}: ${response.statusText}`,
@@ -294,16 +264,14 @@ export async function saveMemos(memosData) {
   try {
     console.log("API: Sending memos to server...");
 
-    const response = await fetch("/api/memos", {
+    const response = await apiFetch("/api/memos", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-CSRF-Token": getCookie("scribe_csrf") || "",
       },
       body: JSON.stringify(memosData),
     });
 
-    if (handleAuthError(response)) return; // Will reload page, no return needed
     if (!response.ok) {
       const errorText = await response.text();
       console.error("API: Server error response:", errorText);
@@ -316,5 +284,18 @@ export async function saveMemos(memosData) {
   } catch (error) {
     console.error("API: Failed to save memos:", error);
     throw error;
+  }
+}
+
+/**
+ * Print the fallback AP name and password on the device's printer
+ * (the device never returns the AP password, so the device prints it)
+ * @returns {Promise<void>}
+ */
+export async function printFallbackAPDetails() {
+  const response = await apiFetch("/api/print-ap-details", { method: "POST" });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error || `Print failed: HTTP ${response.status}`);
   }
 }
