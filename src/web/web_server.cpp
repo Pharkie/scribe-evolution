@@ -108,6 +108,11 @@ void handleChunkedUpload(AsyncWebServerRequest *request, uint8_t *data, size_t l
         bodyPtr = new String();
         request->_tempObject = bodyPtr;
         bodyPtr->reserve(total); // Reserve space for entire body (bounded above)
+        // If the client drops before the handler runs, the library would
+        // free() this String and leak its buffer: delete it here instead.
+        // Runs before the request is destroyed; a no-op once already freed.
+        request->onDisconnect([request]()
+                              { releaseRequestBody(request); });
     }
 
     if (!bodyPtr)
