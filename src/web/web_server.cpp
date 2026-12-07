@@ -56,10 +56,17 @@ SemaphoreHandle_t currentMessageMutex = nullptr;
 // CAPTIVE PORTAL HANDLER FOR AP MODE
 // ========================================
 
+// Absolute URL, so the setup page always loads from the AP's own address:
+// that is the only Host the /api guard accepts in AP mode
+static String setupPageUrl()
+{
+    return String("http://") + WiFi.softAPIP().toString() + "/setup.html";
+}
+
 void handleCaptivePortal(AsyncWebServerRequest *request)
 {
     // In AP mode, anything reaching onNotFound should redirect to setup
-    request->redirect("/setup.html");
+    request->redirect(setupPageUrl());
 }
 
 // Helper functions for POST body handling using request's built-in storage
@@ -164,10 +171,12 @@ static void setupStaticFileServing(bool isAP)
 {
     if (isAP)
     {
-        // AP mode - serve files for captive portal
+        // AP mode - serve files for captive portal, only on the AP's own
+        // address; other host names fall through to the setup redirect
         server.serveStatic("/", LittleFS, "/")
             .setDefaultFile("setup.html")
-            .setCacheControl("no-cache");
+            .setCacheControl("no-cache")
+            .setFilter(isAllowedHost);
     }
     else
     {
@@ -207,8 +216,10 @@ void setupWebServerRoutes(int maxChars)
 void setupAPModeRoutes()
 {
     // Setup page - main captive portal entry point
+    // (other host names fall through to the absolute redirect in onNotFound)
     server.on("/setup.html", HTTP_GET, [](AsyncWebServerRequest *request)
-              { request->send(LittleFS, "/setup.html", "text/html"); });
+              { request->send(LittleFS, "/setup.html", "text/html"); })
+        .setFilter(isAllowedHost);
 
     // Setup API endpoints
     server.on("/api/setup", HTTP_GET, [](AsyncWebServerRequest *request)
@@ -225,14 +236,14 @@ void setupAPModeRoutes()
     for (const char *url : captiveUrls)
     {
         server.on(url, HTTP_GET, [](AsyncWebServerRequest *request)
-                  { request->redirect("/setup.html"); });
+                  { request->redirect(setupPageUrl()); });
     }
 
     // Block diagnostics and settings pages in AP mode
     server.on("^\\/diagnostics\\/.*", HTTP_GET, [](AsyncWebServerRequest *request)
-              { request->redirect("/setup.html"); });
+              { request->redirect(setupPageUrl()); });
     server.on("^\\/settings\\/.*", HTTP_GET, [](AsyncWebServerRequest *request)
-              { request->redirect("/setup.html"); });
+              { request->redirect(setupPageUrl()); });
 
     // Static files with captive portal defaults
     setupStaticFileServing(true);

@@ -24,15 +24,17 @@ static String hostWithoutPort(const String &host)
 
 bool isAllowedHost(AsyncWebServerRequest *request)
 {
-    if (isAPMode())
-    {
-        return true;
-    }
-
     String host = hostWithoutPort(request->host());
     if (host.length() == 0)
     {
         return false;
+    }
+
+    // AP mode: the setup DNS server answers every name with the AP address,
+    // so only the bare AP address proves the page was loaded from this device
+    if (isAPMode())
+    {
+        return host.equals(WiFi.softAPIP().toString());
     }
 
     String mdns = String(getMdnsHostname());

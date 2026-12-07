@@ -24,8 +24,10 @@ Every `/api/*` route is registered as
 Never register an `/api` route without `guardedHandler`. `guardedHandler` refuses:
 
 1. 403 when the Host header is not the device's IP, `<mdns>.local` or `<mdns>`
-   (DNS-rebinding defence; skipped in AP setup mode, where captive-portal
-   browsers keep the probed host name and only AP clients can connect).
+   (DNS-rebinding defence). In AP setup mode the setup DNS answers every
+   name with the AP address, so only that bare IP is accepted; static files
+   and `/setup.html` are served only on it, and captive probes and every other
+   host name get a redirect to the absolute `http://<AP IP>/setup.html`.
 2. 403 when `Origin` is present and is not `http://<Host>`, or `Sec-Fetch-Site`
    is present and is not `same-origin`.
 3. 403 when the `X-Scribe-Request: 1` header is missing. A cross-site page cannot

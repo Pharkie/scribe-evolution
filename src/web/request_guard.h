@@ -18,8 +18,9 @@
  * @brief Host header names this device (DNS-rebinding defence)
  *
  * STA mode: the device IP, "<mdns>.local" or "<mdns>" (any port suffix ignored).
- * AP mode: always true, because captive-portal browsers keep whatever host
- * name they probed, and only clients that joined the setup AP can reach it.
+ * AP mode: only the AP's own IP. The setup DNS server answers every name
+ * with that IP, so any other Host could be a rebinding page; captive-portal
+ * probes for other names are redirected to http://<AP IP>/setup.html instead.
  */
 bool isAllowedHost(AsyncWebServerRequest *request);
 
