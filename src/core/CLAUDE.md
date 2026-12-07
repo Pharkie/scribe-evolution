@@ -12,8 +12,9 @@ Settings and NVS, WiFi and the setup AP, MQTT, locks, logging.
   read (`getUnscopedConfigReads()`). Open one scope per unit of work
   (`guardedHandler` does, for every `/api` request); scopes nest. Don't
   hold an unscoped reference across slow work: after two more saves and
-  `configSlotReuseGraceMs` its slot can be reused. loop, the MQTT task and
-  the buttons still read unscoped (round 2, P2a/P2b place their scopes).
+  `configSlotReuseGraceMs` its slot can be reused. `loop()` opens one
+  scope per pass, which covers the buttons; the MQTT task still reads
+  unscoped until round 2's P2b.
 - The pin is a fixed table of {task, slot, depth} in `config_loader.cpp`,
   not `thread_local`; a full table aborts. Device names
   (`getLocalPrinterName()` and friends) return a `NameBuf` by value.
