@@ -1,9 +1,10 @@
 # Build Instructions
 
-How to build and flash Scribe Evolution from source. The product is the custom
-PCB (ESP32-S3-MINI-1-N8, 8 MB flash, no PSRAM). Its environments are
-`s3-pcb-dev` and `s3-pcb-prod`. The other boards still have environments but
-are opt-in.
+How to build and flash Scribe Evolution from source. The firmware targets the
+custom PCB (ESP32-S3-MINI-1-N8, 8 MB flash, no PSRAM). Its environments are
+`s3-pcb-dev` and `s3-pcb-prod`. For an ESP32-S3 mini or ESP32-C3 dev board,
+build [release v0.2.3](https://github.com/Pharkie/scribe-evolution/releases/tag/v0.2.3), the last one that
+had environments for them.
 
 ## Overview
 
@@ -52,9 +53,6 @@ A bare `pio run` builds only `s3-pcb-dev`.
 ```bash
 pio run                       # s3-pcb-dev (debug)
 pio run -e s3-pcb-prod        # PCB release build
-
-pio run -e c3-4mb-prod        # opt-in: ESP32-C3, 4 MB
-pio run -e s3-4mb-prod        # opt-in: ESP32-S3 mini with PSRAM, 4 MB
 ```
 
 PlatformIO runs `npm run build` itself, once, for any build or upload
@@ -63,14 +61,12 @@ PlatformIO runs `npm run build` itself, once, for any build or upload
 
 ### Environments
 
-| Env                          | Board                                           | Flash | Partition table             |
-| ---------------------------- | ----------------------------------------------- | ----- | --------------------------- |
-| `s3-pcb-dev`, `s3-pcb-prod`  | Custom PCB RevA (ESP32-S3-MINI-1-N8)            | 8 MB  | `partitions_8mb_ota.csv`    |
-| `s3-4mb-dev`, `s3-4mb-prod`  | ESP32-S3 mini with 2 MB PSRAM                   | 4 MB  | `partitions_4mb_no_ota.csv` |
-| `c3-4mb-dev`, `c3-4mb-prod`  | ESP32-C3 mini (LEDs off: FastLED crashes there) | 4 MB  | `partitions_4mb_no_ota.csv` |
-| `s3-pcb-test`, `c3-4mb-test` | Unit tests                                      |       |                             |
+| Env                         | Board                                | Flash | Partition table          |
+| --------------------------- | ------------------------------------ | ----- | ------------------------ |
+| `s3-pcb-dev`, `s3-pcb-prod` | Custom PCB RevA (ESP32-S3-MINI-1-N8) | 8 MB  | `partitions_8mb_ota.csv` |
+| `s3-pcb-test`               | Unit tests                           |       |                          |
 
-The partition tables put the app at `0x20000`, the filesystem partition is
+The partition table puts the app at `0x20000`, the filesystem partition is
 named `littlefs`.
 
 ## Uploading
@@ -112,7 +108,6 @@ generated and git-ignored: never edit it.
 
 ```bash
 npm run firmware                      # the [release] envs in platformio.ini
-python3 scripts/bin/build_firmware_release.py --env c3-4mb-prod
 python3 scripts/bin/build_firmware_release.py --dry-run
 ```
 

@@ -2,7 +2,7 @@
 
 ## Step 1: Download Scribe Evolution Firmware
 
-1. Download firmware for your board from the [Releases](https://github.com/Pharkie/scribe/releases) page
+1. Download the firmware for the Scribe Evolution PCB from the [Releases](https://github.com/Pharkie/scribe/releases) page
 2. Extract the zip file to get `scribe-<env>-complete.bin`.
 
 ## Step 2: Connect Your Board
@@ -29,13 +29,13 @@ esptool --port /dev/cu.usbmodem1101 --baud 460800 write-flash 0x0 scribe-s3-pcb-
 The image is `scribe-<env>-complete.bin`, one file flashed at address `0x0`:
 
 - `scribe-s3-pcb-prod-complete.bin`: the Scribe Evolution custom PCB (ESP32-S3, 8 MB flash)
-- `scribe-s3-4mb-prod-complete.bin`: ESP32-S3 mini with PSRAM (built on request)
-- `scribe-c3-4mb-prod-complete.bin`: ESP32-C3 mini, LEDs off (built on request)
+
+The firmware is built for the PCB only. For an ESP32-S3 mini or ESP32-C3 dev board, [release v0.2.2](https://github.com/Pharkie/scribe-evolution/releases/tag/v0.2.2) has the last pre-built images.
 
 ## Step 4: Power up!
 
 1. **Disconnect** your ESP32
-2. Connect the thermal printer to your ESP32. Typically, GPIO21 (default; configurable) on the ESP32 connects to printer RX.
+2. Connect the thermal printer to the PCB. GPIO43 (default; configurable) connects to printer RX.
 3. **Power up** your ESP32. Cross fingers 🤞
 
 > 💡 **Power**: Use a separate 2.4A+ power supply for the thermal printer. Most USB ports can't power your thermal printer, due to the high power demands. With low current, you will get weird behaviour.

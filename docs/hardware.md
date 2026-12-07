@@ -2,17 +2,15 @@
 
 This document covers the hardware requirements, wiring, and assembly for the Scribe Evolution Thermal Printer project.
 
-## Supported Microcontrollers
+## Board
 
-Scribe Evolution supports multiple ESP32 variants:
+The firmware targets the **Scribe Evolution custom PCB (RevA)**: ESP32-S3-MINI-1-N8, 8MB flash, no PSRAM, with eFuse-protected printer and LED power (`s3-pcb-dev`, `s3-pcb-prod`).
 
-- **Scribe Evolution custom PCB (RevA)** - ESP32-S3-MINI-1-N8, 8MB flash, no PSRAM, with eFuse-protected printer and LED power. This is the main supported board (`s3-pcb-dev`, `s3-pcb-prod`).
-- **ESP32-S3 Mini** - Dev board with 4MB flash and 2MB PSRAM (`s3-4mb-*`)
-- **ESP32-C3 Mini** - 4MB flash, LEDs off because FastLED crashes on the C3 (`c3-4mb-*`)
+ESP32-S3 Mini and ESP32-C3 Mini dev boards are no longer supported. To use one, build [release v0.2.3](https://github.com/Pharkie/scribe-evolution/releases/tag/v0.2.3), the last one that supported them; [v0.2.2](https://github.com/Pharkie/scribe-evolution/releases/tag/v0.2.2) has pre-built images for them.
 
 ### Basics
 
-- **ESP32 MCU board** - Choose from supported boards above
+- **Scribe Evolution PCB** - see above
 - **CSN-A4L thermal printer** - Thermal printing unit or compatible - similar serial thermal printers might work
 - **Paper rolls** - 57.5±0.5mm width and 30mm max diameter
 
@@ -40,8 +38,6 @@ The components might be slightly different as listings change. It's difficult to
 
 | Component                         | Amazon US               | Amazon UK                 | AliExpress                 |
 | --------------------------------- | ----------------------- | ------------------------- | -------------------------- |
-| Microcontroller (ESP32-C3)        | -                       | https://amzn.eu/d/ebTV8DC | https://is.gd/G1Ymlw       |
-| Microcontroller (ESP32-S3 Mini)   | -                       | -                         | Search "ESP32-S3 Mini 8MB" |
 | Thermal Printer (CSN-A4L)         | https://amzn.to/4kr5ksq | -                         | https://is.gd/ZZoRLk       |
 | Paper Rolls, BPA-free (57.5x30mm) | https://amzn.to/4kpOREP | https://amzn.to/44nqGCg   | -                          |
 
@@ -72,15 +68,15 @@ Some thermal paper is treated against fading and can last 35+ years. If using Sc
 
 The project uses ESP32 UART for bidirectional communication with the printer:
 
-| Printer Pin | ESP32 Pin                                          | Power Supply Pin | Description                    |
-| ----------- | -------------------------------------------------- | ---------------- | ------------------------------ |
-| TTL RX      | Configurable in software (board-specific defaults) | -                | MCU Transmit to printer        |
-| TTL TX      | Configurable in software (board-specific defaults) | -                | Printer status/feedback to MCU |
-| TTL GND     | GND                                                | GND              | Common Ground                  |
-| Power VH    | -                                                  | 5V               | Printer VIN                    |
-| Power GND   | GND                                                | GND              | Printer GND                    |
+| Printer Pin | ESP32 Pin                        | Power Supply Pin | Description                    |
+| ----------- | -------------------------------- | ---------------- | ------------------------------ |
+| TTL RX      | GPIO 43 by default, configurable | -                | MCU Transmit to printer        |
+| TTL TX      | GPIO 44 by default, configurable | -                | Printer status/feedback to MCU |
+| TTL GND     | GND                              | GND              | Common Ground                  |
+| Power VH    | -                                | 5V               | Printer VIN                    |
+| Power GND   | GND                              | GND              | Printer GND                    |
 
-**Note:** Default GPIO pins vary by board type - see board configuration files for your specific ESP32 variant. The printer supports bidirectional communication for status queries and realtime feedback.
+**Note:** The PCB's default pins (printer TX 43, RX 44, DTR 15) are in `src/config/boards/esp32s3_custom_pcb.h`; Settings → Device can change the TX pin. The printer supports bidirectional communication for status queries and realtime feedback.
 
 **Optional printer connections:**
 
@@ -105,16 +101,16 @@ Unused wires can be removed from the connector to reduce clutter and confusion.
 ├── VCC → Printer Power VH
 ├── GND → Common Ground Rail
 │
-ESP32 (C3/S3 dev boards; the PCB has this wiring built in)
+ESP32 (the PCB has this wiring built in)
 ├── GND → Common Ground Rail
 ├── 5V ← Power Supply
-├── GPIO21 (default; configurable) → Printer TTL RX
+├── GPIO43 (default; configurable) → Printer TTL RX
 └── USB ← cable to PC when programming
 │
 Thermal Printer (CSN-A4L)
 ├── Power VH ← 5V Power Supply VCC
 ├── Power GND → Common Ground Rail
-├── TTL RX ← ESP32 TX (GPIO21 default; configurable)
+├── TTL RX ← ESP32 TX (GPIO43 default; configurable)
 └── TTL GND → Common Ground Rail
 ```
 

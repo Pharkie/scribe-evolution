@@ -31,12 +31,11 @@ in a new file in `test/test_firmware/`, declare it `extern` in
 
 ## Environments
 
-| Env           | Board             | Notes                                |
-| ------------- | ----------------- | ------------------------------------ |
-| `s3-pcb-test` | Custom PCB (RevA) | Includes the PCB button pin checks   |
-| `c3-4mb-test` | ESP32-C3 mini     | LEDs off (FastLED crashes on the C3) |
+| Env           | Board             | Notes                              |
+| ------------- | ----------------- | ---------------------------------- |
+| `s3-pcb-test` | Custom PCB (RevA) | Includes the PCB button pin checks |
 
-Both set `TEST_SKIP_NETWORK_TESTS`, so the runner never connects to WiFi and
+It sets `TEST_SKIP_NETWORK_TESTS`, so the runner never connects to WiFi and
 never uses the credentials in `device_config.h`. The endpoint integration tests
 are compiled out under that flag.
 
@@ -44,7 +43,6 @@ are compiled out under that flag.
 
 ```bash
 npm test                        # pio test -e s3-pcb-test
-pio test -e c3-4mb-test
 ```
 
 This uploads the test firmware to the attached board and reads the results over
