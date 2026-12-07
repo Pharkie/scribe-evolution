@@ -356,6 +356,21 @@ void handleTestWiFi(AsyncWebServerRequest *request)
         return;
     }
 
+    // Anyone in range of the setup network can reach this, so the rate limit
+    // applies in AP mode too, and a test must not start within
+    // testWifiMinIntervalMs of the last one ending
+    if (isRateLimitedInAnyMode())
+    {
+        sendRateLimitResponse(request);
+        return;
+    }
+    static unsigned long lastTestEndedMs = 0; // 0: none yet
+    if (lastTestEndedMs != 0 && (millis() - lastTestEndedMs) < testWifiMinIntervalMs)
+    {
+        sendErrorResponse(request, 429, "Wi-Fi test run too recently - try again in a few seconds");
+        return;
+    }
+
     // Lazily init mutex
     if (wifiTestMutex == nullptr)
     {
@@ -453,6 +468,7 @@ void handleTestWiFi(AsyncWebServerRequest *request)
 
     // Remove event handler
     WiFi.removeEvent(evtId);
+    lastTestEndedMs = millis() | 1; // never 0, which means no test yet
 
     if (connected)
     {
