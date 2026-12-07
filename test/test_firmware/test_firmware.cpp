@@ -1,6 +1,10 @@
 /**
  * @file test_runner.cpp
- * @brief Unified test runner for all test suites
+ * @brief Unified test runner for the firmware suite (the only setup()/loop()
+ *        in this folder: PlatformIO links every .cpp here into one program).
+ *
+ * Network tests are off in the test envs (TEST_SKIP_NETWORK_TESTS), so the run
+ * never connects to WiFi with real credentials.
  */
 
 #include <unity.h>
@@ -10,11 +14,11 @@
 #include <LittleFS.h>
 
 // Include core modules for global test setup
-#include "../src/config/config.h"
-#include "../src/core/config_utils.h"
-#include "../src/core/network.h"
-#include "../src/web/web_server.h"
-#include "../src/core/logging.h"
+#include "../../src/config/config.h"
+#include "../../src/core/config_utils.h"
+#include "../../src/core/network.h"
+#include "../../src/web/web_server.h"
+#include "../../src/core/logging.h"
 
 // Include all test headers - external function declarations
 extern void run_character_mapping_tests();
@@ -24,6 +28,7 @@ extern void run_time_utils_tests();
 extern void run_endpoint_integration_tests();
 extern void run_nvs_config_tests();
 extern void run_memo_handler_tests();
+extern void run_button_gpio_safety_tests();
 
 // Test stubs for variables normally defined in main.cpp
 String deviceBootTime = "2025-08-17T12:00:00Z"; // Test stub
@@ -63,7 +68,7 @@ void initializeGlobalTestEnvironment()
     LOG_NOTICE("TEST", "Global test environment (no network)");
 #endif
 
-    // Initialize LittleFS (explicit partition label matches partitions_no_ota.csv)
+    // Initialize LittleFS (explicit partition label matches the partition tables)
     if (!LittleFS.begin(true, "/littlefs", 10, "littlefs"))
     {
         LOG_ERROR("TEST", "LittleFS Mount Failed");
@@ -114,6 +119,9 @@ void setup()
 
     Serial.println("=== Running Memo Handler Tests ===");
     run_memo_handler_tests();
+
+    Serial.println("=== Running Button GPIO Safety Tests ===");
+    run_button_gpio_safety_tests();
 
 #ifndef TEST_SKIP_NETWORK_TESTS
     Serial.println("=== Running Endpoint Integration Tests ===");

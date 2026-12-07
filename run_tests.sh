@@ -1,69 +1,21 @@
 #!/bin/bash
 
-# Scribe Unit Test Runner
-# This script runs all unit tests for the Scribe project
+# Scribe Evolution unit tests (Unity, on a connected board).
+#
+# Usage: ./run_tests.sh [env]      env defaults to s3-pcb-test (the PCB)
+#                                  other test env: c3-4mb-test
+#
+# The suite lives in test/test_firmware/ and is one program: PlatformIO builds
+# every file in that folder together, and test_firmware.cpp is the only
+# setup()/loop(). Network tests are compiled out (TEST_SKIP_NETWORK_TESTS), so
+# the run never connects to WiFi with your credentials.
+#
+# This needs a board on USB and uploads firmware to it. Do not run it
+# unattended, and never from CI without a board.
 
-echo "🧪 Starting Scribe Unit Tests..."
-echo "================================="
+set -euo pipefail
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+ENV_NAME="${1:-s3-pcb-test}"
 
-# Function to run a specific test
-run_test() {
-    local test_name=$1
-    echo -e "${YELLOW}Running $test_name...${NC}"
-    
-    if pio test -e esp32c3-test --filter="*$test_name*" --verbose; then
-        echo -e "${GREEN}✅ $test_name PASSED${NC}"
-        return 0
-    else
-        echo -e "${RED}❌ $test_name FAILED${NC}"
-        return 1
-    fi
-}
-
-# Track test results
-total_tests=0
-passed_tests=0
-
-# Run individual test files
-tests=(
-    "character_mapping"
-    "config_validation" 
-    "web_validation"
-    "time_utils"
-)
-
-for test in "${tests[@]}"; do
-    total_tests=$((total_tests + 1))
-    if run_test "$test"; then
-        passed_tests=$((passed_tests + 1))
-    fi
-    echo ""
-done
-
-# Run all tests together
-echo -e "${YELLOW}Running all tests together...${NC}"
-total_tests=$((total_tests + 1))
-if pio test -e esp32c3-test --verbose; then
-    passed_tests=$((passed_tests + 1))
-    echo -e "${GREEN}✅ All tests PASSED${NC}"
-else
-    echo -e "${RED}❌ Some tests FAILED${NC}"
-fi
-
-# Summary
-echo "================================="
-echo -e "Test Summary: ${GREEN}$passed_tests${NC}/${total_tests} test suites passed"
-
-if [ $passed_tests -eq $total_tests ]; then
-    echo -e "${GREEN}🎉 All tests passed!${NC}"
-    exit 0
-else
-    echo -e "${RED}🚨 Some tests failed!${NC}"
-    exit 1
-fi
+echo "Running Scribe Evolution unit tests on env: ${ENV_NAME}"
+pio test -e "${ENV_NAME}" --verbose

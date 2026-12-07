@@ -5,8 +5,8 @@
 
 #include <unity.h>
 #include <Arduino.h>
-#include "../src/utils/time_utils.h"
-#include "../src/config/config.h"
+#include "../../src/utils/time_utils.h"
+#include "../../src/config/config.h"
 
 void test_formatted_datetime()
 {

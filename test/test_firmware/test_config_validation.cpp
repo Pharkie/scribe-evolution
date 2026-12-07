@@ -5,7 +5,7 @@
 
 #include <unity.h>
 #include <Arduino.h>
-#include "../src/config/config.h"
+#include "../../src/config/config.h"
 
 void test_config_constants()
 {

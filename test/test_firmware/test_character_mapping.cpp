@@ -5,7 +5,7 @@
 
 #include <unity.h>
 #include <Arduino.h>
-#include "../src/utils/character_mapping.h"
+#include "../../src/utils/character_mapping.h"
 
 void test_basic_ascii_characters()
 {
