@@ -150,6 +150,14 @@ bool LedEffects::reinitialize(int pin, int count, int brightness,
         return false;
     }
 
+    // Only begin() registers the strip, since only it switches the strip's
+    // power on (with a wait no lock may span)
+    if (leds == nullptr)
+    {
+        LOG_WARNING("LEDS", "strip did not start at boot: LED settings apply after a reboot");
+        return false;
+    }
+
     return reinitializeInternal(pin, count, brightness, effectsConfig);
 }
 
@@ -275,7 +283,7 @@ void LedEffects::update()
     }
 
     // An effect that drew nothing new sends nothing; a frame skipped
-    // because the output was busy is replaced by the next one
+    // because the output was busy is replaced by the next one drawn
     if (frameChanged)
     {
         ledShowAll();
