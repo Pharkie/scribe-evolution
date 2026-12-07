@@ -40,7 +40,7 @@ This guide covers all files that need modification when adding a new LED effect.
 | `src/core/led_config.h`                 | Add config struct and defaults                 |
 | `src/leds/effects/NewEffect.h`          | Effect class header (NEW)                      |
 | `src/leds/effects/NewEffect.cpp`        | Effect implementation (NEW)                    |
-| `src/core/led_config_loader.cpp`        | Config loading/saving                          |
+| `src/core/led_config_loader.cpp`        | Compile-time defaults (nothing is saved)       |
 | `src/leds/effects/EffectRegistry.h`     | Include new header                             |
 | `src/leds/effects/EffectRegistry.cpp`   | Register effect                                |
 | `src/web/api_led_handlers.cpp`          | **Map speed/intensity sliders to effect**      |
@@ -179,7 +179,11 @@ void NewEffect::clearAllLEDs(CRGB *leds, int ledCount) {
 #endif // ENABLE_LEDS
 ```
 
-### Step 4: Update Config Loader (led_config_loader.cpp)
+### Step 4: Update Config Defaults (led_config_loader.cpp)
+
+Per-effect LED settings are compile-time defaults only. They are not saved to
+NVS or JSON and are reset on every boot (`loadLedEffectsFromJson()` and
+`saveLedEffectsToJson()` no longer exist). Only add defaults:
 
 **In `getDefaultLedEffectsConfig()`:**
 
@@ -187,26 +191,6 @@ void NewEffect::clearAllLEDs(CRGB *leds, int ledCount) {
 // New Effect defaults
 config.newEffect.speed = DEFAULT_NEW_EFFECT_SPEED;
 config.newEffect.defaultColor = String(DEFAULT_NEW_EFFECT_COLOR);
-```
-
-**In `loadLedEffectsFromJson()`:**
-
-```cpp
-// Load New Effect configuration
-JsonObject newEffect = effects["newEffect"];
-if (!newEffect.isNull()) {
-    effectsConfig.newEffect.speed = newEffect["speed"] | effectsConfig.newEffect.speed;
-    effectsConfig.newEffect.defaultColor = newEffect["defaultColor"] | effectsConfig.newEffect.defaultColor;
-}
-```
-
-**In `saveLedEffectsToJson()`:**
-
-```cpp
-// New Effect
-JsonObject newEffect = effects["newEffect"].to<JsonObject>();
-newEffect["speed"] = effectsConfig.newEffect.speed;
-newEffect["defaultColor"] = effectsConfig.newEffect.defaultColor;
 ```
 
 ### Step 5: Update Effect Registry
@@ -351,9 +335,7 @@ leds[i] = ledColor;
 - [ ] `led_config.h`: Add to LedEffectsConfig
 - [ ] `effects/NewEffect.h`: Create header
 - [ ] `effects/NewEffect.cpp`: Create implementation with `initTiming()` call
-- [ ] `led_config_loader.cpp`: Add to defaults function
-- [ ] `led_config_loader.cpp`: Add to load function
-- [ ] `led_config_loader.cpp`: Add to save function
+- [ ] `led_config_loader.cpp`: Add to defaults function (no load or save: nothing is persisted)
 - [ ] `EffectRegistry.h`: Add include
 - [ ] `EffectRegistry.cpp`: Add to effectNames array
 - [ ] `EffectRegistry.cpp`: Increment numEffects
