@@ -1,21 +1,12 @@
-/**
- * @file settings-mqtt.js
- * @brief Alpine.js store factory for MQTT settings page
- * @description Focused Alpine store for MQTT-specific configuration
- * Converted from legacy JavaScript to ES6 modules following established patterns
- */
-
 import { loadConfiguration, saveConfiguration } from "../api/settings.js";
 import { apiFetch } from "../api/http.js";
 
 export function createSettingsMqttStore() {
   return {
-    // ================== UTILITY FUNCTIONS ==================
     showErrorMessage(message) {
       this.error = message;
     },
 
-    // ================== STATE MANAGEMENT ==================
     loaded: false, // Simple loading flag (starts false)
     error: null,
     saving: false,
@@ -41,7 +32,6 @@ export function createSettingsMqttStore() {
       errors: {},
     },
 
-    // ================== COMPUTED PROPERTIES ==================
     get canSave() {
       // Must have valid configuration if MQTT is enabled
       if (this.config.mqtt.enabled) {
@@ -63,7 +53,6 @@ export function createSettingsMqttStore() {
       }
     },
 
-    // ================== CHANGE DETECTION ==================
     hasChanges() {
       if (!this.originalConfig) return false;
 
@@ -82,7 +71,6 @@ export function createSettingsMqttStore() {
       return true;
     },
 
-    // ================== VALIDATION ==================
     // Validate MQTT server field
     validateServer(value) {
       if (this.config.mqtt.enabled && (!value || value.trim() === "")) {
@@ -197,7 +185,6 @@ export function createSettingsMqttStore() {
       return Object.keys(errors).length === 0;
     },
 
-    // ================== PASSWORD HANDLING ==================
     clearPasswordFieldOnFocus() {
       // Clear password field on focus (standard UX pattern)
       if (this.config.mqtt.password) {
@@ -212,7 +199,6 @@ export function createSettingsMqttStore() {
       this.mqttPasswordModified = hasChanged;
     },
 
-    // ================== MQTT TEST FUNCTIONALITY ==================
     async testMqttConnection() {
       this.mqttTesting = true;
       this.mqttTestResult = null;
@@ -291,7 +277,6 @@ export function createSettingsMqttStore() {
       this.mqttTestResult = null;
     },
 
-    // ================== API CALLS ==================
     async loadConfiguration() {
       // Duplicate initialization guard (failsafe)
       if (this.initialized) {
@@ -353,7 +338,7 @@ export function createSettingsMqttStore() {
           }
         }
 
-        const message = await saveConfiguration(configUpdate);
+        await saveConfiguration(configUpdate);
 
         // Redirect immediately with success parameter (don't reset saving state)
         window.location.href = "/settings/?saved=mqtt";

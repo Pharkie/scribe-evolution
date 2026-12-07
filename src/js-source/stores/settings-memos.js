@@ -1,15 +1,7 @@
-/**
- * @file settings-memos.js
- * @brief Alpine.js store factory for memos settings page
- * @description Focused Alpine store for memo-specific configuration
- * Converted from legacy JavaScript to ES6 modules following established patterns
- */
-
 import { loadMemos, saveMemos } from "../api/settings.js";
 
 export function createSettingsMemosStore() {
   return {
-    // ================== STATE ==================
     loaded: false, // Simple loading flag (starts false)
     saving: false,
     error: null,
@@ -18,8 +10,6 @@ export function createSettingsMemosStore() {
 
     // Configuration data (empty object populated on load)
     memos: {},
-
-    // ================== MEMO CONFIGURATION API ==================
 
     async loadConfiguration() {
       // Duplicate initialization guard (failsafe)
@@ -51,8 +41,6 @@ export function createSettingsMemosStore() {
       }
     },
 
-    // ================== MEMO SAVING ==================
-
     async saveMemos() {
       if (!this.hasUnsavedChanges) {
         return;
@@ -81,8 +69,6 @@ export function createSettingsMemosStore() {
         this.saving = false;
       }
     },
-
-    // ================== CHARACTER COUNT FUNCTIONS ==================
 
     // Character count getters for each memo (500 character limit)
     get memo1CharacterCount() {
@@ -197,8 +183,6 @@ export function createSettingsMemosStore() {
       }
     },
 
-    // ================== VALIDATION ==================
-
     // Check if any memo exceeds character limit
     get hasCharacterLimitExceeded() {
       const limit = 500;
@@ -220,8 +204,6 @@ export function createSettingsMemosStore() {
       // Don't allow save if no changes or character limit exceeded
       return this.hasUnsavedChanges && !this.hasCharacterLimitExceeded;
     },
-
-    // ================== UTILITY FUNCTIONS ==================
 
     // Cancel configuration changes
     cancelConfiguration() {

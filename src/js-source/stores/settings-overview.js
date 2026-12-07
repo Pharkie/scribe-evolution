@@ -1,16 +1,9 @@
 /**
- * @file settings-overview.js
- * @brief Alpine.js store factory for settings overview page
- * @description Focused Alpine store for settings page navigation and success feedback
- */
-
-/**
  * Create Settings Overview Alpine Store
  * Contains navigation state and success feedback functionality
  */
 export function createSettingsOverviewStore() {
   return {
-    // ================== STATE MANAGEMENT ==================
     // Success feedback states
     deviceSaved: false,
     wifiSaved: false,
@@ -22,7 +15,6 @@ export function createSettingsOverviewStore() {
     loaded: false,
     error: null,
 
-    // ================== INITIALIZATION ==================
     loadData() {
       // Check for save success first (before setting loaded)
       this.checkSaveSuccess();
@@ -30,7 +22,6 @@ export function createSettingsOverviewStore() {
       this.loaded = true;
     },
 
-    // ================== SUCCESS FEEDBACK ==================
     // Check for save success from URL parameter
     checkSaveSuccess() {
       const urlParams = new URLSearchParams(window.location.search);

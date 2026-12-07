@@ -15,7 +15,6 @@ import {
   getEffectiveSSID,
   validateWiFiConfig,
 } from "../device-config-utils/wifi-utils.js";
-import { formatSignalStrength } from "../device-config-utils/wifi-utils.js";
 import {
   createTimezoneState,
   loadTimezones,
@@ -45,7 +44,6 @@ export function createSetupStore() {
     loaded: false, // Simple loading flag (starts false)
     error: null,
     saving: false,
-    scanning: false,
     initialized: false,
 
     // CRITICAL: Empty object (NO pre-initialized nulls)
@@ -56,7 +54,7 @@ export function createSetupStore() {
 
     // WiFi test gating (simple: any credential change clears pass state)
     wifiTesting: false,
-    wifiTestResult: null, // { success, message?, rssi?, ssid }
+    wifiTestResult: null, // { success, message? }
     wifiTestPassed: false,
     _confettiShown: false,
 
@@ -163,7 +161,6 @@ export function createSetupStore() {
       this.onWiFiCredentialsChanged();
     },
 
-    // ================== TIMEZONE FUNCTIONALITY ==================
     // Timezone functionality using shared utilities
     async loadTimezones() {
       await loadTimezones(this.timezonePicker);
@@ -187,7 +184,6 @@ export function createSetupStore() {
       return filterTimezones(this.timezonePicker.timezones, this.searchQuery);
     },
 
-    // ================== SAVE FUNCTIONALITY ==================
     // Save configuration and restart (setup-specific behavior)
     async saveAndRestart() {
       if (!this.canSave) {
@@ -226,15 +222,11 @@ export function createSetupStore() {
       }
     },
 
-    // ================== WIFI TEST GATING ==================
     get testWifiButtonLabel() {
       if (this.wifiTesting) return "Testing...";
       if (this.wifiTestResult) {
         if (this.wifiTestPassed) {
-          const rssi = this.wifiTestResult.rssi;
-          const signal =
-            typeof rssi === "number" ? formatSignalStrength(rssi) : "OK";
-          return `WiFi connected (Signal: ${signal})`;
+          return "WiFi connected";
         }
         return "WiFi connection failed";
       }

@@ -1,11 +1,4 @@
 /**
- * @file timezone-utils.js
- * @brief Shared timezone utilities for device configuration pages
- * @description Common timezone loading, search, and display logic
- * shared between setup.html and settings/wifi.html pages
- */
-
-/**
  * Popular timezone defaults (shown first when no search query)
  */
 const POPULAR_TIMEZONES = [
@@ -142,10 +135,6 @@ export async function loadTimezones(timezoneState) {
     // Transform timezone data for frontend use
     timezoneState.timezones = transformTimezoneData(data.zones);
     timezoneState.initialized = true;
-
-    console.log(
-      `Timezone Utils: Loaded ${timezoneState.timezones.length} timezones`,
-    );
   } catch (error) {
     timezoneState.error = `Failed to load timezones: ${error.message}`;
     console.error("Timezone Utils: Loading failed:", error);
@@ -449,8 +438,6 @@ export function createTimezonePickerUI() {
       if (this.validation?.errors?.["device.timezone"]) {
         delete this.validation.errors["device.timezone"];
       }
-
-      console.log("Selected timezone:", timezone.id);
     },
   };
 }

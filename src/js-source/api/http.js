@@ -1,10 +1,6 @@
-/**
- * @file http.js
- * @brief fetch() for the device API
- * @description Every /api request must carry the X-Scribe-Request header
- * (the device's same-origin guard refuses it otherwise). There is no login
- * and no session: see src/web/CLAUDE.md.
- */
+// Every /api request goes through apiFetch(): the device's same-origin guard
+// refuses a request without the X-Scribe-Request header. There is no login
+// and no session (see src/web/CLAUDE.md).
 
 /**
  * fetch() with the X-Scribe-Request header added

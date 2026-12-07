@@ -1,16 +1,8 @@
-/**
- * @file settings-unbidden-ink.js
- * @brief Alpine.js store factory for Unbidden Ink settings page
- * @description Handles AI content scheduling, dual-handle slider, frequency settings
- * Converted from legacy JavaScript to ES6 modules following established patterns
- */
-
 import { loadConfiguration, saveConfiguration } from "../api/settings.js";
 import { apiFetch } from "../api/http.js";
 
 export function createSettingsUnbiddenInkStore() {
   return {
-    // ================== STATE MANAGEMENT ==================
     loaded: false, // Simple loading flag (starts false)
     saving: false,
     error: null,
@@ -30,7 +22,6 @@ export function createSettingsUnbiddenInkStore() {
       errors: {},
     },
 
-    // ================== AI PROVIDER MODELS ==================
     // Same IDs and order as the firmware lists (src/content/*_provider.cpp)
     providerModels: {
       openai: ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra"],
@@ -62,7 +53,6 @@ export function createSettingsUnbiddenInkStore() {
       return provider === "anthropic" || provider === "google";
     },
 
-    // ================== API OPERATIONS ==================
     async loadConfiguration() {
       // Duplicate initialization guard (failsafe)
       if (this.initialized) {
@@ -223,7 +213,6 @@ export function createSettingsUnbiddenInkStore() {
       window.location.href = "/settings/";
     },
 
-    // ================== CHANGE DETECTION ==================
     get canSave() {
       const current = this.config.unbiddenInk;
       const original = this.originalValues;
@@ -264,7 +253,6 @@ export function createSettingsUnbiddenInkStore() {
       );
     },
 
-    // ================== TOKEN HANDLING ==================
     // Clear API token field on focus (standard UX pattern)
     clearChatgptTokenFieldOnFocus() {
       if (this.config.unbiddenInk.chatgptApiToken) {
@@ -288,7 +276,6 @@ export function createSettingsUnbiddenInkStore() {
       }
     },
 
-    // ================ Test ChatGPT API Token ================
     chatgptTesting: false,
     async testChatgptConnection() {
       if (!this.config.unbiddenInk.enabled) return;
@@ -303,8 +290,8 @@ export function createSettingsUnbiddenInkStore() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token }),
         });
-        const data = await resp.json().catch(() => ({}));
-        if (resp.ok && data && data.success) {
+        // Success is the status alone; only an error carries a body
+        if (resp.ok) {
           // Success: clear any token errors and mark as not modified
           if (this.validation.errors["unbiddenInk.chatgptApiToken"]) {
             delete this.validation.errors["unbiddenInk.chatgptApiToken"];
@@ -313,8 +300,8 @@ export function createSettingsUnbiddenInkStore() {
           this.chatgptTested = true;
           this.chatgptTestSuccess = true;
         } else {
-          const msg =
-            (data && (data.error || data.message)) || "Connection test failed";
+          const data = await resp.json().catch(() => ({}));
+          const msg = data.error || "Connection test failed";
           this.validation.errors["unbiddenInk.chatgptApiToken"] = msg;
           this.apiTokenModified = false; // lock button until user edits again
           this.chatgptTested = true;
@@ -330,7 +317,6 @@ export function createSettingsUnbiddenInkStore() {
       }
     },
 
-    // ================== VALIDATION ==================
     validateChatgptToken(value) {
       if (
         this.config.unbiddenInk.enabled &&
@@ -351,7 +337,6 @@ export function createSettingsUnbiddenInkStore() {
       this.validateChatgptToken(this.config.unbiddenInk.chatgptApiToken);
     },
 
-    // ================== TIME RANGE MANAGEMENT - DUAL HANDLE SLIDER LOGIC ==================
     get timeRangeDisplay() {
       const start = this.config.unbiddenInk.startHour ?? 0;
       const end = this.config.unbiddenInk.endHour ?? 24;
@@ -430,7 +415,6 @@ export function createSettingsUnbiddenInkStore() {
       this.config.unbiddenInk.endHour = newValue;
     },
 
-    // ================== TIME FORMATTING ==================
     formatHour(hour) {
       if (hour === null || hour === undefined) return "--:--";
       if (hour === 0) return "00:00";
@@ -446,7 +430,6 @@ export function createSettingsUnbiddenInkStore() {
       return `${hour - 12} pm`;
     },
 
-    // ================== FREQUENCY MANAGEMENT ==================
     get frequencyOptions() {
       return [15, 30, 60, 120, 240, 360, 480]; // minutes
     },
@@ -499,7 +482,6 @@ export function createSettingsUnbiddenInkStore() {
       }
     },
 
-    // ================== QUICK PROMPT MANAGEMENT ==================
     setQuickPrompt(type) {
       const presets = this.config.unbiddenInk.promptPresets || {};
       if (presets[type]) {
@@ -513,7 +495,6 @@ export function createSettingsUnbiddenInkStore() {
       return currentPrompt.trim() === (presets[type] || "").trim();
     },
 
-    // ================== UTILITY FUNCTIONS ==================
     showErrorMessage(message) {
       this.error = message;
     },
@@ -530,7 +511,6 @@ export function createSettingsUnbiddenInkStore() {
       );
     },
 
-    // ================== STATUS DISPLAY ==================
     get statusMessage() {
       // If not enabled, return empty
       if (!this.config.unbiddenInk?.enabled) {

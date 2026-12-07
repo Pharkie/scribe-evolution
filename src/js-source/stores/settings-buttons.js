@@ -1,15 +1,7 @@
-/**
- * @file settings-buttons.js
- * @brief Alpine.js store factory for button settings page
- * @description Focused Alpine store for button-specific configuration
- * Converted from legacy JavaScript to ES6 modules following established patterns
- */
-
 import { loadConfiguration, saveConfiguration } from "../api/settings.js";
 
 export function createSettingsButtonsStore() {
   return {
-    // ================== STATE MANAGEMENT ==================
     loaded: false, // Simple loading flag (starts false)
     error: null,
     saving: false,
@@ -18,7 +10,6 @@ export function createSettingsButtonsStore() {
     originalConfig: {},
     validationErrors: {},
 
-    // ================== COMPUTED PROPERTIES ==================
     get canSave() {
       return (
         !this.saving &&
@@ -42,7 +33,6 @@ export function createSettingsButtonsStore() {
       );
     },
 
-    // ================== BUTTON CONFIGURATION API ==================
     async loadConfiguration() {
       // Duplicate initialization guard (failsafe)
       if (this.initialized) {
@@ -132,8 +122,7 @@ export function createSettingsButtonsStore() {
           },
         };
 
-        console.log("Saving partial button configuration:", partialConfig);
-        const message = await saveConfiguration(partialConfig);
+        await saveConfiguration(partialConfig);
 
         // Success - update original config for buttons section only
         this.originalConfig.buttons = JSON.parse(
@@ -154,7 +143,6 @@ export function createSettingsButtonsStore() {
       window.location.href = "/settings/";
     },
 
-    // ================== VALIDATION FUNCTIONS ==================
     isValidMqttTopic(topic) {
       if (!topic) return true; // Empty is valid (means local printing)
       if (topic.length > 65535) return false; // Too long
@@ -181,7 +169,6 @@ export function createSettingsButtonsStore() {
       }
     },
 
-    // ================== UTILITY FUNCTIONS ==================
     showErrorMessage(message) {
       this.error = message;
     },
