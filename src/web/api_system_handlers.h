@@ -53,4 +53,10 @@ void handlePrintMQTT(AsyncWebServerRequest *request);
 void handleWiFiScan(AsyncWebServerRequest *request);
 void handleTestWiFi(AsyncWebServerRequest *request);
 
+/**
+ * @brief Print the fallback AP name and password on the local printer
+ * @note The AP password is never returned by any API; the device prints it itself
+ */
+void handlePrintAPDetails(AsyncWebServerRequest *request);
+
 #endif // API_SYSTEM_HANDLERS_H

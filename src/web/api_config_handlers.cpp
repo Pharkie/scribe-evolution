@@ -22,24 +22,6 @@
 #include <core/mqtt_handler.h>
 
 
-// Utility function to mask secrets for API responses
-String maskSecret(const String &secret)
-{
-    if (secret.length() == 0)
-    {
-        return "";
-    }
-    if (secret.length() <= 4)
-    {
-        return "●●●●";
-    }
-    if (secret.length() <= 8)
-    {
-        return "●●●●●●●●";
-    }
-    // For longer secrets, show first 2 and last 2 characters
-    return secret.substring(0, 2) + "●●●●●●●●" + secret.substring(secret.length() - 2);
-}
 #include <content/unbidden_ink.h>
 #include <hardware/hardware_buttons.h>
 #if ENABLE_LEDS
@@ -128,17 +110,16 @@ void handleConfigGet(AsyncWebServerRequest *request)
     if (isAPMode())
     {
         wifi["ssid"] = "AP_MODE";
-        wifi["password"] = ""; // Blank to encourage manual entry
     }
     else
     {
         wifi["ssid"] = config.wifiSSID;
-        wifi["password"] = maskSecret(config.wifiPassword);
     }
+    // Secrets are never returned: only whether one is stored
+    wifi["passwordSet"] = !isAPMode() && config.wifiPassword.length() > 0;
 
-    // Include fallback AP details for client use - always available regardless of current mode
+    // Fallback AP details for client use (the AP password is not returned)
     wifi["fallbackApSsid"] = fallbackAPSSID;
-    wifi["fallbackApPassword"] = fallbackAPPassword;
     // Always provide mDNS hostname as it's consistent and preferred
     wifi["fallbackApMdns"] = String(getMdnsHostname()) + ".local";
 
@@ -181,7 +162,7 @@ void handleConfigGet(AsyncWebServerRequest *request)
     mqtt["server"] = config.mqttServer;
     mqtt["port"] = config.mqttPort;
     mqtt["username"] = config.mqttUsername;
-    mqtt["password"] = maskSecret(config.mqttPassword);
+    mqtt["passwordSet"] = config.mqttPassword.length() > 0;
     // Skip MQTT connection check in AP mode to avoid potential blocking
     mqtt["connected"] = (isAPMode() || !config.mqttEnabled) ? false : MQTTManager::instance().isConnected();
 
@@ -192,7 +173,14 @@ void handleConfigGet(AsyncWebServerRequest *request)
     unbiddenInk["endHour"] = config.unbiddenInkEndHour;
     unbiddenInk["frequencyMinutes"] = config.unbiddenInkFrequencyMinutes;
     unbiddenInk["prompt"] = config.unbiddenInkPrompt;
-    unbiddenInk["chatgptApiToken"] = maskSecret(config.chatgptApiToken);
+    unbiddenInk["aiProvider"] = config.aiProvider;
+    unbiddenInk["aiModel"] = config.aiModel;
+    unbiddenInk["aiTemperature"] = config.aiTemperature;
+    unbiddenInk["aiMaxTokens"] = config.aiMaxTokens;
+    // Secrets are never returned: only whether one is stored
+    unbiddenInk["chatgptApiTokenSet"] = config.chatgptApiToken.length() > 0;
+    unbiddenInk["anthropicApiKeySet"] = config.anthropicApiKey.length() > 0;
+    unbiddenInk["googleApiKeySet"] = config.googleApiKey.length() > 0;
 
     // Add prompt presets for quick selection
     JsonObject prompts = unbiddenInk["promptPresets"].to<JsonObject>();
@@ -398,6 +386,32 @@ void handleConfigGet(AsyncWebServerRequest *request)
 
 #include "config_field_registry.h"
 
+// Secret fields: GET never returns them, and POST treats an empty value as
+// "keep the stored one", so removing it before validation leaves NVS alone
+static void dropEmptySecrets(JsonObject root)
+{
+    static const char *const secretPaths[][2] = {
+        {"wifi", "password"},
+        {"mqtt", "password"},
+        {"unbiddenInk", "chatgptApiToken"},
+        {"unbiddenInk", "anthropicApiKey"},
+        {"unbiddenInk", "googleApiKey"},
+    };
+    for (const auto &path : secretPaths)
+    {
+        if (!root[path[0]].is<JsonObject>())
+        {
+            continue;
+        }
+        JsonObject section = root[path[0]];
+        if (section[path[1]].isNull() ||
+            (section[path[1]].is<const char *>() && strlen(section[path[1]].as<const char *>()) == 0))
+        {
+            section.remove(path[1]);
+        }
+    }
+}
+
 void handleConfigPost(AsyncWebServerRequest *request)
 {
     if (isRateLimited())
@@ -446,16 +460,9 @@ void handleConfigPost(AsyncWebServerRequest *request)
     String currentWifiSSID = currentConfig.wifiSSID;
     String currentWifiPassword = currentConfig.wifiPassword;
 
-    // MQTT password fix: If frontend didn't send password, preserve existing one
+    // Secrets: an empty or absent value means "keep the stored one"
     JsonObject jsonObj = doc.as<JsonObject>();
-    if (jsonObj["mqtt"].is<JsonObject>())
-    {
-        JsonObject mqttObj = jsonObj["mqtt"];
-        if (!mqttObj["password"].is<const char*>())
-        {
-            mqttObj["password"] = currentMqttPassword;
-        }
-    }
+    dropEmptySecrets(jsonObj);
 
     // Apply changes directly to g_runtimeConfig (zero-copy validation + mutation)
     // This validates and mutates in-place, rolling back on validation failure
@@ -775,84 +782,47 @@ void handleSetupPost(AsyncWebServerRequest *request)
         return;
     }
 
-    // Load current configuration to preserve existing settings
-    RuntimeConfig currentConfig = getRuntimeConfig();
-    RuntimeConfig newConfig = currentConfig; // Start with current values
+    String currentTimezone = getRuntimeConfig().timezone;
 
-    // Track timezone changes for immediate update
-    String currentTimezone = currentConfig.timezone;
-
-    // Validate and extract device configuration
+    // Required fields (password may be empty for an open network)
     JsonObject device = doc["device"];
     if (!device["owner"].is<const char*>() || !device["timezone"].is<const char*>())
     {
         sendValidationError(request, ValidationResult(false, "Missing required device configuration fields (owner, timezone)"));
         return;
     }
-
-    // Validate WiFi configuration (nested under device)
     if (!device["wifi"].is<JsonObject>() || !device["wifi"]["ssid"].is<const char*>() || !device["wifi"]["password"].is<const char*>())
     {
         sendValidationError(request, ValidationResult(false, "Missing required WiFi configuration (ssid, password)"));
         return;
     }
 
-    String owner = device["owner"];
-    String timezone = device["timezone"];
-    String ssid = device["wifi"]["ssid"];
-    String password = device["wifi"]["password"];
-
-    // Validate non-empty values
-    if (owner.length() == 0 || timezone.length() == 0 || ssid.length() == 0 || password.length() == 0)
+    // Reshape into the registry layout and validate it there, so setup accepts
+    // exactly what POST /api/config accepts
+    JsonDocument registryDoc;
+    JsonObject regDevice = registryDoc["device"].to<JsonObject>();
+    regDevice["owner"] = device["owner"];
+    regDevice["timezone"] = device["timezone"];
+    const char *pinFields[] = {"printerTxPin", "printerRxPin", "printerDtrPin"};
+    for (const char *pinField : pinFields)
     {
-        sendValidationError(request, ValidationResult(false, "Device owner, timezone, WiFi SSID, and password cannot be empty"));
+        if (!device[pinField].isNull())
+        {
+            regDevice[pinField] = device[pinField];
+        }
+    }
+    JsonObject regWifi = registryDoc["wifi"].to<JsonObject>();
+    regWifi["ssid"] = device["wifi"]["ssid"];
+    regWifi["password"] = device["wifi"]["password"];
+
+    String errorMsg;
+    if (!ConfigManager::instance().applyConfigChanges(registryDoc.as<JsonObject>(), errorMsg))
+    {
+        sendValidationError(request, ValidationResult(false, errorMsg));
         return;
     }
 
-    // Update only the setup-configurable fields
-    newConfig.deviceOwner = owner;
-    newConfig.timezone = timezone;
-    newConfig.wifiSSID = ssid;
-    newConfig.wifiPassword = password;
-
-    // Parse optional printer GPIO pins (preserve defaults if not provided)
-    if (device["printerTxPin"].is<int>())
-    {
-        int printerTxPin = device["printerTxPin"];
-        if (!isValidGPIO(printerTxPin) || !isSafeGPIO(printerTxPin))
-        {
-            sendValidationError(request, ValidationResult(false, "Invalid printer TX GPIO pin"));
-            return;
-        }
-        newConfig.printerTxPin = printerTxPin;
-    }
-
-    if (device["printerRxPin"].is<int>())
-    {
-        int printerRxPin = device["printerRxPin"];
-        // Allow -1 for disabled RX
-        if (printerRxPin != -1 && (!isValidGPIO(printerRxPin) || !isSafeGPIO(printerRxPin)))
-        {
-            sendValidationError(request, ValidationResult(false, "Invalid printer RX GPIO pin"));
-            return;
-        }
-        newConfig.printerRxPin = printerRxPin;
-    }
-
-    if (device["printerDtrPin"].is<int>())
-    {
-        int printerDtrPin = device["printerDtrPin"];
-        // Allow -1 for disabled DTR
-        if (printerDtrPin != -1 && (!isValidGPIO(printerDtrPin) || !isSafeGPIO(printerDtrPin)))
-        {
-            sendValidationError(request, ValidationResult(false, "Invalid printer DTR GPIO pin"));
-            return;
-        }
-        newConfig.printerDtrPin = printerDtrPin;
-    }
-
-    // Save the updated configuration
-    setRuntimeConfig(newConfig);
+    const RuntimeConfig &newConfig = getRuntimeConfig();
 
     // Save to NVS for persistence
     if (!saveNVSConfig(newConfig))
@@ -933,9 +903,7 @@ void handleSetupGet(AsyncWebServerRequest *request)
     String response;
     serializeJson(setupDoc, response);
 
-    AsyncWebServerResponse *res = request->beginResponse(200, "application/json", response);
-    res->addHeader("Access-Control-Allow-Origin", "*");
-    request->send(res);
+    request->send(200, "application/json", response);
 }
 
 void handleTestMQTT(AsyncWebServerRequest *request)
@@ -974,17 +942,23 @@ void handleTestMQTT(AsyncWebServerRequest *request)
     String username = doc["username"];
     String password = doc["password"] | "";
 
-    // If no password provided in test request, use stored password from config
-    if (password.length() == 0)
-    {
-        const RuntimeConfig &config = getRuntimeConfig();
-        password = config.mqttPassword;
-    }
-
-    if (server.length() == 0 || port < 1 || port > 65535)
+    if (!isValidHostname(server) || port < 1 || port > 65535 || username.length() > 100 || password.length() > 100)
     {
         sendValidationError(request, ValidationResult(false, "Invalid MQTT test parameters"));
         return;
+    }
+
+    // No password in the request: use the stored one, but only to test the
+    // stored broker and user, so it can never be sent to another server
+    if (password.length() == 0)
+    {
+        const RuntimeConfig &config = getRuntimeConfig();
+        if (!server.equalsIgnoreCase(config.mqttServer) || port != config.mqttPort || username != config.mqttUsername)
+        {
+            sendValidationError(request, ValidationResult(false, "Password required when testing a different server, port or username"));
+            return;
+        }
+        password = config.mqttPassword;
     }
 
     // Build test credentials struct
@@ -1010,9 +984,7 @@ void handleTestMQTT(AsyncWebServerRequest *request)
         String responseStr;
         serializeJson(response, responseStr);
 
-        AsyncWebServerResponse *res = request->beginResponse(200, "application/json", responseStr);
-        res->addHeader("Access-Control-Allow-Origin", "*");
-        request->send(res);
+        request->send(200, "application/json", responseStr);
     }
     else
     {
@@ -1054,6 +1026,11 @@ void handleTestChatGPT(AsyncWebServerRequest *request)
         sendValidationError(request, ValidationResult(false, "API token cannot be blank"));
         return;
     }
+    if (token.length() > 300)
+    {
+        sendValidationError(request, ValidationResult(false, "API token too long"));
+        return;
+    }
 
     // Build bearer and call models endpoint
     String bearer = String("Bearer ") + token;
@@ -1069,10 +1046,6 @@ void handleTestChatGPT(AsyncWebServerRequest *request)
     }
     else
     {
-        out["success"] = false;
-        out["error"] = "Invalid API key or network error";
-        String resp;
-        serializeJson(out, resp);
-        request->send(401, "application/json", resp);
+        sendErrorResponse(request, 502, "Invalid API key or network error");
     }
 }

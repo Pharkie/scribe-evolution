@@ -8,10 +8,59 @@ Consistent JSON responses, validation, and rate limiting.
 <critical_notes>
 
 - Success: HTTP 200 + empty body (no JSON parsing required)
-- Error: Non-200 status + JSON error message
-- All inputs MUST be validated through validation.cpp
-- Rate limiting prevents DoS attacks
+- Error: Non-200 status + JSON error message `{"error": "..."}`
+- All inputs MUST be validated through validation.cpp / config_field_registry.cpp
+- Rate limiting is per client IP (validation.cpp)
   </critical_notes>
+
+<access_model>
+No login, no sessions, no cookies, no CORS. Anyone on the home network may use
+the device. The defence is a strict same-origin guard (`request_guard.cpp`), so a
+web page on another site, or a DNS-rebinding page, cannot drive the device
+through the owner's browser.
+
+Every `/api/*` route is registered as
+`server.on(path, method, [](r){ guardedHandler(r, handler); }, NULL, handleChunkedUpload)`.
+Never register an `/api` route without `guardedHandler`. `guardedHandler` refuses:
+
+1. 403 when the Host header is not the device's IP, `<mdns>.local` or `<mdns>`
+   (DNS-rebinding defence; skipped in AP setup mode, where captive-portal
+   browsers keep the probed host name and only AP clients can connect).
+2. 403 when `Origin` is present and is not `http://<Host>`, or `Sec-Fetch-Site`
+   is present and is not `same-origin`.
+3. 403 when the `X-Scribe-Request: 1` header is missing. A cross-site page cannot
+   add it without a CORS preflight, which the device never approves.
+4. 413 when the body is over `maxJsonPayloadSize` (8 KB); `handleChunkedUpload`
+   does not store such bodies.
+5. 415 when a request with a body is not `Content-Type: application/json`.
+
+Then it records the client IP for the rate limiter, runs the handler, and frees
+any body the handler did not read.
+
+- Anything that prints, changes state or spends AI credit is POST, never GET.
+  `/api/content/{type}` is POST (parameters stay in the query string) and
+  returns the generated JSON: a documented exception to "POST = empty body".
+- Static files (STA mode) use `setFilter(isAllowedHost)`. The SSE stream
+  `/mqtt-printers` uses `passiveRequestFilter` (Host + origin; EventSource cannot
+  send headers) and accepts at most `maxSseClients` clients.
+- Frontend: call the API only through `apiFetch()` in `src/js-source/api/http.js`,
+  which adds the header. Never `fetch()` an `/api` URL directly.
+- Non-browser clients (curl, Shortcuts) must send `X-Scribe-Request: 1` and
+  address the device by IP or mDNS name.
+
+Secrets (WiFi password, MQTT password, AI API keys, fallback AP password) are
+never returned by any API. `GET /api/config` returns `passwordSet`,
+`chatgptApiTokenSet`, `anthropicApiKeySet`, `googleApiKeySet` instead; the NVS
+dump shows `(set)`. On `POST /api/config` an empty or absent secret means "keep
+the stored one". `/api/test-mqtt` uses the stored password only for the stored
+server, port and username. `/api/print-ap-details` prints the AP password on
+paper instead of returning it.
+
+String fields in `config_field_registry.cpp` each carry a `maxLength` equal to
+what the NVS loader keeps, and a character rule where the value ends up in a
+host name, topic or URL (owner, MQTT server, AI model, button topics).
+`/api/setup` validates through the same registry.
+</access_model>
 
 <paved_path>
 Response Pattern:

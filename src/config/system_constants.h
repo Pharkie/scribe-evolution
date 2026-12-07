@@ -38,13 +38,10 @@ static const int maxRetries = 3;                                  // Max retries
 static const int baseDelayMs = 1000;                              // Base delay for backoff (1s) (runtime-only, not NVS)
 static const int mqttTestCleanupDelayMs = ScribeTime::Seconds(1); // MQTT test cleanup delay (1s)
 
-// Session management constants
-static const int maxConcurrentSessions = 3;                                           // Maximum concurrent user sessions (reduced for C3 heap)
-static const int sessionTokenLength = 32;                                             // Session token length (bytes)
-static const unsigned int sessionTimeoutHours = 4;                                    // Session timeout in hours (canonical)
-static const unsigned long sessionTimeoutMs = ScribeTime::Hours(sessionTimeoutHours); // Derived ms
-static const char *sessionCookieName = "ScribeSession";                               // Session cookie name
-static const char *sessionCookieOptions = "HttpOnly; Secure; SameSite=Strict";        // Cookie security options
+// Web request guard (same-origin access model, no login; see src/web/CLAUDE.md)
+static const char *requestGuardHeaderName = "X-Scribe-Request"; // Custom header every /api request must carry
+static const char *requestGuardHeaderValue = "1";               // Required value of that header
+static const int maxSseClients = 4;                              // Max concurrent /mqtt-printers SSE clients
 
 // MQTT connection and retry settings
 static const int mqttMaxConsecutiveFailures = 3;                               // Max failures before cooldown
@@ -207,8 +204,10 @@ static const unsigned long printerDiscoveryHeartbeatIntervalMs = ScribeTime::Min
 static const unsigned long minRequestIntervalMs = 100;                 // 100ms minimum between requests
 static const unsigned long maxRequestsPerMinute = 60;                  // 60 requests per minute
 static const unsigned long rateLimitWindowMs = ScribeTime::Minutes(1); // 1 minute rate limit window
+static const int rateLimitClientSlots = 8;                             // Clients tracked by the per-IP rate limiter
+static const unsigned long wifiScanMinIntervalMs = ScribeTime::Seconds(5); // Min gap between WiFi scans (scan blocks the web server)
 static const int maxControlCharPercent = 10;                           // Max control characters as percentage of message length
-static const int maxJsonPayloadSize = 8192;                            // 8KB max JSON payload size
+static const int maxJsonPayloadSize = 8192;                            // 8KB max request body (all POSTs; larger gets 413)
 static const int maxMqttTopicLength = 128;                             // Max MQTT topic length
 static const int maxParameterLength = 1000;                            // Default max parameter length
 static const int maxRemoteParameterLength = 100;                       // Max length for remote parameter

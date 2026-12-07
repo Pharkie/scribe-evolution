@@ -104,12 +104,14 @@ void handleChunkedUpload(AsyncWebServerRequest *request, uint8_t *data, size_t l
  */
 
 /**
- * @brief Helper function to recursively list directory contents for debugging
- * @param dir Directory file handle
- * @param output String to append directory listing to
- * @param level Indentation level for nested directories
+ * @brief /api/content/{type} with rate limit and prompt length cap
  */
-void listDirectory(File dir, String &output, int level);
+void handleContentGuarded(AsyncWebServerRequest *request);
+
+/**
+ * @brief /api/wifi-scan, refusing scans closer together than wifiScanMinIntervalMs
+ */
+void handleWiFiScanThrottled(AsyncWebServerRequest *request);
 
 // ========================================
 // SSE (Server-Sent Events) Functions
