@@ -65,7 +65,8 @@ paper instead of returning it.
 
 String fields in `config_field_registry.cpp` each carry a `maxLength` equal to
 what the NVS loader keeps, and a character rule where the value ends up in a
-host name, topic or URL (owner, MQTT server, AI model, button topics).
+host name, topic, header or URL (owner, MQTT server, AI model, button topics,
+and the three AI API keys, which must be printable ASCII with no spaces).
 `/api/setup` validates through the same registry.
 </access_model>
 

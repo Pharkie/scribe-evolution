@@ -101,9 +101,9 @@ const ConfigFieldDef CONFIG_FIELDS[] = {
     
     // Unbidden Ink configuration
     {"unbiddenInk.enabled", ValidationType::BOOLEAN, offsetof(RuntimeConfig, unbiddenInkEnabled), 0, 0, nullptr, 0, 0},
-    {"unbiddenInk.chatgptApiToken", ValidationType::STRING, offsetof(RuntimeConfig, chatgptApiToken), 0, 0, nullptr, 0, 300},
-    {"unbiddenInk.anthropicApiKey", ValidationType::STRING, offsetof(RuntimeConfig, anthropicApiKey), 0, 0, nullptr, 0, 300},
-    {"unbiddenInk.googleApiKey", ValidationType::STRING, offsetof(RuntimeConfig, googleApiKey), 0, 0, nullptr, 0, 300},
+    {"unbiddenInk.chatgptApiToken", ValidationType::API_KEY, offsetof(RuntimeConfig, chatgptApiToken), 0, 0, nullptr, 0, 300},
+    {"unbiddenInk.anthropicApiKey", ValidationType::API_KEY, offsetof(RuntimeConfig, anthropicApiKey), 0, 0, nullptr, 0, 300},
+    {"unbiddenInk.googleApiKey", ValidationType::API_KEY, offsetof(RuntimeConfig, googleApiKey), 0, 0, nullptr, 0, 300},
     {"unbiddenInk.aiProvider", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, aiProvider), 0, 0, VALID_AI_PROVIDERS, VALID_AI_PROVIDERS_COUNT, 50},
     {"unbiddenInk.aiModel", ValidationType::MODEL_NAME, offsetof(RuntimeConfig, aiModel), 0, 0, nullptr, 0, 100},
     {"unbiddenInk.aiTemperature", ValidationType::RANGE_FLOAT, offsetof(RuntimeConfig, aiTemperature), 0, 2, nullptr, 0, 0},
@@ -190,6 +190,7 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
         case ValidationType::PRINTER_NAME:
         case ValidationType::MODEL_NAME:
         case ValidationType::MQTT_TOPIC:
+        case ValidationType::API_KEY:
             if (!value.is<const char*>()) {
                 errorMsg = String(field->jsonPath) + " must be a string";
                 return false;
@@ -310,6 +311,16 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
                     errorMsg = String(field->jsonPath) + ": " + topicResult.errorMessage;
                     return false;
                 }
+            }
+            *reinterpret_cast<String*>(fieldPtr) = str;
+            return true;
+        }
+
+        case ValidationType::API_KEY: {
+            String str = value.as<String>();
+            if (!isValidApiKey(str)) {
+                errorMsg = String(field->jsonPath) + " may contain only printable characters with no spaces";
+                return false;
             }
             *reinterpret_cast<String*>(fieldPtr) = str;
             return true;

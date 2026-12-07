@@ -27,7 +27,8 @@ enum class ValidationType {
     HOSTNAME,            // Empty, or a host name / IP: letters, digits, '.', '-'
     PRINTER_NAME,        // Device owner: letters, digits, '-' (used in mDNS name and MQTT topic)
     MODEL_NAME,          // AI model id: letters, digits, '.', '_', '-' (goes into a URL path)
-    MQTT_TOPIC           // Empty, or a publish topic accepted by validateMQTTTopic
+    MQTT_TOPIC,          // Empty, or a publish topic accepted by validateMQTTTopic
+    API_KEY              // Empty, or printable ASCII with no spaces (goes into a header or URL)
 };
 
 struct ConfigFieldDef {

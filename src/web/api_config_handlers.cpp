@@ -1094,6 +1094,11 @@ void handleTestChatGPT(AsyncWebServerRequest *request)
         sendValidationError(request, ValidationResult(false, "API token too long"));
         return;
     }
+    if (!isValidApiKey(token))
+    {
+        sendValidationError(request, ValidationResult(false, "API token may contain only printable characters with no spaces"));
+        return;
+    }
 
     // Build bearer and call models endpoint
     String bearer = String("Bearer ") + token;
