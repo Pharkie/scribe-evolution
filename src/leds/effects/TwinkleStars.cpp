@@ -38,7 +38,7 @@ bool TwinkleStars::update(CRGB *leds, int ledCount, int &effectStep, int &effect
 {
     if (!initialized || !twinkleStars)
     {
-        return true; // Continue running but do nothing
+        return false; // Nothing drawn
     }
 
     float deltaTime = calculateDeltaTime();
@@ -47,7 +47,9 @@ bool TwinkleStars::update(CRGB *leds, int ledCount, int &effectStep, int &effect
     const float updateInterval = 1.0f / 30.0f; // 33.33ms
     timeAccumulator += deltaTime;
 
-    if (timeAccumulator >= updateInterval)
+    // Draws ~30 times a second; frames in between change nothing
+    const bool drew = timeAccumulator >= updateInterval;
+    if (drew)
     {
         timeAccumulator -= updateInterval;
 
@@ -126,7 +128,7 @@ bool TwinkleStars::update(CRGB *leds, int ledCount, int &effectStep, int &effect
         }
     }
 
-    return true; // Continue running (duration-based effect)
+    return drew;
 }
 
 void TwinkleStars::reset()

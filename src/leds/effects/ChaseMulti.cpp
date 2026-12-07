@@ -110,11 +110,10 @@ bool ChaseMulti::update(CRGB *leds, int ledCount, int &effectStep, int &effectDi
         effectStep = 0;   // Reset for next cycle
         stepAccumulator = 0.0f; // Reset fractional speed accumulator
 
-        // Return false if we've completed all requested cycles
-        return completedCycles < targetCycles;
+        return true; // A new frame was drawn (the manager counts cycles)
     }
 
-    return true; // Continue running
+    return true; // A new frame was drawn
 }
 
 void ChaseMulti::reset()

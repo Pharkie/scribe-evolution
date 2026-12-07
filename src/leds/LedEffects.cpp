@@ -262,9 +262,9 @@ void LedEffects::update()
     lastUpdate = now;
 
     // Update the current effect
-    currentEffect->update(leds, ledCount, effectStep, effectDirection,
-                          effectPhase, effectColor1, effectColor2, effectColor3,
-                          completedCycles);
+    bool frameChanged = currentEffect->update(leds, ledCount, effectStep, effectDirection,
+                                              effectPhase, effectColor1, effectColor2, effectColor3,
+                                              completedCycles);
 
     // Check if cycle-based effect is complete (when target cycles > 0)
     if (targetCycles > 0 && completedCycles >= targetCycles)
@@ -274,8 +274,12 @@ void LedEffects::update()
         return;
     }
 
-    // A frame skipped because the output was busy is replaced by the next one
-    ledShowAll();
+    // An effect that drew nothing new sends nothing; a frame skipped
+    // because the output was busy is replaced by the next one
+    if (frameChanged)
+    {
+        ledShowAll();
+    }
 }
 
 bool LedEffects::startEffectCycles(const String &effectName, int cycles,

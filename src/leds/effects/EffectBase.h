@@ -19,7 +19,7 @@ public:
     virtual ~EffectBase() = default;
 
     /**
-     * @brief Update the effect - called every frame
+     * @brief Update the effect - called every frame (DEFAULT_LED_REFRESH_RATE)
      * @param leds Pointer to the LED array
      * @param ledCount Number of LEDs in the strip
      * @param effectStep Current step/position in the effect
@@ -29,7 +29,9 @@ public:
      * @param color2 Secondary effect color
      * @param color3 Tertiary effect color
      * @param completedCycles Number of completed cycles (for cycle tracking)
-     * @return true if effect should continue, false if complete
+     * @return true if the effect drew a new frame (the manager sends it to
+     *         the strip), false if the strip is unchanged. The manager ends
+     *         the effect by counting completedCycles, not by this value.
      */
     virtual bool update(CRGB *leds, int ledCount, int &effectStep, int &effectDirection,
                         float &effectPhase, CRGB color1, CRGB color2, CRGB color3,
