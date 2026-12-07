@@ -1,27 +1,12 @@
-/**
- * @file device_config.h.example
- * @brief Device-specific configuration for Scribe ESP32-C3 Thermal Printer
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file contains device-specific settings that MUST be configured for each device.
- * This includes WiFi credentials, MQTT settings, API keys, and personal preferences.
- *
- * IMPORTANT: This file contains secrets and should be kept private.
- * It is gitignored and should never be committed to version control.
- *
- * INSTRUCTIONS: Copy this file to device_config.h and fill in your actual credentials.
- * The device_config.h file is gitignored to keep your secrets safe.
- */
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
+//
+// Template for device_config.h: copy it there and fill in your own values.
+// device_config.h is gitignored because it holds your WiFi, MQTT and API
+// secrets. These are first-boot defaults: once saved, the device keeps its
+// settings in NVS.
 
 #ifndef DEVICE_CONFIG_H
 #define DEVICE_CONFIG_H
-
-// ============================================================================
-// DEVICE-SPECIFIC SETTINGS - MUST BE CONFIGURED PER DEVICE
-// ============================================================================
 
 // Default WiFi settings
 static const char *defaultWifiSSID = "YOUR_WIFI_SSID";
@@ -47,31 +32,10 @@ static const int defaultUnbiddenInkStartHour = 10;                              
 static const int defaultUnbiddenInkEndHour = 16;                                                   // Working hours end (24-hour format)
 static const int defaultUnbiddenInkFrequencyMinutes = 60;                                          // Send 1 message in every X minute window
 
-// BetterStack configuration
-static const char *betterStackToken = "";
-
-// ============================================================================
-// LOGGING CONFIGURATION (COMPILE-TIME ONLY)
-// ============================================================================
-
-// Logging level constants
-#define LOG_LEVEL_VERBOSE 4
-#define LOG_LEVEL_NOTICE 3
-#define LOG_LEVEL_WARNING 2
-#define LOG_LEVEL_ERROR 1
-
-// Current log level (compile-time setting - not stored in NVS)
-// NOTE: This is overridden by APP_LOG_LEVEL in platformio.ini build flags
-// Dev builds use LOG_LEVEL_VERBOSE, release builds use LOG_LEVEL_ERROR
-static const int logLevel = LOG_LEVEL_NOTICE;
-
-// ESP32 core logging level (0=None, 1=Error, 2=Warn, 3=Info, 4=Debug, 5=Verbose)
-static const int espLogLevel = 3; // ARDUHAL_LOG_LEVEL_INFO
-
-// Feature enable flags (compile-time settings - not stored in NVS)
+// Read only by /api/diagnostics, which still reports them. They go when it
+// stops (there is no file or remote logging).
 static const bool enableSerialLogging = true;
 static const bool enableFileLogging = false;
-static const bool enableMqttLogging = false;
 static const bool enableBetterStackLogging = false;
 
 #endif

@@ -1,173 +1,153 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "LogManager.h"
 #include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 
-LogManager& LogManager::instance()
+LogManager &LogManager::instance()
 {
     static LogManager instance;
     return instance;
 }
 
-LogManager::LogManager() {}
-
-void LogManager::begin(uint32_t baudRate, size_t queueLen, size_t maxLineLen)
+void LogManager::begin()
 {
-    if (initialized) return;
+    if (logQueue)
+        return;
 
-    this->maxLineLen = maxLineLen;
-
-    // Initialize Serial (Arduino) or ensure stdout flush (ESP-IDF)
-    Serial.begin(baudRate);
-    while (!Serial && millis() < 5000) {
-        delay(10);
-    }
-
-    // Create queue for log messages (stores char* pointers to heap strings)
-    logQueue = xQueueCreate(queueLen, sizeof(char*));
-    if (!logQueue) {
+    // The queue holds pointers to heap copies of each line
+    QueueHandle_t queue = xQueueCreate(queueDepth, sizeof(char *));
+    if (!queue)
+    {
         Serial.println("FATAL: LogManager queue creation failed");
         return;
     }
 
-    // Create writer task on Core 0 (isolated from AsyncWebServer on Core 1)
-    xTaskCreatePinnedToCore(
-        writerTask,
-        "LogWriter",
-        4096,                    // Stack size
-        this,                    // Parameters
-        configMAX_PRIORITIES - 2, // High priority but below ISR handlers
-        &writerTaskHandle,
-        0                        // Core 0 (AsyncWebServer typically runs on Core 1)
-    );
-
-    if (!writerTaskHandle) {
+    // Core 0, away from loop() and the web server on core 1
+    if (xTaskCreatePinnedToCore(writerTask, "LogWriter", 4096, queue,
+                                configMAX_PRIORITIES - 2, nullptr, 0) != pdPASS)
+    {
         Serial.println("FATAL: LogManager task creation failed");
-        vQueueDelete(logQueue);
-        logQueue = nullptr;
+        vQueueDelete(queue);
         return;
     }
 
-    // Register as ESP-IDF vprintf handler (captures ESP_LOGx macros)
+    logQueue = queue;
     esp_log_set_vprintf(espLogVprintf);
-
-    initialized = true;
-    logf("[LogManager] Initialized - Queue: %d, MaxLine: %d\n", queueLen, maxLineLen);
 }
 
-void LogManager::logf(const char* fmt, ...)
+void LogManager::log(char level, const char *tag, const char *fmt, ...)
 {
-    if (!logQueue) return;
+    if (!logQueue)
+        return; // Before begin(): nowhere to put it
 
-    // Allocate buffer on heap
-    char* line = (char*)malloc(maxLineLen);
-    if (!line) {
-        // Allocation failed - drop message silently
+    char line[maxLineLength];
+    int prefixLen = snprintf(line, sizeof(line), "%c (%lu) %s: ", level, millis(), tag);
+    if (prefixLen < 0 || prefixLen >= (int)sizeof(line) - 2)
+        return; // Only a tag of ~300 characters could do this
+
+    // Leave room for the newline
+    size_t room = sizeof(line) - prefixLen - 1;
+    va_list args;
+    va_start(args, fmt);
+    int msgLen = vsnprintf(line + prefixLen, room, fmt, args);
+    va_end(args);
+    if (msgLen < 0)
+        return;
+
+    size_t len = prefixLen + msgLen;
+    if ((size_t)msgLen >= room)
+    {
+        len = sizeof(line) - 2;
+        memcpy(line + len - 3, "...", 3);
+    }
+    line[len++] = '\n';
+
+    char *copy = (char *)malloc(len + 1);
+    if (!copy)
+    {
+        droppedLines++;
         return;
     }
+    memcpy(copy, line, len);
+    copy[len] = '\0';
+    send(copy);
+}
 
-    // Format message
-    va_list args;
-    va_start(args, fmt);
-    int len = vsnprintf(line, maxLineLen, fmt, args);
-    va_end(args);
-
-    // Truncation handling
-    if (len >= (int)maxLineLen) {
-        line[maxLineLen - 4] = '.';
-        line[maxLineLen - 3] = '.';
-        line[maxLineLen - 2] = '.';
-        line[maxLineLen - 1] = '\0';
-    }
-
-    // Enqueue message (non-blocking, drop if queue full)
-    if (xQueueSend(logQueue, &line, 0) != pdTRUE) {
-        // Queue full - free buffer and drop message
+void LogManager::send(char *line)
+{
+    // Lines were lost since the last one got through: say so first. Rare, so
+    // the second allocation does not matter.
+    uint32_t dropped = droppedLines.exchange(0);
+    if (dropped)
+    {
+        char notice[48];
+        int noticeLen = snprintf(notice, sizeof(notice), "W (%lu) LOG: %lu lines dropped\n",
+                                 millis(), (unsigned long)dropped);
+        size_t len = strlen(line);
+        char *joined = (char *)malloc(noticeLen + len + 1);
+        if (!joined)
+        {
+            free(line);
+            droppedLines += dropped + 1;
+            return;
+        }
+        memcpy(joined, notice, noticeLen);
+        memcpy(joined + noticeLen, line, len + 1);
         free(line);
+        line = joined;
+    }
+
+    if (xQueueSend(logQueue, &line, 0) != pdTRUE)
+    {
+        free(line);
+        droppedLines += dropped + 1;
     }
 }
 
-void LogManager::logfISR(const char* fmt, ...)
+void LogManager::writerTask(void *param)
 {
-    if (!logQueue) return;
-
-    // Allocate buffer on heap (pvPortMalloc is ISR-safe for FreeRTOS heap)
-    char* line = (char*)pvPortMalloc(maxLineLen);
-    if (!line) return;
-
-    // Format message
-    va_list args;
-    va_start(args, fmt);
-    int len = vsnprintf(line, maxLineLen, fmt, args);
-    va_end(args);
-
-    // Truncation handling
-    if (len >= (int)maxLineLen) {
-        line[maxLineLen - 4] = '.';
-        line[maxLineLen - 3] = '.';
-        line[maxLineLen - 2] = '.';
-        line[maxLineLen - 1] = '\0';
-    }
-
-    // Enqueue message (ISR-safe version)
-    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-    if (xQueueSendFromISR(logQueue, &line, &xHigherPriorityTaskWoken) != pdTRUE) {
-        vPortFree(line);
-    }
-    // portYIELD_FROM_ISR signature varies by ESP32 variant:
-    // ESP32-C3 takes no args, ESP32/S3 take xHigherPriorityTaskWoken
-    if (xHigherPriorityTaskWoken) {
-        portYIELD_FROM_ISR();
-    }
-}
-
-void LogManager::writerTask(void* param)
-{
-    LogManager* mgr = (LogManager*)param;
-    char* line = nullptr;
-
-    while (true) {
-        // Block waiting for messages
-        if (xQueueReceive(mgr->logQueue, &line, portMAX_DELAY) == pdTRUE) {
-            if (line) {
-                // Write to Serial (single writer - no race conditions)
-                Serial.print(line);
-
-                // Free heap buffer
-                free(line);
-                line = nullptr;
-            }
+    QueueHandle_t queue = (QueueHandle_t)param;
+    char *line = nullptr;
+    while (true)
+    {
+        if (xQueueReceive(queue, &line, portMAX_DELAY) == pdTRUE)
+        {
+            Serial.print(line);
+            free(line);
         }
     }
 }
 
-int LogManager::espLogVprintf(const char* fmt, va_list args)
+// ESP-IDF's lines arrive already formatted ("W (1234) wifi: ..."). Measure
+// first so the copy is exact and nothing large lands on the caller's stack:
+// these come from system tasks (WiFi, esp-mqtt) with small stacks.
+int LogManager::espLogVprintf(const char *fmt, va_list args)
 {
-    LogManager& mgr = LogManager::instance();
-    if (!mgr.logQueue) {
-        // Not initialized yet - drop message silently (no concurrent Serial writes!)
+    LogManager &mgr = instance();
+    if (!mgr.logQueue)
+        return 0;
+
+    va_list measure;
+    va_copy(measure, args);
+    int len = vsnprintf(nullptr, 0, fmt, measure);
+    va_end(measure);
+    if (len <= 0)
+        return 0;
+
+    bool cut = len >= (int)maxLineLength;
+    if (cut)
+        len = maxLineLength - 1;
+
+    char *line = (char *)malloc(len + 1);
+    if (!line)
+    {
+        mgr.droppedLines++;
         return 0;
     }
-
-    // Allocate buffer on heap
-    char* line = (char*)malloc(mgr.maxLineLen);
-    if (!line) return 0;
-
-    // Format message
-    int len = vsnprintf(line, mgr.maxLineLen, fmt, args);
-
-    // Truncation handling
-    if (len >= (int)mgr.maxLineLen) {
-        line[mgr.maxLineLen - 4] = '.';
-        line[mgr.maxLineLen - 3] = '.';
-        line[mgr.maxLineLen - 2] = '.';
-        line[mgr.maxLineLen - 1] = '\0';
-    }
-
-    // Enqueue message
-    if (xQueueSend(mgr.logQueue, &line, 0) != pdTRUE) {
-        free(line);
-        return 0;
-    }
-
+    vsnprintf(line, len + 1, fmt, args);
+    if (cut)
+        line[len - 1] = '\n';
+    mgr.send(line);
     return len;
 }

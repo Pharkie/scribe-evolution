@@ -1,63 +1,48 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #pragma once
 
 #include <Arduino.h>
+#include <atomic>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <freertos/queue.h>
-#include <freertos/semphr.h>
 #include <esp_log.h>
 
 /**
- * Production-ready single-writer LogManager for ESP32-S3
- * Serializes all logging through FreeRTOS queue to prevent concurrent Serial corruption
+ * Single writer for the serial port. Every line, ours and ESP-IDF's, is copied
+ * to the heap and queued; one task writes them, so lines never interleave and
+ * a slow USB host never blocks the caller. A line is dropped when the queue is
+ * full or before begin(); the next line that gets through says how many.
  *
- * Features:
- * - Thread-safe enqueueing from any task
- * - ISR-safe logging via logfISR()
- * - Registers as ESP-IDF vprintf handler (captures ESP_LOGx macros)
- * - Single dedicated writer task eliminates race conditions
- * - Heap-based message buffering with graceful overflow handling
+ * Takes no application lock and reads no config, so it may be called from any
+ * task at any point after begin(). Not from an ISR, and not inside a critical
+ * section (it mallocs).
  */
 class LogManager
 {
 public:
-    static LogManager& instance();
+    static LogManager &instance();
 
-    /**
-     * Initialize LogManager and start writer task
-     * @param baudRate Serial baud rate (default 115200)
-     * @param queueLen Maximum messages in queue (default 128)
-     * @param maxLineLen Maximum line length in bytes (default 512)
-     */
-    void begin(uint32_t baudRate = 115200, size_t queueLen = 128, size_t maxLineLen = 512);
+    // Creates the queue and the writer task and takes over ESP-IDF's log
+    // output. Call once, straight after Serial.begin().
+    void begin();
 
-    /**
-     * Printf-style logging from normal task context
-     * Non-blocking - drops message if queue full
-     */
-    void logf(const char* fmt, ...);
-
-    /**
-     * Printf-style logging from ISR or high-priority task
-     * Uses xQueueSendFromISR for interrupt safety
-     */
-    void logfISR(const char* fmt, ...);
+    // Queues "<level> (<millis>) <tag>: <message>\n", the shape of ESP-IDF's
+    // own lines. level is 'E', 'W' or 'I'.
+    void log(char level, const char *tag, const char *fmt, ...) __attribute__((format(printf, 4, 5)));
 
 private:
-    LogManager();
-    ~LogManager() = default;
-    LogManager(const LogManager&) = delete;
-    LogManager& operator=(const LogManager&) = delete;
+    static constexpr size_t queueDepth = 32;
+    static constexpr size_t maxLineLength = 320; // Longer lines end in "..."
 
-    static void writerTask(void* param);
-    static int espLogVprintf(const char* fmt, va_list args);
+    LogManager() = default;
+    LogManager(const LogManager &) = delete;
+    LogManager &operator=(const LogManager &) = delete;
+
+    void send(char *line); // Takes ownership of a malloc'd line
+    static void writerTask(void *param);
+    static int espLogVprintf(const char *fmt, va_list args);
 
     QueueHandle_t logQueue = nullptr;
-    TaskHandle_t writerTaskHandle = nullptr;
-    size_t maxLineLen = 512;
-    bool initialized = false;
+    std::atomic<uint32_t> droppedLines{0};
 };
-
-// Drop-in replacements for Serial.print/println
-#define LOG_PRINT(...) LogManager::instance().logf(__VA_ARGS__)
-#define LOG_PRINTLN(fmt, ...) LogManager::instance().logf(fmt "\n", ##__VA_ARGS__)

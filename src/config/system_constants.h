@@ -1,16 +1,4 @@
-/**
- * @file system_constants.h
- * @brief System constants and hardware settings for Scribe ESP32-C3 Thermal Printer
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file contains system constants, hardware settings, and technical parameters.
- * These rarely need modification and are tuned for ESP32-C3 performance.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef SYSTEM_CONSTANTS_H
 #define SYSTEM_CONSTANTS_H
 
@@ -18,9 +6,6 @@
 #include <cstddef>  // For size_t
 #include <esp_log.h>
 
-// ----------------------------------------------------------------------------
-// Time conversion helpers (express human units, return milliseconds)
-// ----------------------------------------------------------------------------
 namespace ScribeTime
 {
     constexpr unsigned long Seconds(unsigned long s) { return s * 1000UL; }
@@ -28,12 +13,8 @@ namespace ScribeTime
     constexpr unsigned long Hours(unsigned long h) { return h * 60UL * 60UL * 1000UL; }
 }
 
-// ============================================================================
-// SYSTEM CONSTANTS - Hardware timings and buffer sizes
-// ============================================================================
 static const int serialTimeoutMs = 5000;                          // Serial connection timeout (5s)
 static const int smallDelayMs = 50;                               // Small delay for CPU/power management
-static const int mediumJsonBuffer = 1024;                         // Medium JSON buffer size divisor
 static const int maxRetries = 3;                                  // Max retries for API calls (runtime-only, not NVS)
 static const int baseDelayMs = 1000;                              // Base delay for backoff (1s) (runtime-only, not NVS)
 
@@ -117,13 +98,6 @@ static const ButtonActionConfig defaultButtonActions[] = {
     {"QUIZ", "", "chase_single", "", "", "pulse"}                // Button 3: Quiz → (no long action)
 };
 
-// For backwards compatibility during migration
-using ButtonConfig = ButtonActionConfig;
-
-// ============================================================================
-// BACKEND CONSTANTS - Fixed at compile time, not user-configurable
-// ============================================================================
-
 // Unbidden Ink frequency validation limits
 constexpr int minUnbiddenInkFrequencyMinutes = 15; // Minimum frequency: 15 minutes
 constexpr int maxUnbiddenInkFrequencyMinutes = 480;
@@ -139,12 +113,6 @@ static const unsigned long buttonMinInterval = 5000;      // 5 seconds minimum b
 static const unsigned long buttonMaxPerMinute = 10;       // 10 button presses per minute max (reduced from 20)
 static const unsigned long buttonRateLimitWindow = 60000; // 1 minute rate limit window
 
-// Button task safety settings (ESP32-C3 specific)
-static const int buttonTaskStackSize = 8192;   // 8KB stack for HTTP operations
-static const int buttonTaskPriority = 1;       // Lower than main loop (priority 1)
-static const int buttonQueueSize = 10;         // Max queued button actions
-static const int buttonActionTimeoutMs = 3000; // 3s timeout for button-triggered HTTP calls (reduced from 5s)
-
 // Network & Time Configuration
 static const char *ntpServers[] = {
     "time.cloudflare.com", // Fastest - Cloudflare's global CDN
@@ -155,14 +123,6 @@ static const char *ntpServers[] = {
 static const int ntpServerCount = sizeof(ntpServers) / sizeof(ntpServers[0]);
 static const int ntpSyncTimeoutSeconds = 30;    // Maximum wait time for initial NTP sync
 static const int ntpSyncIntervalSeconds = 3600; // Re-sync interval (1 hour)
-
-// Logging Configuration
-// Logging levels: LOG_LEVEL_VERBOSE, LOG_LEVEL_NOTICE, LOG_LEVEL_WARN, LOG_LEVEL_ERROR
-// Note: APP_LOG_LEVEL and CORE_DEBUG_LEVEL defined in platformio.ini build flags
-// Note: enable* flags defined in device_config.h
-static const char *mqttLogTopic = "scribe/log";
-static const char *logFileName = "/logs/scribe.log";
-static const size_t maxLogFileSize = 100000; // 100KB
 
 // External API endpoints
 static const char *jokeAPI = "https://icanhazdadjoke.com/";
@@ -180,9 +140,6 @@ static const char *defaultAiModel = "gpt-6-luna";    // Default AI model (must b
 static const float defaultAiTemperature = 0.7;      // Default temperature (0.0-2.0)
 static const int defaultAiMaxTokens = 150;          // Default max tokens (50-500)
 
-// BetterStack configuration
-static const char *betterStackEndpoint = "https://s1451477.eu-nbg-2.betterstackdata.com/";
-
 // Application Settings
 static const int maxCharacters = 1000;      // Max characters per message (single source of truth)
 static const int maxPromptCharacters = 500; // Max characters for Unbidden Ink prompts
@@ -195,7 +152,7 @@ static const int heatingTime = 150;        // Heating time (80-200ms)
 static const int heatingInterval = 250;    // Heating interval (200-250ms)
 
 // System Performance Settings
-static const unsigned long memCheckIntervalMs = ScribeTime::Minutes(1);    // 60 seconds (memory check frequency)
+static const unsigned long memCheckIntervalMs = ScribeTime::Minutes(5);    // Gap between HEAP lines on serial
 static const unsigned long reconnectIntervalMs = ScribeTime::Seconds(15);  // Gap between WiFi.begin() retries while disconnected (DHCP can take several seconds)
 static const unsigned long wifiConnectTimeoutMs = ScribeTime::Seconds(15); // 15 seconds timeout for WiFi connection
 static const char *fallbackAPSSID = "Scribe-setup";
@@ -225,21 +182,14 @@ static const int maxMqttTopicLength = 128;                             // Max MQ
 static const int maxParameterLength = 1000;                            // Default max parameter length
 static const int maxRemoteParameterLength = 100;                       // Max length for remote parameter
 static const int maxUriDisplayLength = 200;                            // Max URI length for display (truncated after this)
-static const int jsonDocumentSize = 1024;                              // Standard JSON document buffer size
-static const int largeJsonDocumentSize = 6144;                         // Large JSON document buffer size (6KB for config with GPIO info and memos)
-static const int maxValidationErrors = 10;                             // Max validation errors to store
 static const int maxOtherPrinters = 10;                                // Max other printers to track (discovery list cap)
 static const int discoveredPrinterFieldMaxLength = 64;                 // Longest string kept from a discovery status message
 static const int discoveredPrinterExpiryHeartbeats = 5;                // Forget a printer not heard from for this many heartbeats
 static const int stringBufferSize = 64;                                // Standard string buffer size
-static const int topicBufferSize = 64;                                 // MQTT topic buffer size
 static const int maxWifiPasswordLength = 64;                           // Max WiFi password length
-static const int maxTimezoneLength = 64;                               // Max timezone string length
 static const int minJokeLength = 10;                                   // Minimum joke length to be considered valid
 
-// ============================================================================
-// MQTT TOPIC STRUCTURE - DRY Constants
-// ============================================================================
+// MQTT topics: scribe-evolution/print/<printer> and scribe-evolution/status/<id>
 namespace MqttTopics {
     // Base namespace
     static const char* NAMESPACE = "scribe-evolution";
