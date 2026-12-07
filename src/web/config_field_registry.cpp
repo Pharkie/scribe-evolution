@@ -87,9 +87,9 @@ const ConfigFieldDef CONFIG_FIELDS[] = {
     // Device configuration
     {"device.owner", ValidationType::PRINTER_NAME, offsetof(RuntimeConfig, deviceOwner), 0, 0, nullptr, 0, cfgMaxOwnerLength},
     {"device.timezone", ValidationType::IANA_TIMEZONE, offsetof(RuntimeConfig, timezone), 0, 0, nullptr, 0, cfgMaxTimezoneLength},
-    {"device.printerTxPin", ValidationType::GPIO, offsetof(RuntimeConfig, printerTxPin), 0, 0, nullptr, 0, 0},
-    {"device.printerRxPin", ValidationType::GPIO_OR_DISABLED, offsetof(RuntimeConfig, printerRxPin), 0, 0, nullptr, 0, 0},
-    {"device.printerDtrPin", ValidationType::GPIO_OR_DISABLED, offsetof(RuntimeConfig, printerDtrPin), 0, 0, nullptr, 0, 0},
+    {"device.printerTxPin", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, printerTxPin), 0, 0, nullptr, 0, 0},
+    {"device.printerRxPin", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, printerRxPin), 0, 0, nullptr, 0, 0},
+    {"device.printerDtrPin", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, printerDtrPin), 0, 0, nullptr, 0, 0},
     
     // WiFi configuration
     {"wifi.ssid", ValidationType::NON_EMPTY_STRING, offsetof(RuntimeConfig, wifiSSID), 0, 0, nullptr, 0, cfgMaxSsidLength},
@@ -117,10 +117,10 @@ const ConfigFieldDef CONFIG_FIELDS[] = {
     {"unbiddenInk.prompt", ValidationType::NON_EMPTY_STRING, offsetof(RuntimeConfig, unbiddenInkPrompt), 0, 0, nullptr, 0, maxPromptCharacters},
 
     // Button GPIO configuration
-    {"buttons.button1.gpio", ValidationType::GPIO, offsetof(RuntimeConfig, buttonGpios[0]), 0, 0, nullptr, 0, 0},
-    {"buttons.button2.gpio", ValidationType::GPIO, offsetof(RuntimeConfig, buttonGpios[1]), 0, 0, nullptr, 0, 0},
-    {"buttons.button3.gpio", ValidationType::GPIO, offsetof(RuntimeConfig, buttonGpios[2]), 0, 0, nullptr, 0, 0},
-    {"buttons.button4.gpio", ValidationType::GPIO, offsetof(RuntimeConfig, buttonGpios[3]), 0, 0, nullptr, 0, 0},
+    {"buttons.button1.gpio", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, buttonGpios[0]), 0, 0, nullptr, 0, 0},
+    {"buttons.button2.gpio", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, buttonGpios[1]), 0, 0, nullptr, 0, 0},
+    {"buttons.button3.gpio", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, buttonGpios[2]), 0, 0, nullptr, 0, 0},
+    {"buttons.button4.gpio", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, buttonGpios[3]), 0, 0, nullptr, 0, 0},
     
     // Button action configuration
     {"buttons.button1.shortAction", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, buttonShortActions[0]), 0, 0, VALID_BUTTON_ACTIONS, VALID_BUTTON_ACTIONS_COUNT, cfgMaxButtonActionLength},
@@ -153,7 +153,7 @@ const ConfigFieldDef CONFIG_FIELDS[] = {
     {"buttons.button4.longMqttTopic", ValidationType::MQTT_TOPIC, offsetof(RuntimeConfig, buttonLongMqttTopics[3]), 0, 0, nullptr, 0, maxMqttTopicLength},
     
     // LED configuration
-    {"leds.pin", ValidationType::GPIO, offsetof(RuntimeConfig, ledPin), 0, 0, nullptr, 0, 0},
+    {"leds.pin", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, ledPin), 0, 0, nullptr, 0, 0},
     {"leds.count", ValidationType::RANGE_INT, offsetof(RuntimeConfig, ledCount), 1, 300, nullptr, 0, 0},
     // Brightness 1-255: the NVS loader resets 0 to the default, so 0 cannot be kept
     {"leds.brightness", ValidationType::RANGE_INT, offsetof(RuntimeConfig, ledBrightness), 1, 255, nullptr, 0, 0},
@@ -240,25 +240,10 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
             return true;
         }
         
-        case ValidationType::GPIO: {
-            int gpio = value.as<int>();
-            if (!isValidGPIO(gpio) || !isSafeGPIO(gpio)) {
-                errorMsg = String(field->jsonPath) + " invalid GPIO pin: " + String(gpio) + " - " + String(getGPIODescription(gpio));
-                return false;
-            }
-            *reinterpret_cast<int*>(fieldPtr) = gpio;
-            return true;
-        }
-        
-        case ValidationType::GPIO_OR_DISABLED: {
-            int gpio = value.as<int>();
-            if (gpio != -1 && (!isValidGPIO(gpio) || !isSafeGPIO(gpio))) {
-                errorMsg = String(field->jsonPath) + " invalid GPIO pin: " + String(gpio) + " - " + String(getGPIODescription(gpio));
-                return false;
-            }
-            *reinterpret_cast<int*>(fieldPtr) = gpio;
-            return true;
-        }
+        case ValidationType::FIXED_PIN:
+            // Listed so the caller learns why, rather than "unknown field"
+            errorMsg = "Pins are fixed on this board";
+            return false;
 
         case ValidationType::HOSTNAME: {
             String str = value.as<String>();

@@ -45,6 +45,20 @@ void ConfigManager::begin() {
     initialized = true;
 }
 
+// Every pin on RevA is hard-wired: the config carries the board's pins so
+// readers need not know that, but they are never loaded from or saved to NVS
+static void applyBoardPins(RuntimeConfig &config)
+{
+    config.printerTxPin = BOARD_PRINTER_TX_PIN;
+    config.printerRxPin = BOARD_PRINTER_RX_PIN;
+    config.printerDtrPin = BOARD_PRINTER_DTR_PIN;
+    for (int i = 0; i < numHardwareButtons; i++)
+    {
+        config.buttonGpios[i] = BOARD_BUTTON_PINS[i];
+    }
+    config.ledPin = BOARD_LED_STRIP_PIN;
+}
+
 // Helper function to validate and get string from NVS with fallback - saves default if missing
 String getNVSString(Preferences &prefs, const char *key, const String &defaultValue, int maxLength)
 {
@@ -163,55 +177,21 @@ bool ConfigManager::loadNVSConfigInternal()
         return false;
     }
 
-    // Board type detection and mismatch handling
-    String currentBoardType = String(BOARD_NAME);
-
-    // Check if board_type exists - we need to know this BEFORE getNVSString changes it
-    bool boardTypeWasMissing = !prefs.isKey(NVS_BOARD_TYPE);
-
-    // Load saved board type (getNVSString will save currentBoardType if missing)
-    String savedBoardType = getNVSString(prefs, NVS_BOARD_TYPE, currentBoardType, cfgMaxBoardTypeLength);
-
-    // Reset GPIO pins if board type was missing or mismatched (hardware change detected)
-    // Note: We no longer check if GPIO differs from default - users can customize pins via web interface
-    // and those custom configurations will be preserved across reboots
-    if (boardTypeWasMissing || savedBoardType != currentBoardType)
+    // Pins are the board's (fixed on RevA): pin keys an older firmware stored
+    // are removed, never read
+    for (const char *legacyKey : NVS_LEGACY_PIN_KEYS)
     {
-        if (!boardTypeWasMissing)
+        if (prefs.isKey(legacyKey))
         {
-            LOG_WARNING("CONFIG", "Board changed from %s to %s: GPIO pins reset to the new board's defaults",
-                        savedBoardType.c_str(), currentBoardType.c_str());
-
-            // Update board type in NVS (getNVSString already did this if it was missing)
-            prefs.putString(NVS_BOARD_TYPE, currentBoardType);
+            prefs.remove(legacyKey);
         }
-
-        // Reset GPIO configurations to current board defaults
-        prefs.putInt(NVS_PRINTER_TX_PIN, defaultPrinterTxPin);
-        prefs.putInt(NVS_PRINTER_RX_PIN, BOARD_PRINTER_RX_PIN);
-        prefs.putInt(NVS_PRINTER_DTR_PIN, BOARD_PRINTER_DTR_PIN);
-        prefs.putInt(NVS_BUTTON1_GPIO, BOARD_BUTTON_PINS[0]);
-        prefs.putInt(NVS_BUTTON2_GPIO, BOARD_BUTTON_PINS[1]);
-        prefs.putInt(NVS_BUTTON3_GPIO, BOARD_BUTTON_PINS[2]);
-        prefs.putInt(NVS_BUTTON4_GPIO, BOARD_BUTTON_PINS[3]);
-
-        prefs.putInt(NVS_LED_PIN, BOARD_LED_STRIP_PIN);
-
-        LOG_NOTICE("CONFIG", "GPIO configurations initialized for %s", currentBoardType.c_str());
     }
 
     // Load device configuration
     g_runtimeConfig.deviceOwner = getNVSString(prefs, NVS_DEVICE_OWNER, defaultDeviceOwner, cfgMaxOwnerLength);
     g_runtimeConfig.timezone = getNVSString(prefs, NVS_DEVICE_TIMEZONE, defaultTimezone, cfgMaxTimezoneLength);
 
-    // Load hardware GPIO configuration (now board-aware)
-    g_runtimeConfig.printerTxPin = getNVSInt(prefs, NVS_PRINTER_TX_PIN, defaultPrinterTxPin, 0, BOARD_MAX_GPIO);
-    g_runtimeConfig.printerRxPin = getNVSInt(prefs, NVS_PRINTER_RX_PIN, BOARD_PRINTER_RX_PIN, -1, BOARD_MAX_GPIO);
-    g_runtimeConfig.printerDtrPin = getNVSInt(prefs, NVS_PRINTER_DTR_PIN, BOARD_PRINTER_DTR_PIN, -1, BOARD_MAX_GPIO);
-    g_runtimeConfig.buttonGpios[0] = getNVSInt(prefs, NVS_BUTTON1_GPIO, BOARD_BUTTON_PINS[0], 0, BOARD_MAX_GPIO);
-    g_runtimeConfig.buttonGpios[1] = getNVSInt(prefs, NVS_BUTTON2_GPIO, BOARD_BUTTON_PINS[1], 0, BOARD_MAX_GPIO);
-    g_runtimeConfig.buttonGpios[2] = getNVSInt(prefs, NVS_BUTTON3_GPIO, BOARD_BUTTON_PINS[2], 0, BOARD_MAX_GPIO);
-    g_runtimeConfig.buttonGpios[3] = getNVSInt(prefs, NVS_BUTTON4_GPIO, BOARD_BUTTON_PINS[3], 0, BOARD_MAX_GPIO);
+    applyBoardPins(g_runtimeConfig);
 
     // Load WiFi configuration
     g_runtimeConfig.wifiSSID = getNVSString(prefs, NVS_WIFI_SSID, defaultWifiSSID, cfgMaxSsidLength);
@@ -270,7 +250,6 @@ bool ConfigManager::loadNVSConfigInternal()
     }
 
     // Load LED configuration (board-aware GPIO limits)
-    g_runtimeConfig.ledPin = getNVSInt(prefs, NVS_LED_PIN, DEFAULT_LED_PIN, 0, BOARD_MAX_GPIO);
     g_runtimeConfig.ledCount = getNVSInt(prefs, NVS_LED_COUNT, DEFAULT_LED_COUNT, 1, 300);
     g_runtimeConfig.ledBrightness = getNVSInt(prefs, NVS_LED_BRIGHTNESS, DEFAULT_LED_BRIGHTNESS, 0, 255);
     // ledRefreshRate removed - hardcoded to 60 Hz in LedEffects
@@ -295,14 +274,8 @@ void ConfigManager::loadDefaultConfigInternal()
     g_runtimeConfig.deviceOwner = defaultDeviceOwner;
     g_runtimeConfig.timezone = defaultTimezone;
 
-    // Load hardware GPIO defaults (board-specific)
-    g_runtimeConfig.printerTxPin = defaultPrinterTxPin;
-    g_runtimeConfig.printerRxPin = BOARD_PRINTER_RX_PIN;
-    g_runtimeConfig.printerDtrPin = BOARD_PRINTER_DTR_PIN;
-    g_runtimeConfig.buttonGpios[0] = BOARD_BUTTON_PINS[0];
-    g_runtimeConfig.buttonGpios[1] = BOARD_BUTTON_PINS[1];
-    g_runtimeConfig.buttonGpios[2] = BOARD_BUTTON_PINS[2];
-    g_runtimeConfig.buttonGpios[3] = BOARD_BUTTON_PINS[3];
+    // Pins are the board's
+    applyBoardPins(g_runtimeConfig);
 
     // Load WiFi defaults (empty by default, must be configured)
     g_runtimeConfig.wifiSSID = defaultWifiSSID;
@@ -353,7 +326,6 @@ void ConfigManager::loadDefaultConfigInternal()
     }
 
     // Load default LED configuration
-    g_runtimeConfig.ledPin = DEFAULT_LED_PIN;
     g_runtimeConfig.ledCount = DEFAULT_LED_COUNT;
     g_runtimeConfig.ledBrightness = DEFAULT_LED_BRIGHTNESS;
     // ledRefreshRate removed - hardcoded to 60 Hz in LedEffects
@@ -459,14 +431,6 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
     WRITE_IF_CHANGED_STRING(NVS_DEVICE_OWNER, config.deviceOwner);
     WRITE_IF_CHANGED_STRING(NVS_DEVICE_TIMEZONE, config.timezone);
 
-    // Save hardware GPIO configuration (only if changed)
-    WRITE_IF_CHANGED_INT(NVS_PRINTER_TX_PIN, config.printerTxPin);
-    WRITE_IF_CHANGED_INT(NVS_PRINTER_RX_PIN, config.printerRxPin);
-    WRITE_IF_CHANGED_INT(NVS_PRINTER_DTR_PIN, config.printerDtrPin);
-    WRITE_IF_CHANGED_INT(NVS_BUTTON1_GPIO, config.buttonGpios[0]);
-    WRITE_IF_CHANGED_INT(NVS_BUTTON2_GPIO, config.buttonGpios[1]);
-    WRITE_IF_CHANGED_INT(NVS_BUTTON3_GPIO, config.buttonGpios[2]);
-    WRITE_IF_CHANGED_INT(NVS_BUTTON4_GPIO, config.buttonGpios[3]);
 
     // Save WiFi configuration (only if changed)
     WRITE_IF_CHANGED_STRING(NVS_WIFI_SSID, config.wifiSSID);
@@ -511,7 +475,6 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
     }
 
     // Save LED configuration (only if changed)
-    WRITE_IF_CHANGED_INT(NVS_LED_PIN, config.ledPin);
     WRITE_IF_CHANGED_INT(NVS_LED_COUNT, config.ledCount);
     WRITE_IF_CHANGED_INT(NVS_LED_BRIGHTNESS, config.ledBrightness);
     // ledRefreshRate removed - hardcoded to 60 Hz in LedEffects

@@ -68,11 +68,6 @@ void initializeHardwareButtons()
         {
             LOG_WARNING("BUTTONS", "button %d: GPIO %d: %s", i + 1, gpio, getGPIODescription(gpio));
         }
-        if (gpio == 18 || gpio == 19)
-        {
-            LOG_ERROR("BUTTONS", "button %d: GPIO %d is a USB pin", i + 1, gpio);
-            continue;
-        }
     }
 
     // Initialize GPIO pins with error handling

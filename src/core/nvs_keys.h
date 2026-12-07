@@ -5,16 +5,12 @@
 // Device Configuration Keys
 constexpr const char *NVS_DEVICE_OWNER = "device_owner";
 constexpr const char *NVS_DEVICE_TIMEZONE = "device_timezone"; // Note: stored as device_timezone, not device_tz
-constexpr const char *NVS_BOARD_TYPE = "board_type";           // BOARD_NAME of the board that wrote the GPIO keys
 
-// Hardware GPIO Configuration Keys
-constexpr const char *NVS_PRINTER_TX_PIN = "printer_tx_pin";
-constexpr const char *NVS_PRINTER_RX_PIN = "printer_rx_pin";
-constexpr const char *NVS_PRINTER_DTR_PIN = "printer_dtr_pin";
-constexpr const char *NVS_BUTTON1_GPIO = "btn1_gpio";
-constexpr const char *NVS_BUTTON2_GPIO = "btn2_gpio";
-constexpr const char *NVS_BUTTON3_GPIO = "btn3_gpio";
-constexpr const char *NVS_BUTTON4_GPIO = "btn4_gpio";
+// Pins are fixed on RevA. Older firmware stored them (and the board name that
+// wrote them); the loader removes these keys and never reads them.
+constexpr const char *NVS_LEGACY_PIN_KEYS[] = {
+    "board_type", "printer_tx_pin", "printer_rx_pin", "printer_dtr_pin",
+    "btn1_gpio", "btn2_gpio", "btn3_gpio", "btn4_gpio", "led_pin"};
 
 // WiFi Configuration Keys
 constexpr const char *NVS_WIFI_SSID = "wifi_ssid";
@@ -45,7 +41,6 @@ constexpr const char *NVS_UNBIDDEN_END_HOUR = "unbid_end_hr";
 constexpr const char *NVS_UNBIDDEN_PROMPT = "unbidden_prompt";
 
 // LED Configuration Keys
-constexpr const char *NVS_LED_PIN = "led_pin";
 constexpr const char *NVS_LED_COUNT = "led_count";
 constexpr const char *NVS_LED_BRIGHTNESS = "led_brightness";
 

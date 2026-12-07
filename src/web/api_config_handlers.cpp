@@ -304,24 +304,10 @@ void handleConfigGet(AsyncWebServerRequest *request)
     JsonArray knightRiderColors = knightRider["colors"].to<JsonArray>();
     knightRiderColors.add(config.ledEffects.knightRider.defaultColor);
 
-    // GPIO information for frontend validation
-    JsonObject gpio = configDoc["gpio"].to<JsonObject>();
-    JsonArray availablePins = gpio["availablePins"].to<JsonArray>();
-    JsonArray safePins = gpio["safePins"].to<JsonArray>();
-    JsonObject pinDescriptions = gpio["pinDescriptions"].to<JsonObject>();
-
-    // Add all GPIO information for current board
-    for (int i = 0; i < BOARD_GPIO_MAP_SIZE; i++)
-    {
-        int pin = BOARD_GPIO_MAP[i].pin;
-        availablePins.add(pin);
-        pinDescriptions[String(pin)] = BOARD_GPIO_MAP[i].description;
-
-        if (isSafeGPIO(pin))
-        {
-            safePins.add(pin);
-        }
-    }
+    // Every pin is hard-wired on this board: the pages show them as text and
+    // POST refuses them
+    configDoc["pinsFixed"] = true;
+    device["statusLedPin"] = statusLEDPin;
 
     // Check if JSON document has overflowed before serialization
     if (configDoc.overflowed())
@@ -817,14 +803,6 @@ void handleSetupPost(AsyncWebServerRequest *request)
     JsonObject regDevice = registryDoc["device"].to<JsonObject>();
     regDevice["owner"] = device["owner"];
     regDevice["timezone"] = device["timezone"];
-    const char *pinFields[] = {"printerTxPin", "printerRxPin", "printerDtrPin"};
-    for (const char *pinField : pinFields)
-    {
-        if (!device[pinField].isNull())
-        {
-            regDevice[pinField] = device[pinField];
-        }
-    }
     JsonObject regWifi = registryDoc["wifi"].to<JsonObject>();
     regWifi["ssid"] = device["wifi"]["ssid"];
     regWifi["password"] = device["wifi"]["password"];
@@ -884,28 +862,6 @@ void handleSetupGet(AsyncWebServerRequest *request)
     JsonObject wifi = device["wifi"].to<JsonObject>();
     wifi["ssid"] = "";
     wifi["password"] = "";
-
-    // Optional printer settings with current runtime config defaults
-    const RuntimeConfig &config = getRuntimeConfig();
-    device["printerTxPin"] = config.printerTxPin;
-    device["printerRxPin"] = config.printerRxPin;
-    device["printerDtrPin"] = config.printerDtrPin;
-
-    // Minimal GPIO info for the printer pin selector
-    JsonObject gpio = setupDoc["gpio"].to<JsonObject>();
-    JsonArray safePins = gpio["safePins"].to<JsonArray>();
-    JsonObject pinDescriptions = gpio["pinDescriptions"].to<JsonObject>();
-
-    // Only include safe pins for setup
-    for (int i = 0; i < BOARD_GPIO_MAP_SIZE; i++)
-    {
-        int pin = BOARD_GPIO_MAP[i].pin;
-        if (isSafeGPIO(pin))
-        {
-            safePins.add(pin);
-            pinDescriptions[String(pin)] = BOARD_GPIO_MAP[i].description;
-        }
-    }
 
     String response;
     serializeJson(setupDoc, response);
