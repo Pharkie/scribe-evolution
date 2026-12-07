@@ -105,5 +105,5 @@ restarted, and the address of its web page.
 ## Asking for help
 
 Open an issue on GitHub with: the board, the power supply, the firmware
-version (Diagnostics page), what you did and what happened, and the serial
-log. Remove passwords and API keys first.
+version (in your printer's details on the home page), what you did, what
+happened, and the serial log. Remove passwords and API keys first.
