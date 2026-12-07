@@ -14,6 +14,9 @@ Settings and NVS, WiFi and the setup AP, MQTT, locks, logging.
   hold an unscoped reference across slow work: after two more saves and
   `configSlotReuseGraceMs` its slot can be reused. loop, the MQTT task and
   the buttons still read unscoped (round 2, P2a/P2b place their scopes).
+- The pin is a fixed table of {task, slot, depth} in `config_loader.cpp`,
+  not `thread_local`; a full table aborts. Device names
+  (`getLocalPrinterName()` and friends) return a `NameBuf` by value.
 - Change settings only through `ConfigManager::update(mutator, errorMsg)`
   (or `applyConfigChanges(json)` / `saveNVSConfig(config)`, which wrap it).
   It takes the writer mutex (only writers do; `configWriterLockTimeoutMs`),

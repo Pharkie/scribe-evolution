@@ -45,6 +45,9 @@ asked; don't build test envs. A USB port goes in the git-ignored
 - **App partitions start on a 0x10000 boundary** (0x10000, 0x20000,
   0x310000), or the bootloader rejects them. A new partition table needs a
   full flash erase.
+- **Never `thread_local`.** IDF copies the whole thread-local segment onto
+  every task's stack, the 1 KB IPC tasks' included, so a few hundred bytes
+  panic at boot (ipc1 stack canary). The build fails if it is not 0 bytes.
 - **Fail fast.** No fallback values, no defensive empty arrays, no "just in
   case" defaults. Missing data is an error, or `null`.
 
