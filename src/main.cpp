@@ -412,6 +412,14 @@ void loop()
     }
   }
 
+  // Apply the stored time zone once the clock has synced (cheap check, once a minute)
+  static unsigned long lastTimezoneCheck = 0;
+  if (millis() - lastTimezoneCheck > 60000UL)
+  {
+    lastTimezoneCheck = millis();
+    maintainTimezone();
+  }
+
   // Monitor memory usage periodically
   if (millis() - lastMemCheck > memCheckIntervalMs)
   {

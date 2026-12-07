@@ -93,10 +93,6 @@ void handleContentGeneration(AsyncWebServerRequest *request, ContentType content
 
     LOG_VERBOSE("WEB", "handle%s() called", typeName);
 
-    // Note: Content generation endpoints are exempt from rate limiting
-    // since they only generate content and don't perform actions.
-    // Rate limiting is applied to the actual delivery endpoints (/print-local, /print-mqtt)
-
     // Get target parameter and custom data from query parameters
     String target = "local-direct"; // Default
     String customData = "";

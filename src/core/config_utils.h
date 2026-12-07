@@ -33,18 +33,10 @@
 // STRING BUILDING UTILITIES
 // ========================================
 
-// Result buffers are function-local and thread_local: one copy for the whole
-// program (inline functions), and each task has its own, so two tasks building a
-// topic or hostname at the same time cannot tear each other's string.
-// The returned pointer stays valid until the same task calls the same function again.
-
-inline const char *buildMqttTopic(const char *key)
+inline String buildMqttTopic(const char *key)
 {
-    static thread_local char derivedMqttTopic[stringBufferSize];
-    String topic = MqttTopics::buildPrintTopic(key);
-    strncpy(derivedMqttTopic, topic.c_str(), sizeof(derivedMqttTopic));
-    derivedMqttTopic[sizeof(derivedMqttTopic) - 1] = '\0'; // Ensure null termination
-    return derivedMqttTopic;
+    // Returned by value: no fixed buffer, so a long name cannot be cut short
+    return MqttTopics::buildPrintTopic(key);
 }
 
 // ========================================
@@ -122,16 +114,6 @@ inline ValidationResult validateDeviceConfig()
 // MORE CONFIGURATION ACCESS FUNCTIONS
 // ========================================
 
-inline const char *getWifiSSID()
-{
-    return defaultWifiSSID;
-}
-
-inline const char *getWifiPassword()
-{
-    return defaultWifiPassword;
-}
-
 inline const char *getLocalPrinterName()
 {
     // Check if we have a registered mDNS hostname (handles conflict resolution)
@@ -154,7 +136,7 @@ inline const char *getLocalPrinterName()
     return getDeviceOwnerKey();
 }
 
-inline const char *getLocalPrinterTopic()
+inline String getLocalPrinterTopic()
 {
     // Use printer name (which includes mDNS conflict resolution suffix if present)
     // This ensures MQTT topics stay synchronized with mDNS hostnames
@@ -185,11 +167,6 @@ inline const char *getMdnsHostname()
         derivedMdnsHostname[i] = tolower(derivedMdnsHostname[i]);
     }
     return derivedMdnsHostname;
-}
-
-inline const char *getTimezone()
-{
-    return defaultTimezone;
 }
 
 // Simple initialization function

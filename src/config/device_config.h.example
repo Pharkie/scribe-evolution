@@ -25,7 +25,7 @@
 
 // Default WiFi settings
 static const char *defaultWifiSSID = "YOUR_WIFI_SSID";
-static const char *defaultWifiPassword = "YOUR_WIFI_PASSWORD";
+static const char *defaultWifiPassword = "";
 
 // Default device identity
 static const char *defaultDeviceOwner = "YOUR_DEVICE_NAME";
@@ -36,19 +36,19 @@ static const bool defaultMqttEnabled = false; // Disable MQTT by default
 static const char *defaultMqttServer = "YOUR_MQTT_SERVER.hivemq.cloud";
 static const int defaultMqttPort = 8883; // TLS port
 static const char *defaultMqttUsername = "YOUR_MQTT_USERNAME";
-static const char *defaultMqttPassword = "YOUR_MQTT_PASSWORD";
+static const char *defaultMqttPassword = "";
 
 // Unbidden Ink (AI) API configuration
 static const bool defaultEnableUnbiddenInk = false; // Enable/disable Unbidden Ink feature
-static const char *defaultChatgptApiToken = "YOUR_OPENAI_API_KEY"; // Default OpenAI API token
-static const char *defaultAnthropicApiKey = "YOUR_ANTHROPIC_API_KEY"; // Default Anthropic API key
-static const char *defaultGoogleApiKey = "YOUR_GOOGLE_API_KEY"; // Default Google API key
+static const char *defaultChatgptApiToken = ""; // Default OpenAI API token
+static const char *defaultAnthropicApiKey = ""; // Default Anthropic API key
+static const char *defaultGoogleApiKey = ""; // Default Google API key
 static const int defaultUnbiddenInkStartHour = 10;                                                 // Working hours start (24-hour format)
 static const int defaultUnbiddenInkEndHour = 16;                                                   // Working hours end (24-hour format)
 static const int defaultUnbiddenInkFrequencyMinutes = 60;                                          // Send 1 message in every X minute window
 
 // BetterStack configuration
-static const char *betterStackToken = "YOUR_BETTERSTACK_TOKEN";
+static const char *betterStackToken = "";
 
 // ============================================================================
 // LOGGING CONFIGURATION (COMPILE-TIME ONLY)

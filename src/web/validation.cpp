@@ -254,23 +254,6 @@ bool isValidApiKey(const String &key)
     return true;
 }
 
-bool isValidHostname(const String &host)
-{
-    if (host.length() == 0 || host.length() > 128)
-    {
-        return false;
-    }
-    for (unsigned int i = 0; i < host.length(); i++)
-    {
-        char c = host.charAt(i);
-        if (!isalnum((unsigned char)c) && c != '.' && c != '-')
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
 ValidationResult validateMQTTTopic(const String &topic)
 {
     if (topic.length() == 0)

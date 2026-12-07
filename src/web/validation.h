@@ -81,11 +81,6 @@ ValidationResult validateJSON(const String &jsonString, const char *requiredFiel
  * @return ValidationResult with validation status and error message
  */
 /**
- * @brief Check a host name or IPv4 address: 1-128 chars of letters, digits, '.', '-'
- */
-bool isValidHostname(const String &host);
-
-/**
  * @brief Check an API key: printable ASCII with no spaces (0x21-0x7E).
  * Keys go into HTTP headers or a URL, so CR, LF and spaces are refused.
  */

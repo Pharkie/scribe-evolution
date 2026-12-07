@@ -22,7 +22,7 @@ Dual Configuration System:
 2. Runtime settings in NVS (user preferences, persistent state)
 
 Include pattern: #include "core/config.h"
-NVS namespace: "scribe-app"
+NVS namespaces: "scribe-app" (all settings) and "scribe-ap" (the per-device setup access point password, made on first boot by `network.cpp`; never returned by any API)
 </paved_path>
 
 <configuration_architecture>
@@ -40,7 +40,7 @@ The Scribe Evolution configuration system uses a **dual-layer architecture** tha
 - Saved to ESP32 Non-Volatile Storage (NVS) across reboots
 - Exposed in web configuration interface (see `config_field_registry.cpp`)
 - Initial values from `device_config.h`, runtime values from NVS
-- **Total: about 60 NVS keys** (see `nvs_keys.h` for complete list)
+- **Total: about 60 NVS keys** in the `scribe-app` namespace (see `nvs_keys.h`); the AP password lives in the separate `scribe-ap` namespace
 
 **Examples:**
 
@@ -109,7 +109,7 @@ The Scribe Evolution configuration system uses a **dual-layer architecture** tha
 | API           | 1     | `chatgpt_token`                                                                        |
 | Unbidden Ink  | 5     | `unbid_enabled`, `unbid_start_hr`, `unbid_end_hr`, `unbid_freq_min`, `unbidden_prompt` |
 | Buttons       | 24    | `btn{1-4}_{short/long}_{act/mq/led}` (4 buttons × 6 fields)                            |
-| LEDs          | 4     | `led_pin`, `led_count`, `led_brightness`, `led_refresh` (when `ENABLE_LEDS=1`)         |
+| LEDs          | 3     | `led_pin`, `led_count`, `led_brightness` (when `ENABLE_LEDS=1`; refresh rate is fixed at 60 Hz) |
 | Memos         | 4     | `memo_{1-4}`                                                                           |
 | Internal      | 1     | `board_type` (hardware mismatch detection - NOT user-configurable)                     |
 
@@ -424,9 +424,12 @@ private:
 4. **MQTTManager** - MQTT operations
    - Thread-safe publish/subscribe/connect/disconnect
    - State machine encapsulated in singleton
-   - Uses ESP32MQTTClient library (https://github.com/cyijun/ESP32MQTTClient)
+   - One esp-mqtt client (ESP-IDF `esp_mqtt_client`) owned by MQTTManager; esp-mqtt reconnects it by itself
+   - Stop and destroy run on a short-lived teardown task, never from the esp-mqtt event handler or under the MQTTManager mutex
+   - Inbound prints go through a 4-slot inbox and the `mqtt_print` task, so the event handler never prints or blocks
+   - `MQTTManager::isValidServerName()` and `buildLocalPrintTopic()` are the checks for the broker name and the local print topic (owner `[A-Za-z0-9-]{1,32}`)
    - Test connection: MQTTManager::instance().testConnection(testCreds, errorMsg)
-     - Safely tests credentials by stopping production client, testing, then restoring
+     - Uses a separate short-lived esp-mqtt client; the production client keeps running and is never stopped
      - Thread-safe, blocks for max 5 seconds while testing
      - Feeds watchdog timer during test to prevent timeout
    - Usage: MQTTManager::instance().publishMessage(topic, header, body)
