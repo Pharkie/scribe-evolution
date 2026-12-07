@@ -1,7 +1,6 @@
-# Python dependencies for Scribe project
+# Python packages for the scripts in scripts/bin
 # Install with: pip install -r requirements.txt
 
-pyserial==3.5
-esptool>=5.0.0
-paho-mqtt>=2.1.0
-python-dotenv>=1.0.0
+esptool>=5.0.0        # build_firmware_release.py (merge-bin)
+paho-mqtt>=2.1.0      # printer_discovery_sim.py
+python-dotenv>=1.0.0  # printer_discovery_sim.py (reads scripts/.mqtt_secrets)

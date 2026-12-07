@@ -5,7 +5,6 @@
 - `scripts/bin`: entry points you run directly.
 - `scripts/pio`: PlatformIO extra scripts (imported by PlatformIO, not run directly).
 - `scripts/lib`: utilities imported by other scripts.
-- `scripts/tests`: bench utilities (not part of any build or test run).
 - `scripts/templates`: templates used by the release script.
 
 ## Entry points (`scripts/bin`)
@@ -21,8 +20,9 @@
   every string value with a `YOUR_*` placeholder. Run by hand, never by a build.
 - `optimize_filesystem.py`: clears `data/`, copies `src/web-static/` into it and
   gzips what the device can serve compressed. Run by `npm run build`.
-- `check_esp32.py`: quick check that a board is connected and ready for upload.
-- `printer_discovery_sim.py`: local printer discovery demo simulator.
+- `printer_discovery_sim.py`: pretends to be other printers on your MQTT broker,
+  so you can see printer discovery with only one board. Credentials come from
+  `scripts/.mqtt_secrets` (copy `.mqtt_secrets.example`) or the command line.
 
 ## PlatformIO extra scripts (`scripts/pio`)
 
