@@ -1,12 +1,4 @@
-/**
- * @file Matrix.h
- * @brief Matrix-style falling code effect
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef MATRIX_H
 #define MATRIX_H
 
@@ -62,12 +54,6 @@ public:
     /**
      * @brief Get effect name
      */
-
-    /**
-     * @brief Set number of drops
-     * @param drops Number of simultaneous matrix drops
-     */
-    void setDrops(int drops);
 
 private:
     MatrixConfig config; // Store the autonomous configuration

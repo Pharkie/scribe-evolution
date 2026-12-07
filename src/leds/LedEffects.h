@@ -1,12 +1,4 @@
-/**
- * @file LedEffects.h
- * @brief Thread-safe LED effects manager using modular effect system
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef LED_EFFECTS_NEW_H
 #define LED_EFFECTS_NEW_H
 
@@ -28,7 +20,7 @@ class EffectRegistry;
  * @brief Thread-safe LED effects manager using modular effect system
  *
  * Thread-safe for multi-core ESP32-S3 operation using RAII locking:
- * - Public methods acquire mutex using LedLock (RAII)
+ * - Public methods acquire mutex using ManagerLock (RAII)
  * - Internal methods assume mutex is already held by caller
  * - Prevents concurrent access from Core 0 (main loop) and Core 1 (web handlers)
  * - FastLED is NOT thread-safe - this wrapper protects against race conditions
@@ -100,18 +92,6 @@ public:
     bool isEffectRunning() const;
 
     /**
-     * @brief Get the name of the currently running effect
-     * @return String containing the effect name, or empty string if none
-     */
-    String getCurrentEffectName() const;
-
-    /**
-     * @brief Get remaining time for the current effect
-     * @return Remaining time in milliseconds, 0 if infinite or no effect
-     */
-    unsigned long getRemainingTime() const;
-
-    /**
      * @brief Temporarily update effect configuration for playground use
      * @param newConfig New effects configuration to use
      */
@@ -139,23 +119,14 @@ private:
     int ledCount;
     int ledPin;
     int ledBrightness;
-    int ledRefreshRate;
     unsigned long ledUpdateInterval;
-    int ledEffectFadeSpeed;
-    int ledTwinkleDensity;
-    int ledChaseSingleSpeed;
-    int ledChaseMultiSpeed;
-    int ledMatrixDrops;
 
     // Effect state variables
     bool effectActive;
     String currentEffectName;
-    unsigned long effectStartTime;
-    unsigned long effectDuration; // 0 = infinite (for duration-based effects)
     unsigned long lastUpdate;
 
-    // Effect mode and cycle tracking
-    bool isCycleBased;   // true for cycle-based, false for duration-based
+    // Cycle tracking
     int targetCycles;    // Number of cycles to complete
     int completedCycles; // Number of cycles completed so far
 
@@ -173,12 +144,6 @@ private:
     EffectBase *currentEffect;
     EffectRegistry *effectRegistry;
 
-    // Final fade management (manager-driven)
-    bool finalFadeActive;
-    unsigned long finalFadeStart;
-    static constexpr unsigned long finalFadeDurationMs = 3000; // 3s fade-out
-    CRGB *finalFadeBase = nullptr; // Snapshot of LEDs at fade start
-
     // FastLED initialization tracking (only call addLeds once per pin)
     bool fastledInitialized;
     int fastledInitPin;
@@ -189,8 +154,7 @@ private:
     void stopEffectInternal();
 };
 
-// Helper inline function for backward compatibility
-// Allows existing code to use ledEffects without conflicts
+// Shorthand for LedEffects::getInstance()
 inline LedEffects& ledEffects() {
     return LedEffects::getInstance();
 }

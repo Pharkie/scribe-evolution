@@ -1,12 +1,4 @@
-/**
- * @file PulseWave.cpp
- * @brief Implementation of cosine wave pulse effect (off→on→off)
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "PulseWave.h"
 
 #if ENABLE_LEDS

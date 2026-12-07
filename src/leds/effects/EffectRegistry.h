@@ -1,12 +1,4 @@
-/**
- * @file EffectRegistry.h
- * @brief Registry for managing LED effects
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef EFFECT_REGISTRY_H
 #define EFFECT_REGISTRY_H
 
@@ -55,12 +47,6 @@ public:
      * @return true if valid, false otherwise
      */
     bool isValidEffect(const String &effectName) const;
-
-    /**
-     * @brief Get list of all available effect names
-     * @return String containing comma-separated effect names
-     */
-    String getAvailableEffects() const;
 
     /**
      * @brief Update autonomous configuration for all effects

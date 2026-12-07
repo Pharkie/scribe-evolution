@@ -1,12 +1,4 @@
-/**
- * @file TwinkleStars.h
- * @brief Twinkling stars effect with random sparkles
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef TWINKLE_STARS_H
 #define TWINKLE_STARS_H
 
@@ -62,12 +54,6 @@ public:
     /**
      * @brief Get effect name
      */
-
-    /**
-     * @brief Set twinkle density
-     * @param density Number of simultaneous twinkle stars
-     */
-    void setDensity(int density);
 
     /**
      * @brief Set fade speed

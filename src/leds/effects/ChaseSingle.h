@@ -1,12 +1,4 @@
-/**
- * @file ChaseSingle.h
- * @brief Single color chase LED effect with trail
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef CHASE_SINGLE_H
 #define CHASE_SINGLE_H
 

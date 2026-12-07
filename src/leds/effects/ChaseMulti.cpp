@@ -1,12 +1,4 @@
-/**
- * @file ChaseMulti.cpp
- * @brief Implementation of multi-color chase effect with autonomous configuration
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "ChaseMulti.h"
 
 #if ENABLE_LEDS
@@ -119,7 +111,6 @@ bool ChaseMulti::update(CRGB *leds, int ledCount, int &effectStep, int &effectDi
         completedCycles++;
         effectStep = 0;   // Reset for next cycle
         stepAccumulator = 0.0f; // Reset fractional speed accumulator
-        LOG_VERBOSE("LEDS", "Chase multi completed cycle %d/%d", completedCycles, targetCycles);
 
         // Return false if we've completed all requested cycles
         return completedCycles < targetCycles;
