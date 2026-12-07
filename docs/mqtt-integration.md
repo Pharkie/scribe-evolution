@@ -103,15 +103,22 @@ The device name comes from **Settings** → **Device** → **Owner name**. For e
 - If your device name is "Alice", your topic is `scribe-evolution/print/alice`
 - If your device name is "Office-Main", your topic is `scribe-evolution/print/office-main`
 
+The connection is always TLS, whatever the port, so use the broker's TLS port.
+
+**Limits:** the printer accepts at most 10 inbound prints a minute and 4 KB per message. A printer name containing spaces, `/`, `+` or `#`, or longer than 32 characters, gets no print subscription, so keep it to letters, digits and hyphens.
+
 ### Message Format Specification
 
-Scribe Evolution expects a structured JSON payload over MQTT with `header`, `body`, and `sender`. The device prints `header from sender`, a blank line, then `body`.
+Scribe Evolution expects a structured JSON payload over MQTT with `header` and `body`, and optionally `sender`. The device prints `header from sender`, a blank line, then `body`.
 
 **Required fields:**
 
 - `header` string: e.g. `"MESSAGE"`, `"JOKE"`, `"RIDDLE"`, `"QUOTE"`, `"QUIZ"`, or `"MEMO 1"`–`"MEMO 4"`.
 - `body` string: the content to print.
-- `sender` string: identifies who sent the message (appended to header as "[header] from [sender]").
+
+**Optional fields:**
+
+- `sender` string: identifies who sent the message (appended to header as "[header] from [sender]"). If left out, only the header is printed.
 
 **Example payloads:**
 

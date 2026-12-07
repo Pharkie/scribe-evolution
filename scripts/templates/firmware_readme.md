@@ -18,7 +18,7 @@ esptool --port /dev/cu.usbmodem1101 --baud 460800 write-flash 0x0 scribe-{enviro
 
 Replace `/dev/cu.usbmodem1101` with your actual port e.g. Windows: COM3, macOS: /dev/cu.usbserial-\*
 
-Your Scribe Evolution will start a wifi network "Scribe-setup" with password "scribe123". Connect to it and navigate to http://192.168.4.1 to access the setup screen if it doesn't appear automatically.
+Your Scribe Evolution will start a wifi network "Scribe-setup" with a password unique to your printer. The printer prints it on a setup slip when it enters setup mode (it is also shown in the serial banner). Connect to it and navigate to http://192.168.4.1 to access the setup screen if it doesn't appear automatically.
 
 ## More details
 

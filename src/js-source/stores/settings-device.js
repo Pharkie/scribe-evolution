@@ -137,6 +137,9 @@ export function createSettingsDeviceStore() {
     validateDeviceOwner(value) {
       if (!value || value.trim() === "") {
         this.validation.errors["device.owner"] = "Device owner cannot be blank";
+      } else if (!/^[A-Za-z0-9-]{1,32}$/.test(value)) {
+        this.validation.errors["device.owner"] =
+          "Use 1 to 32 letters, digits or hyphens only";
       } else {
         // Clear the error if it was previously set
         if (this.validation.errors["device.owner"]) {
@@ -250,7 +253,7 @@ export function createSettingsDeviceStore() {
       }
 
       // Required fields must not be blank
-      if (!this.config.device.owner || this.config.device.owner.trim() === "") {
+      if (!/^[A-Za-z0-9-]{1,32}$/.test(this.config.device.owner)) {
         return false;
       }
 

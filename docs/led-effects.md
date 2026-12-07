@@ -20,31 +20,13 @@ Optional WS2812B LED support with a runtime‑configurable effects manager.
 ## Configuration
 
 - Enable at build time (`ENABLE_LEDS`).
-- Configure at runtime via Settings → LEDs (pin, count, brightness, refresh, effect presets).
+- Try effects at runtime via Settings → LEDs; pin, count and brightness are stored, per-effect values are not.
 
-Default values are seeded from `src/core/config.h(.example)` and persisted in NVS.
-
-### Configuration Storage
-
-LED settings are stored in `config.json`:
-
-```json
-{
-  "leds": {
-    "pin": 4,
-    "count": 30,
-    "brightness": 64,
-    "refreshRate": 60,
-    "effectFadeSpeed": 5,
-    "twinkleDensity": 8,
-    "chaseSpeed": 3,
-    "matrixDrops": 5
-  }
-}
-```
-
-Changes made via the web interface are **immediately applied** and **persisted**
-to the configuration file.
+Per-effect LED settings (fade speed, twinkle density, chase speed and so on)
+are compile-time defaults from `src/core/led_config.h`. They are **not saved**:
+they reset to the defaults on every boot. Only the LED pin, count and brightness are stored in NVS.
+The Settings → LEDs page can try an effect live, but changes to its per-effect
+values last until the next restart.
 
 ## Usage
 
@@ -66,10 +48,7 @@ HTTP API (UI uses these):
 **Note**: LED configuration changes via the web interface automatically:
 
 1. Validate the new settings
-2. Update `config.json`
-3. Reload runtime configuration
-4. Reinitialize the LED system
-5. Apply changes immediately (no restart required)
+2. Apply them to the running LED system (not saved; they reset on restart)
 
 ### Example: Updating LED Settings at Runtime
 

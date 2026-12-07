@@ -44,7 +44,7 @@ The image is `scribe-<env>-complete.bin`, one file flashed at address `0x0`:
 
 ## Step 5: Setup
 
-1. **Connect** to the setup network `Scribe-setup`. Password: `scribe123`
+1. **Connect** to the setup network `Scribe-setup`. The password is unique to your printer. It is printed on the setup slip when the printer enters setup mode (and shown in the serial banner).
 2. **Open browser** and visit `http://192.168.4.1` or wait for the Scribe Evolution setup page to appear.
 3. **Configure your settings**:
    - WiFi
