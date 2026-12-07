@@ -88,6 +88,9 @@ export function createSettingsMqttStore() {
       if (this.config.mqtt.enabled && (!value || value.trim() === "")) {
         this.validation.errors["mqtt.server"] =
           "MQTT server cannot be blank when enabled";
+      } else if (value && value.length > 128) {
+        this.validation.errors["mqtt.server"] =
+          "MQTT server must be 128 characters or fewer";
       } else {
         if (this.validation.errors["mqtt.server"]) {
           delete this.validation.errors["mqtt.server"];
@@ -162,6 +165,8 @@ export function createSettingsMqttStore() {
       if (this.config.mqtt.enabled) {
         if (!this.config.mqtt.server || this.config.mqtt.server.trim() === "") {
           errors["mqtt.server"] = "MQTT server cannot be blank when enabled";
+        } else if (this.config.mqtt.server.length > 128) {
+          errors["mqtt.server"] = "MQTT server must be 128 characters or fewer";
         }
 
         const port = parseInt(this.config.mqtt.port);

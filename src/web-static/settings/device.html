@@ -154,6 +154,8 @@
                     @blur="validateDeviceOwner($event.target.value)"
                     class="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700"
                     placeholder="Enter device owner name"
+                    maxlength="32"
+                    pattern="[A-Za-z0-9\-]{1,32}"
                     required
                   />
                   <p
@@ -165,7 +167,9 @@
                     x-show="!validation.errors['device.owner']"
                     class="text-xs text-gray-500 dark:text-gray-400 mt-2"
                   >
-                    If you change the device owner, the mDNS hostname will
+                    Letters, digits and hyphens only, 1 to 32 characters: the
+                    name becomes part of the MQTT topic. If you change the
+                    device owner, the mDNS hostname will
                     change on restart and you'll need to connect to the new
                     address
                   </p>
