@@ -19,8 +19,6 @@
     "@alpinejs/collapse": "^3.14.9",
     "@tailwindcss/cli": "^4.1.12",
     "alpinejs": "^3.14.9",
-    "cors": "^2.8.5",
-    "express": "^5.1.0",
     "tailwindcss": "^4.1.12"
   },
   "devDependencies": {
