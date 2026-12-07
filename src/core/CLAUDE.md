@@ -93,7 +93,8 @@ prefix, and is read from there; it needs no NVS key or registry entry.
 - The broker is verified against the CA bundle (`crt_bundle_attach`), the
   same one HTTPS uses. Never call `arduino_esp_crt_bundle_set()` again: it
   frees the index a handshake may be reading.
-- Inbound prints go through a 4-slot inbox to the `mqtt_print` task, so the
-  event handler never prints or blocks.
+- The event handler checks an inbound print (rate limit, JSON, lengths) and
+  puts it on the print queue with `enqueuePrint()`, which never waits; it
+  never prints or blocks.
 - `testConnection` uses its own short-lived client; the running one is left
   alone.
