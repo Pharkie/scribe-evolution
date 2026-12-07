@@ -26,7 +26,7 @@
  *    - Saved to ESP32 Non-Volatile Storage across reboots
  *    - Exposed in config_field_registry.cpp for web API access
  *    - Initial values from device_config.h, runtime values from NVS
- *    - ~51 total NVS keys (see nvs_keys.h for complete list)
+ *    - about 60 NVS keys in total (see nvs_keys.h for complete list)
  *
  * 2. RUNTIME-ONLY CONSTANTS (Compile-Time Configuration)
  *    - Always loaded from system_constants.h at runtime
@@ -148,7 +148,7 @@ public:
     /**
      * @brief Load configuration from NVS storage
      * If NVS is empty or invalid, populates with defaults from config.h
-     * @return true if configuration loaded successfully, false if using defaults
+     * @return true if loaded from NVS; false if it fell back to the compile-time defaults (callers must treat that as a failure)
      */
     bool loadRuntimeConfig();
 
