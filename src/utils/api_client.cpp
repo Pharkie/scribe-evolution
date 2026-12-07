@@ -52,7 +52,6 @@ APIClient::APIClient() {
 // Initialize (must be called in setup)
 void APIClient::begin() {
     if (initialized) {
-        LOG_VERBOSE("API", "APIClient already initialized");
         return;
     }
 
@@ -78,7 +77,6 @@ void APIClient::begin() {
     }
 
     initialized = true;
-    LOG_NOTICE("API", "APIClient initialized (thread-safe singleton)");
 }
 
 // Public method: fetchFromAPI
@@ -100,7 +98,6 @@ String APIClient::fetchFromAPI(const String &url, const String &userAgent, int t
         return "";
     }
 
-    LOG_VERBOSE("API", "Fetching from API: %s", urlForLog(url).c_str());
 
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
@@ -130,8 +127,6 @@ String APIClient::fetchFromAPIWithBearer(const String &url, const String &bearer
         return "";
     }
 
-    LOG_VERBOSE("API", "Fetching from API (using Bearer token): %s", urlForLog(url).c_str());
-    LOG_VERBOSE("API", "Bearer token length: %d characters", bearerToken.length());
 
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
@@ -161,9 +156,6 @@ String APIClient::postToAPIWithBearer(const String &url, const String &bearerTok
         return "";
     }
 
-    LOG_VERBOSE("API", "POSTing to API (using Bearer token): %s", urlForLog(url).c_str());
-    LOG_VERBOSE("API", "Bearer token length: %d characters", bearerToken.length());
-    LOG_VERBOSE("API", "JSON payload: %s", jsonPayload.c_str());
 
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
@@ -193,8 +185,6 @@ String APIClient::postToAPIWithCustomHeaders(const String &url, const String &js
         return "";
     }
 
-    LOG_VERBOSE("API", "POSTing to API (with %d custom headers): %s", headerCount, urlForLog(url).c_str());
-    LOG_VERBOSE("API", "JSON payload: %s", jsonPayload.c_str());
 
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
@@ -223,7 +213,6 @@ String APIClient::fetchFromAPIWithCustomHeaders(const String &url, const String 
         return "";
     }
 
-    LOG_VERBOSE("API", "Fetching from API (with %d custom headers): %s", headerCount, urlForLog(url).c_str());
 
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
@@ -316,8 +305,8 @@ bool APIClient::performSingleAPIRequest(const String &url, const String &userAge
         return true;
     } else if (httpResponseCode == 301 || httpResponseCode == 302) {
         String location = httpClient->getLocation();
-        LOG_WARNING("API", "Unexpected redirect to: %s", urlForLog(location).c_str());
-        LOG_WARNING("API", "Original URL: %s", urlForLog(url).c_str());
+        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(url).c_str(),
+                    urlForLog(location).c_str());
     } else {
         LOG_WARNING("API", "API request failed with code: %d", httpResponseCode);
     }
@@ -353,7 +342,6 @@ bool APIClient::performSingleBearerAPIRequest(const String &url, const String &b
     httpClient->addHeader("User-Agent", userAgent);
     httpClient->setTimeout(timeoutMs);
 
-    LOG_VERBOSE("API", "Sending GET request with Bearer token headers set");
 
     esp_task_wdt_reset();
 
@@ -369,8 +357,8 @@ bool APIClient::performSingleBearerAPIRequest(const String &url, const String &b
         return true;
     } else if (httpResponseCode == 301 || httpResponseCode == 302) {
         String location = httpClient->getLocation();
-        LOG_WARNING("API", "Unexpected redirect to: %s", urlForLog(location).c_str());
-        LOG_WARNING("API", "Original URL: %s", urlForLog(url).c_str());
+        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(url).c_str(),
+                    urlForLog(location).c_str());
     } else if (httpResponseCode == 401) {
         LOG_ERROR("API", "Bearer API request failed - Unauthorized (401). Check Bearer token.");
     } else if (httpResponseCode == 403) {
@@ -427,8 +415,8 @@ bool APIClient::performSinglePostAPIRequest(const String &url, const String &bea
         return true;
     } else if (httpResponseCode == 301 || httpResponseCode == 302) {
         String location = httpClient->getLocation();
-        LOG_WARNING("API", "Unexpected redirect to: %s", urlForLog(location).c_str());
-        LOG_WARNING("API", "Original URL: %s", urlForLog(url).c_str());
+        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(url).c_str(),
+                    urlForLog(location).c_str());
     } else if (httpResponseCode == 401) {
         LOG_ERROR("API", "Bearer POST API request failed - Unauthorized (401). Check Bearer token.");
     } else if (httpResponseCode == 403) {
@@ -476,7 +464,6 @@ bool APIClient::performSingleCustomHeadersPostRequest(const String &url, const S
         const char *value = headers[i][1];
         if (key != nullptr && value != nullptr) {
             httpClient->addHeader(key, value);
-            LOG_VERBOSE("API", "Adding custom header: %s", key);
         }
     }
 
@@ -496,8 +483,8 @@ bool APIClient::performSingleCustomHeadersPostRequest(const String &url, const S
         return true;
     } else if (httpResponseCode == 301 || httpResponseCode == 302) {
         String location = httpClient->getLocation();
-        LOG_WARNING("API", "Unexpected redirect to: %s", urlForLog(location).c_str());
-        LOG_WARNING("API", "Original URL: %s", urlForLog(url).c_str());
+        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(url).c_str(),
+                    urlForLog(location).c_str());
     } else if (httpResponseCode == 401) {
         LOG_ERROR("API", "Custom headers POST API request failed - Unauthorized (401). Check API key.");
     } else if (httpResponseCode == 403) {

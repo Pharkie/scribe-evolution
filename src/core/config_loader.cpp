@@ -47,7 +47,6 @@ ConfigManager::ConfigManager() {
 // Initialize (must be called in setup)
 void ConfigManager::begin() {
     if (initialized) {
-        LOG_VERBOSE("CONFIG", "ConfigManager already initialized");
         return;
     }
 
@@ -58,7 +57,6 @@ void ConfigManager::begin() {
     }
 
     initialized = true;
-    LOG_NOTICE("CONFIG", "ConfigManager initialized (thread-safe singleton)");
 }
 
 // Helper function to validate and get string from NVS with fallback - saves default if missing
@@ -76,7 +74,7 @@ String getNVSString(Preferences &prefs, const char *key, const String &defaultVa
     // was stored by other means; keep it as the owner set it (never swap in a default)
     if (result.length() > maxLength)
     {
-        LOG_WARNING("CONFIG", "NVS key '%s' value is longer than the usual limit (%d > %d) - keeping it", key, result.length(), maxLength);
+        LOG_WARNING("CONFIG", "NVS key '%s' value is longer than the usual limit (%u > %d) - keeping it", key, result.length(), maxLength);
     }
 
     // An empty stored value is a valid choice (the owner cleared the setting)
@@ -147,8 +145,6 @@ bool ConfigManager::loadRuntimeConfig()
         return false;
     }
 
-    LOG_NOTICE("CONFIG", "Loading runtime configuration from NVS");
-
     // Load configuration from NVS (with auto-initialization of missing keys)
     bool success = true;
     if (!loadNVSConfigInternal())
@@ -199,14 +195,8 @@ bool ConfigManager::loadNVSConfigInternal()
     {
         if (!boardTypeWasMissing)
         {
-            // Board mismatch - show warning
-            LOG_WARNING("CONFIG", "╔═══════════════════════════════════════════════════════════╗");
-            LOG_WARNING("CONFIG", "║  ⚠️  BOARD MISMATCH DETECTED - RESETTING GPIO CONFIGS  ⚠️  ║");
-            LOG_WARNING("CONFIG", "╠═══════════════════════════════════════════════════════════╣");
-            LOG_WARNING("CONFIG", "║  Saved Board:   %-41s ║", savedBoardType.c_str());
-            LOG_WARNING("CONFIG", "║  Current Board: %-41s ║", currentBoardType.c_str());
-            LOG_WARNING("CONFIG", "║  Resetting all GPIO pins to new board defaults...        ║");
-            LOG_WARNING("CONFIG", "╚═══════════════════════════════════════════════════════════╝");
+            LOG_WARNING("CONFIG", "Board changed from %s to %s: GPIO pins reset to the new board's defaults",
+                        savedBoardType.c_str(), currentBoardType.c_str());
 
             // Update board type in NVS (getNVSString already did this if it was missing)
             prefs.putString(NVS_BOARD_TYPE, currentBoardType);
@@ -573,9 +563,7 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
         return false;
     }
 
-    if (keysWritten == 0) {
-        LOG_VERBOSE("CONFIG", "Configuration unchanged - no NVS writes needed");
-    } else {
+    if (keysWritten > 0) {
         LOG_NOTICE("CONFIG", "Configuration saved to NVS (%d keys updated)", keysWritten);
     }
 

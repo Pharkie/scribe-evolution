@@ -24,7 +24,6 @@ bool retryWithBackoff(std::function<bool()> operation, int maxRetriesParam, int 
 
         if (attempt < effectiveMaxRetries - 1) // Don't delay after the last attempt
         {
-            LOG_VERBOSE("RETRY", "Retry attempt %d failed, waiting %dms", attempt + 1, delayMs);
             esp_task_wdt_reset(); // Keep watchdog happy during delays
             delay(delayMs);
             delayMs *= 2; // Exponential backoff

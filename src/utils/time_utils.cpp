@@ -192,23 +192,15 @@ String getISOTimestamp()
 // === Timezone Setup ===
 void setupTime()
 {
-    LOG_VERBOSE("time_utils", "Setting up time synchronization...");
-
     // Configure NTP servers from config
-    String ntpServerList = "";
     for (int i = 0; i < ntpServerCount; i++)
     {
         setServer(ntpServers[i]);
-        if (i > 0) ntpServerList += ", ";
-        ntpServerList += ntpServers[i];
     }
-    LOG_VERBOSE("time_utils", "NTP servers: %s", ntpServerList.c_str());
 
     // Set timeout for initial sync
     setInterval(ntpSyncTimeoutSeconds);
 
-    // Wait for time sync with configurable timeout
-    LOG_VERBOSE("time_utils", "Waiting for NTP sync (timeout: %d seconds)...", ntpSyncTimeoutSeconds);
     unsigned long startTime = millis();
 
     // Use ezTime's built-in timeout but with watchdog resets
@@ -232,24 +224,22 @@ void setupTime()
         {
             esp_task_wdt_reset();
             lastWatchdogReset = millis();
-            LOG_VERBOSE("time_utils", "Still waiting for NTP sync... (%lu seconds elapsed)",
-                        (millis() - startTime) / 1000);
         }
         delay(100); // Small delay to prevent tight polling
     }
     if (timeStatus() != timeSet)
     {
-        LOG_WARNING("time_utils", "NTP sync failed within %d seconds", ntpSyncTimeoutSeconds);
+        LOG_WARNING("TIME", "NTP sync failed within %d seconds", ntpSyncTimeoutSeconds);
     }
     else
     {
-        unsigned long syncTime = millis() - startTime;
-        LOG_VERBOSE("time_utils", "NTP sync successful in %lu ms", syncTime);
+        // The one wall-clock reading in the log: maps the millis prefix to UTC
+        LOG_NOTICE("TIME", "NTP synced in %lu ms: %s", millis() - startTime, getISOTimestamp().c_str());
     }
 
     // Set ongoing sync interval
     setInterval(ntpSyncIntervalSeconds);
-    
+
     // Configure local timezone after NTP sync
     if (timeStatus() == timeSet)
     {
@@ -259,7 +249,7 @@ void setupTime()
         {
             timezoneStr = defaultTimezone; // Fallback to config.h default
         }
-        
+
         // Enable caching to NVS location 0 (50 bytes storage)
         bool cacheLoaded = localTZ.setCache(0);
 
@@ -269,35 +259,29 @@ void setupTime()
         if (cacheLoaded && localTZ.getOlson() == timezoneStr) {
             timezoneSet = true;
             timezoneConfigured = true;
-            LOG_VERBOSE("time_utils", "Timezone configured: %s (from cache)", timezoneStr.c_str());
         } else {
             if (cacheLoaded) {
-                LOG_NOTICE("time_utils", "Cached time zone '%s' differs from configured '%s', looking up again",
+                LOG_NOTICE("TIME", "Cached time zone '%s' differs from configured '%s', looking up again",
                            localTZ.getOlson().c_str(), timezoneStr.c_str());
             }
             timezoneSet = applyTimezone(timezoneStr);
 
             if (timezoneSet) {
                 timezoneConfigured = true;
-                LOG_VERBOSE("time_utils", "Timezone configured: %s (from network)", timezoneStr.c_str());
             }
         }
 
-        if (timezoneSet)
-        {
-            LOG_VERBOSE("time_utils", "Current local time: %s", localTZ.dateTime().c_str());
-        }
-        else
+        if (!timezoneSet)
         {
             timezoneConfigured = false;
-            LOG_WARNING("time_utils", "Failed to set timezone %s after retries, using UTC", 
+            LOG_WARNING("TIME", "Failed to set timezone %s after retries, using UTC", 
                        timezoneStr.c_str());
         }
     }
     else
     {
         timezoneConfigured = false;
-        LOG_WARNING("time_utils", "Cannot set timezone - NTP sync failed");
+        LOG_WARNING("TIME", "Cannot set timezone - NTP sync failed");
     }
 }
 
@@ -359,32 +343,21 @@ String getDeviceUptime()
     unsigned long uptimeMs = millis();
     unsigned long hours = uptimeMs / 3600000;
     unsigned long minutes = (uptimeMs % 3600000) / 60000;
-    
+
     return String(hours) + "h" + String(minutes) + "m";
 }
 
 // === Timezone Update Function ===
 bool updateTimezone(const String &newTimezone)
 {
-    LOG_VERBOSE("time_utils", "Updating timezone to: %s", newTimezone.c_str());
-    
-    // Check if timezone actually changed
-    String currentPosix = localTZ.getPosix();
-    
-    // Clear cache to force fresh lookup for new timezone
-    // Note: ezTime doesn't have a clearCache method, but setCache(0) will reload
-    LOG_VERBOSE("time_utils", "Attempting to update timezone with cache refresh");
-    
-    // Try to set new timezone with cache support using shared retry utility
     bool timezoneSet = applyTimezone(newTimezone);
-    
+
     if (timezoneSet) {
         timezoneConfigured = true;
-        LOG_VERBOSE("time_utils", "Timezone successfully updated to %s", newTimezone.c_str());
-        LOG_VERBOSE("time_utils", "Current local time: %s", localTZ.dateTime().c_str());
+        LOG_NOTICE("TIME", "Time zone now %s", newTimezone.c_str());
         return true;
     } else {
-        LOG_WARNING("time_utils", "Failed to update timezone to %s after retries", 
+        LOG_WARNING("TIME", "Failed to update timezone to %s after retries", 
                    newTimezone.c_str());
         return false;
     }
@@ -402,7 +375,7 @@ int getLocalHour()
     {
         return localTZ.hour();
     }
-    LOG_WARNING("time_utils", "Local time zone not set, using UTC hour");
+    LOG_WARNING("TIME", "Local time zone not set, using UTC hour");
     return UTC.hour();
 }
 
@@ -434,13 +407,13 @@ void maintainTimezone()
 
     const RuntimeConfig &config = getRuntimeConfig();
     String zone = config.timezone.length() > 0 ? config.timezone : String(defaultTimezone);
-    LOG_NOTICE("time_utils", "Clock synced after boot, setting time zone %s", zone.c_str());
+    LOG_NOTICE("TIME", "NTP synced after boot: %s, setting time zone %s", getISOTimestamp().c_str(), zone.c_str());
     if (applyTimezone(zone))
     {
         timezoneConfigured = true;
     }
     else
     {
-        LOG_WARNING("time_utils", "Time zone %s still not set, will retry", zone.c_str());
+        LOG_WARNING("TIME", "Time zone %s still not set, will retry", zone.c_str());
     }
 }

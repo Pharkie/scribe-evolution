@@ -65,7 +65,6 @@ void MQTTManager::begin()
     }
 
     initialized = true;
-    LOG_NOTICE("MQTT", "MQTTManager initialized (thread-safe singleton)");
 }
 
 // ============================================================================
@@ -97,7 +96,7 @@ String MQTTManager::buildLocalPrintTopic()
 
     if (name.length() == 0 || name.length() > (unsigned int)mqttPrinterNameMaxLength)
     {
-        LOG_ERROR("MQTT", "Printer name must be 1-%d characters (is %d): not subscribing to a print topic",
+        LOG_ERROR("MQTT", "Printer name must be 1-%d characters (is %u): not subscribing to a print topic",
                   mqttPrinterNameMaxLength, name.length());
         return "";
     }
@@ -115,7 +114,7 @@ String MQTTManager::buildLocalPrintTopic()
     String topic = MqttTopics::buildPrintTopic(name);
     if (topic.length() > (unsigned int)maxMqttTopicLength)
     {
-        LOG_ERROR("MQTT", "Print topic would be %d characters (max %d): not subscribing",
+        LOG_ERROR("MQTT", "Print topic would be %u characters (max %d): not subscribing",
                   topic.length(), maxMqttTopicLength);
         return "";
     }
@@ -413,9 +412,6 @@ bool MQTTManager::acceptInboundPrint()
 
 void MQTTManager::onMessageComplete(const String& topic, const String& payload)
 {
-    // Lengths only: payloads can hold private messages
-    LOG_VERBOSE("MQTT", "Message on %s (%d bytes)", topic.c_str(), payload.length());
-
     if (MqttTopics::isStatusTopic(topic))
     {
         onPrinterStatusMessage(topic, payload); // Own lock; quick, no printing
@@ -519,7 +515,8 @@ void MQTTManager::handlePrintMessage(const String& payload)
 
     printerManager.printWithHeader(getFormattedDateTime(), printMessage);
 
-    LOG_VERBOSE("MQTT", "Printed MQTT message (%d chars)", printMessage.length());
+    // Length only: messages can be private
+    LOG_NOTICE("MQTT", "Printed message from MQTT (%u chars)", printMessage.length());
 }
 
 // ============================================================================
@@ -619,7 +616,7 @@ bool MQTTManager::publishMessage(const String& topic, const String& header, cons
 
     if (payload.length() > (unsigned int)mqttMaxInboundPayloadBytes)
     {
-        LOG_ERROR("MQTT", "Message is %d bytes; receivers accept at most %d", payload.length(), mqttMaxInboundPayloadBytes);
+        LOG_ERROR("MQTT", "Message is %u bytes; receivers accept at most %d", payload.length(), mqttMaxInboundPayloadBytes);
         return false;
     }
 
@@ -667,7 +664,6 @@ bool MQTTManager::publishRawMessage(const String& topic, const String& payload, 
         return false;
     }
 
-    LOG_VERBOSE("MQTT", "Published to %s (%d bytes%s)", topic.c_str(), payload.length(), retained ? ", retained" : "");
     return true;
 }
 
@@ -686,7 +682,6 @@ void MQTTManager::startClient(bool immediate)
     }
     if (!isEnabled())
     {
-        LOG_VERBOSE("MQTT", "MQTT is disabled in config, not starting client");
         return;
     }
 

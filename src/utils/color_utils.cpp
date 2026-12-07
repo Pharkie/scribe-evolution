@@ -37,7 +37,6 @@ CRGB hexToRgb(const String &hexColor)
     int g = (hexValue >> 8) & 0xFF;
     int b = hexValue & 0xFF;
 
-    LOG_VERBOSE("COLOR", "Parsed hex %s -> RGB(%d,%d,%d)", hexColor.c_str(), r, g, b);
 
     return CRGB(r, g, b);
 }

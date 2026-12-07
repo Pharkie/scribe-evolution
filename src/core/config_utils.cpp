@@ -29,27 +29,19 @@
 
 void validateConfig()
 {
-    if (!loadRuntimeConfig())
-    {
-        // First-time startup: Loading default configuration from config.h
-    }
-
-    // Note: Board validation happens in config_loader.cpp during loadRuntimeConfig()
-    // See LOG_WARNING messages for board mismatch details (lines 208-214)
+    // On failure it has logged why and loaded the compile-time defaults.
+    // A board change is handled (and logged) inside it too.
+    loadRuntimeConfig();
 
     ValidationResult result = validateDeviceConfig();
 
     if (!result.isValid)
     {
-        Serial.println("❌ Configuration validation FAILED:");
-        Serial.print("  ERROR: ");
-        Serial.println(result.errorMessage);
-        // Critical configuration error - must be visible
+        LOG_ERROR("CONFIG", "Invalid configuration: %s", result.errorMessage.c_str());
     }
 
     // GPIO validation - check for conflicts between buttons, status LED, and LED strip
     const RuntimeConfig &config = getRuntimeConfig();
-    // const BoardConstraints &constraints = getBoardConstraints();
     int usedGpios[64]; // Support up to 64 GPIOs (ESP32-S3 has up to 48)
     int usedCount = 0;
     bool gpioConflict = false;
@@ -75,12 +67,7 @@ void validateConfig()
         {
             if (usedGpios[i] == usedGpios[j])
             {
-                Serial.printf("❌ GPIO CONFLICT: GPIO %d is used multiple times!\n", usedGpios[i]);
-#if ENABLE_LEDS
-                Serial.println("  Check button configurations, status LED, and LED strip GPIO assignments");
-#else
-                Serial.println("  Check button configurations and status LED GPIO assignments");
-#endif
+                LOG_ERROR("CONFIG", "GPIO %d is assigned twice: check the button and LED pin settings", usedGpios[i]);
                 gpioConflict = true;
                 break;
             }
@@ -93,46 +80,36 @@ void validateConfig()
         // Check if GPIO is valid for this board
         if (!isValidGPIO(usedGpios[i]))
         {
-            Serial.printf("❌ Invalid GPIO %d: %s only supports GPIOs 0-%d\n",
-                         usedGpios[i], BOARD_NAME, BOARD_MAX_GPIO);
+            LOG_ERROR("CONFIG", "GPIO %d does not exist on %s (0-%d)", usedGpios[i], BOARD_NAME, BOARD_MAX_GPIO);
             gpioConflict = true;
         }
 
         // Warn about unsafe GPIOs (strapping, USB, flash, etc.)
         if (!isSafeGPIO(usedGpios[i]))
         {
-            Serial.printf("⚠️  GPIO %d: %s (intentionally configured)\n", usedGpios[i], getGPIODescription(usedGpios[i]));
+            LOG_WARNING("CONFIG", "GPIO %d is a pin to avoid (%s)", usedGpios[i], getGPIODescription(usedGpios[i]));
         }
-    }
-
-    if (gpioConflict)
-    {
-        Serial.println("[BOOT] ⚠️  Hardware: GPIO conflicts detected");
-    }
-    else
-    {
-        Serial.printf("[BOOT] ✅ Hardware: %d GPIOs configured (no conflicts, ranges OK)\n", usedCount);
     }
 }
 
+// One boot line with the pins in use, for reading a button or printer fault
 void logGPIOUsageSummary()
 {
-    // Get current configuration
     const RuntimeConfig &config = getRuntimeConfig();
 
-    // Build condensed GPIO summary
     String buttonGpios = "";
     for (int i = 0; i < numHardwareButtons; i++)
     {
-        if (i > 0) buttonGpios += ", ";
+        if (i > 0) buttonGpios += ",";
         buttonGpios += String(config.buttonGpios[i]);
     }
 
 #if ENABLE_LEDS
-    LOG_VERBOSE("BOOT", "📍 GPIO Summary (%s): Buttons=%s, Status=%d, LEDs=%d, Printer=%d",
-                BOARD_NAME, buttonGpios.c_str(), statusLEDPin, config.ledPin, config.printerTxPin);
+    LOG_NOTICE("CONFIG", "GPIO: buttons %s, status LED %d, LED strip %d, printer TX %d RX %d DTR %d",
+               buttonGpios.c_str(), statusLEDPin, config.ledPin, config.printerTxPin, config.printerRxPin,
+               config.printerDtrPin);
 #else
-    LOG_VERBOSE("BOOT", "📍 GPIO Summary (%s): Buttons=%s, Status=%d, Printer=%d",
-                BOARD_NAME, buttonGpios.c_str(), statusLEDPin, config.printerTxPin);
+    LOG_NOTICE("CONFIG", "GPIO: buttons %s, status LED %d, printer TX %d RX %d DTR %d", buttonGpios.c_str(),
+               statusLEDPin, config.printerTxPin, config.printerRxPin, config.printerDtrPin);
 #endif
 }

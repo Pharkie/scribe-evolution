@@ -35,8 +35,6 @@ ContentActionResult executeContentActionWithTimeout(ContentActionType actionType
                                                     const String &sender,
                                                     int timeoutMs)
 {
-    LOG_VERBOSE("CONTENT_ACTION", "Executing content action: %s (timeout: %dms)",
-                actionTypeToString(actionType).c_str(), timeoutMs);
 
     String content;
     String actionName = actionTypeToString(actionType);
@@ -120,8 +118,6 @@ ContentActionResult executeContentActionWithTimeout(ContentActionType actionType
         return ContentActionResult(false, "", "", "Failed to generate " + actionName + " content");
     }
 
-    LOG_VERBOSE("CONTENT_ACTION", "Successfully generated %s content (%d chars)",
-                actionName.c_str(), content.length());
 
     return ContentActionResult(true, actionName, content, "");
 }
@@ -139,7 +135,6 @@ bool queueContentForPrinting(const ContentActionResult &result)
     if (result.header.startsWith("MEMO"))
     {
         finalBody = processMemoPlaceholders(result.body);
-        LOG_VERBOSE("CONTENT_ACTION", "Expanded memo placeholders for: %s", result.header.c_str());
     }
 
     // Format content for local printing (header + optional body)
@@ -160,8 +155,6 @@ bool queueContentForPrinting(const ContentActionResult &result)
         currentMessage.shouldPrintLocally = true;
         xSemaphoreGive(currentMessageMutex);
 
-        LOG_VERBOSE("CONTENT_ACTION", "Content queued for local printing (%d chars)",
-                    formattedContent.length());
         return true;
     }
     else
