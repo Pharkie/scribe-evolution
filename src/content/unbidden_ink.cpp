@@ -61,8 +61,13 @@ bool isInWorkingHours()
         return false;
     }
 
-    // Get current time from ezTime
-    int currentHour = hour();
+    // Working hours are local time. Without a synced clock there is no valid hour.
+    maintainTimezone();
+    if (!isTimeSynced())
+    {
+        return false;
+    }
+    int currentHour = getLocalHour();
 
     // Check if current hour is within working hours
     return (currentHour >= currentSettings.startHour && currentHour < currentSettings.endHour);
@@ -87,32 +92,25 @@ void scheduleNextUnbiddenInk()
     // Random time within the ±20% range
     unsigned long randomOffset = random(minTime, maxTime);
 
-    // Check if the proposed time falls within working hours
-    // Get current hour and calculate proposed hour (approximate, doesn't handle day rollover perfectly)
-    int currentHour = hour();
-    unsigned long hoursFromNow = randomOffset / (60UL * 60UL * 1000UL);
-    int proposedHour = (currentHour + hoursFromNow) % 24;
-
-    // If proposed time is outside working hours, schedule for start of next working window
-    if (proposedHour < currentSettings.startHour || proposedHour >= currentSettings.endHour)
+    // Check the proposed time against the working hours, in local minutes of the day
+    if (isTimeSynced())
     {
-        // Calculate hours until start of working hours
-        int hoursUntilStart;
-        if (currentHour < currentSettings.startHour)
-        {
-            // Same day - wait until startHour
-            hoursUntilStart = currentSettings.startHour - currentHour;
-        }
-        else
-        {
-            // Next day - wait until tomorrow's startHour
-            hoursUntilStart = (24 - currentHour) + currentSettings.startHour;
-        }
+        const int minutesPerDay = 24 * 60;
+        int nowMinute = getLocalHour() * 60 + getLocalMinute();
+        int proposedMinute = (int)((nowMinute + randomOffset / 60000UL) % minutesPerDay);
+        int startMinute = currentSettings.startHour * 60;
+        int endMinute = currentSettings.endHour * 60;
 
-        // Convert to milliseconds and add small random jitter (0-60 seconds)
-        randomOffset = (unsigned long)hoursUntilStart * 60UL * 60UL * 1000UL + random(0, 60000);
+        // If proposed time is outside working hours, schedule for the start of the next window
+        if (proposedMinute < startMinute || proposedMinute >= endMinute)
+        {
+            int minutesUntilStart = (startMinute - nowMinute + minutesPerDay) % minutesPerDay;
 
-        LOG_VERBOSE("UNBIDDENINK", "Proposed time outside working hours - rescheduled for start of working window");
+            // Add small random jitter (0-60 seconds)
+            randomOffset = (unsigned long)minutesUntilStart * 60UL * 1000UL + random(0, 60000);
+
+            LOG_VERBOSE("UNBIDDENINK", "Proposed time outside working hours - rescheduled for start of working window");
+        }
     }
 
     nextUnbiddenInkTime = millis() + randomOffset;
@@ -144,10 +142,6 @@ void checkUnbiddenInk()
         }
 
         LOG_NOTICE("UNBIDDENINK", "Triggering Unbidden Ink message");
-        LOG_VERBOSE("UNBIDDENINK", "API endpoint: %s", chatgptApiEndpoint);
-        const RuntimeConfig &config = getRuntimeConfig();
-        LOG_VERBOSE("UNBIDDENINK", "Token configured: %s", config.chatgptApiToken.length() > 0 ? "yes" : "no");
-        LOG_VERBOSE("UNBIDDENINK", "Prompt: %s", currentSettings.prompt.c_str());
 
         // Feed watchdog before potentially long API call
         esp_task_wdt_reset();
@@ -166,7 +160,8 @@ void checkUnbiddenInk()
 
 String getUnbiddenInkPrompt()
 {
-    return currentSettings.prompt;
+    // Read live, so a prompt saved while the feature is disabled is not stale
+    return getRuntimeConfig().unbiddenInkPrompt;
 }
 
 // Get current settings for status display

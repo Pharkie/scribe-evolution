@@ -15,6 +15,19 @@ extern String deviceBootTime;
 Timezone localTZ;
 static bool timezoneConfigured = false;
 
+// Apply a zone name to localTZ. "UTC" and "GMT" need no network lookup.
+static bool applyTimezone(const String &zoneName)
+{
+    if (zoneName == "UTC" || zoneName == "GMT")
+    {
+        localTZ.setPosix(zoneName + "0");
+        return true;
+    }
+    return retryWithBackoff([&]() -> bool {
+        return localTZ.setLocation(zoneName);
+    }, 3, 1000); // 3 retries, 1s base delay
+}
+
 // === Time Utilities ===
 String getFormattedDateTime()
 {
@@ -72,7 +85,7 @@ String formatCustomDate(String customDate)
         time_t parsedTime = makeTime(0, 0, 0, day, month, year);
         if (parsedTime != 0) // makeTime returns 0 for invalid dates
         {
-            String formatted = dateTime(parsedTime, "D d M Y H:i");
+            String formatted = UTC.dateTime(parsedTime, "D d M Y H:i");
             // Parsed date successfully (from input)
             return formatted;
         }
@@ -83,7 +96,7 @@ String formatCustomDate(String customDate)
             parsedTime = makeTime(0, 0, 0, month, day, year);
             if (parsedTime != 0)
             {
-                String formatted = dateTime(parsedTime, "D d M Y H:i");
+                String formatted = UTC.dateTime(parsedTime, "D d M Y H:i");
                 // Parsed date successfully (US format)
                 return formatted;
             }
@@ -161,8 +174,13 @@ String formatRFC2822Date(const String &rfc2822Date)
     if (parsedTime <= 0)
         return "";
 
+    // The feed gives GMT. Show it in local time, like every other timestamp.
     // Format to match other quick actions: "Mon 16 Aug 23:00"
-    return dateTime(parsedTime, "D d M H:i");
+    if (timezoneConfigured)
+    {
+        return localTZ.dateTime(parsedTime, UTC_TIME, "D d M H:i");
+    }
+    return UTC.dateTime(parsedTime, "D d M H:i");
 }
 
 String getISOTimestamp()
@@ -246,15 +264,18 @@ void setupTime()
         bool cacheLoaded = localTZ.setCache(0);
 
         bool timezoneSet = false;
-        if (cacheLoaded) {
+        // The cache holds whatever zone was last looked up. Only trust it when it is
+        // the zone the owner has configured now.
+        if (cacheLoaded && localTZ.getOlson() == timezoneStr) {
             timezoneSet = true;
             timezoneConfigured = true;
             LOG_VERBOSE("time_utils", "Timezone configured: %s (from cache)", timezoneStr.c_str());
         } else {
-            // Use shared retry utility with exponential backoff
-            timezoneSet = retryWithBackoff([&]() -> bool {
-                return localTZ.setLocation(timezoneStr);
-            }, 3, 1000); // 3 retries, 1s base delay
+            if (cacheLoaded) {
+                LOG_NOTICE("time_utils", "Cached time zone '%s' differs from configured '%s', looking up again",
+                           localTZ.getOlson().c_str(), timezoneStr.c_str());
+            }
+            timezoneSet = applyTimezone(timezoneStr);
 
             if (timezoneSet) {
                 timezoneConfigured = true;
@@ -355,9 +376,7 @@ bool updateTimezone(const String &newTimezone)
     LOG_VERBOSE("time_utils", "Attempting to update timezone with cache refresh");
     
     // Try to set new timezone with cache support using shared retry utility
-    bool timezoneSet = retryWithBackoff([&]() -> bool {
-        return localTZ.setLocation(newTimezone);
-    }, 3, 1000); // 3 retries, 1s base delay
+    bool timezoneSet = applyTimezone(newTimezone);
     
     if (timezoneSet) {
         timezoneConfigured = true;
@@ -368,5 +387,60 @@ bool updateTimezone(const String &newTimezone)
         LOG_WARNING("time_utils", "Failed to update timezone to %s after retries", 
                    newTimezone.c_str());
         return false;
+    }
+}
+
+
+bool isTimeSynced()
+{
+    return timeStatus() == timeSet;
+}
+
+int getLocalHour()
+{
+    if (timezoneConfigured)
+    {
+        return localTZ.hour();
+    }
+    LOG_WARNING("time_utils", "Local time zone not set, using UTC hour");
+    return UTC.hour();
+}
+
+int getLocalMinute()
+{
+    if (timezoneConfigured)
+    {
+        return localTZ.minute();
+    }
+    return UTC.minute();
+}
+
+void maintainTimezone()
+{
+    static unsigned long lastTryMs = 0;
+    if (timezoneConfigured || timeStatus() != timeSet)
+    {
+        return;
+    }
+    if (lastTryMs != 0 && (millis() - lastTryMs) < 600000UL)
+    {
+        return;
+    }
+    lastTryMs = millis();
+    if (lastTryMs == 0)
+    {
+        lastTryMs = 1; // 0 means "never tried"
+    }
+
+    const RuntimeConfig &config = getRuntimeConfig();
+    String zone = config.timezone.length() > 0 ? config.timezone : String(defaultTimezone);
+    LOG_NOTICE("time_utils", "Clock synced after boot, setting time zone %s", zone.c_str());
+    if (applyTimezone(zone))
+    {
+        timezoneConfigured = true;
+    }
+    else
+    {
+        LOG_WARNING("time_utils", "Time zone %s still not set, will retry", zone.c_str());
     }
 }
