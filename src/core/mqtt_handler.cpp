@@ -8,7 +8,7 @@
 #include "printer_discovery.h"
 #include "ManagerLock.h"
 #include <content/memo_handler.h>
-#include <LittleFS.h>
+#include <esp_crt_bundle.h> // WiFiClientSecure's: arduino_esp_crt_bundle_attach
 #include <WiFi.h>
 #include <esp_task_wdt.h>
 
@@ -126,36 +126,6 @@ String MQTTManager::buildLocalPrintTopic()
 // CLIENT LIFECYCLE (mutex held by caller)
 // ============================================================================
 
-bool MQTTManager::loadCaCertificateInternal()
-{
-    if (caCertificate.length() > 0)
-    {
-        return true; // Loaded once and kept: esp-mqtt holds a pointer to it
-    }
-
-    File certFile = LittleFS.open("/resources/isrg-root-x1.pem", "r");
-    if (!certFile)
-    {
-        LOG_ERROR("MQTT", "Failed to open CA certificate file");
-        return false;
-    }
-    String certContent = certFile.readString();
-    certFile.close();
-
-    bool validCert = certContent.indexOf("-----BEGIN CERTIFICATE-----") != -1 &&
-                     certContent.indexOf("-----END CERTIFICATE-----") != -1 &&
-                     certContent.length() > 100;
-    if (!validCert)
-    {
-        LOG_ERROR("MQTT", "CA certificate file is missing or invalid");
-        return false;
-    }
-
-    caCertificate = certContent;
-    LOG_VERBOSE("MQTT", "CA certificate loaded (%d bytes)", caCertificate.length());
-    return true;
-}
-
 bool MQTTManager::startClientInternal()
 {
     if (client.load() != nullptr)
@@ -185,11 +155,6 @@ bool MQTTManager::startClientInternal()
         return false;
     }
 
-    if (!loadCaCertificateInternal())
-    {
-        return false;
-    }
-
     // Always TLS: credentials never go out in clear text, whatever the port.
     brokerUri = "mqtts://" + config.mqttServer + ":" + String(config.mqttPort);
     brokerUsername = config.mqttUsername;
@@ -213,7 +178,10 @@ bool MQTTManager::startClientInternal()
     cfg.lwt_qos = 0;
     cfg.lwt_retain = 1;
     cfg.keepalive = mqttKeepAliveSeconds;
-    cfg.cert_pem = caCertificate.c_str();
+    // Verify the broker against the same CA bundle as HTTPS (src/certs), set once
+    // by APIClient::begin() in setup(). Never call arduino_esp_crt_bundle_set()
+    // again: it frees the index a handshake in progress is reading.
+    cfg.crt_bundle_attach = arduino_esp_crt_bundle_attach;
     cfg.buffer_size = mqttBufferSize;
     cfg.out_buffer_size = mqttBufferSize;
     cfg.reconnect_timeout_ms = mqttAutoReconnectDelayMs;
@@ -889,17 +857,6 @@ bool MQTTManager::testConnection(const MQTTTestCredentials& testCreds, String& e
         return false;
     }
 
-    {
-        // Only for the CA certificate load; released before any waiting
-        ManagerLock lock(mutex, "MQTT-Test");
-        if (!lock.isLocked() || !loadCaCertificateInternal())
-        {
-            testInProgress = false;
-            errorMsg = "Failed to load the CA certificate (check logs)";
-            return false;
-        }
-    }
-
     LOG_NOTICE("MQTT", "TEST: Testing MQTT connection to %s:%d (TLS)", testCreds.server.c_str(), testCreds.port);
 
     MQTTTestContext *ctx = new MQTTTestContext();
@@ -914,7 +871,7 @@ bool MQTTManager::testConnection(const MQTTTestCredentials& testCreds, String& e
     cfg.username = testCreds.username.c_str(); // Copied by esp_mqtt_client_init
     cfg.password = testCreds.password.c_str();
     cfg.keepalive = 10;
-    cfg.cert_pem = caCertificate.c_str(); // Never freed once loaded
+    cfg.crt_bundle_attach = arduino_esp_crt_bundle_attach; // as in startClientInternal()
     cfg.buffer_size = mqttBufferSize;
     cfg.network_timeout_ms = mqttNetworkTimeoutMs;
     cfg.disable_auto_reconnect = true;

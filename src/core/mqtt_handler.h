@@ -111,7 +111,6 @@ private:
     };
 
     // Internal helpers (mutex held by caller)
-    bool loadCaCertificateInternal();
     bool startClientInternal();
     void detachClientInternal();
     void subscribeInternal(esp_mqtt_client_handle_t handle);
@@ -146,7 +145,6 @@ private:
     unsigned long lastStartAttempt = 0;
 
     // Owned copies of everything esp-mqtt is given (no pointers to temporaries)
-    String caCertificate;   // Loaded once, never freed: esp-mqtt keeps a pointer to it
     String brokerUri;
     String clientId;
     String brokerUsername;
