@@ -37,7 +37,6 @@ static const size_t mqttMinFreeBlockForTls = 32 * 1024;                        /
 static const int mqttMaxInboundPrintsPerMinute = 10;                           // Inbound prints accepted per minute, the rest are dropped
 static const uint32_t mqttLoopLockTimeoutMs = 50;                              // loop() skips an MQTT pass rather than wait longer for the lock
 static const uint32_t mqttCallerLockTimeoutMs = 100;                           // start/stop (setup, settings save) give up on the lock after this
-static const int mqttPrinterNameMaxLength = 32;                                // Longest printer name used in a print topic
 
 // Unbidden Ink prompt presets (autoprompts) - optimized for thermal printer output
 static const char *unbiddenInkPromptCreative =

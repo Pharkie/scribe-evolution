@@ -66,6 +66,10 @@ bool MQTTManager::isValidServerName(const String& server)
     return true;
 }
 
+// The printer name is the owner (at most cfgMaxOwnerLength), plus the "-N" that
+// mDNS adds after a clash. network.cpp looks for N = 2..9, so 2 more characters.
+static const int mqttPrinterNameMaxLength = cfgMaxOwnerLength + 2;
+
 String MQTTManager::buildLocalPrintTopic()
 {
     String name = getLocalPrinterName().c_str();
