@@ -268,7 +268,7 @@ bool ConfigManager::loadNVSConfigInternal()
         g_runtimeConfig.buttonShortMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "short_mq").c_str(), defaultButtonActions[i].shortMqttTopic, 128);
         g_runtimeConfig.buttonLongMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "long_mq").c_str(), defaultButtonActions[i].longMqttTopic, 128);
 
-        // Load LED effect configuration with defaults from ButtonConfig struct
+        // LED effects, with defaults from defaultButtonActions
         g_runtimeConfig.buttonShortLedEffects[i] = getNVSString(prefs, (buttonPrefix + "short_led").c_str(), defaultButtonActions[i].shortLedEffect, 20);
         g_runtimeConfig.buttonLongLedEffects[i] = getNVSString(prefs, (buttonPrefix + "long_led").c_str(), defaultButtonActions[i].longLedEffect, 20);
     }
@@ -353,7 +353,7 @@ void ConfigManager::loadDefaultConfigInternal()
         g_runtimeConfig.buttonLongActions[i] = defaultButtonActions[i].longAction;
         g_runtimeConfig.buttonLongMqttTopics[i] = defaultButtonActions[i].longMqttTopic;
 
-        // Load default LED effect configuration from ButtonConfig struct
+        // LED effects from defaultButtonActions
         g_runtimeConfig.buttonShortLedEffects[i] = defaultButtonActions[i].shortLedEffect;
         g_runtimeConfig.buttonLongLedEffects[i] = defaultButtonActions[i].longLedEffect;
     }
