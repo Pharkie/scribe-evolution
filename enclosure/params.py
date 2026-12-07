@@ -197,9 +197,11 @@ LED_BAND_Z = (10.5, 16.0)         # [decision] the U channel's floor, and the mo
                                   # strip may reach: above the board's edge (whose
                                   # 45 degree shelf it needs), below the switches
 LED_LIP = 2.0                     # [decision, 1.5-3] the channel's inner lip, tall
-LED_PORT_SECTOR = 60.0            # [decision] no channel within this of -y: the
-                                  # board reaches the wall there, and USB-C, the
-                                  # barrel jack and the rocker go through it
+LED_PORT_SECTOR = 60.0            # [decision] no channel within this of -y on the
+                                  # left (-x): the board reaches the wall there, and
+                                  # USB-C and the barrel jack go through it
+LED_ROCKER_GAP = 1.5              # [decision, 1-3] on the right (+x) the channel stops
+                                  # this far (along the wall) short of the rocker's pad
 
 # --- the PCB RevA ------------------------------------------------------------
 PCB_R = 40.0                      # [KiCad] Edge.Cuts arc, centre (141.2, 93.0)
@@ -226,12 +228,43 @@ PCB_PARTS = {                     # name: (x, y, w, d, h above top) [KiCad] plac
     "U5_esp32s3": (0.0, 29.95, 15.4, 20.5, 2.4),
 }
 PCB_UNDER_MAX = 2.4               # [Fusion] THT pins reach 2.4 below the board (header, JSTs)
-BOSS_H = 4.0                      # [decision, 4-5] clears the pins (1.6); was 5,
-                                  # lowered so the barrel jack clears the switch plate
+# Where they are (stage 6): each connector's through-hole pads, as the box of
+# their centres and the largest pad's half-size, board frame. [KiCad] RevA,
+# Production files 11Oct25 (U7 and U8's thermal vias left out: nothing pokes out)
+PCB_PIN_FIELDS = {                # name: (x0, y0, x1, y1, r)
+    "J1": (0.97, -37.13, 9.63, -32.93, 1.15),
+    "J2": (-5.45, -19.78, -2.95, -19.78, 1.00),
+    "J3": (-13.25, 5.72, -10.75, 5.72, 1.00),
+    "J4": (-4.65, 5.72, -2.15, 5.72, 1.00),
+    "J5": (3.95, 5.72, 6.45, 5.72, 1.00),
+    "J6": (12.55, 5.72, 15.05, 5.72, 1.00),
+    "J7": (-10.20, -2.50, -5.20, -2.50, 0.97),
+    "J8": (0.55, -1.85, 8.55, -1.85, 0.88),
+    "J9": (14.25, -3.70, 16.75, -3.70, 1.00),
+    "J10": (-9.34, 13.80, 8.44, 16.34, 1.00),
+    "J11": (-11.20, -22.02, -11.20, -19.47, 0.85),
+    "J12": (-8.91, -32.25, -4.21, -26.25, 1.75),
+    "J13": (6.28, -25.00, 8.81, -25.00, 0.85),
+}
+LID_RELIEF_MARGIN = 1.0           # [decision, 0.5-1.5] the lid's relief past each pin field
+BOSS_H = 3.35                     # [decision, Adam 2026-12-07: rocker option R1, 3.3-4]
+                                  # was 4.0 (and 5 before that, lowered so the barrel jack
+                                  # clears the switch plate). With LID_FLOOR the board is
+                                  # 1.15 lower, so the rocker fits under key 4 (ROCKER_X)
+LID_RELIEF = 0.6                  # [decision, 0.5-0.8] the lid's floor recessed under the
+                                  # board, so the pins clear it by PIN_CLEAR
 BOSS_D = 7.0                      # [decision, 6-8]
-SCREW = "M3 x 8 pan head into a heat-set insert M3 x 4 (OD 4.5)"  # [decision]
+SCREW = "M3 x 6 pan head into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] was M3 x 8,
+                                  # which would poke 1.05 out of the lid's underside now
+SCREW_L = 6.0                     # [decision, 5-6] the board screws' length under the head
+INSERT_L = 4.0                    # [standard] the M3 x 4 insert's length
 INSERT_HOLE_D = 4.0               # [decision, 3.9-4.2] for an M3x4x4.5 insert
-LID_FLOOR = 2.5                   # [decision, 2-3]
+INSERT_ROOM = 0.75                # [decision, 0.5-1.0] the insert's hole deeper than the
+                                  # insert, for the plastic it pushes down and the screw's tip
+LID_FLOOR = 2.0                   # [decision, Adam 2026-12-07: rocker option R1, 2-3] was 2.5
+LID_SKIN = 0.6                    # [decision, 0.6-1.0] least floor under an insert's hole
+                                  # (three layers)
+PIN_CLEAR = 1.5                   # [decision, 1.2-2] the board's pins to the lid
 
 # --- cable and strip up the stem --------------------------------------------
 # J8 (PH 5-pin) + J9 (XH 2-pin) go to the printer; J7 (XH 3-pin) to the LEDs
@@ -308,7 +341,12 @@ ROCKER_PAD_MARGIN = 1.5           # [decision, 1-2] the flat pad past the bezel,
 ROCKER_CLIP_ROOM = 1.5            # [guess, 1-2.5] the thinned panel past the body, each
                                   # side, for the clips that stand out beyond it
 ROCKER_BEZEL_T = 3.0              # [guess, 2-4] the bezel and paddle, proud of the pad
-ROCKER_X = 22.0                   # [decision] on the back wall, beside the USB-C
+ROCKER_X = 40.5                   # [decision, Adam 2026-12-07: rocker option R1, 40.25-41]
+                                  # the back right corner, beside key 4's switch pins; at x 22
+                                  # (stages 4, 5) its body ran into key 4's switch. Stage 5's
+                                  # 40 was with the switches at r 35.75: at r 34 the body
+                                  # comes 0.38 from key 4's switch pins there, and 0.53 (its
+                                  # housing's underside) from x 40.25 on
 ROCKER_CLEAR = 0.5                # [decision, 0.3-1.0] least gap from the rocker's body to
                                   # the board, its parts, the keys' switches and stabilisers
                                   # and the plate; also its height over the board

@@ -147,9 +147,27 @@ def ref_pcb():
     for n, (x, y, w, d, h) in P.PCB_PARTS.items():
         bx, by = pcb_xy(x, y)
         parts.append(named(Box(w, d, h).moved(Pos(bx, by, BOARD_TOP + h / 2)), f"PCB RevA {n}", "comp"))
-    parts.append(named(Box(w := 9.0, 4.0, P.PCB_UNDER_MAX).moved(Pos(0, -8, BOARD_Z - P.PCB_UNDER_MAX / 2)),
-                       "PCB RevA pins under", "comp"))
+    for n, f in P.PCB_PIN_FIELDS.items():
+        parts.append(named(pin_field(f, 0.0, BOARD_Z - P.PCB_UNDER_MAX, P.PCB_UNDER_MAX), f"PCB RevA pins {n}", "comp"))
     return parts
+
+
+def pin_field(f, grow, z0, h):
+    """A connector's pins under the board (PCB_PIN_FIELDS), as the rounded box
+    round its pads, grown by grow, from z0 up h. World frame."""
+    x0, y0, x1, y1, r = f
+    r += grow
+    (x0, y0), (x1, y1) = pcb_xy(x0, y0), pcb_xy(x1, y1)
+    s = Box(x1 - x0 + 2 * r, y1 - y0, h) if y1 > y0 else None
+    if x1 > x0:
+        b = Box(x1 - x0, y1 - y0 + 2 * r, h)
+        s = b if s is None else s + b
+    s = s.moved(Pos((x0 + x1) / 2, (y0 + y1) / 2, z0 + h / 2)) if s is not None else None
+    for x in {x0, x1}:
+        for y in {y0, y1}:
+            c = Cylinder(r, h).moved(Pos(x, y, z0 + h / 2))
+            s = c if s is None else s + c
+    return s
 
 
 def head_box():
@@ -169,12 +187,44 @@ def ref_printer():
 
 
 # ---------------------------------------------------------------- the base
+def led_sector_right():
+    """Where the LED channel stops on the rocker's side (+x), in degrees from
+    -y: LED_ROCKER_GAP along the wall past the rocker's pad, from its face to
+    8 behind it (stage 6: the rocker moved to the back right corner)."""
+    pw = rocker_pad_wh()[0]
+    f = rocker_frame()
+    worst = P.LED_PORT_SECTOR
+    for depth in (0.0, -4.0, -8.0):
+        for along in (-1, 1):
+            p = (f * Location((along * (pw / 2 + P.LED_ROCKER_GAP), 0, depth))).position
+            worst = max(worst, math.degrees(math.atan2(p.X, -p.Y)))
+    return worst
+
+
 def port_sector(z0=-5, z1=40):
-    """The wedge within LED_PORT_SECTOR of -y, where the wall stays thin."""
-    a = math.radians(P.LED_PORT_SECTOR)
+    """The wedge with no LED channel, where the wall stays thin: within
+    LED_PORT_SECTOR of -y on the left (-x, USB-C and the barrel jack), and to
+    led_sector_right() on the right (the rocker)."""
+    a, ar = math.radians(P.LED_PORT_SECTOR), math.radians(led_sector_right())
     R = 80
-    pts = [(0, 0), (R * math.sin(a), -R * math.cos(a)), (0, -R), (-R * math.sin(a), -R * math.cos(a))]
+    pts = [(0, 0), (R * math.sin(ar), -R * math.cos(ar)), (0, -R), (-R * math.sin(a), -R * math.cos(a))]
     return extrude(Plane.XY.offset(z0) * make_face(Polyline(*pts, close=True)), z1 - z0)
+
+
+def led_channel_length():
+    """The strip's length round the channel, along the LEDs' face (the
+    channel's outer side) at the strip's middle height, outside port_sector()."""
+    z = P.LED_BAND_Z[0] + P.LED_STRIP_W / 2
+    a, b = ell_ab(z)
+    w = WALL + 0.2
+    t0, t1 = led_sector_right(), 360.0 - P.LED_PORT_SECTOR
+    n = 2000
+    pts = []
+    for i in range(n + 1):
+        phi = math.radians(t0 + (t1 - t0) * i / n - 90.0)
+        r = ell_r((a, b), phi) - w
+        pts.append((r * math.cos(phi), r * math.sin(phi)))
+    return sum(math.dist(p, q) for p, q in zip(pts, pts[1:]))
 
 
 def led_band():
@@ -380,7 +430,8 @@ def base_shell():
     # the sections above the lid (stage 4: was >= 2.0, which put z 2.05 after
     # LID_FLOOR 2.5, so the loft folded back on itself at the foot and the
     # base was not a closed solid; found writing its print file)
-    zs = [r[0] for r in P.BASE_ELLIPSES if r[0] > P.LID_FLOOR]
+    # (stage 6: and 0.5 clear of it, or LID_FLOOR 2.0 puts a section 0.05 under z 2.05's)
+    zs = [r[0] for r in P.BASE_ELLIPSES if r[0] > P.LID_FLOOR + 0.5]
     outer = ell_loft([P.LID_FLOOR] + zs, 0.0)
     inner = ell_loft([P.LID_FLOOR - 1] + zs[:-1] + [P.BASE_H + 1], WALL)
     shell = outer - inner
@@ -398,7 +449,7 @@ def base():
     shell = cached("base", base_shell, (ell_ab, ell_loft, led_band, port_sector, corbels, corbel_xy,
                                         wall_cuts, rocker_z, pcb_xy, collar, collar_rs, rocker_frame,
                                         rocker_box, rocker_prism, rocker_pad_wh, rocker_pad, rocker_cuts,
-                                        outside_r, wall_zs, plate_cavity))
+                                        outside_r, wall_zs, plate_cavity, led_sector_right))
     return [named(shell, "Base shell", "white")]
 
 
@@ -730,13 +781,33 @@ def lid():
     lip_z1 = 4.5
     lip = ell_loft([P.LID_FLOOR, lip_z1], WALL + P.FIT) - ell_loft([P.LID_FLOOR - 1, lip_z1 + 1], WALL + P.FIT + 2.0)
     plate_ = outer + lip
+    bosses = None
     for n, (hx, hy) in P.PCB_HOLES.items():
         x, y = pcb_xy(hx, hy)
         boss = Cylinder(P.BOSS_D / 2, P.BOSS_H).moved(Pos(x, y, P.LID_FLOOR + P.BOSS_H / 2))
         boss += Cone(P.BOSS_D / 2 + 1.5, P.BOSS_D / 2, 1.5).moved(Pos(x, y, P.LID_FLOOR + 0.75))
-        boss -= Cylinder(P.INSERT_HOLE_D / 2, P.BOSS_H).moved(Pos(x, y, P.LID_FLOOR + P.BOSS_H / 2 + 0.5))
         plate_ += boss
+        b = Cylinder(P.BOSS_D / 2, 10).moved(Pos(x, y, 5))
+        bosses = b if bosses is None else bosses + b
+    # stage 6: the board sits 1.15 lower (rocker option R1), so the floor is
+    # let down LID_RELIEF under each connector's pins, and the bosses' 45
+    # degree feet cut back where pins come near (J1's legs, 4.8 from H4)
+    for f in P.PCB_PIN_FIELDS.values():
+        plate_ -= pin_field(f, P.LID_RELIEF_MARGIN, P.LID_FLOOR - P.LID_RELIEF, P.LID_RELIEF + 1.6) - bosses
+    # the inserts' holes: the insert and INSERT_ROOM below it, LID_SKIN of floor under
+    for hx, hy in P.PCB_HOLES.values():
+        x, y = pcb_xy(hx, hy)
+        d = insert_hole_depth()
+        plate_ -= Cylinder(P.INSERT_HOLE_D / 2, d + 1).moved(Pos(x, y, BOARD_Z - d + (d + 1) / 2))
     return [named(plate_, "Lid with PCB bosses", "white")]
+
+
+def LID_FLOOR_PLAIN_GAP():
+    return BOARD_Z - P.PCB_UNDER_MAX - P.LID_FLOOR
+
+
+def insert_hole_depth():
+    return P.INSERT_L + P.INSERT_ROOM
 
 
 # ---------------------------------------------------------------- checks
@@ -764,8 +835,26 @@ def checks(fast=False):
         fails.append(f"rim stops the cap at {P.REST_GAP} before a late switch actuates ({sum(P.MX_ACTUATION)} + 0.3)")
     if BOARD_TOP + 10.8 > PLATE_BOT - 0.5:
         fails.append(f"barrel jack top {BOARD_TOP + 10.8:.2f} within 0.5 of the plate's underside {PLATE_BOT:.2f}")
-    if P.BOSS_H - P.PCB_UNDER_MAX < 1.5:
-        fails.append("board pins clear the lid by less than 1.5")
+    # the board's pins clear the lid by PIN_CLEAR, under every connector (stage
+    # 6: the board is 1.15 lower, and the old check knew no pins' places)
+    ld = lid()[0]
+    notes.append(f"board pins to the lid: {BOARD_Z - P.PCB_UNDER_MAX - (P.LID_FLOOR - P.LID_RELIEF):.2f} "
+                 f"over the relief, {LID_FLOOR_PLAIN_GAP():.2f} where the floor is not let down")
+    for n, f in P.PCB_PIN_FIELDS.items():
+        col = pin_field(f, 0.0, BOARD_Z - P.PCB_UNDER_MAX - P.PIN_CLEAR, P.PIN_CLEAR + P.PCB_UNDER_MAX)
+        if vol(col & ld) > 0.001:
+            fails.append(f"pins: {n}'s pins come within {P.PIN_CLEAR} of the lid ({vol(col & ld):.2f} mm3)")
+    # the inserts' holes and the board screws
+    d = insert_hole_depth()
+    below = P.SCREW_L - P.PCB_T
+    notes.append(f"board screws M3 x {P.SCREW_L:g}: {below:.2f} below the board, {min(below, P.INSERT_L):.2f} in the "
+                 f"insert; insert hole {d:.2f} deep, {BOARD_Z - d:.2f} of floor under it")
+    if BOARD_Z - d < P.LID_SKIN - 1e-6:
+        fails.append(f"insert hole: {BOARD_Z - d:.2f} of floor under it, need {P.LID_SKIN}")
+    if below > d - 0.2:
+        fails.append(f"insert hole: an M3 x {P.SCREW_L:g} reaches {below:.2f} below the board, the hole is {d:.2f} deep")
+    if min(below, P.INSERT_L) < 3.0:
+        fails.append(f"board screws: M3 x {P.SCREW_L:g} takes only {min(below, P.INSERT_L):.2f} of the insert's thread")
     # the cap is thick enough over each socket and the pocket
     o = P.STAB_OFFSET_2U
     for x in (0, o):
@@ -792,6 +881,9 @@ def checks(fast=False):
     notes.append(f"thinnest cap roof: over the pocket's outer corner (r {r_po:.1f}) {roof:.2f}")
     if roof < P.CAP_ROOF:
         fails.append(f"cap roof over the pocket's outer corner is {roof:.2f}, need {P.CAP_ROOF}")
+    notes.append(f"LED channel: from {led_sector_right():.1f} degrees right of the back round the front to "
+                 f"{P.LED_PORT_SECTOR:g} left of it, {led_channel_length():.0f} long along the LEDs "
+                 f"({int(led_channel_length() // 6.25)} LEDs at 160 a metre)")
     for what, ok, note in bore_passes():
         notes.append(note)
         if not ok:
@@ -924,7 +1016,16 @@ def deviations():
     o = rocker_frame().position
     ra = math.degrees(math.atan2(o.Y, o.X)) % 360
     zs = [3 + 2 * i for i in range(11)]
-    out["base flank"] = deviation(b, lb, zs, [a for a in range(0, 360, 20) if abs((a - ra + 180) % 360 - 180) > 15])
+    # nor through USB-C's and the barrel jack's openings, which move with the
+    # board (stage 6: 1.15 lower, so a ray at z 19 met our wall where the
+    # original has its barrel jack's hole, and read 9.7)
+    ports = [(pcb_xy(5.3, 0)[0], P.USB_CUT[0]), (pcb_xy(-8.9, 0)[0], P.BARREL_CUT[0])]
+
+    def by_a_port(a):
+        x, y = 50 * math.cos(math.radians(a)), 50 * math.sin(math.radians(a))
+        return y < 0 and any(abs(x - xc) < w / 2 + 3 for xc, w in ports)
+    out["base flank"] = deviation(b, lb, zs, [a for a in range(0, 360, 20)
+                                              if abs((a - ra + 180) % 360 - 180) > 15 and not by_a_port(a)])
     out["the rocker's pad (by design)"] = deviation(b, lb, zs, [round(ra)])
     out["base top, the collar's shelf (by design)"] = deviation(b, lb, [23.5, 24.0, 24.5, 24.9], range(0, 360, 20))
     bt = trimesh.load(D / "3D models/Fusion export/Buttons.3mf").geometry["Button top right"]
@@ -1033,8 +1134,6 @@ def write_prints(folder=OUT):
 # OPEN with its reason instead of stopping the build. Take a key out once he
 # has chosen, so the check gates again.
 OPEN = {
-    "rocker clash": "no place on the back wall fits the measured rocker under the keys: the board's top "
-                    "to the switches' undersides is 8.18, the body 8.3. Adam to choose",
 }
 
 
