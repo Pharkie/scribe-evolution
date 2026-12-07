@@ -36,8 +36,8 @@ void StatusLed::begin()
         }
     }
 
-    // Registers with FastLED and creates the LED output lock; the status
-    // LED always shows at full brightness, whatever the strip's
+    // Creates the LED output lock and starts the status LED's RMT channel;
+    // the status LED always shows at full brightness, whatever the strip's
     if (!ledOutputBeginStatus(led))
     {
         return;

@@ -21,7 +21,7 @@ class EffectRegistry;
  * - Public methods acquire mutex using ManagerLock (RAII)
  * - Internal methods assume mutex is already held by caller
  * - Prevents concurrent access from Core 0 (main loop) and Core 1 (web handlers)
- * - FastLED is NOT thread-safe - this wrapper protects against race conditions
+ * - The pixel array and effects are not thread-safe; this wrapper protects them
  */
 class LedEffects
 {
@@ -44,7 +44,7 @@ public:
      * @brief Reinitialize LED strip with new configuration
      * Used when LED settings are changed at runtime. Brightness and effect
      * settings apply at once; a new pin or LED count applies after a reboot
-     * (FastLED never grows the strip's RMT buffer), and returns false.
+     * (LedOutput never grows the strip's RMT buffer), and returns false.
      * @param pin GPIO pin for LED strip data
      * @param count Number of LEDs in the strip
      * @param brightness LED brightness (0-255)

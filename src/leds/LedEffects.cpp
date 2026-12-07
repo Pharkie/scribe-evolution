@@ -10,7 +10,7 @@
 #include <utils/color_utils.h>
 #include <utils/heap_utils.h>
 
-// The strip's pixels. FastLED is registered for the configured count only
+// The strip's pixels. LedOutput is set up for the configured count only
 // (its RMT buffer, ledRmtBytesPerLed each, is the cost that matters); the
 // array is sized for the most the settings allow.
 #define MAX_LEDS 300
@@ -111,7 +111,7 @@ bool LedEffects::begin()
     }
 
     // Power the strip, let the rail settle, then clear whatever the LEDs
-    // latched at power-up. The first frame allocates FastLED's RMT buffer.
+    // latched at power-up.
     digitalWrite(BOARD_EFUSE_LED_PIN, HIGH);
     delay(ledEfuseSettleMs);
     {
@@ -191,8 +191,8 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
 
     if (leds != nullptr)
     {
-        // Registered already: FastLED sized the RMT buffer for this pin and
-        // count at the first frame and never grows it
+        // Registered already: LedOutput sized the RMT buffer for this pin
+        // and count and never grows it
         if (pin != ledPin || count != ledCount)
         {
             LOG_WARNING("LEDS", "strip change to %d LEDs on GPIO %d applies after a reboot (now %d on GPIO %d)",
@@ -202,7 +202,7 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
     }
     else
     {
-        // The RMT buffer is one block, allocated at the first frame
+        // The RMT buffer is one block, allocated by ledOutputBeginStrip()
         const size_t rmtBufferBytes = (size_t)count * ledRmtBytesPerLed;
         const size_t safetyMargin = 10240; // 10KB for effects + HTTP
 

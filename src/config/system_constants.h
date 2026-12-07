@@ -185,11 +185,13 @@ static const int ledStripMaxCurrentMa = 1500;
 static const int ledChannelFullCurrentMa = 20; // One WS2812 colour channel at 255 (white = 60 mA); lower it once measured
 static const int ledIdleCurrentMa = 1;         // One WS2812 showing black still draws this
 static const unsigned long ledPowerLimitLogIntervalMs = ScribeTime::Minutes(1); // At most one "power limit" line this often
-// The built-in RMT driver keeps a 4-byte item per bit, 24 bits per LED, in
-// one block allocated at the strip's first frame (plus 128 bytes). FastLED's
-// own controller would allocate 4 times this; LedOutput's StripController
-// does not
+// LedOutput keeps the strip's frame as RMT items, 4 bytes per bit, 24 bits
+// per LED, in one block allocated when the strip is registered (plus 4 bytes)
 static const int ledRmtBytesPerLed = 96;
+// A frame takes ~9 ms at 300 LEDs. A flash write holds off the RMT interrupt
+// for up to a sector erase (400 ms at worst), so only a stuck channel takes
+// longer; LedOutput then restarts it
+static const unsigned long ledRmtDoneTimeoutMs = 500;
 static const unsigned long ledEfuseOffMs = 100;   // powerCycle(): EN low this long; also clears a latched TPS259230
 static const unsigned long ledEfuseSettleMs = 20; // powerCycle(): after EN high, before the first frame
 
