@@ -1,12 +1,4 @@
-/**
- * @file content_handlers.h
- * @brief Content generation request handlers (riddle, joke, quote, etc.)
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef CONTENT_HANDLERS_H
 #define CONTENT_HANDLERS_H
 
@@ -17,10 +9,6 @@
 
 // External variable reference
 extern Message currentMessage;
-
-// ========================================
-// CONTENT GENERATION HANDLERS
-// ========================================
 
 /**
  * @brief Handle riddle content generation request
@@ -63,32 +51,12 @@ void handleUnbiddenInk(AsyncWebServerRequest* request);
  */
 bool generateAndQueueUnbiddenInk();
 
-// ========================================
-// INTERNAL CONTENT GENERATION FUNCTIONS
-// ========================================
-// These functions are for internal calls (hardware buttons, timers, etc.)
-// They don't require request parameters and directly queue content for printing
-
-bool generateAndQueueRiddle();
-bool generateAndQueueJoke();
-bool generateAndQueueQuote();
-bool generateAndQueueQuiz();
-bool generateAndQueueNews();
-
 /**
  * @brief Generate memo content without queuing
  * @param memoId The memo ID (1-4) to generate content for
  * @return The expanded memo content or empty string if failed
  */
 String generateMemoContent(int memoId);
-
-/**
- * @brief Generate and queue memo content for internal calls (hardware buttons)
- * @param memoId The memo ID (1-4) to generate and queue
- * @return true if content was generated and queued successfully
- */
-bool generateAndQueueMemo(int memoId);
-
 
 /**
  * @brief Handle user message content generation (adds MESSAGE prefix)
@@ -108,12 +76,5 @@ void handleContent(AsyncWebServerRequest* request);
  *          Content should already have action headers (MESSAGE, JOKE, etc.)
  */
 void handlePrintLocal(AsyncWebServerRequest* request);
-
-// ========================================
-// ========================================
-// UTILITY FUNCTIONS
-// ========================================
-
-
 
 #endif // CONTENT_HANDLERS_H

@@ -1,23 +1,4 @@
-/**
- * @file unbidden_ink.cpp
- * @brief Implementation of Unbidden Ink feature for automated AI-generated content
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file is part of the Scribe ESP32-C3 Thermal Printer project.
- *
- * This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
- * International License. To view a copy of this license, visit
- * http://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to
- * Creative Commons, PO Box 1866, Mountain View, CA 94042, USA.
- *
- * Commercial use is prohibited without explicit written permission from the author.
- * For commercial licensing inquiries, please contact Adam Knowles.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "unbidden_ink.h"
 #include <config/config.h>
 #include <core/config_loader.h>
@@ -108,15 +89,11 @@ void scheduleNextUnbiddenInk()
 
             // Add small random jitter (0-60 seconds)
             randomOffset = (unsigned long)minutesUntilStart * 60UL * 1000UL + random(0, 60000);
-
-            LOG_VERBOSE("UNBIDDENINK", "Proposed time outside working hours - rescheduled for start of working window");
         }
     }
 
     nextUnbiddenInkTime = millis() + randomOffset;
-
-    LOG_VERBOSE("UNBIDDENINK", "Next Unbidden Ink message scheduled in %lu minutes (target: %d mins ±20%%)",
-                randomOffset / (60 * 1000), currentSettings.frequencyMinutes);
+    LOG_NOTICE("UNBIDDENINK", "next message in %lu min", randomOffset / 60000UL);
 }
 
 void checkUnbiddenInk()
@@ -134,21 +111,20 @@ void checkUnbiddenInk()
         // Check if we're within working hours
         if (!isInWorkingHours())
         {
-            LOG_NOTICE("UNBIDDENINK", "Scheduled execution skipped - outside working hours (%02d:00-%02d:00)",
+            LOG_NOTICE("UNBIDDENINK", "skipped: outside working hours %02d:00-%02d:00",
                        currentSettings.startHour, currentSettings.endHour);
-            LOG_NOTICE("UNBIDDENINK", "Will reschedule for next attempt");
             scheduleNextUnbiddenInk();
             return;
         }
 
-        LOG_NOTICE("UNBIDDENINK", "Triggering Unbidden Ink message");
-
         // Feed watchdog before potentially long API call
         esp_task_wdt_reset();
 
-        // Call generateAndQueueUnbiddenInk to generate and print content
-        generateAndQueueUnbiddenInk();
-        LOG_NOTICE("UNBIDDENINK", "Unbidden Ink content requested");
+        // On failure the content action logs why
+        if (generateAndQueueUnbiddenInk())
+        {
+            LOG_NOTICE("UNBIDDENINK", "message queued to print");
+        }
 
         // Feed watchdog after API call
         esp_task_wdt_reset();
@@ -164,20 +140,10 @@ String getUnbiddenInkPrompt()
     return getRuntimeConfig().unbiddenInkPrompt;
 }
 
-// Get current settings for status display
-UnbiddenInkSettings getCurrentUnbiddenInkSettings()
-{
-    return currentSettings;
-}
-
 unsigned long getNextUnbiddenInkTime()
 {
     return nextUnbiddenInkTime;
 }
-
-// ========================================
-// UNBIDDEN INK MANAGER FUNCTIONS
-// ========================================
 
 void startUnbiddenInk(bool immediate)
 {
@@ -186,53 +152,43 @@ void startUnbiddenInk(bool immediate)
 
     if (!currentSettings.enabled)
     {
-        LOG_VERBOSE("UNBIDDENINK", "Unbidden Ink: disabled in config");
         return;
     }
 
-    LOG_VERBOSE("UNBIDDENINK", "Starting Unbidden Ink (immediate=%s)", immediate ? "true" : "false");
-    
     // Schedule the first/next print
     if (immediate)
     {
         // Schedule very soon (within 1-2 minutes) for immediate feedback
         unsigned long shortDelay = random(60000, 120000); // 1-2 minutes
         nextUnbiddenInkTime = millis() + shortDelay;
-        LOG_NOTICE("UNBIDDENINK", "Unbidden Ink enabled - first message scheduled in %lu seconds", shortDelay / 1000);
+        LOG_NOTICE("UNBIDDENINK", "started, first message in %lu s", shortDelay / 1000);
     }
     else
     {
         // Schedule normally
         scheduleNextUnbiddenInk();
     }
-    
-    LOG_VERBOSE("UNBIDDENINK", "Unbidden Ink feature enabled - Working hours: %02d:00-%02d:00, Frequency: %d minutes",
-                currentSettings.startHour, currentSettings.endHour, currentSettings.frequencyMinutes);
 }
 
 void stopUnbiddenInk()
 {
-    LOG_NOTICE("UNBIDDENINK", "Stopping Unbidden Ink");
-    
     // Clear the schedule
     nextUnbiddenInkTime = 0;
-    
+
     // Update settings to reflect disabled state
     currentSettings.enabled = false;
-    
-    LOG_VERBOSE("UNBIDDENINK", "Unbidden Ink stopped and schedule cleared");
+
+    LOG_NOTICE("UNBIDDENINK", "stopped");
 }
 
 void restartUnbiddenInk()
 {
-    LOG_NOTICE("UNBIDDENINK", "Restarting Unbidden Ink with updated settings");
-    
     // Stop current scheduling
     stopUnbiddenInk();
-    
+
     // Brief delay for clean state transition
     delay(10);
-    
+
     // Start with new settings
     startUnbiddenInk(true); // Immediate scheduling for quick feedback
 }
