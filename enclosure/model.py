@@ -237,6 +237,38 @@ def rocker_z():
     return (BOARD_TOP + 0.5 + PLATE_BOT - 0.5) / 2
 
 
+def collar_rs():
+    """The collar's inside and outside radius, and its top."""
+    r_i = P.BTN_R_OUT + P.COLLAR_CLEAR
+    return r_i, r_i + P.COLLAR_T, CAP_U + P.COLLAR_ABOVE
+
+
+def collar():
+    """The lip on the base's rim (Adam: "Collar on the base"): round, COLLAR_CLEAR
+    outside the caps' outer edge, up to COLLAR_ABOVE over the cap's underside at
+    rest, so the travel gap and the switches under it don't show. Under the rim
+    it steps back in to the original flank at 45 degrees, so the base still
+    prints bottom down; that shelf is all the outline departs from the original.
+    Its inner part sits inside the wall (r_w), so it only adds."""
+    r_i, r_o, top = collar_rs()
+    r_w = P.BASE_ELLIPSES[-1][1] - WALL + 1.5
+    pts = [(r_w, RIM_Z - (r_o - r_w)), (r_o, RIM_Z), (r_o, top), (r_i, top), (r_i, RIM_Z), (r_w, RIM_Z)]
+    return revolve(make_face(Polyline(*[(r, 0, z) for r, z in pts], close=True)), Axis.Z, 360)
+
+
+def collar_meets_flank():
+    """Where the collar's 45 degree shelf meets the original flank, (z, z) along
+    x and y: below them the outline is the original's."""
+    r_o = collar_rs()[1]
+    out = []
+    for i in (0, 1):
+        z = RIM_Z
+        while z > 0 and r_o - (RIM_Z - z) > ell_ab(z)[i]:
+            z -= 0.01
+        out.append(z)
+    return out
+
+
 def base_shell():
     zs = [r[0] for r in P.BASE_ELLIPSES if r[0] >= 2.0]
     outer = ell_loft([P.LID_FLOOR] + zs, 0.0)
@@ -244,13 +276,14 @@ def base_shell():
     shell = outer - inner
     shell += led_band()
     shell += corbels()
+    shell += collar()
     shell -= wall_cuts()
     return shell
 
 
 def base():
     shell = cached("base", base_shell, (ell_ab, ell_loft, led_band, port_sector, corbels, corbel_xy,
-                                        wall_cuts, rocker_z, pcb_xy))
+                                        wall_cuts, rocker_z, pcb_xy, collar, collar_rs))
     return [named(shell, "Base shell", "white")]
 
 
@@ -593,6 +626,11 @@ def checks(fast=False):
               f"board z {BOARD_Z:.2f} to {BOARD_TOP:.2f}; tallest part (J12) top z {BOARD_TOP + 10.8:.2f}",
               f"cap: outer edge z {CAP_U + P.CAP_SKIRT:.2f}, inner top z {POLE_TOP:.2f}; pocket {POCKET_D:.2f} deep",
               f"travel to the rim {P.REST_GAP:.2f}; actuation {P.MX_ACTUATION[0]} +- {P.MX_ACTUATION[1]}"]
+    r_i, r_o, c_top = collar_rs()
+    zx, zy = collar_meets_flank()
+    notes.append(f"collar: r {r_i:.2f} to {r_o:.2f}, from the rim z {RIM_Z:.2f} to z {c_top:.2f} "
+                 f"({c_top - CAP_U:.2f} over the cap's underside at rest); it stands {r_o - ell_ab(RIM_Z)[0]:.2f} "
+                 f"out from the original at the rim, back on the original flank by z {zx:.2f} (x), {zy:.2f} (y)")
     if P.REST_GAP < sum(P.MX_ACTUATION) + 0.3:
         fails.append(f"rim stops the cap at {P.REST_GAP} before a late switch actuates ({sum(P.MX_ACTUATION)} + 0.3)")
     if BOARD_TOP + 10.8 > PLATE_BOT - 0.5:
@@ -642,21 +680,29 @@ def checks(fast=False):
             fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
     if fast:
         return fails, notes
-    # each cap clears its neighbours and the pole all through its travel
+    # each cap clears its neighbours, the pole and the collar all through its
+    # travel, and never runs into the base (the rim stops it at REST_GAP)
     cs = [cap(k) for k in range(4)]
     pole = Cylinder(P.POLE_R, POLE_TOP - PLATE_TOP).moved(Pos(0, 0, (POLE_TOP + PLATE_TOP) / 2))
-    for t in (0.0, P.REST_GAP / 2, P.REST_GAP - 0.01):
+    lip = collar() & Box(200, 200, 20).moved(Pos(0, 0, RIM_Z + 10))      # the collar above the rim
+    b = base()[0]
+    least = {}
+    b_top = b & Box(200, 200, 12).moved(Pos(0, 0, RIM_Z))                # the base near the caps
+    for t in (0.0, 0.75, 1.5, 2.25, P.REST_GAP - 0.01):
         moved = cs[0].moved(Pos(0, 0, -t))
-        for other, what in ((cs[1], "cap 2"), (cs[3], "cap 4"), (pole, "the pole")):
+        for other, what in ((cs[1], "cap 2"), (cs[3], "cap 4"), (pole, "the pole"), (lip, "the collar")):
             d = moved.distance_to(other)
+            least[what] = min(least.get(what, 99.0), d)
             if d < P.CAP_CLEAR - 1e-6:
                 fails.append(f"cap 1 pressed {t:.1f} comes {d:.2f} from {what} (need {P.CAP_CLEAR})")
+        if vol(moved & b_top) > 0.001:
+            fails.append(f"cap 1 pressed {t:.1f} runs into the base shell ({vol(moved & b_top):.2f} mm3)")
         hous = switch_dummies(press=t, stems=False)
         for hpart in hous[:2]:
             if vol(moved & hpart) > 0.001:
                 fails.append(f"cap 1 pressed {t:.1f} hits {hpart.label}")
+    notes.append("least gap over the travel (0 to 3, 5 steps): " + ", ".join(f"{w} {d:.2f}" for w, d in least.items()))
     # nothing below the plate hits the base, the board or the plate's neighbours
-    b = base()[0]
     pcb = ref_pcb()
     for d_ in switch_dummies(stems=False) + [rocker_dummy()]:
         if vol(d_ & b) > 0.01:
@@ -709,7 +755,9 @@ def deviations():
     D = Path.home() / "dev/scribe-evolution-design"
     out = {}
     lb = trimesh.load(D / "3D models/Fusion export/Lower base.3mf").geometry["Lower base"]
-    out["base flank"] = deviation(base()[0], lb, [3 + 2 * i for i in range(11)], range(0, 360, 20))
+    b = base()[0]
+    out["base flank"] = deviation(b, lb, [3 + 2 * i for i in range(11)], range(0, 360, 20))
+    out["base top, the collar's shelf (by design)"] = deviation(b, lb, [23.5, 24.0, 24.5, 24.9], range(0, 360, 20))
     bt = trimesh.load(D / "3D models/Fusion export/Buttons.3mf").geometry["Button top right"]
     bt.apply_translation((0, 0, CAP_U + P.CAP_SKIRT - 27.0))
     out["cap dome (after the skirt's lift)"] = deviation(cap(0), bt, [CAP_U + P.CAP_SKIRT + 0.3 + 0.5 * i for i in range(9)], (20, 45, 70))
@@ -892,7 +940,7 @@ def main():
     if not a.fast:
         for k, v in deviations().items():
             print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")
-    viewer = {"title": "Scribe Evolution enclosure, stage 3", "floor_z": 0,
+    viewer = {"title": "Scribe Evolution enclosure, stage 4", "floor_z": 0,
               "hidden": ["References/Ref stem (Urban Circles)"],
               "frame": "Base shell", "storage_prefix": "scribe-enclosure",
               "prints": TEST_PRINTS,
