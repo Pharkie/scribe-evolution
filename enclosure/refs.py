@@ -27,7 +27,10 @@ stem.apply_translation(-stem.bounds.mean(axis=0) + [0, 0, 49.8])
 stem.export(REF / "stem.stl")
 head = s.geometry["5"].copy()
 head.apply_translation(-head.bounds.mean(axis=0))
-head.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0]))  # [guess]
-head.apply_translation([0, 0, 129.6 - head.bounds[0][2]])
+# As it lies in the 3MF the head already stands upright with its open face
+# towards -y (checked 7 Dec 2026 by rays from each side). Turn it to face +y,
+# the front, and stand it on the neck 3 below the stem's top (model.head_box).
+head.apply_transform(trimesh.transformations.rotation_matrix(np.pi, [0, 0, 1]))
+head.apply_translation([0, 0, 129.6 - 3.0 - head.bounds[0][2]])
 head.export(REF / "head.stl")
 print("stem", stem.bounds.round(1).tolist(), "head", head.bounds.round(1).tolist())
