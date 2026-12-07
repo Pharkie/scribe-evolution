@@ -2,6 +2,7 @@
 #include "config/config.h"
 #include "core/logging.h"
 #include "validation.h"
+#include "core/mqtt_handler.h"
 #include <cstddef>
 
 /**
@@ -15,6 +16,10 @@ bool isValidIANATimezone(const String& timezone) {
         return false;
     }
     
+    if (timezone == "UTC" || timezone == "GMT") {
+        return true;
+    }
+
     // Must contain at least one slash (Area/Location)
     if (timezone.indexOf('/') == -1) {
         return false;
@@ -261,7 +266,7 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
 
         case ValidationType::HOSTNAME: {
             String str = value.as<String>();
-            if (str.length() > 0 && !isValidHostname(str)) {
+            if (str.length() > 0 && !MQTTManager::isValidServerName(str)) {
                 errorMsg = String(field->jsonPath) + " must be a host name or IP address (letters, digits, '.', '-')";
                 return false;
             }

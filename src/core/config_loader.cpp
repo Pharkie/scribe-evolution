@@ -8,6 +8,7 @@
  */
 
 #include "config_loader.h"
+#include <content/ai_provider_factory.h>
 #include <config/config.h>
 #include "nvs_keys.h"
 #include "logging.h"
@@ -158,7 +159,8 @@ bool ConfigManager::loadRuntimeConfig()
     bool success = true;
     if (!loadNVSConfigInternal())
     {
-        LOG_WARNING("CONFIG", "Failed to load from NVS, using defaults");
+        LOG_ERROR("CONFIG", "Failed to load from NVS, using defaults");
+        success = false;
         loadDefaultConfigInternal();
         g_configLoaded = true;
         LOG_NOTICE("CONFIG", "Runtime configuration loaded from defaults");
@@ -233,7 +235,7 @@ bool ConfigManager::loadNVSConfigInternal()
     }
 
     // Load device configuration
-    g_runtimeConfig.deviceOwner = getNVSString(prefs, NVS_DEVICE_OWNER, defaultDeviceOwner, 50);
+    g_runtimeConfig.deviceOwner = getNVSString(prefs, NVS_DEVICE_OWNER, defaultDeviceOwner, 32);
     g_runtimeConfig.timezone = getNVSString(prefs, NVS_DEVICE_TIMEZONE, defaultTimezone, 50);
 
     // Load hardware GPIO configuration (now board-aware)
@@ -252,7 +254,7 @@ bool ConfigManager::loadNVSConfigInternal()
 
     // Load MQTT configuration (write default if missing)
     g_runtimeConfig.mqttEnabled = getNVSBool(prefs, NVS_MQTT_ENABLED, defaultMqttEnabled);
-    g_runtimeConfig.mqttServer = getNVSString(prefs, NVS_MQTT_SERVER, defaultMqttServer, 255);
+    g_runtimeConfig.mqttServer = getNVSString(prefs, NVS_MQTT_SERVER, defaultMqttServer, mqttMaxServerLength);
     g_runtimeConfig.mqttPort = getNVSInt(prefs, NVS_MQTT_PORT, defaultMqttPort, 1, 65535);
     g_runtimeConfig.mqttUsername = getNVSString(prefs, NVS_MQTT_USERNAME, defaultMqttUsername, 100);
     g_runtimeConfig.mqttPassword = getNVSString(prefs, NVS_MQTT_PASSWORD, defaultMqttPassword, 100);
@@ -631,6 +633,19 @@ bool ConfigManager::applyConfigChanges(JsonObject jsonObj, String& errorMsg)
         LOG_WARNING("CONFIG", "Validation failed, rolling back: %s", errorMsg.c_str());
         loadNVSConfigInternal();
         return false;
+    }
+
+    // The model must belong to the provider. Checked only when the request set
+    // one of them, so an old stored value cannot block unrelated saves.
+    JsonObjectConst unbidden = jsonObj["unbiddenInk"];
+    if (!unbidden.isNull() && (!unbidden["aiProvider"].isNull() || !unbidden["aiModel"].isNull())) {
+        AIProviderType providerType = AIProviderFactory::parseProviderType(g_runtimeConfig.aiProvider);
+        if (!AIProviderFactory::isModelSupported(providerType, g_runtimeConfig.aiModel)) {
+            errorMsg = "unbiddenInk.aiModel '" + g_runtimeConfig.aiModel + "' is not available for provider '" + g_runtimeConfig.aiProvider + "'";
+            LOG_WARNING("CONFIG", "%s, rolling back", errorMsg.c_str());
+            loadNVSConfigInternal();
+            return false;
+        }
     }
 
     // Set runtime-only constants (these are NEVER in NVS or JSON)

@@ -196,7 +196,8 @@ void handleConfigGet(AsyncWebServerRequest *request)
         unsigned long currentTime = millis();
         bool inWorkingHours = isInWorkingHours();
 
-        if (nextTime > currentTime)
+        // Rollover-safe: the signed difference stays right when millis() wraps
+        if (nextTime != 0 && (long)(nextTime - currentTime) > 0)
         {
             // Scheduled in the future
             unsigned long minutesUntil = (nextTime - currentTime) / (60 * 1000);
@@ -599,26 +600,28 @@ void handleConfigPost(AsyncWebServerRequest *request)
         }
     }
 
+    // Apply a changed time zone BEFORE saving, so a zone that cannot be set is
+    // refused and nothing half-applied is stored. In AP mode there is no internet
+    // to look the zone up: it is saved and maintainTimezone() applies it later.
+    if (currentTimezone != newConfig.timezone && !isAPMode())
+    {
+        LOG_NOTICE("WEB", "Timezone changed from %s to %s - updating immediately",
+                   currentTimezone.c_str(), newConfig.timezone.c_str());
+        if (!updateTimezone(newConfig.timezone))
+        {
+            LOG_WARNING("WEB", "Failed to update timezone to %s - rolling back", newConfig.timezone.c_str());
+            loadRuntimeConfig(); // memory back to what NVS holds
+            sendErrorResponse(request, 502, "Could not set the time zone (time zone lookup failed). Nothing was saved; try again.");
+            return;
+        }
+    }
+
     // Save to NVS for persistence (config already mutated in-place by applyConfigChanges)
     if (!saveNVSConfig(newConfig))
     {
         LOG_ERROR("WEB", "Failed to save configuration to NVS");
         sendErrorResponse(request, 500, "Failed to save configuration");
         return;
-    }
-    
-    // Handle timezone changes - update immediately without requiring reboot
-    bool timezoneChanged = (currentTimezone != newConfig.timezone);
-    if (timezoneChanged) {
-        LOG_NOTICE("WEB", "Timezone changed from %s to %s - updating immediately", 
-                   currentTimezone.c_str(), newConfig.timezone.c_str());
-        bool timezoneUpdated = updateTimezone(newConfig.timezone);
-        if (timezoneUpdated) {
-            LOG_NOTICE("WEB", "Timezone successfully updated to %s", newConfig.timezone.c_str());
-        } else {
-            LOG_WARNING("WEB", "Failed to update timezone to %s - will retry on next reboot", 
-                       newConfig.timezone.c_str());
-        }
     }
 
     // Handle dynamic MQTT start/stop
@@ -640,7 +643,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
         // MQTT settings changed but was already enabled - restart cleanly
         LOG_NOTICE("WEB", "MQTT settings updated - restarting client");
         stopMQTTClient();
-        delay(100);  // Brief cleanup delay
         startMQTTClient(true);  // true = immediate reconnection
     }
 
@@ -887,26 +889,25 @@ void handleSetupPost(AsyncWebServerRequest *request)
 
     const RuntimeConfig &newConfig = getRuntimeConfig();
 
+    // Time zone first (setup normally runs in AP mode, where there is no internet
+    // to look it up: then it is saved and maintainTimezone() applies it later)
+    if (currentTimezone != newConfig.timezone && !isAPMode())
+    {
+        if (!updateTimezone(newConfig.timezone))
+        {
+            LOG_WARNING("WEB", "Setup: failed to update timezone to %s - rolling back", newConfig.timezone.c_str());
+            loadRuntimeConfig();
+            sendErrorResponse(request, 502, "Could not set the time zone (time zone lookup failed). Nothing was saved; try again.");
+            return;
+        }
+    }
+
     // Save to NVS for persistence
     if (!saveNVSConfig(newConfig))
     {
         LOG_ERROR("WEB", "Failed to save setup configuration to NVS");
         sendErrorResponse(request, 500, "Failed to save configuration");
         return;
-    }
-
-    // Handle timezone changes - update immediately without requiring reboot
-    bool timezoneChanged = (currentTimezone != newConfig.timezone);
-    if (timezoneChanged) {
-        LOG_NOTICE("WEB", "Setup: Timezone changed from %s to %s - updating immediately", 
-                   currentTimezone.c_str(), newConfig.timezone.c_str());
-        bool timezoneUpdated = updateTimezone(newConfig.timezone);
-        if (timezoneUpdated) {
-            LOG_NOTICE("WEB", "Setup: Timezone successfully updated to %s", newConfig.timezone.c_str());
-        } else {
-            LOG_WARNING("WEB", "Setup: Failed to update timezone to %s - will retry on next reboot", 
-                       newConfig.timezone.c_str());
-        }
     }
 
     LOG_NOTICE("WEB", "Setup configuration saved successfully");
@@ -1005,7 +1006,7 @@ void handleTestMQTT(AsyncWebServerRequest *request)
     String username = doc["username"];
     String password = doc["password"] | "";
 
-    if (!isValidHostname(server) || port < 1 || port > 65535 || username.length() > 100 || password.length() > 100)
+    if (!MQTTManager::isValidServerName(server) || port < 1 || port > 65535 || username.length() > 100 || password.length() > 100)
     {
         sendValidationError(request, ValidationResult(false, "Invalid MQTT test parameters"));
         return;
