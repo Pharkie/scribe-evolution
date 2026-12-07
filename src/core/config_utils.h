@@ -122,7 +122,8 @@ inline NameBuf getMdnsHostname()
     // Fallback: Build desired hostname from deviceOwner for pre-setup calls
     // This is used by setupmDNS() to determine what name to try first
     NameBuf derived;
-    snprintf(derived.text, sizeof(derived.text), "scribe-%s", getDeviceOwnerKey().c_str());
+    // The owner is at most cfgMaxOwnerLength: say so, or GCC warns of truncation
+    snprintf(derived.text, sizeof(derived.text), "scribe-%.*s", cfgMaxOwnerLength, getDeviceOwnerKey().c_str());
     // Convert to lowercase for URL compatibility
     for (int i = 0; derived.text[i]; i++)
     {
