@@ -48,9 +48,9 @@
               d="M6 18 18 6M6 6l12 12"
             />
           </svg>
-          <h3 class="text-lg font-semibold text-red-800 dark:text-red-200 mb-2">
+          <h2 class="text-lg font-semibold text-red-800 dark:text-red-200 mb-2">
             Error Loading Index
-          </h3>
+          </h2>
           <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
           <button
             @click="init()"
@@ -169,11 +169,11 @@
                   d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
                 ></path>
               </svg>
-              <h3
+              <h2
                 class="text-lg font-semibold text-red-800 dark:text-red-200 mb-2"
               >
                 Loading Error
-              </h3>
+              </h2>
               <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
               <button
                 @click="init()"
@@ -525,11 +525,11 @@
                     d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
                   ></path>
                 </svg>
-                <h3
+                <h2
                   class="text-lg font-semibold text-red-800 dark:text-red-200 mb-2"
                 >
                   Configuration Error
-                </h3>
+                </h2>
                 <p
                   class="text-red-600 dark:text-red-300 mb-4"
                   x-text="error"
@@ -615,12 +615,12 @@
         <div class="p-6" x-show="overlayData">
           <!-- Header -->
           <div class="flex items-center justify-between mb-6">
-            <h3
+            <h2
               class="text-lg font-semibold text-gray-900 dark:text-gray-100 flex items-center"
             >
               <span class="mr-2" x-html="overlayData?.printerIcon"></span>
               <span x-text="overlayPrinterName + ' Details'"></span>
-            </h3>
+            </h2>
             <button
               @click="closePrinterOverlay()"
               class="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors duration-200"
@@ -767,7 +767,7 @@
         <div class="p-6">
           <!-- Header -->
           <div class="flex items-center justify-between mb-6">
-            <h3
+            <h2
               class="text-lg font-semibold text-gray-900 dark:text-gray-100 flex items-center"
             >
               <svg
@@ -784,7 +784,7 @@
                 />
               </svg>
               <span>Select a Memo</span>
-            </h3>
+            </h2>
             <button
               @click="closeMemoModal()"
               class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors"
