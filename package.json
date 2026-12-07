@@ -7,12 +7,9 @@
     "build": "node -e \"require('fs').rmSync('data',{recursive:true,force:true})\" && npx @tailwindcss/cli --input ./src/css-source/input.css --output ./data/css/app.css --minify && node scripts/esbuild.config.js prod && python3 scripts/bin/optimize_filesystem.py",
     "dev": "node -e \"require('fs').rmSync('data',{recursive:true,force:true})\" && npx @tailwindcss/cli --input ./src/css-source/input.css --output ./data/css/app.css && node scripts/esbuild.config.js dev && python3 scripts/bin/optimize_filesystem.py",
     "test": "pio test -e s3-pcb-test",
-    "test:c3": "pio test -e c3-4mb-test",
     "config:example": "python3 scripts/bin/generate_config_example.py",
     "config:check": "python3 scripts/lib/config_cleaner.py check src/config/device_config.h.example",
     "firmware": "python3 scripts/bin/build_firmware_release.py",
-    "firmware:c3": "pio run -e c3-4mb-prod",
-    "firmware:s3": "pio run -e s3-4mb-prod",
     "firmware:s3-pcb": "pio run -e s3-pcb-prod"
   },
   "dependencies": {
