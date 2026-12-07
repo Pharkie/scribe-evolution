@@ -50,7 +50,7 @@ void handleLedEffect(AsyncWebServerRequest *request)
 
     if (error)
     {
-        LOG_ERROR("API", "Failed to parse LED effect JSON: %s", error.c_str());
+        LOG_ERROR("LEDS", "Failed to parse LED effect JSON: %s", error.c_str());
         sendErrorResponse(request, 400, "Invalid JSON in request body");
         return;
     }
@@ -62,9 +62,6 @@ void handleLedEffect(AsyncWebServerRequest *request)
         sendErrorResponse(request, 400, "No effect name provided in JSON");
         return;
     }
-
-    LOG_VERBOSE("LEDS", "LED effect request: %s", effectName.c_str());
-    LOG_VERBOSE("LEDS", "Full request body: %s", body.c_str());
 
     // Parse required parameters
     int cycles = DEFAULT_LED_EFFECT_CYCLES; // Default cycles from led_config.h
@@ -179,7 +176,6 @@ void handleLedEffect(AsyncWebServerRequest *request)
     if (effectName.equalsIgnoreCase("rainbow"))
     {
         // Rainbow ignores colors; use internal color generation
-        LOG_VERBOSE("LEDS", "Rainbow effect: ignoring explicit colors");
     }
     else if (effectName.equalsIgnoreCase("chase_multi"))
     {
@@ -413,29 +409,8 @@ void handleLedEffect(AsyncWebServerRequest *request)
     }
 #endif
 
-    LOG_VERBOSE("LEDS", "Applied settings for LED effect: %s", effectName.c_str());
-    int colorsCount = 0;
-    if (hasColors)
-    {
-        JsonArray ca = doc["colors"].as<JsonArray>();
-        colorsCount = ca.size();
-    }
-    LOG_VERBOSE("LEDS", "Parsed %d colors from settings", colorsCount);
-
-    // Unified cycle-based system: all effects run for cycles (0 = continuous)
-    bool success;
-    if (cycles > 0)
-    {
-        // Run effect for specific number of cycles
-        success = ledEffects().startEffectCycles(effectName, cycles, c1, c2, c3);
-        LOG_VERBOSE("LEDS", "Started LED effect: %s for %d cycles", effectName.c_str(), cycles);
-    }
-    else
-    {
-        // Run effect continuously (cycles=0 means indefinite)
-        success = ledEffects().startEffectCycles(effectName, 0, c1, c2, c3);
-        LOG_VERBOSE("LEDS", "Started LED effect: %s continuously", effectName.c_str());
-    }
+    // All effects run for a number of cycles; 0 = continuously
+    bool success = ledEffects().startEffectCycles(effectName, cycles > 0 ? cycles : 0, c1, c2, c3);
 
     if (success)
     {
@@ -456,8 +431,6 @@ void handleLedOff(AsyncWebServerRequest *request)
         sendErrorResponse(request, 405, "Method not allowed");
         return;
     }
-
-    LOG_VERBOSE("LEDS", "LED off request");
 
     // Stop current effect and turn off LEDs
     ledEffects().stopEffect();

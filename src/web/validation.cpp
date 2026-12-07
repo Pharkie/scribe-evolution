@@ -144,7 +144,7 @@ ValidationResult validateMessage(const String &message, int maxLength)
     {
         if (message.charAt(i) == '\0')
         {
-            LOG_WARNING("WEB", "Found null byte at position %d in message content", i);
+            LOG_WARNING("WEB", "Found null byte at position %u in message content", i);
             return ValidationResult(false, "Message contains null bytes which are not allowed");
         }
     }

@@ -250,7 +250,7 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
     bool success = publishMQTTMessage(topic, header, bodyContent);
     
     if (success) {
-        LOG_VERBOSE("WEB", "MQTT message sent via centralized function to topic: %s", topic.c_str());
+        LOG_NOTICE("WEB", "MQTT message sent to %s", topic.c_str());
         request->send(200);
     } else {
         LOG_ERROR("WEB", "Failed to send MQTT message to topic: %s", topic.c_str());
@@ -260,9 +260,6 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
 
 void handleWiFiScan(AsyncWebServerRequest *request)
 {
-    LOG_VERBOSE("WEB", "WiFi scan requested");
-
-
     // Only allow GET method
     if (request->method() != HTTP_GET)
     {
@@ -276,9 +273,7 @@ void handleWiFiScan(AsyncWebServerRequest *request)
     // Tuned synchronous scan to reduce disruption in AP-STA mode:
     // - passive=true (less active probing)
     // - max_ms_per_chan=120 to keep scan quick across channels
-    LOG_VERBOSE("WEB", "Starting WiFi scan (passive, 120ms/channel)");
     int networkCount = WiFi.scanNetworks(false, false, true, 120);
-    LOG_VERBOSE("WEB", "WiFi scan completed, found %d networks", networkCount);
     
     // Feed watchdog after scan completes
     esp_task_wdt_reset();
@@ -372,7 +367,6 @@ void handleWiFiScan(AsyncWebServerRequest *request)
     String response;
     serializeJson(doc, response);
 
-    LOG_VERBOSE("WEB", "WiFi scan response sent - found %d networks", networkCount);
     request->send(200, "application/json", response);
 
     // Clean up scan results to free memory
@@ -388,8 +382,6 @@ static volatile int lastStaDisconnectReason = 0; // from WiFi event, if availabl
 
 void handleTestWiFi(AsyncWebServerRequest *request)
 {
-    LOG_VERBOSE("WEB", "WiFi test requested");
-
     if (request->method() != HTTP_POST)
     {
         sendErrorResponse(request, 405, "Method not allowed");

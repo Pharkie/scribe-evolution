@@ -28,8 +28,6 @@ extern Message currentMessage;
 
 void handleMemoGet(AsyncWebServerRequest *request)
 {
-    LOG_VERBOSE("WEB", "Memo GET requested from %s", request->client()->remoteIP().toString().c_str());
-
     // Get memo ID from path parameter
     String idParam = request->pathArg(0);
     int memoId = idParam.toInt();
@@ -63,6 +61,4 @@ void handleMemoGet(AsyncWebServerRequest *request)
     String response;
     serializeJson(doc, response);
     request->send(200, "application/json", response);
-
-    LOG_VERBOSE("WEB", "Memo %d retrieved: %s", memoId, expandedContent.c_str());
 }

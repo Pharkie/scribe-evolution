@@ -382,6 +382,5 @@ void sendPrinterUpdate()
     {
         String printerData = getDiscoveredPrintersJson();
         sseEvents.send(printerData.c_str(), "printer-update", millis());
-        LOG_VERBOSE("WEB", "Sent SSE printer update to %d clients", sseEvents.count());
     }
 }
