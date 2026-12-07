@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "PulseWave.h"
 
-#if ENABLE_LEDS
-
 #include <math.h>
 #include <core/led_config.h>
 
@@ -59,4 +57,3 @@ void PulseWave::reset()
     // Reset phase will be handled by the effect manager
 }
 
-#endif // ENABLE_LEDS

@@ -10,9 +10,7 @@
 #include <esp_err.h>
 #include <web/config_field_registry.h>
 
-#if ENABLE_LEDS
 #include "led_config_loader.h"
-#endif
 
 // NVS configuration constants
 static const char *NVS_NAMESPACE = "scribe-app";
@@ -197,9 +195,7 @@ bool ConfigManager::loadNVSConfigInternal()
         prefs.putInt(NVS_BUTTON3_GPIO, BOARD_BUTTON_PINS[2]);
         prefs.putInt(NVS_BUTTON4_GPIO, BOARD_BUTTON_PINS[3]);
 
-        #if ENABLE_LEDS
         prefs.putInt(NVS_LED_PIN, BOARD_LED_STRIP_PIN);
-        #endif
 
         LOG_NOTICE("CONFIG", "GPIO configurations initialized for %s", currentBoardType.c_str());
     }
@@ -273,7 +269,6 @@ bool ConfigManager::loadNVSConfigInternal()
         g_runtimeConfig.buttonLongLedEffects[i] = getNVSString(prefs, (buttonPrefix + "long_led").c_str(), defaultButtonActions[i].longLedEffect, 20);
     }
 
-#if ENABLE_LEDS
     // Load LED configuration (board-aware GPIO limits)
     g_runtimeConfig.ledPin = getNVSInt(prefs, NVS_LED_PIN, DEFAULT_LED_PIN, 0, BOARD_MAX_GPIO);
     g_runtimeConfig.ledCount = getNVSInt(prefs, NVS_LED_COUNT, DEFAULT_LED_COUNT, 1, 300);
@@ -282,7 +277,6 @@ bool ConfigManager::loadNVSConfigInternal()
 
     // Load LED effects configuration (this will need custom handling if complex)
     g_runtimeConfig.ledEffects = getDefaultLedEffectsConfig();
-#endif
 
     // Load memo configuration (4 memo slots)
     g_runtimeConfig.memos[0] = getNVSString(prefs, NVS_MEMO_1, defaultMemo1, 500);
@@ -358,14 +352,12 @@ void ConfigManager::loadDefaultConfigInternal()
         g_runtimeConfig.buttonLongLedEffects[i] = defaultButtonActions[i].longLedEffect;
     }
 
-#if ENABLE_LEDS
     // Load default LED configuration
     g_runtimeConfig.ledPin = DEFAULT_LED_PIN;
     g_runtimeConfig.ledCount = DEFAULT_LED_COUNT;
     g_runtimeConfig.ledBrightness = DEFAULT_LED_BRIGHTNESS;
     // ledRefreshRate removed - hardcoded to 60 Hz in LedEffects
     g_runtimeConfig.ledEffects = getDefaultLedEffectsConfig();
-#endif
 
     g_configLoaded = true;
     LOG_NOTICE("CONFIG", "Using default configuration from config.h");
@@ -518,7 +510,6 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
         WRITE_IF_CHANGED_STRING((buttonPrefix + "long_led").c_str(), config.buttonLongLedEffects[i]);
     }
 
-#if ENABLE_LEDS
     // Save LED configuration (only if changed)
     WRITE_IF_CHANGED_INT(NVS_LED_PIN, config.ledPin);
     WRITE_IF_CHANGED_INT(NVS_LED_COUNT, config.ledCount);
@@ -527,7 +518,6 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
 
     // Per-effect LED settings are not persisted: they are compile-time defaults
     // from led_config.h (getDefaultLedEffectsConfig()), reset on every load.
-#endif
 
     // Save memo configuration (4 memo slots) (only if changed)
     WRITE_IF_CHANGED_STRING(NVS_MEMO_1, config.memos[0]);

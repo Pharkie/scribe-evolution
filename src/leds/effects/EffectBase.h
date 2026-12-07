@@ -4,8 +4,6 @@
 
 #include <config/config.h>
 
-#if ENABLE_LEDS
-
 #include <Arduino.h>
 #include <FastLED.h>
 
@@ -88,5 +86,4 @@ private:
     unsigned long lastUpdateMs = 0; ///< Last update timestamp for delta time calculation
 };
 
-#endif // ENABLE_LEDS
 #endif // EFFECT_BASE_H

@@ -4,8 +4,6 @@
 
 #include <config/config.h>
 
-#if ENABLE_LEDS
-
 #include <Arduino.h>
 #include <memory>
 #include "EffectBase.h"
@@ -72,5 +70,4 @@ private:
     String toLowerCase(const String &str) const;
 };
 
-#endif // ENABLE_LEDS
 #endif // EFFECT_REGISTRY_H

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "KnightRider.h"
 
-#if ENABLE_LEDS
-
 #include <core/logging.h>
 #include <config/config.h>
 #include <core/led_config.h>
@@ -122,4 +120,3 @@ void KnightRider::clearAllLEDs(CRGB *leds, int ledCount)
     }
 }
 
-#endif // ENABLE_LEDS

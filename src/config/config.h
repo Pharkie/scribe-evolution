@@ -35,14 +35,8 @@
 
 // System constants and hardware settings (uses the BOARD_* macros above)
 #include "system_constants.h"
-// ============================================================================
-// LED SUPPORT (CONDITIONAL)
-// ============================================================================
 
-// LEDs: Optional FastLED support
-// Enabled via build flags (-DENABLE_LEDS=1 in platformio.ini)
-#if ENABLE_LEDS
+// LED strip settings and effect defaults (FastLED)
 #include <core/led_config.h>
-#endif
 
 #endif

@@ -17,9 +17,7 @@
 #include <freertos/task.h>
 #include <freertos/semphr.h>
 
-#if ENABLE_LEDS
 #include <leds/LedEffects.h>
-#endif
 
 // External declarations
 extern Message currentMessage;
@@ -248,7 +246,6 @@ bool isButtonRateLimited(int buttonIndex, unsigned long currentTime)
 
 void triggerButtonLedEffect(int buttonIndex, bool isLongPress)
 {
-#if ENABLE_LEDS
     // Get runtime configuration to access configured LED effects (avoid repeated calls)
     const RuntimeConfig &config = getRuntimeConfig();
 
@@ -273,7 +270,6 @@ void triggerButtonLedEffect(int buttonIndex, bool isLongPress)
         LOG_WARNING("BUTTONS", "button %d: LED effect '%s' did not start",
                     buttonIndex + 1, effectName.c_str());
     }
-#endif
 }
 
 void handleButtonPress(int buttonIndex)

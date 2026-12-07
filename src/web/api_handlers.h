@@ -11,8 +11,6 @@
 #include "api_system_handlers.h"
 #include "api_config_handlers.h"
 
-#ifdef ENABLE_LEDS
 #include "api_led_handlers.h"
-#endif
 
 #endif // API_HANDLERS_H

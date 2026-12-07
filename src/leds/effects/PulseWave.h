@@ -4,8 +4,6 @@
 
 #include "EffectBase.h"
 
-#if ENABLE_LEDS
-
 /**
  * @brief Cosine wave pulse effect
  * Creates a smooth cosine-shaped brightness pulse across the LED strip
@@ -56,5 +54,4 @@ private:
     PulseConfig config; // Store the autonomous configuration
 };
 
-#endif // ENABLE_LEDS
 #endif // PULSE_WAVE_H

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_led_handlers.h"
 
-#if ENABLE_LEDS
-
 #include "api_handlers.h" // For sendErrorResponse
 #include "web_server.h"   // For getRequestBody function
 #include <config/config.h>
@@ -219,7 +217,6 @@ void handleLedEffect(AsyncWebServerRequest *request)
     // Parse ALL settings based on effect type and apply them
     // Create a temporary effects configuration with settings
     // This will be used for the playground without saving to permanent config
-#ifdef ENABLE_LEDS
     {
         // Start from current runtime defaults so missing parameters keep defaults from led_config.h
         LedEffectsConfig playgroundConfig = getRuntimeConfig().ledEffects;
@@ -395,7 +392,6 @@ void handleLedEffect(AsyncWebServerRequest *request)
         // Apply the playground configuration temporarily
         ledEffects().updateEffectConfig(playgroundConfig);
     }
-#endif
 
     // All effects run for a number of cycles; 0 = continuously
     bool success = ledEffects().startEffectCycles(effectName, cycles > 0 ? cycles : 0, c1, c2, c3);
@@ -427,4 +423,3 @@ void handleLedOff(AsyncWebServerRequest *request)
     request->send(200);
 }
 
-#endif // ENABLE_LEDS

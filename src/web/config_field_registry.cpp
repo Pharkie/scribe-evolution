@@ -155,14 +155,12 @@ const ConfigFieldDef CONFIG_FIELDS[] = {
     {"buttons.button4.shortMqttTopic", ValidationType::MQTT_TOPIC, offsetof(RuntimeConfig, buttonShortMqttTopics[3]), 0, 0, nullptr, 0, maxMqttTopicLength},
     {"buttons.button4.longMqttTopic", ValidationType::MQTT_TOPIC, offsetof(RuntimeConfig, buttonLongMqttTopics[3]), 0, 0, nullptr, 0, maxMqttTopicLength},
     
-#if ENABLE_LEDS
     // LED configuration
     {"leds.pin", ValidationType::GPIO, offsetof(RuntimeConfig, ledPin), 0, 0, nullptr, 0, 0},
     {"leds.count", ValidationType::RANGE_INT, offsetof(RuntimeConfig, ledCount), 1, 300, nullptr, 0, 0},
     // Brightness 1-255: the NVS loader resets 0 to the default, so 0 cannot be kept
     {"leds.brightness", ValidationType::RANGE_INT, offsetof(RuntimeConfig, ledBrightness), 1, 255, nullptr, 0, 0},
     // leds.refreshRate removed - hardcoded to 60 Hz
-#endif
 };
 
 const int CONFIG_FIELDS_COUNT = sizeof(CONFIG_FIELDS) / sizeof(CONFIG_FIELDS[0]);

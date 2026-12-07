@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "LedEffects.h"
 
-#if ENABLE_LEDS
-
 #include <core/logging.h>
 #include <core/LogManager.h>
 #include <config/config.h>
@@ -508,4 +506,3 @@ void LedEffects::updateEffectConfig(const LedEffectsConfig &newConfig)
     }
 }
 
-#endif // ENABLE_LEDS

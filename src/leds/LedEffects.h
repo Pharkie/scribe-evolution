@@ -4,8 +4,6 @@
 
 #include <config/config.h>
 
-#if ENABLE_LEDS
-
 #include <Arduino.h>
 #include <FastLED.h>
 #include <freertos/FreeRTOS.h>
@@ -158,7 +156,5 @@ private:
 inline LedEffects& ledEffects() {
     return LedEffects::getInstance();
 }
-
-#endif // ENABLE_LEDS
 
 #endif // LED_EFFECTS_NEW_H

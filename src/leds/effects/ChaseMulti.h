@@ -4,8 +4,6 @@
 
 #include <config/config.h>
 
-#if ENABLE_LEDS
-
 #include "EffectBase.h"
 
 /**
@@ -65,5 +63,4 @@ private:
     void clearAllLEDs(CRGB *leds, int ledCount);
 };
 
-#endif // ENABLE_LEDS
 #endif // CHASE_MULTI_H

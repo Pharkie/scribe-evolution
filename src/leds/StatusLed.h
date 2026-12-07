@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 //
 // The PCB's single WS2812 status LED (GPIO 16), which shows the WiFi state.
-// Compiled only when BOARD_ESP32S3_CUSTOM_PCB and ENABLE_LEDS are both set.
 // The "reason" arguments name the state for the caller's reader; nothing
 // logs them.
 
@@ -11,9 +10,6 @@
 #include <FastLED.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
-
-// Only compiled for custom PCB with LED support
-#if defined(BOARD_ESP32S3_CUSTOM_PCB) && ENABLE_LEDS
 
 class StatusLed {
 public:
@@ -78,5 +74,4 @@ private:
     static SemaphoreHandle_t mutex;
 };
 
-#endif // BOARD_ESP32S3_CUSTOM_PCB && ENABLE_LEDS
 #endif // STATUS_LED_H

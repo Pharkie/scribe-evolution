@@ -8,9 +8,7 @@
 #include <Preferences.h>
 #include <esp_random.h>
 
-#if defined(BOARD_ESP32S3_CUSTOM_PCB) && ENABLE_LEDS
 #include "leds/StatusLed.h"
-#endif
 
 // Network status variables
 unsigned long lastReconnectAttempt = 0;
@@ -67,25 +65,14 @@ static void initFallbackAPPassword()
 // mDNS status - stores actual registered hostname (may differ from desired if conflict)
 static char g_registeredMdnsHostname[64] = "";
 
-// LED status variables
-unsigned long lastLEDBlink = 0;
-bool ledState = false;
-
 void initializeStatusLED()
 {
-#if defined(BOARD_ESP32S3_CUSTOM_PCB) && ENABLE_LEDS
     // WS2812 RGB LED on custom PCB - initialized via StatusLed class
     StatusLed::begin();
-#else
-    // Simple digital output LED on mini boards
-    pinMode(statusLEDPin, OUTPUT);
-    digitalWrite(statusLEDPin, LOW);
-#endif
 }
 
 void updateStatusLED()
 {
-#if defined(BOARD_ESP32S3_CUSTOM_PCB) && ENABLE_LEDS
     // WS2812 RGB LED on custom PCB - color-coded status
     switch (currentWiFiMode)
     {
@@ -113,44 +100,6 @@ void updateStatusLED()
         StatusLed::off("WiFi disconnected");
         break;
     }
-#else
-    // Simple digital output LED on mini boards
-    unsigned long now = millis();
-
-    switch (currentWiFiMode)
-    {
-    case WIFI_MODE_CONNECTING:
-        // Fast blink (250ms on/off) when trying to connect
-        if (now - lastLEDBlink > 250)
-        {
-            ledState = !ledState;
-            digitalWrite(statusLEDPin, ledState);
-            lastLEDBlink = now;
-        }
-        break;
-
-    case WIFI_MODE_STA_CONNECTED:
-        // Solid on when connected to WiFi
-        digitalWrite(statusLEDPin, HIGH);
-        break;
-
-    case WIFI_MODE_AP_FALLBACK:
-        // Slow blink (1000ms on/off) when in AP mode
-        if (now - lastLEDBlink > 1000)
-        {
-            ledState = !ledState;
-            digitalWrite(statusLEDPin, ledState);
-            lastLEDBlink = now;
-        }
-        break;
-
-    case WIFI_MODE_DISCONNECTED:
-    default:
-        // LED off when disconnected
-        digitalWrite(statusLEDPin, LOW);
-        break;
-    }
-#endif
 }
 
 WiFiConnectionMode connectToWiFi()

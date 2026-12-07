@@ -4,8 +4,6 @@
 
 #include "EffectBase.h"
 
-#if ENABLE_LEDS
-
 /**
  * @brief Rainbow wave effect that cycles through the color spectrum
  * Creates a moving rainbow pattern across the LED strip
@@ -57,5 +55,4 @@ private:
     CRGB wheel(byte wheelPos);
 };
 
-#endif // ENABLE_LEDS
 #endif // RAINBOW_WAVE_H

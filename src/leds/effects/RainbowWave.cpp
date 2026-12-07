@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "RainbowWave.h"
 
-#if ENABLE_LEDS
-
 #include <core/led_config.h>
 #include <core/config_loader.h>
 
@@ -85,4 +83,3 @@ CRGB RainbowWave::wheel(byte wheelPos)
     }
 }
 
-#endif // ENABLE_LEDS

@@ -3,9 +3,6 @@
 #include "config/config.h"
 #include "core/logging.h"
 
-// Only compiled for custom PCB with LED support
-#if defined(BOARD_ESP32S3_CUSTOM_PCB) && ENABLE_LEDS
-
 // Static member initialization
 CRGB StatusLed::led[1];
 CRGB StatusLed::currentColor = CRGB::Black;
@@ -230,4 +227,3 @@ void StatusLed::update()
     }
 }
 
-#endif // BOARD_ESP32S3_CUSTOM_PCB && ENABLE_LEDS

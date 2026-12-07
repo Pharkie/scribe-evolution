@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "EffectRegistry.h"
 
-#if ENABLE_LEDS
-
 #include <core/logging.h>
 // No color conversion here; expose hex defaults via getDefaultColorsHex
 
@@ -132,4 +130,3 @@ void EffectRegistry::getDefaultColorsHex(const String &effectName, String &h1, S
     }
 }
 
-#endif // ENABLE_LEDS

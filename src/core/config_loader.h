@@ -81,14 +81,12 @@ struct RuntimeConfig
     // Memo Configuration (NOT in web registry - use /api/print-memo endpoint)
     String memos[4];                 // Memo content for slots 1-4
 
-#if ENABLE_LEDS
     // LED Configuration (web: leds.*)
     int ledPin;                      // Web: leds.pin
     int ledCount;                    // Web: leds.count (1-300)
     int ledBrightness;               // Web: leds.brightness (0-255)
     // ledRefreshRate removed - hardcoded to 60 Hz (see DEFAULT_LED_REFRESH_RATE in led_config.h)
     LedEffectsConfig ledEffects;     // Per-effect autonomous configuration
-#endif
 
     // Compile-time constants (not in NVS or the web config)
 
@@ -258,10 +256,8 @@ const RuntimeConfig &getRuntimeConfig();
  */
 void loadDefaultConfig();
 
-#if ENABLE_LEDS
 #include "led_config.h"
 #include "led_config_loader.h"
-#endif
 
 /**
  * @brief Global flag indicating if config has been loaded

@@ -15,10 +15,8 @@
 #include <core/mqtt_handler.h>
 #include <content/unbidden_ink.h>
 #include <hardware/hardware_buttons.h>
-#if ENABLE_LEDS
 #include <leds/LedEffects.h>
 #include <FastLED.h>
-#endif
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <Preferences.h>
@@ -238,7 +236,6 @@ void handleConfigGet(AsyncWebServerRequest *request)
         button["longLedEffect"] = config.buttonLongLedEffects[i];
     }
 
-#if ENABLE_LEDS
     // LEDs configuration - top-level section matching settings.html
     JsonObject leds = configDoc["leds"].to<JsonObject>();
     leds["enabled"] = true; // LED support is compiled in
@@ -299,11 +296,6 @@ void handleConfigGet(AsyncWebServerRequest *request)
     rainbow["cycles"] = DEFAULT_LED_EFFECT_CYCLES;
     JsonArray rainbowColors = rainbow["colors"].to<JsonArray>();
     rainbowColors.add("#ff0000"); // Rainbow doesn't use colors but needs array
-#else
-    // LEDs disabled at compile time - provide minimal config to inform frontend
-    JsonObject leds = configDoc["leds"].to<JsonObject>();
-    leds["enabled"] = false; // LED support is NOT compiled in
-#endif
 
     // GPIO information for frontend validation
     JsonObject gpio = configDoc["gpio"].to<JsonObject>();
@@ -504,10 +496,8 @@ void handleConfigPost(AsyncWebServerRequest *request)
     // NOTE: This is now a non-const reference so we can set LED effects below
     RuntimeConfig& newConfig = const_cast<RuntimeConfig&>(getRuntimeConfig());
 
-#if ENABLE_LEDS
     // Set default LED effects configuration (not in JSON, always loaded from code)
     newConfig.ledEffects = getDefaultLedEffectsConfig();
-#endif
 
     // Check change states after mutation (using captured pre-mutation values)
     bool mqttStateChanged = (currentMqttEnabled != newConfig.mqttEnabled);
@@ -662,7 +652,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
     // Normal success response (no restart needed)
     request->send(200);
 
-#if ENABLE_LEDS
     // Reinitialize LED system with new configuration (refresh rate hardcoded to 60 Hz)
     // Heap check inside reinitialize() will catch insufficient memory
     if (!ledEffects().reinitialize(newConfig.ledPin, newConfig.ledCount, newConfig.ledBrightness,
@@ -675,7 +664,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
 
     // Trigger green chase single effect as visual confirmation of successful save
     ledEffects().startEffectCycles("chase_single", 1, CRGB::Green);
-#endif
 }
 
 void handleMemosGet(AsyncWebServerRequest *request)

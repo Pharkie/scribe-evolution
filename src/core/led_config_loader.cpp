@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "led_config_loader.h"
 
-#ifdef ENABLE_LEDS
-
 #include "logging.h"
 
 LedEffectsConfig getDefaultLedEffectsConfig()
@@ -61,4 +59,3 @@ LedEffectsConfig getDefaultLedEffectsConfig()
     return config;
 }
 
-#endif // ENABLE_LEDS
