@@ -646,8 +646,9 @@ void handleConfigPost(AsyncWebServerRequest *request)
     if (!ledEffects().reinitialize(newConfig.ledPin, newConfig.ledCount, newConfig.ledBrightness,
                                     newConfig.ledEffects))
     {
-        LOG_ERROR("WEB", "LED restart failed (heap %u free): new LED settings saved, active after reboot",
-                  (unsigned int)ESP.getFreeHeap());
+        // Expected after a count or pin change: the strip's buffer only grows at boot
+        LOG_WARNING("WEB", "LED settings saved, active after reboot (heap %u free)",
+                    (unsigned int)ESP.getFreeHeap());
         return;
     }
 
