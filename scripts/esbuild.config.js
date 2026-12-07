@@ -20,10 +20,6 @@ const bundles = {
   "page-settings-leds": "src/js-source/pages/settings-leds.js",
   "page-settings-unbidden-ink": "src/js-source/pages/settings-unbidden-ink.js",
   "page-diagnostics-overview": "src/js-source/pages/diagnostics-overview.js",
-  "page-diag-micro": "src/js-source/pages/diag-micro.js",
-  "page-diagnostics-routes": "src/js-source/pages/diagnostics-routes.js",
-  "page-diag-config": "src/js-source/pages/diag-config.js",
-  "page-diagnostics-nvs": "src/js-source/pages/diagnostics-nvs.js",
   "page-404": "src/js-source/pages/404.js",
 };
 

@@ -19,7 +19,7 @@
     <!-- Common JS -->
     <script src="/js/app-common.js"></script>
 
-    <!-- Diagnostics overview page bundle -->
+    <!-- Diagnostics page bundle -->
     <script src="/js/page-diagnostics-overview.js"></script>
 
     <!-- Alpine.js (load last) -->
@@ -125,151 +125,219 @@
           x-init="$nextTick(() => show = true)"
           x-show="show"
           x-transition.opacity.duration.300ms
+          class="bg-white dark:bg-gray-800 shadow-lg rounded-2xl p-6 border-t-4 border-blue-600 space-y-8"
         >
-          <!-- Diagnostics Grid -->
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <!-- Device -->
-            <a
-              href="/diagnostics/device.html"
-              class="block transition-all duration-300 group bg-white dark:bg-gray-800 hover:bg-blue-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6 border-t-4 border-blue-600"
+          <!-- Device -->
+          <section>
+            <h3
+              class="text-xl font-semibold text-blue-600 dark:text-blue-400 mb-4"
             >
-              <div class="flex items-center space-x-4">
-                <div class="flex-shrink-0">
-                  <svg
-                    class="w-8 h-8 text-blue-600 dark:text-blue-400"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"
-                    ></path>
-                  </svg>
-                </div>
-                <div>
-                  <h3
-                    class="text-lg font-semibold text-blue-600 dark:text-blue-400 group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors duration-300"
-                  >
-                    Device
-                  </h3>
-                  <p class="text-sm text-gray-600 dark:text-gray-400">
-                    System status, memory, MQTT, logging
-                  </p>
-                </div>
+              Device
+            </h3>
+            <dl class="space-y-3">
+              <div class="flex justify-between items-center py-1">
+                <dt class="text-gray-600 dark:text-gray-400 font-medium">
+                  Firmware
+                </dt>
+                <dd
+                  class="text-gray-900 dark:text-gray-100 font-semibold"
+                  x-text="firmwareVersion"
+                ></dd>
               </div>
-            </a>
+              <div class="flex justify-between items-center py-1">
+                <dt class="text-gray-600 dark:text-gray-400 font-medium">
+                  Uptime
+                </dt>
+                <dd
+                  class="text-gray-900 dark:text-gray-100 font-semibold"
+                  x-text="uptime"
+                ></dd>
+              </div>
+              <div class="flex justify-between items-center py-1">
+                <dt class="text-gray-600 dark:text-gray-400 font-medium">
+                  Last reset
+                </dt>
+                <dd
+                  class="text-gray-900 dark:text-gray-100 font-semibold"
+                  x-text="resetReason"
+                ></dd>
+              </div>
+            </dl>
+          </section>
 
-            <!-- Routes -->
-            <a
-              href="/diagnostics/routes.html"
-              class="block transition-all duration-300 group bg-white dark:bg-gray-800 hover:bg-yellow-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6 border-t-4 border-yellow-600"
+          <!-- Memory -->
+          <section>
+            <h3
+              class="text-xl font-semibold text-blue-600 dark:text-blue-400 mb-4"
             >
-              <div class="flex items-center space-x-4">
-                <div class="flex-shrink-0">
-                  <svg
-                    class="w-8 h-8 text-yellow-600 dark:text-yellow-400"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+              Memory
+            </h3>
+            <div class="space-y-4">
+              <div>
+                <div class="flex justify-between items-center mb-2">
+                  <span class="text-gray-600 dark:text-gray-400 font-medium"
+                    >Heap</span
                   >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="1.5"
-                      d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0Z"
-                    ></path>
-                  </svg>
+                  <span
+                    class="text-gray-900 dark:text-gray-100 font-semibold"
+                    x-text="heapText"
+                  ></span>
                 </div>
-                <div>
-                  <h3
-                    class="text-lg font-semibold text-yellow-600 dark:text-yellow-400 group-hover:text-yellow-700 dark:group-hover:text-yellow-300 transition-colors duration-300"
+                <div
+                  class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-3"
+                >
+                  <div
+                    class="h-full rounded-full"
+                    :class="barClass(heapPercent)"
+                    :style="`width: ${heapPercent}%`"
+                  ></div>
+                </div>
+                <div class="flex justify-between items-center mt-3">
+                  <span
+                    class="text-gray-600 dark:text-gray-400 font-medium text-sm"
+                    >Largest free block</span
                   >
-                    Routes
-                  </h3>
-                  <p class="text-sm text-gray-600 dark:text-gray-400">
-                    Pages and API endpoints
+                  <span
+                    class="text-gray-900 dark:text-gray-100 font-semibold text-sm"
+                    x-text="largestBlockText"
+                  ></span>
+                </div>
+                <template x-if="heapFragmented">
+                  <p
+                    class="mt-2 p-2 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg"
+                  >
+                    The heap is fragmented: secure (HTTPS) requests may fail.
+                    Restart the device.
                   </p>
+                </template>
+              </div>
+              <div>
+                <div class="flex justify-between items-center mb-2">
+                  <span class="text-gray-600 dark:text-gray-400 font-medium"
+                    >Flash</span
+                  >
+                  <span
+                    class="text-gray-900 dark:text-gray-100 font-semibold"
+                    x-text="flashText"
+                  ></span>
+                </div>
+                <div
+                  class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-3"
+                >
+                  <div
+                    class="h-full rounded-full"
+                    :class="barClass(flashPercent)"
+                    :style="`width: ${flashPercent}%`"
+                  ></div>
                 </div>
               </div>
-            </a>
+            </div>
+          </section>
 
-            <!-- Runtime Configuration -->
-            <a
-              href="/diagnostics/config.html"
-              class="block transition-all duration-300 group bg-white dark:bg-gray-800 hover:bg-purple-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6 border-t-4 border-purple-600"
+          <!-- WiFi -->
+          <section>
+            <h3
+              class="text-xl font-semibold text-blue-600 dark:text-blue-400 mb-4"
             >
-              <div class="flex items-center space-x-4">
-                <div class="flex-shrink-0">
-                  <svg
-                    class="w-8 h-8 text-purple-600 dark:text-purple-400"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-                    ></path>
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                    ></path>
-                  </svg>
-                </div>
-                <div>
-                  <h3
-                    class="text-lg font-semibold text-purple-600 dark:text-purple-400 group-hover:text-purple-700 dark:group-hover:text-purple-300 transition-colors duration-300"
-                  >
-                    Config
-                  </h3>
-                  <p class="text-sm text-gray-600 dark:text-gray-400">
-                    Current runtime configuration
-                  </p>
-                </div>
+              WiFi
+            </h3>
+            <dl class="space-y-3">
+              <div class="flex justify-between items-center py-1">
+                <dt class="text-gray-600 dark:text-gray-400 font-medium">
+                  Status
+                </dt>
+                <dd
+                  class="font-semibold"
+                  :class="wifi.status.connected ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'"
+                  x-text="wifi.status.connected ? 'Connected' : 'Disconnected'"
+                ></dd>
               </div>
-            </a>
+              <div class="flex justify-between items-center py-1">
+                <dt class="text-gray-600 dark:text-gray-400 font-medium">
+                  Network
+                </dt>
+                <dd
+                  class="text-gray-900 dark:text-gray-100 font-semibold"
+                  x-text="wifi.ssid"
+                ></dd>
+              </div>
+              <div class="flex justify-between items-center py-1">
+                <dt class="text-gray-600 dark:text-gray-400 font-medium">
+                  Signal
+                </dt>
+                <dd
+                  class="text-gray-900 dark:text-gray-100 font-semibold"
+                  x-text="wifi.status.signalStrength"
+                ></dd>
+              </div>
+              <div class="flex justify-between items-center py-1">
+                <dt class="text-gray-600 dark:text-gray-400 font-medium">
+                  Address
+                </dt>
+                <dd
+                  class="text-gray-900 dark:text-gray-100 font-semibold text-right"
+                  x-text="`${config.device.mdns} (${wifi.status.ipAddress})`"
+                ></dd>
+              </div>
+            </dl>
+          </section>
 
-            <!-- NVS Storage -->
-            <a
-              href="/diagnostics/nvs.html"
-              class="block transition-all duration-300 group bg-white dark:bg-gray-800 hover:bg-orange-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6 border-t-4 border-orange-600"
+          <!-- MQTT -->
+          <section>
+            <h3
+              class="text-xl font-semibold text-blue-600 dark:text-blue-400 mb-4"
             >
-              <div class="flex items-center space-x-4">
-                <div class="flex-shrink-0">
-                  <svg
-                    class="w-8 h-8 text-orange-600 dark:text-orange-400"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"
-                    ></path>
-                  </svg>
-                </div>
-                <div>
-                  <h3
-                    class="text-lg font-semibold text-orange-600 dark:text-orange-400 group-hover:text-orange-700 dark:group-hover:text-orange-300 transition-colors duration-300"
-                  >
-                    NVS Storage
-                  </h3>
-                  <p class="text-sm text-gray-600 dark:text-gray-400">
-                    Non-volatile storage values
-                  </p>
-                </div>
+              MQTT
+            </h3>
+            <dl class="space-y-3">
+              <div class="flex justify-between items-center py-1">
+                <dt class="text-gray-600 dark:text-gray-400 font-medium">
+                  Status
+                </dt>
+                <template x-if="!mqtt.enabled">
+                  <dd class="text-gray-600 dark:text-gray-400">Disabled</dd>
+                </template>
+                <template x-if="mqtt.enabled">
+                  <dd
+                    class="font-semibold"
+                    :class="mqtt.connected ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'"
+                    x-text="mqtt.connected ? 'Connected' : 'Disconnected'"
+                  ></dd>
+                </template>
               </div>
-            </a>
-          </div>
+              <template x-if="mqtt.enabled">
+                <div class="flex justify-between items-center py-1">
+                  <dt class="text-gray-600 dark:text-gray-400 font-medium">
+                    Broker
+                  </dt>
+                  <dd
+                    class="text-gray-900 dark:text-gray-100 font-semibold"
+                    x-text="`${mqtt.server}:${mqtt.port}`"
+                  ></dd>
+                </div>
+              </template>
+            </dl>
+          </section>
+
+          <!-- Character test -->
+          <section class="pt-6 border-t border-gray-200 dark:border-gray-700">
+            <button
+              @click="printCharacterTest()"
+              :disabled="printing"
+              class="w-full px-4 py-3 bg-transparent text-blue-600 border-2 border-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:border-blue-400 dark:hover:bg-blue-400/10 rounded-lg transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+              x-text="printing ? 'Scribing...' : 'Scribe Character Test'"
+            ></button>
+            <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
+              Prints a sample of accented letters and symbols, to check the
+              printer's character mapping.
+            </p>
+            <template x-if="printError">
+              <p
+                class="mt-2 text-sm text-red-600 dark:text-red-400"
+                x-text="printError"
+              ></p>
+            </template>
+          </section>
         </div>
       </template>
     </main>
