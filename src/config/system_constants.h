@@ -170,6 +170,14 @@ const int watchdogTimeoutSeconds = 8; // Watchdog timeout in seconds
 // Printer Discovery Heartbeat
 static const unsigned long printerDiscoveryHeartbeatIntervalMs = ScribeTime::Minutes(1); // 1 minute heartbeat interval
 
+// LED output (src/leds/LedOutput.cpp, LedEffects.cpp)
+static const unsigned long ledOutputLockTimeoutMs = 50; // A frame takes ~5 ms on the wire at 160 LEDs; a caller kept waiting longer skips its frame
+// FastLED 3.10.3's built-in RMT driver keeps a 4-byte item per bit, 24 bits
+// per LED, and allocates 4 times that (idf4_rmt_impl.cpp initPulseBuffer):
+// 384 bytes per LED in one block, at the strip's first frame
+static const int ledRmtBytesPerLed = 384;
+static const unsigned long ledEfuseSettleMs = 20; // After EN high, before the first frame
+
 // Input Validation Limits
 static const unsigned long minRequestIntervalMs = 100;                 // 100ms minimum between requests
 static const unsigned long maxRequestsPerMinute = 60;                  // 60 requests per minute

@@ -33,15 +33,18 @@ public:
     static LedEffects& getInstance();
 
     /**
-     * @brief Initialize the LED strip and effects manager
-     * Must be called in setup() before using any effects
+     * @brief Register the strip (sized to the configured LED count), switch
+     * its eFuse on and clear it. Must be called in setup() before using any
+     * effects, after StatusLed::begin(). On failure the eFuse stays off.
      * @return true if initialization successful, false otherwise
      */
     bool begin();
 
     /**
      * @brief Reinitialize LED strip with new configuration
-     * Used when LED settings are changed at runtime
+     * Used when LED settings are changed at runtime. Brightness and effect
+     * settings apply at once; a new pin or LED count applies after a reboot
+     * (FastLED never grows the strip's RMT buffer), and returns false.
      * @param pin GPIO pin for LED strip data
      * @param count Number of LEDs in the strip
      * @param brightness LED brightness (0-255)
@@ -110,7 +113,7 @@ private:
     SemaphoreHandle_t mutex;
     bool initialized;
 
-    // LED strip array pointer
+    // The strip's pixels; null until the strip is registered (once per boot)
     CRGB *leds;
 
     // Runtime LED configuration
@@ -141,10 +144,6 @@ private:
     // Modular effect system
     EffectBase *currentEffect;
     EffectRegistry *effectRegistry;
-
-    // FastLED initialization tracking (only call addLeds once per pin)
-    bool fastledInitialized;
-    int fastledInitPin;
 
     // Internal methods - MUST be called with mutex already held
     bool reinitializeInternal(int pin, int count, int brightness,

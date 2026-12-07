@@ -6,14 +6,15 @@
 #include <config/config.h>
 #include <core/config_loader.h>
 #include "effects/EffectRegistry.h"
+#include "LedOutput.h"
 #include <utils/color_utils.h>
 #include <utils/heap_utils.h>
-#include <esp_task_wdt.h>
 
-// The strip buffer. FastLED is registered for all MAX_LEDS once, at the first
-// begin(), so a later change of LED count needs no new registration.
+// The strip's pixels. FastLED is registered for the configured count only
+// (its RMT buffer, ledRmtBytesPerLed each, is the cost that matters); the
+// array is sized for the most the settings allow.
 #define MAX_LEDS 300
-CRGB staticLEDs[MAX_LEDS];
+static CRGB staticLEDs[MAX_LEDS];
 
 LedEffects& LedEffects::getInstance()
 {
@@ -22,6 +23,7 @@ LedEffects& LedEffects::getInstance()
 }
 
 LedEffects::LedEffects() : mutex(nullptr),
+                           initialized(false),
                            leds(nullptr),
                            ledCount(0),
                            ledPin(0),
@@ -39,10 +41,7 @@ LedEffects::LedEffects() : mutex(nullptr),
                            effectDirection(1),
                            effectPhase(0.0f),
                            currentEffect(nullptr),
-                           effectRegistry(nullptr),
-                           fastledInitialized(false),
-                           fastledInitPin(-1),
-                           initialized(false)
+                           effectRegistry(nullptr)
 {
     // The mutex is created in begin(), once FreeRTOS is running
 }
@@ -85,23 +84,53 @@ bool LedEffects::begin()
 
     initialized = true;
 
-    ManagerLock lock(mutex, "LEDS", 2000);
-    if (!lock.isLocked())
-    {
-        LOG_ERROR("LEDS", "Failed to acquire LED mutex in begin()");
-        return false;
-    }
+    // Strip power stays off until the strip is registered (R6 holds EN low
+    // through reset; from here the firmware drives it)
+    pinMode(BOARD_EFUSE_LED_PIN, OUTPUT);
+    digitalWrite(BOARD_EFUSE_LED_PIN, LOW);
 
-    // Load configuration
+    const unsigned freeBeforeK = ESP.getFreeHeap() / 1024;
+    const unsigned largestBeforeK = ESP.getMaxAllocHeap() / 1024;
     const RuntimeConfig &config = getRuntimeConfig();
 
-    // Enable the LED strip eFuse
-    pinMode(BOARD_EFUSE_LED_PIN, OUTPUT);
-    digitalWrite(BOARD_EFUSE_LED_PIN, HIGH);
+    {
+        ManagerLock lock(mutex, "LEDS", 2000);
+        if (!lock.isLocked())
+        {
+            LOG_ERROR("LEDS", "Failed to acquire LED mutex in begin()");
+            return false;
+        }
 
-    // The refresh rate is fixed at DEFAULT_LED_REFRESH_RATE (60 Hz)
-    return reinitializeInternal(config.ledPin, config.ledCount, config.ledBrightness,
-                                config.ledEffects);
+        if (!reinitializeInternal(config.ledPin, config.ledCount, config.ledBrightness,
+                                  config.ledEffects))
+        {
+            LOG_ERROR("LEDS", "strip not started: LED eFuse left off");
+            return false;
+        }
+    }
+
+    // Power the strip, let the rail settle, then clear whatever the LEDs
+    // latched at power-up. The first frame allocates FastLED's RMT buffer.
+    digitalWrite(BOARD_EFUSE_LED_PIN, HIGH);
+    delay(ledEfuseSettleMs);
+    {
+        ManagerLock lock(mutex, "LEDS", 2000);
+        if (!lock.isLocked())
+        {
+            LOG_ERROR("LEDS", "Failed to acquire LED mutex in begin()");
+            return false;
+        }
+        fill_solid(leds, ledCount, CRGB::Black);
+        if (!ledShowAll())
+        {
+            LOG_WARNING("LEDS", "first strip frame skipped: LED output busy");
+        }
+    }
+
+    LOG_NOTICE("LEDS", "strip ready: %d LEDs on GPIO %d, heap %uK free (%uK before), %uK largest (%uK before)",
+               ledCount, ledPin, (unsigned)(ESP.getFreeHeap() / 1024), freeBeforeK,
+               (unsigned)(ESP.getMaxAllocHeap() / 1024), largestBeforeK);
+    return true;
 }
 
 bool LedEffects::reinitialize(int pin, int count, int brightness,
@@ -151,105 +180,41 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
         return false;
     }
 
-    // Check if pin changed - FastLED doesn't support changing pins without restart
-    if (fastledInitialized && fastledInitPin != pin)
+    if (leds != nullptr)
     {
-        LOG_ERROR("LEDS", "Cannot change LED pin from %d to %d without reboot", fastledInitPin, pin);
-        return false;
+        // Registered already: FastLED sized the RMT buffer for this pin and
+        // count at the first frame and never grows it
+        if (pin != ledPin || count != ledCount)
+        {
+            LOG_WARNING("LEDS", "strip change to %d LEDs on GPIO %d applies after a reboot (now %d on GPIO %d)",
+                        count, pin, ledCount, ledPin);
+            return false;
+        }
     }
-
-    // Store configuration
-    ledPin = pin;
-    ledCount = count;
-    ledBrightness = brightness;
-    ledUpdateInterval = 1000 / DEFAULT_LED_REFRESH_RATE; // Convert Hz to milliseconds
-
-    // Static array sized for MAX_LEDS, so the count can change without re-registering
-    leds = staticLEDs;  // Point to static global array
-
-    // Only initialize FastLED ONCE per pin - calling addLeds multiple times corrupts memory!
-    if (!fastledInitialized)
+    else
     {
-        // Check heap availability BEFORE FastLED allocation
-        // FastLED RMT buffer: 96 bytes per LED (24 bits RGB × 4 bytes per RMT bit)
-        // Always allocate for MAX_LEDS to avoid reallocation issues
-        const size_t fastledBufferSize = MAX_LEDS * 96;
+        // The RMT buffer is one block, allocated at the first frame
+        const size_t rmtBufferBytes = (size_t)count * ledRmtBytesPerLed;
         const size_t safetyMargin = 10240; // 10KB for effects + HTTP
 
-        if (!checkContiguousHeap(fastledBufferSize, safetyMargin, "LEDS", "FastLED init"))
+        if (!checkContiguousHeap(rmtBufferBytes, safetyMargin, "LEDS", "strip RMT buffer"))
         {
-            LOG_ERROR("LEDS", "Maximum LEDs with current fragmentation: %u", ESP.getMaxAllocHeap() / 96);
             return false;
         }
 
-        // FastLED requires GPIO pin as compile-time template parameter
-        // Initialize with MAX_LEDS to allow dynamic count changes without reallocation
-        #define FASTLED_INIT_CASE(pin) \
-            case pin: FastLED.addLeds<WS2812B, pin, GRB>(leds, MAX_LEDS); break;
-
-        switch (ledPin)
+        if (!ledOutputBeginStrip(pin, staticLEDs, count))
         {
-        // Common GPIO pins (0-10, 20-21) - available on all ESP32 boards
-        FASTLED_INIT_CASE(0)
-        FASTLED_INIT_CASE(1)
-        FASTLED_INIT_CASE(2)
-        FASTLED_INIT_CASE(3)
-        FASTLED_INIT_CASE(4)
-        FASTLED_INIT_CASE(5)
-        FASTLED_INIT_CASE(6)
-        FASTLED_INIT_CASE(7)
-        FASTLED_INIT_CASE(8)
-        FASTLED_INIT_CASE(9)
-        FASTLED_INIT_CASE(10)
-        FASTLED_INIT_CASE(20)
-        FASTLED_INIT_CASE(21)
-
-        // ESP32-S3 additional GPIO pins - only compile for boards with GPIO > 21
-        #if BOARD_MAX_GPIO > 21
-        FASTLED_INIT_CASE(11)
-        FASTLED_INIT_CASE(12)
-        FASTLED_INIT_CASE(13)
-        FASTLED_INIT_CASE(14)
-        FASTLED_INIT_CASE(15)
-        FASTLED_INIT_CASE(16)
-        FASTLED_INIT_CASE(17)
-        FASTLED_INIT_CASE(18)
-        FASTLED_INIT_CASE(33)
-        FASTLED_INIT_CASE(34)
-        FASTLED_INIT_CASE(35)
-        FASTLED_INIT_CASE(36)
-        FASTLED_INIT_CASE(37)
-        FASTLED_INIT_CASE(38)
-        FASTLED_INIT_CASE(39)
-        FASTLED_INIT_CASE(40)
-        FASTLED_INIT_CASE(41)
-        FASTLED_INIT_CASE(42)
-        FASTLED_INIT_CASE(43)
-        FASTLED_INIT_CASE(44)
-        FASTLED_INIT_CASE(47)
-        FASTLED_INIT_CASE(48)
-        #endif
-
-        default:
-            LOG_ERROR("LEDS", "GPIO %d not implemented in FastLED switch (this is a code bug)", ledPin);
             return false;
         }
 
-        #undef FASTLED_INIT_CASE
-
-        fastledInitialized = true;
-        fastledInitPin = ledPin;
+        leds = staticLEDs;
+        ledPin = pin;
+        ledCount = count;
     }
 
-    // Update brightness and clear LEDs
-    FastLED.setBrightness(ledBrightness);
-
-    // Clear entire buffer (MAX_LEDS) to ensure no stale data
-    fill_solid(leds, MAX_LEDS, CRGB::Black);
-
-    // Feed watchdog before potentially slow FastLED.show() operation
-    esp_task_wdt_reset();
-    FastLED.show();
+    ledBrightness = brightness;
+    ledUpdateInterval = 1000 / DEFAULT_LED_REFRESH_RATE; // Convert Hz to milliseconds
+    ledOutputSetStripBrightness(ledBrightness);
 
     // Create or update effect registry
     if (effectRegistry)
@@ -285,14 +250,6 @@ void LedEffects::update()
         return;
     }
 
-    // Validate LED count
-    if (ledCount <= 0 || ledCount > 300)
-    {
-        LOG_ERROR("LEDS", "ledCount %d out of range, effect stopped", ledCount);
-        stopEffectInternal();
-        return;
-    }
-
     unsigned long now = millis();
 
     // Check if it's time to update
@@ -304,9 +261,9 @@ void LedEffects::update()
     lastUpdate = now;
 
     // Update the current effect
-    bool shouldContinue = currentEffect->update(leds, ledCount, effectStep, effectDirection,
-                                                effectPhase, effectColor1, effectColor2, effectColor3,
-                                                completedCycles);
+    currentEffect->update(leds, ledCount, effectStep, effectDirection,
+                          effectPhase, effectColor1, effectColor2, effectColor3,
+                          completedCycles);
 
     // Check if cycle-based effect is complete (when target cycles > 0)
     if (targetCycles > 0 && completedCycles >= targetCycles)
@@ -316,11 +273,8 @@ void LedEffects::update()
         return;
     }
 
-    // Feed watchdog before potentially slow FastLED.show() operation
-    esp_task_wdt_reset();
-
-    // Show the updated LEDs
-    FastLED.show();
+    // A frame skipped because the output was busy is replaced by the next one
+    ledShowAll();
 }
 
 bool LedEffects::startEffectCycles(const String &effectName, int cycles,
@@ -461,13 +415,13 @@ void LedEffects::stopEffectInternal()
     currentEffectName = "";
 
     // Clear all LEDs
-    if (leds && ledCount > 0)
+    if (leds != nullptr)
     {
         fill_solid(leds, ledCount, CRGB::Black);
-
-        // Feed watchdog before potentially slow FastLED.show() operation
-        esp_task_wdt_reset();
-        FastLED.show();
+        if (!ledShowAll())
+        {
+            LOG_WARNING("LEDS", "strip not cleared: LED output busy for %lu ms", ledOutputLockTimeoutMs);
+        }
     }
 }
 
