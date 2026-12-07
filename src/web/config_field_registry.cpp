@@ -316,6 +316,10 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
         }
 
         case ValidationType::RANGE_INT: {
+            if (!value.is<int>()) {
+                errorMsg = String(field->jsonPath) + " must be a whole number";
+                return false;
+            }
             int val = value.as<int>();
             if (val < field->minValue || val > field->maxValue) {
                 errorMsg = String(field->jsonPath) + " must be between " + String(field->minValue) + " and " + String(field->maxValue);
@@ -326,6 +330,10 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
         }
         
         case ValidationType::RANGE_FLOAT: {
+            if (!value.is<float>()) {
+                errorMsg = String(field->jsonPath) + " must be a number";
+                return false;
+            }
             float val = value.as<float>();
             if (val < field->minValue || val > field->maxValue) {
                 errorMsg = String(field->jsonPath) + " must be between " + String(field->minValue) + " and " + String(field->maxValue);
@@ -336,6 +344,10 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
         }
         
         case ValidationType::BOOLEAN: {
+            if (!value.is<bool>()) {
+                errorMsg = String(field->jsonPath) + " must be true or false";
+                return false;
+            }
             bool val = value.as<bool>();
             *reinterpret_cast<bool*>(fieldPtr) = val;
             return true;
