@@ -751,6 +751,13 @@ void handleSetupPost(AsyncWebServerRequest *request)
 {
     extern String getRequestBody(AsyncWebServerRequest * request);
 
+    // Limited even in setup mode, where anyone on the setup network can post
+    if (isRateLimitedInAnyMode())
+    {
+        sendRateLimitResponse(request);
+        return;
+    }
+
     // Get request body
     String body = getRequestBody(request);
     if (body.length() == 0)
