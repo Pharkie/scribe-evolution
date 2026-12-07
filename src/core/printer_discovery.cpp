@@ -6,6 +6,7 @@
 #include "logging.h"
 #include "ManagerLock.h"
 #include <config/config.h>
+#include <firmware_version.h>
 #include <utils/time_utils.h>
 #include <web/web_server.h>
 #include <WiFi.h>

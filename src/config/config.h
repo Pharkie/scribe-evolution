@@ -16,9 +16,9 @@
 #define CONFIG_H
 
 // ============================================================================
-// FIRMWARE VERSION
+// FIRMWARE VERSION: FIRMWARE_VERSION comes from git at build time, in the
+// generated firmware_version.h (scripts/pio/firmware_version.py)
 // ============================================================================
-#define FIRMWARE_VERSION "0.2.0"
 #define BUILD_DATE __DATE__
 #define BUILD_TIME __TIME__
 

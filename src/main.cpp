@@ -8,6 +8,7 @@
 #include <ezTime.h>
 #include <LittleFS.h>
 #include "config/config.h"
+#include <firmware_version.h>
 #include "core/config_loader.h"
 #include "core/config_utils.h"
 #include "core/shared_types.h"
