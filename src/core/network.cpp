@@ -4,7 +4,7 @@
 #include "config_utils.h"
 #include "config_loader.h"
 #include <esp_task_wdt.h>
-#include <ESP32Ping.h>
+#include <mdns.h>
 #include <Preferences.h>
 #include <esp_random.h>
 
@@ -62,8 +62,14 @@ static void initFallbackAPPassword()
     prefs.end();
 }
 
-// mDNS status - stores actual registered hostname (may differ from desired if conflict)
-static char g_registeredMdnsHostname[64] = "";
+// mDNS names. IDF's mDNS probes the name it is given and, if another device
+// already answers for it, renames itself to <name>-2, <name>-3 and so on, some
+// time after MDNS.begin() has returned. getRegisteredMdnsHostname() reads the
+// name back, so the device always calls itself what mDNS answers to.
+static char g_mdnsBaseName[48] = "";            // Asked for ("scribe-" + 32-char owner); set once
+static char g_registeredMdnsHostname[64] = "";  // In use; empty when mDNS is off
+static portMUX_TYPE mdnsNameMux = portMUX_INITIALIZER_UNLOCKED;
+static const int mdnsMaxRenameSuffix = 9;       // Look for <name>-2 to <name>-9
 
 void initializeStatusLED()
 {
@@ -217,72 +223,81 @@ void setupmDNS()
     // Skip mDNS setup in AP mode - it's not useful and creates confusion
     if (isAPMode())
     {
-        g_registeredMdnsHostname[0] = '\0';
         return;
     }
 
-    // Get the desired base hostname (e.g., "scribe-pharkie")
+    // Desired name from the owner (nothing is registered yet), e.g. "scribe-pharkie".
+    // No ping first: resolving a .local name blocked here for about 6 s, and
+    // IDF's own probe finds a clash and renames (see getRegisteredMdnsHostname).
     String baseHostname = String(getMdnsHostname());
-    const int maxAttempts = 3;
-
-    for (int attempt = 0; attempt < maxAttempts; attempt++)
+    if (!MDNS.begin(baseHostname.c_str()))
     {
-        // Build hostname to try
-        String hostnameToTry;
-        if (attempt == 0)
-        {
-            hostnameToTry = baseHostname; // Try clean name first
-        }
-        else
-        {
-            hostnameToTry = baseHostname + String(attempt + 1); // scribe-pharkie2, scribe-pharkie3, etc.
-        }
-
-        String fqdn = hostnameToTry + ".local";
-
-        // Ping the hostname with 2 attempts (uses default 1 second timeout per attempt)
-        // Reduced from 5 to 2 attempts to speed up boot (saves ~3 seconds)
-        // Returns true if host responds, false if timeout
-        bool hostExists = Ping.ping(fqdn.c_str(), 2);
-
-        // Feed watchdog after ping (can be slow on timeout)
-        esp_task_wdt_reset();
-
-        if (!hostExists)
-        {
-            // Hostname doesn't respond - appears to be available, try to claim it
-            if (MDNS.begin(hostnameToTry.c_str()))
-            {
-                // Success! Store the registered hostname
-                strncpy(g_registeredMdnsHostname, hostnameToTry.c_str(), sizeof(g_registeredMdnsHostname) - 1);
-                g_registeredMdnsHostname[sizeof(g_registeredMdnsHostname) - 1] = '\0';
-
-                // Add service to MDNS-SD
-                MDNS.addService("http", "tcp", webServerPort);
-
-                // The ready line gives the name; say why it is not the usual one
-                if (attempt > 0)
-                {
-                    LOG_NOTICE("MDNS", "%s.local is taken, using %s.local", baseHostname.c_str(),
-                               g_registeredMdnsHostname);
-                }
-                return;
-            }
-        }
+        LOG_ERROR("MDNS", "Could not start mDNS as %s.local: use the IP address", baseHostname.c_str());
+        return;
     }
+    MDNS.addService("http", "tcp", webServerPort);
 
-    // All attempts failed
-    g_registeredMdnsHostname[0] = '\0'; // Clear to indicate failure
-    LOG_ERROR("MDNS", "No free name after %d tries from %s.local: use the IP address", maxAttempts,
-              baseHostname.c_str());
-
-    // Feed watchdog after all attempts
-    esp_task_wdt_reset();
+    strlcpy(g_mdnsBaseName, baseHostname.c_str(), sizeof(g_mdnsBaseName));
+    portENTER_CRITICAL(&mdnsNameMux);
+    strlcpy(g_registeredMdnsHostname, g_mdnsBaseName, sizeof(g_registeredMdnsHostname));
+    portEXIT_CRITICAL(&mdnsNameMux);
 }
 
-const char* getRegisteredMdnsHostname()
+// Which of our possible names mDNS answers to now: the one asked for, or the
+// one IDF renamed to after a clash. False if it answers to none of them.
+static bool findMdnsNameInUse(char (&out)[sizeof(g_registeredMdnsHostname)])
 {
-    return g_registeredMdnsHostname;
+    if (mdns_hostname_exists(g_mdnsBaseName))
+    {
+        strlcpy(out, g_mdnsBaseName, sizeof(out));
+        return true;
+    }
+    for (int suffix = 2; suffix <= mdnsMaxRenameSuffix; suffix++)
+    {
+        snprintf(out, sizeof(out), "%s-%d", g_mdnsBaseName, suffix);
+        if (mdns_hostname_exists(out))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A copy in a per-task buffer, valid until the same task calls again. Empty
+// when mDNS is not running (setup mode, or it failed to start).
+const char *getRegisteredMdnsHostname()
+{
+    static thread_local char name[sizeof(g_registeredMdnsHostname)];
+    portENTER_CRITICAL(&mdnsNameMux);
+    strlcpy(name, g_registeredMdnsHostname, sizeof(name));
+    portEXIT_CRITICAL(&mdnsNameMux);
+
+    // mdns_hostname_exists() only compares strings: cheap enough for every call
+    if (name[0] == '\0' || mdns_hostname_exists(name))
+    {
+        return name;
+    }
+
+    // IDF renamed us: another device answers for the name we had
+    char inUse[sizeof(g_registeredMdnsHostname)];
+    if (!findMdnsNameInUse(inUse))
+    {
+        return name;
+    }
+    bool changed = false;
+    portENTER_CRITICAL(&mdnsNameMux);
+    if (strcmp(g_registeredMdnsHostname, inUse) != 0)
+    {
+        strlcpy(g_registeredMdnsHostname, inUse, sizeof(g_registeredMdnsHostname));
+        changed = true;
+    }
+    portEXIT_CRITICAL(&mdnsNameMux);
+    if (changed)
+    {
+        LOG_WARNING("MDNS", "%s.local is taken by another device: this one is %s.local", g_mdnsBaseName, inUse);
+    }
+    strlcpy(name, inUse, sizeof(name));
+    return name;
 }
 
 // After a power cut the printer often boots before the router. Instead of
