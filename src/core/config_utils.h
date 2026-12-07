@@ -33,31 +33,18 @@
 // STRING BUILDING UTILITIES
 // ========================================
 
-// Global string buffers
-// Static string buffers for efficiency
-static char derivedMqttTopic[stringBufferSize];
-static char derivedMdnsHostname[stringBufferSize];
-static char otherTopics[maxOtherPrinters][topicBufferSize];
+// Result buffers are function-local and thread_local: one copy for the whole
+// program (inline functions), and each task has its own, so two tasks building a
+// topic or hostname at the same time cannot tear each other's string.
+// The returned pointer stays valid until the same task calls the same function again.
 
-// String building functions
 inline const char *buildMqttTopic(const char *key)
 {
+    static thread_local char derivedMqttTopic[stringBufferSize];
     String topic = MqttTopics::buildPrintTopic(key);
     strncpy(derivedMqttTopic, topic.c_str(), sizeof(derivedMqttTopic));
     derivedMqttTopic[sizeof(derivedMqttTopic) - 1] = '\0'; // Ensure null termination
     return derivedMqttTopic;
-}
-
-inline const char *buildPersistentMqttTopic(int index, const char *key)
-{
-    if (index >= 0 && index < maxOtherPrinters)
-    {
-        String topic = MqttTopics::buildPrintTopic(key);
-        strncpy(otherTopics[index], topic.c_str(), sizeof(otherTopics[index]));
-        otherTopics[index][sizeof(otherTopics[index]) - 1] = '\0'; // Ensure null termination
-        return otherTopics[index];
-    }
-    return "";
 }
 
 // ========================================
@@ -186,6 +173,8 @@ inline const char *getMdnsHostname()
         // Return the actual registered hostname (may have conflict suffix like "scribe-pharkie2")
         return registered;
     }
+
+    static thread_local char derivedMdnsHostname[stringBufferSize];
 
     // Fallback: Build desired hostname from deviceOwner for pre-setup calls
     // This is used by setupmDNS() to determine what name to try first
