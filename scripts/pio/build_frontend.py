@@ -3,10 +3,13 @@
 Build the frontend (Tailwind CSS, esbuild JS, filesystem optimisation) once
 per build, only when something is being built.
 
-Hooked as a pre-action on the firmware program ("buildprog") and the
-filesystem image ("buildfs", which "uploadfs" runs first). It is not run when
-PlatformIO merely loads the script, so "pio run -t clean", "-t compiledb" and
-"pio device ..." do not trigger an npm build.
+Runs when the script loads, if the command builds or uploads anything: a plain
+"pio run", or a target in BUILD_TARGETS ("upload", "uploadfs", "buildfs" and
+the like). SCons pre-actions on the "buildprog"/"buildfs" aliases are not
+enough: "-t upload" and "-t uploadfs" build the files, not the aliases, so the
+hook never fired and stale pages were uploaded (7 Dec 2026). Other targets
+("-t clean", "-t compiledb", "-t envdump") and "pio device ..." do not trigger
+an npm build.
 
 A build of two envs in one command, or "buildprog" followed by "buildfs", runs
 npm once: a stamp of the frontend inputs is kept in .pio/, and when it matches
@@ -17,6 +20,8 @@ import hashlib
 import os
 import subprocess
 import sys
+
+from SCons.Script import COMMAND_LINE_TARGETS  # pylint: disable=import-error
 
 Import("env")  # type: ignore # pylint: disable=undefined-variable
 
@@ -53,7 +58,7 @@ def inputs_digest():
     return digest.hexdigest()
 
 
-def build_frontend(source, target, env):  # pylint: disable=unused-argument,redefined-outer-name
+def build_frontend():
     digest = inputs_digest()
     data_dir = os.path.join(PROJECT_DIR, "data")
     if os.path.isdir(data_dir) and os.path.isfile(STAMP):
@@ -77,5 +82,16 @@ def build_frontend(source, target, env):  # pylint: disable=unused-argument,rede
         f.write(digest)
 
 
-env.AddPreAction("buildprog", build_frontend)  # type: ignore # pylint: disable=undefined-variable
-env.AddPreAction("buildfs", build_frontend)  # type: ignore # pylint: disable=undefined-variable
+BUILD_TARGETS = {
+    "buildprog",
+    "buildfs",
+    "upload",
+    "uploadfs",
+    "uploadfsota",
+    "program",
+    "erase_upload",
+}
+
+targets = set(COMMAND_LINE_TARGETS)
+if not targets or targets & BUILD_TARGETS:
+    build_frontend()

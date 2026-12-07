@@ -186,10 +186,12 @@ static void setupStaticFileServing(bool isAP)
     else
     {
         // STA mode - static files only for requests addressed to this device
-        // (a DNS-rebinding page gets 404 instead of the UI)
+        // (a DNS-rebinding page gets 404 instead of the UI). no-store: file
+        // names carry no version and the library's ETag is only the file
+        // size, so any caching can keep an old page after an uploadfs.
         server.serveStatic("/", LittleFS, "/")
             .setDefaultFile("index.html")
-            .setCacheControl("max-age=31536000")
+            .setCacheControl("no-store")
             .setFilter(isAllowedHost);
     }
 }
