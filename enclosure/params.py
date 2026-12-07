@@ -149,8 +149,8 @@ POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above 
 PLATE_SCREW = "M3 x 6 into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] 4, under the splits
 PLATE_EDGE_FIT = 0.3              # [decision] plate's edge to the base wall
 PLATE_MARGIN_MIN = 3.0            # [decision, 2.5-4: the stage 5 brief, "about 3"] least
-                                  # plate past any key cutout. Stage 4's first test print
-                                  # broke where it was 0.13 (a stabiliser's far corner)
+                                  # plate past any key cutout. The first button test print
+                                  # (stage 3's) broke where it was 0.13 (a stabiliser's far corner)
 
 # The button test print (stage 3): key 1's window of the real plate, on a skirt.
 TEST_MARGIN_U = 7.5               # [decision, 7-9] window past each stabiliser's centre:
