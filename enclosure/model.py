@@ -335,6 +335,47 @@ def collar_meets_flank():
     return out
 
 
+def outside_r(z, phi):
+    """The base's outside at height z and polar angle phi: the original flank,
+    or the collar's 45 degree shelf where that stands out further."""
+    a, b = ell_ab(z)
+    r_fl = a * b / math.hypot(b * math.cos(phi), a * math.sin(phi))
+    return max(r_fl, collar_rs()[1] - (RIM_Z - z))
+
+
+def ell_r(ab, phi):
+    a, b = ab
+    return a * b / math.hypot(b * math.cos(phi), a * math.sin(phi))
+
+
+def wall_zs():
+    """Heights from the plate's underside to the rim, every 0.02."""
+    n = int((RIM_Z - PLATE_BOT) / 0.02)
+    return [PLATE_BOT + i * (RIM_Z - PLATE_BOT) / n for i in range(n + 1)]
+
+
+def plate_cavity():
+    """The base's inside from the plate's underside up past the rim (stage 6):
+    straight up, so the plate drops in square, PLATE_WALL inside the outside
+    where that is narrowest. The base narrows towards the rim, so before stage 6
+    the plate (90.3 along y) was wider than the rim's opening (89.0) and could
+    only go in tilted. The semi-axes, along x and y."""
+    zs = wall_zs()
+    return tuple(min(outside_r(z, phi) for z in zs) - P.PLATE_WALL for phi in (0.0, math.pi / 2))
+
+
+def plate_outline():
+    a, b = plate_cavity()
+    return a - P.PLATE_EDGE_FIT, b - P.PLATE_EDGE_FIT
+
+
+def plate_wall_least():
+    """The thinnest base wall beside and above the plate: (mm, z, degrees)."""
+    cav = plate_cavity()
+    return min((outside_r(z, math.radians(d)) - ell_r(cav, math.radians(d)), round(z, 2), d)
+               for z in wall_zs()[::5] for d in range(0, 360, 3))
+
+
 def base_shell():
     # the sections above the lid (stage 4: was >= 2.0, which put z 2.05 after
     # LID_FLOOR 2.5, so the loft folded back on itself at the foot and the
@@ -347,6 +388,7 @@ def base_shell():
     shell += corbels()
     shell += collar()
     shell += rocker_pad(inner)
+    shell -= extrude(Plane.XY.offset(PLATE_BOT) * Ellipse(*plate_cavity()), RIM_Z + 10 - PLATE_BOT)
     shell -= wall_cuts()
     shell -= rocker_cuts()
     return shell
@@ -355,7 +397,8 @@ def base_shell():
 def base():
     shell = cached("base", base_shell, (ell_ab, ell_loft, led_band, port_sector, corbels, corbel_xy,
                                         wall_cuts, rocker_z, pcb_xy, collar, collar_rs, rocker_frame,
-                                        rocker_box, rocker_prism, rocker_pad_wh, rocker_pad, rocker_cuts))
+                                        rocker_box, rocker_prism, rocker_pad_wh, rocker_pad, rocker_cuts,
+                                        outside_r, wall_zs, plate_cavity))
     return [named(shell, "Base shell", "white")]
 
 
@@ -489,9 +532,7 @@ def plate_margins():
     """For each key: the least plate between its cutouts (MX hole, both
     stabilisers' openings and the wire's slot) and the plate's edge, and the
     least past the MX hole alone."""
-    a, b = ell_ab(PLATE_TOP)
-    e = P.PLATE_EDGE_FIT
-    edge = (Plane.XY.offset(PLATE_TOP) * Ellipse(a - WALL - e, b - WALL - e)).wires()[0]
+    edge = (Plane.XY.offset(PLATE_TOP) * Ellipse(*plate_outline())).wires()[0]
     F = P.MX_HOLE_FIT
     out = []
     for k in range(4):
@@ -510,9 +551,7 @@ def snap_strain():
 
 
 def plate():
-    a, b = ell_ab(PLATE_TOP)
-    e = P.PLATE_EDGE_FIT
-    p = extrude(Plane.XY.offset(PLATE_BOT) * Ellipse(a - WALL - e, b - WALL - e), P.PLATE_CLIP_T)
+    p = extrude(Plane.XY.offset(PLATE_BOT) * Ellipse(*plate_outline()), P.PLATE_CLIP_T)
     p -= Cylinder(P.CABLE_BORE / 2, 10).moved(Pos(0, 0, PLATE_TOP))
     for k in range(4):
         p -= key_cutouts(k, 4, PLATE_BOT - 1)
@@ -765,6 +804,13 @@ def checks(fast=False):
         if least < P.PLATE_MARGIN_MIN - 1e-6:
             fails.append(f"plate margin: key {k + 1}'s cutouts come {least:.2f} from the plate's edge "
                          f"(need {P.PLATE_MARGIN_MIN})")
+    pa, pb = plate_outline()
+    w, wz, wd = plate_wall_least()
+    notes.append(f"plate {2 * pa:.2f} x {2 * pb:.2f}; the base's inside above it {2 * (pa + P.PLATE_EDGE_FIT):.2f} x "
+                 f"{2 * (pb + P.PLATE_EDGE_FIT):.2f}, straight up to the rim; thinnest wall there {w:.2f} "
+                 f"(z {wz}, {wd} degrees)")
+    if w < P.PLATE_WALL - 0.01:
+        fails.append(f"the base wall beside the plate is {w:.2f} at z {wz}, {wd} degrees (need {P.PLATE_WALL})")
     s = snap_strain()
     notes.append(f"snap strain going in {100 * s:.2f}% (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
     if s > P.SNAP_STRAIN_MAX:
@@ -815,6 +861,14 @@ def checks(fast=False):
     for p_ in pcb:
         if vol(p_ & pl) > 0.01:
             fails.append(f"{p_.label} hits the switch plate")
+    # the plate drops in square from above the collar to its seat (stage 5
+    # found it 90.3 along y through a rim opening of 89.0)
+    r_i, r_o, c_top = collar_rs()
+    drop = extrude(Plane.XY.offset(PLATE_BOT + 0.01) * Ellipse(*plate_outline()), c_top + 2 - PLATE_BOT)
+    v = vol(drop & b)
+    notes.append(f"the plate's outline swept from its seat up past the collar meets the base: {v:.2f} mm3")
+    if v > 0.01:
+        fails.append(f"the plate cannot drop in square: its outline swept up from its seat meets the base ({v:.1f} mm3)")
     # the rocker's body (pins included) clears the board, its parts, every
     # key's switch (pins included) and stabiliser, and the plate (stage 5: stage
     # 4's dummy sat 424 mm3 inside key 4's switch and nothing looked)
@@ -905,9 +959,7 @@ def test_print():
     walls = Box(u, t, sk_h).moved(Pos(0, v0 + t / 2, 0))
     for sgn in (-1, 1):
         walls += Box(t, v1 - v0, sk_h).moved(Pos(sgn * (u - t) / 2, (v0 + v1) / 2, 0))
-    a, b = ell_ab(PLATE_TOP)
-    e = P.PLATE_EDGE_FIT
-    foot = extrude(Plane.XY.offset(-sk_h) * Ellipse(a - WALL - e, b - WALL - e), 2 * sk_h)
+    foot = extrude(Plane.XY.offset(-sk_h) * Ellipse(*plate_outline()), 2 * sk_h)
     walls = walls.moved(Pos(0, 0, PLATE_BOT - sk_h / 2)) & foot.moved(Pos(0, 0, PLATE_BOT)).moved(cap_frame(0).inverse())
     q += walls
     # check: the switch and stabiliser (key 1, in this frame) clear the piece
@@ -981,8 +1033,6 @@ def write_prints(folder=OUT):
 # OPEN with its reason instead of stopping the build. Take a key out once he
 # has chosen, so the check gates again.
 OPEN = {
-    "plate margin": "the stabilisers' far corners reach the base wall; every way to 3 mm moves the "
-                    "switches in, under the caps' inner edge, or changes the stabilisers: Adam to choose",
     "rocker clash": "no place on the back wall fits the measured rocker under the keys: the board's top "
                     "to the switches' undersides is 8.18, the body 8.3. Adam to choose",
 }

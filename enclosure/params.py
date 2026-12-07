@@ -74,10 +74,13 @@ UC_NECK_R = 9.3                   # [the original]
 
 # --- the button ring -------------------------------------------------------
 BTN_R_OUT = 47.5                  # [Fusion] button bodies' bbox reach +-47.5
-BTN_R_IN = 27.0                   # [Fusion] caps start at r 27
-POLE_R = 26.3                     # [decision, 26-26.5] the centre pole (Fusion 26.7):
-                                  # 0.7 from the caps, so a cap that wobbles on its
-                                  # stem does not rub it (CAP_CLEAR)
+BTN_R_IN = 25.3                   # [decision, Adam 2026-12-07: plate option C] caps start
+                                  # at r 25.3 (Fusion 27): 1.7 further in, with SW_R, so
+                                  # the switch's top housing stays under the caps
+POLE_R = 24.6                     # [decision, Adam 2026-12-07: plate option C] the centre
+                                  # pole (Fusion 26.7, stage 2 to 5 26.3): 0.7 from the
+                                  # caps, so a cap that wobbles on its stem does not rub
+                                  # it (CAP_CLEAR)
 BTN_SPLIT_GAP = 1.0               # [decision, 0.8-1.2] between caps (Fusion 0.4: the
                                   # travel check fails at 0.4, seen 7 Dec 2026)
 CAP_CLEAR = 0.5                   # [decision, 0.4-0.6] least gap from a cap to a
@@ -128,12 +131,14 @@ STAB_STEM_FIT = 0.3               # [the sofa: verified on a Gateron stab stem]
 STEM_DEPTH = 4.0                  # [standard] socket depth
 CAP_SEAT = MX_STEM_TOP - min(STEM_DEPTH, MX_STEM_CROSS)   # DERIVED 6.68: cap underside above plate
 CAP_ROOF = 1.2                    # [decision, 1.0-1.6] cap above a socket or pocket
-SW_R = 35.75                      # [decision, 35.7-36] each switch's radius, mid-quarter.
-                                  # Stage 3: was 35.0, where the switch's top housing
-                                  # reached the cap's inner edge, so the pocket had to
-                                  # open through it and its ceiling printed as a
-                                  # floating cantilever. At 35.75 the pocket is closed
-                                  # all round (CAP_INNER_WALL), a bridge
+SW_R = 34.0                       # [decision, Adam 2026-12-07: plate option C, 33.8-34.2]
+                                  # each switch's radius, mid-quarter. Stage 3 to 5:
+                                  # 35.75, where each stabiliser opening's far corner
+                                  # came 0.13 from the plate's edge and the first button
+                                  # test print broke there. Moving it in moved the caps'
+                                  # inner edge (BTN_R_IN) and the pole (POLE_R) with it,
+                                  # so the pocket over the switch still closes all round
+                                  # (CAP_INNER_WALL), a bridge
 CAP_INNER_WALL = 0.9              # [decision, 0.85-1.2] least wall between the pocket and
                                   # the cap's inner edge (two 0.42 lines and a bit)
 REST_GAP = 3.0                    # [decision, 2.8-3.5] cap underside above the base rim
@@ -148,6 +153,12 @@ POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above 
                                   # the pocket's outer corner once SW_R moved out
 PLATE_SCREW = "M3 x 6 into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] 4, under the splits
 PLATE_EDGE_FIT = 0.3              # [decision] plate's edge to the base wall
+PLATE_WALL = 1.6                  # [decision, Adam 2026-12-07: plate option C, 1.2-2.0]
+                                  # the base wall beside the plate and above it, at its
+                                  # thinnest (stage 2 to 5: 3.0). The base's inside is
+                                  # straight up from the plate to the rim, so the plate
+                                  # drops in square; the thinnest wall is where the
+                                  # collar's shelf meets the flank, about z 23.5
 PLATE_MARGIN_MIN = 3.0            # [decision, 2.5-4: the stage 5 brief, "about 3"] least
                                   # plate past any key cutout. The first button test print
                                   # (stage 3's) broke where it was 0.13 (a stabiliser's far corner)
