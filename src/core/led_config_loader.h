@@ -22,19 +22,5 @@
  */
 LedEffectsConfig getDefaultLedEffectsConfig();
 
-/**
- * @brief Load LED effects configuration from JSON object
- * @param leds JSON object containing LED configuration
- * @param effectsConfig Output: LED effects configuration structure
- */
-void loadLedEffectsFromJson(JsonObject leds, LedEffectsConfig &effectsConfig);
-
-/**
- * @brief Save LED effects configuration to JSON object
- * @param leds JSON object to save LED configuration to
- * @param effectsConfig LED effects configuration to save
- */
-void saveLedEffectsToJson(JsonObject leds, const LedEffectsConfig &effectsConfig);
-
 #endif // ENABLE_LEDS
 #endif // LED_CONFIG_LOADER_H

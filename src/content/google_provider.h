@@ -26,7 +26,7 @@
 /**
  * @brief Google Gemini provider implementation
  *
- * Supports Gemini 1.5 Flash, Gemini 1.5 Pro models via Google AI API.
+ * Supports the Gemini models listed in google_provider.cpp via Google AI API.
  * Uses thread-safe APIClient singleton for HTTP operations.
  */
 class GoogleProvider : public AIProvider
@@ -51,13 +51,12 @@ private:
     String parseResponse(const String &response);
 
     /**
-     * @brief Build Gemini API endpoint URL with model and API key
+     * @brief Build Gemini API endpoint URL for a model (the API key is sent in a header)
      * @param model Model name
-     * @param apiKey API key
      * @param baseEndpoint Base endpoint URL (optional)
-     * @return Complete endpoint URL with API key
+     * @return Complete endpoint URL
      */
-    String buildEndpointURL(const String &model, const String &apiKey, const String &baseEndpoint = "");
+    String buildEndpointURL(const String &model, const String &baseEndpoint = "");
 };
 
 #endif // GOOGLE_PROVIDER_H

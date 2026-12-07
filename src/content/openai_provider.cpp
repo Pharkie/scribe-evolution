@@ -25,12 +25,10 @@
 
 // Supported OpenAI models
 static const char *OPENAI_MODELS[] = {
-    "gpt-4o-mini",
-    "gpt-4o",
-    "o1",
-    "o1-mini",
-    "gpt-4-turbo",
-    "gpt-3.5-turbo"
+    "gpt-6-luna",
+    "gpt-6.1-terra",
+    "gpt-6.2-sol",
+    "gpt-6.2-astra"
 };
 static const int OPENAI_MODEL_COUNT = sizeof(OPENAI_MODELS) / sizeof(OPENAI_MODELS[0]);
 
@@ -67,7 +65,9 @@ String OpenAIProvider::generateContent(const String &prompt, const AIProviderCon
     // Build JSON payload for OpenAI ChatGPT API
     JsonDocument payloadDoc;
     payloadDoc["model"] = model;
-    payloadDoc["max_tokens"] = config.maxTokens;
+    // max_completion_tokens is accepted by all current chat models
+    // (the older max_tokens is rejected by reasoning models)
+    payloadDoc["max_completion_tokens"] = config.maxTokens;
     payloadDoc["temperature"] = config.temperature;
 
     JsonArray messages = payloadDoc["messages"].to<JsonArray>();
@@ -160,7 +160,7 @@ const char **OpenAIProvider::getSupportedModels(int &count) const
 
 const char *OpenAIProvider::getDefaultModel() const
 {
-    return "gpt-4o-mini";
+    return "gpt-6-luna";
 }
 
 String OpenAIProvider::parseResponse(const String &response)

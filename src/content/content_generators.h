@@ -38,6 +38,12 @@
 String generateRiddleContent();
 
 /**
+ * @brief Read the character test sheet from LittleFS (/resources/character-test.txt)
+ * @return Sheet text, or empty string on failure
+ */
+String generateCharacterTestContent();
+
+/**
  * @brief Generate joke content from external API with fallback
  * @param timeoutMs Custom timeout in milliseconds (default: 5000)
  * @return String containing raw joke (no header)

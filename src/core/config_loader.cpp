@@ -71,21 +71,14 @@ String getNVSString(Preferences &prefs, const char *key, const String &defaultVa
     }
     String result = prefs.getString(key, defaultValue);
 
-    // Validate string length and basic sanity
+    // The web API enforces the length limits when a value is saved. A longer value here
+    // was stored by other means; keep it as the owner set it (never swap in a default)
     if (result.length() > maxLength)
     {
-        LOG_WARNING("CONFIG", "NVS key '%s' value too long (%d > %d) - using and saving default", key, result.length(), maxLength);
-        prefs.putString(key, defaultValue);
-        return defaultValue;
+        LOG_WARNING("CONFIG", "NVS key '%s' value is longer than the usual limit (%d > %d) - keeping it", key, result.length(), maxLength);
     }
 
-    // If the stored value is empty but we have a non-empty default, use the default
-    if (result.length() == 0 && defaultValue.length() > 0)
-    {
-        LOG_NOTICE("CONFIG", "NVS key '%s' has empty value - using and saving default", key);
-        prefs.putString(key, defaultValue);
-        return defaultValue;
-    }
+    // An empty stored value is a valid choice (the owner cleared the setting)
     return result;
 } // Helper function to validate and get int from NVS with fallback - saves default if missing
 int getNVSInt(Preferences &prefs, const char *key, int defaultValue, int minVal = INT_MIN, int maxVal = INT_MAX)
@@ -120,7 +113,7 @@ bool getNVSBool(Preferences &prefs, const char *key, bool defaultValue)
 }
 
 // Helper function to validate and get float from NVS with fallback - saves default if missing
-float getNVSFloat(Preferences &prefs, const char *key, float defaultValue)
+float getNVSFloat(Preferences &prefs, const char *key, float defaultValue, float minVal, float maxVal)
 {
     if (!prefs.isKey(key))
     {
@@ -128,7 +121,14 @@ float getNVSFloat(Preferences &prefs, const char *key, float defaultValue)
         prefs.putFloat(key, defaultValue);
         return defaultValue;
     }
-    return prefs.getFloat(key, defaultValue);
+    float value = prefs.getFloat(key, defaultValue);
+    if (!(value >= minVal && value <= maxVal)) // also catches NaN
+    {
+        LOG_WARNING("CONFIG", "Invalid NVS value for %s: %.2f, using and saving default: %.2f", key, value, defaultValue);
+        prefs.putFloat(key, defaultValue);
+        return defaultValue;
+    }
+    return value;
 }
 
 // Helper function to validate and get port from NVS with fallback - ensures valid port range
@@ -267,7 +267,7 @@ bool ConfigManager::loadNVSConfigInternal()
     g_runtimeConfig.googleApiKey = getNVSString(prefs, NVS_GOOGLE_KEY, defaultGoogleApiKey, 300);
     g_runtimeConfig.aiProvider = getNVSString(prefs, NVS_AI_PROVIDER, defaultAiProvider, 50);
     g_runtimeConfig.aiModel = getNVSString(prefs, NVS_AI_MODEL, defaultAiModel, 100);
-    g_runtimeConfig.aiTemperature = getNVSFloat(prefs, NVS_AI_TEMPERATURE, defaultAiTemperature);
+    g_runtimeConfig.aiTemperature = getNVSFloat(prefs, NVS_AI_TEMPERATURE, defaultAiTemperature, 0.0f, 2.0f);
     g_runtimeConfig.aiMaxTokens = getNVSInt(prefs, NVS_AI_MAX_TOKENS, defaultAiMaxTokens, 50, 500);
     g_runtimeConfig.chatgptApiEndpoint = chatgptApiEndpoint;
     g_runtimeConfig.anthropicApiEndpoint = anthropicApiEndpoint;
@@ -304,8 +304,8 @@ bool ConfigManager::loadNVSConfigInternal()
 #if ENABLE_LEDS
     // Load LED configuration (board-aware GPIO limits)
     g_runtimeConfig.ledPin = getNVSInt(prefs, NVS_LED_PIN, DEFAULT_LED_PIN, 0, BOARD_MAX_GPIO);
-    g_runtimeConfig.ledCount = getNVSInt(prefs, NVS_LED_COUNT, DEFAULT_LED_COUNT, 1, 1000);
-    g_runtimeConfig.ledBrightness = getNVSInt(prefs, NVS_LED_BRIGHTNESS, DEFAULT_LED_BRIGHTNESS, 1, 255);
+    g_runtimeConfig.ledCount = getNVSInt(prefs, NVS_LED_COUNT, DEFAULT_LED_COUNT, 1, 300);
+    g_runtimeConfig.ledBrightness = getNVSInt(prefs, NVS_LED_BRIGHTNESS, DEFAULT_LED_BRIGHTNESS, 0, 255);
     // ledRefreshRate removed - hardcoded to 60 Hz in LedEffects
 
     // Load LED effects configuration (this will need custom handling if complex)
@@ -555,7 +555,8 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
     WRITE_IF_CHANGED_INT(NVS_LED_BRIGHTNESS, config.ledBrightness);
     // ledRefreshRate removed - hardcoded to 60 Hz in LedEffects
 
-    // TODO: Save LED effects configuration if needed
+    // Per-effect LED settings are not persisted: they are compile-time defaults
+    // from led_config.h (getDefaultLedEffectsConfig()), reset on every load.
 #endif
 
     // Save memo configuration (4 memo slots) (only if changed)

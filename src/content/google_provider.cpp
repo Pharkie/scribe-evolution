@@ -25,9 +25,10 @@
 
 // Supported Google models
 static const char *GOOGLE_MODELS[] = {
-    "gemini-2.0-flash-exp",
-    "gemini-1.5-flash",
-    "gemini-1.5-pro"
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash"
 };
 static const int GOOGLE_MODEL_COUNT = sizeof(GOOGLE_MODELS) / sizeof(GOOGLE_MODELS[0]);
 
@@ -46,8 +47,8 @@ String GoogleProvider::generateContent(const String &prompt, const AIProviderCon
     // Use provided model or default
     String model = config.model.length() > 0 ? config.model : getDefaultModel();
 
-    // Build endpoint URL with model and API key
-    String endpoint = buildEndpointURL(model, config.apiKey, config.endpoint);
+    // Build endpoint URL with model (the key goes in a header, never the URL)
+    String endpoint = buildEndpointURL(model, config.endpoint);
 
     LOG_VERBOSE("GOOGLE", "Calling Google Gemini API: %s", endpoint.c_str());
     LOG_VERBOSE("GOOGLE", "Using model: %s", model.c_str());
@@ -71,12 +72,16 @@ String GoogleProvider::generateContent(const String &prompt, const AIProviderCon
     String jsonPayload;
     serializeJson(payloadDoc, jsonPayload);
 
-    // POST to Google Gemini API (no custom headers needed, API key in URL)
-    String response = postToAPIWithBearer(
+    // POST to Google Gemini API with the key in x-goog-api-key
+    const char *headers[][2] = {
+        {"x-goog-api-key", config.apiKey.c_str()}
+    };
+    String response = APIClient::instance().postToAPIWithCustomHeaders(
         endpoint,
-        "", // No bearer token needed (key in URL)
         jsonPayload,
         "ScribeEvolution/1.0",
+        headers,
+        1,
         config.timeoutMs
     );
 
@@ -100,31 +105,23 @@ bool GoogleProvider::testConnection(const String &apiKey, const String &endpoint
         return false;
     }
 
-    // Build test endpoint URL
-    String testEndpoint = buildEndpointURL(getDefaultModel(), apiKey, endpoint);
+    // Test with the free models-list call, not a billed generation
+    String testEndpoint = endpoint.length() > 0 ? endpoint : GOOGLE_API_BASE;
+    if (testEndpoint.endsWith("/"))
+    {
+        testEndpoint = testEndpoint.substring(0, testEndpoint.length() - 1);
+    }
 
     LOG_VERBOSE("GOOGLE", "Testing connection to: %s", testEndpoint.c_str());
 
-    // Build minimal test payload
-    JsonDocument payloadDoc;
-
-    JsonArray contents = payloadDoc["contents"].to<JsonArray>();
-    JsonObject content = contents.add<JsonObject>();
-    JsonArray parts = content["parts"].to<JsonArray>();
-    JsonObject part = parts.add<JsonObject>();
-    part["text"] = "test";
-
-    JsonObject generationConfig = payloadDoc["generationConfig"].to<JsonObject>();
-    generationConfig["maxOutputTokens"] = 10; // Minimal tokens for test
-
-    String jsonPayload;
-    serializeJson(payloadDoc, jsonPayload);
-
-    String response = postToAPIWithBearer(
+    const char *headers[][2] = {
+        {"x-goog-api-key", apiKey.c_str()}
+    };
+    String response = APIClient::instance().fetchFromAPIWithCustomHeaders(
         testEndpoint,
-        "", // No bearer token needed
-        jsonPayload,
         "ScribeEvolution/1.0",
+        headers,
+        1,
         5000 // 5 second timeout
     );
 
@@ -144,8 +141,8 @@ bool GoogleProvider::testConnection(const String &apiKey, const String &endpoint
         return false;
     }
 
-    // Check if response contains "candidates" array (valid response)
-    if (!doc["candidates"].is<JsonArray>())
+    // Models list response has a "models" array
+    if (!doc["models"].is<JsonArray>())
     {
         LOG_ERROR("GOOGLE", "Connection test failed: unexpected response format");
         return false;
@@ -163,10 +160,10 @@ const char **GoogleProvider::getSupportedModels(int &count) const
 
 const char *GoogleProvider::getDefaultModel() const
 {
-    return "gemini-1.5-flash";
+    return "gemini-3.5-flash-lite";
 }
 
-String GoogleProvider::buildEndpointURL(const String &model, const String &apiKey, const String &baseEndpoint)
+String GoogleProvider::buildEndpointURL(const String &model, const String &baseEndpoint)
 {
     // Use custom base endpoint if provided, otherwise use default
     String base = baseEndpoint.length() > 0 ? baseEndpoint : GOOGLE_API_BASE;
@@ -177,8 +174,8 @@ String GoogleProvider::buildEndpointURL(const String &model, const String &apiKe
         base = base.substring(0, base.length() - 1);
     }
 
-    // Build URL: base/model:generateContent?key=apiKey
-    String url = base + "/" + model + ":generateContent?key=" + apiKey;
+    // Build URL: base/model:generateContent (no key in the URL)
+    String url = base + "/" + model + ":generateContent";
 
     return url;
 }

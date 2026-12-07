@@ -36,24 +36,50 @@
 String generateRiddleContent()
 {
     // LittleFS is already mounted in main.cpp, no need to call begin() again
+    const char *riddlesPath = "/resources/riddles.ndjson";
 
-    // Open the riddles.ndjson file
-    File file = LittleFS.open("/resources/riddles.ndjson", "r");
+    File file = LittleFS.open(riddlesPath, "r");
     if (!file)
     {
-        return "Failed to open riddles file";
+        LOG_ERROR("RIDDLE", "Failed to open %s", riddlesPath);
+        return "";
     }
 
-    // Pick a random riddle
-    int target = random(0, totalRiddles);
+    // Count the riddles in the file (non-empty lines) so the pick can never
+    // run past the end, whatever the file holds
+    int riddleCount = 0;
+    while (file.available())
+    {
+        String line = file.readStringUntil('\n');
+        line.trim();
+        if (line.length() > 0)
+        {
+            riddleCount++;
+        }
+    }
+
+    if (riddleCount == 0)
+    {
+        file.close();
+        LOG_ERROR("RIDDLE", "Riddles file is empty");
+        return "";
+    }
+
+    // Pick a random riddle and read back to it
+    int target = random(0, riddleCount);
+    file.seek(0);
     int current = 0;
     String riddleText = "";
     String riddleAnswer = "";
 
-    while (file.available() && current <= target)
+    while (file.available())
     {
         String line = file.readStringUntil('\n');
         line.trim();
+        if (line.length() == 0)
+        {
+            continue;
+        }
 
         if (current == target)
         {
@@ -62,20 +88,10 @@ String generateRiddleContent()
 
             if (!error && doc["riddle"].is<JsonVariant>())
             {
-                String extracted = doc["riddle"].as<String>();
-                if (extracted.length() > 0)
-                {
-                    riddleText = extracted;
-                }
-
-                // Also extract the answer if available
+                riddleText = doc["riddle"].as<String>();
                 if (doc["answer"].is<JsonVariant>())
                 {
-                    String extractedAnswer = doc["answer"].as<String>();
-                    if (extractedAnswer.length() > 0)
-                    {
-                        riddleAnswer = extractedAnswer;
-                    }
+                    riddleAnswer = doc["answer"].as<String>();
                 }
             }
             break;
@@ -85,10 +101,9 @@ String generateRiddleContent()
 
     file.close();
 
-    // Return empty string if no riddle was found
     if (riddleText.length() == 0 || riddleAnswer.length() == 0)
     {
-        LOG_ERROR("RIDDLE", "Failed to load riddle from file");
+        LOG_ERROR("RIDDLE", "Failed to load riddle %d from file", target + 1);
         return "";
     }
 
@@ -97,6 +112,24 @@ String generateRiddleContent()
     fullContent += "Answer: " + reverseString(riddleAnswer);
 
     return fullContent;
+}
+
+String generateCharacterTestContent()
+{
+    File file = LittleFS.open("/resources/character-test.txt", "r");
+    if (!file)
+    {
+        LOG_ERROR("CHARTEST", "Failed to open /resources/character-test.txt");
+        return "";
+    }
+    String content = file.readString();
+    file.close();
+    content.trim();
+    if (content.length() == 0)
+    {
+        LOG_ERROR("CHARTEST", "Character test file is empty");
+    }
+    return content;
 }
 
 String generateJokeContent(int timeoutMs)
@@ -235,6 +268,20 @@ String generateUnbiddenInkContent(const String &customPrompt)
     // Parse provider type from config
     AIProviderType providerType = AIProviderFactory::parseProviderType(config.aiProvider);
 
+    if (providerType == AIProviderType::UNKNOWN)
+    {
+        LOG_ERROR("UNBIDDENINK", "Unknown AI provider '%s' - not generating", config.aiProvider.c_str());
+        return "";
+    }
+
+    // The model must belong to the chosen provider (no silent fallback model)
+    if (!AIProviderFactory::isModelSupported(providerType, config.aiModel))
+    {
+        LOG_ERROR("UNBIDDENINK", "Model '%s' is not a supported %s model", config.aiModel.c_str(),
+                  AIProviderFactory::getProviderName(providerType));
+        return "";
+    }
+
     // Create provider instance
     AIProvider *provider = AIProviderFactory::createProvider(providerType);
     if (provider == nullptr)
@@ -255,19 +302,19 @@ String generateUnbiddenInkContent(const String &customPrompt)
     case AIProviderType::OPENAI:
         providerConfig.apiKey = config.chatgptApiToken;
         providerConfig.endpoint = config.chatgptApiEndpoint;
-        providerConfig.model = config.aiModel.length() > 0 ? config.aiModel : "gpt-4o-mini";
+        providerConfig.model = config.aiModel;
         break;
 
     case AIProviderType::ANTHROPIC:
         providerConfig.apiKey = config.anthropicApiKey;
         providerConfig.endpoint = config.anthropicApiEndpoint;
-        providerConfig.model = config.aiModel.length() > 0 ? config.aiModel : "claude-3-5-sonnet-20241022";
+        providerConfig.model = config.aiModel;
         break;
 
     case AIProviderType::GOOGLE:
         providerConfig.apiKey = config.googleApiKey;
         providerConfig.endpoint = config.googleApiEndpoint;
-        providerConfig.model = config.aiModel.length() > 0 ? config.aiModel : "gemini-1.5-flash";
+        providerConfig.model = config.aiModel;
         break;
 
     case AIProviderType::LOCAL:
@@ -309,6 +356,18 @@ String generatePokeContent()
 {
     // Poke has no content, just the action header
     return "";
+}
+
+// Decode the five basic XML entities and numeric apostrophes/quotes in feed titles
+static void decodeXmlEntities(String &text)
+{
+    text.replace("&#39;", "'");
+    text.replace("&#x27;", "'");
+    text.replace("&apos;", "'");
+    text.replace("&quot;", "\"");
+    text.replace("&lt;", "<");
+    text.replace("&gt;", ">");
+    text.replace("&amp;", "&"); // last, so "&amp;lt;" is not decoded twice
 }
 
 String generateNewsContent(int timeoutMs)
@@ -360,6 +419,7 @@ String generateNewsContent(int timeoutMs)
             title.replace("<![CDATA[", "");
             title.replace("]]>", "");
             title.trim();
+            decodeXmlEntities(title);
         }
 
         // Extract pub date

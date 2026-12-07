@@ -50,6 +50,28 @@ AIProvider *AIProviderFactory::createProvider(AIProviderType type)
     }
 }
 
+bool AIProviderFactory::isModelSupported(AIProviderType type, const String &model)
+{
+    AIProvider *provider = createProvider(type);
+    if (provider == nullptr)
+    {
+        return false;
+    }
+    int count = 0;
+    const char **models = provider->getSupportedModels(count);
+    bool found = false;
+    for (int i = 0; i < count; i++)
+    {
+        if (model == models[i])
+        {
+            found = true;
+            break;
+        }
+    }
+    delete provider;
+    return found;
+}
+
 const char *AIProviderFactory::getProviderName(AIProviderType type)
 {
     switch (type)
@@ -90,7 +112,7 @@ AIProviderType AIProviderFactory::parseProviderType(const String &name)
     }
     else
     {
-        LOG_WARNING("AIFACTORY", "Unknown provider name '%s', defaulting to OpenAI", name.c_str());
-        return AIProviderType::OPENAI;
+        LOG_ERROR("AIFACTORY", "Unknown AI provider name '%s'", name.c_str());
+        return AIProviderType::UNKNOWN;
     }
 }

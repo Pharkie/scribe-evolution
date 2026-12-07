@@ -98,6 +98,12 @@ public:
      */
     String postToAPIWithCustomHeaders(const String &url, const String &jsonPayload, const String &userAgent, const char *headers[][2], int headerCount, int timeoutMs = 5000);
 
+    /**
+     * @brief Make an HTTPS GET call with custom headers (for key-in-header APIs)
+     * @return String containing the API response, or empty string on failure
+     */
+    String fetchFromAPIWithCustomHeaders(const String &url, const String &userAgent, const char *headers[][2], int headerCount, int timeoutMs = 5000);
+
 private:
     APIClient();
     ~APIClient() = default;
@@ -108,6 +114,7 @@ private:
     bool performSingleAPIRequest(const String &url, const String &userAgent, int timeoutMs, String &result);
     bool performSingleBearerAPIRequest(const String &url, const String &bearerToken, const String &userAgent, int timeoutMs, String &result);
     bool performSinglePostAPIRequest(const String &url, const String &bearerToken, const String &jsonPayload, const String &userAgent, int timeoutMs, String &result);
+    bool performSingleCustomHeadersGetRequest(const String &url, const String &userAgent, const char *headers[][2], int headerCount, int timeoutMs, String &result);
     bool performSingleCustomHeadersPostRequest(const String &url, const String &jsonPayload, const String &userAgent, const char *headers[][2], int headerCount, int timeoutMs, String &result);
 
     SemaphoreHandle_t mutex = nullptr;

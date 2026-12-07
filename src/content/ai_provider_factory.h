@@ -57,6 +57,12 @@ public:
     static const char *getProviderName(AIProviderType type);
 
     /**
+     * @brief Check that a model belongs to a provider's supported list
+     * @return true only if the model is in that provider's list
+     */
+    static bool isModelSupported(AIProviderType type, const String &model);
+
+    /**
      * @brief Parse provider type from string
      * @param name Provider name string (case-insensitive: "openai", "anthropic", "google", "local")
      * @return AIProviderType enum value, defaults to OPENAI if unknown
