@@ -59,7 +59,7 @@ String createOfflinePayload()
 {
     // Create simple offline status payload (just name, chipModel and status)
     JsonDocument doc;
-    doc["name"] = getLocalPrinterName();
+    doc["name"] = getLocalPrinterName().c_str();
     doc["chipModel"] = ESP.getChipModel();
     doc["status"] = "offline";
 
@@ -81,10 +81,10 @@ void publishPrinterStatus()
 
     JsonDocument doc;
     doc["printerId"] = printerId;
-    doc["name"] = getLocalPrinterName();
+    doc["name"] = getLocalPrinterName().c_str();
     doc["firmwareVersion"] = getFirmwareVersion();
     doc["chipModel"] = ESP.getChipModel();
-    doc["mdns"] = String(getMdnsHostname()) + ".local";
+    doc["mdns"] = String(getMdnsHostname().c_str()) + ".local";
     doc["ipAddress"] = WiFi.localIP().toString();
     doc["status"] = "online";
     doc["lastPowerOn"] = getDeviceBootTime();

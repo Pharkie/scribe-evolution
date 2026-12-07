@@ -9,6 +9,8 @@
 #include <ctype.h>
 #include <Arduino.h>
 #include <web/validation.h>
+#include "name_buf.h"
+#include "network.h"
 
 inline String buildMqttTopic(const char *key)
 {
@@ -33,23 +35,24 @@ inline bool isValidString(const char *str, int maxLen, const char *fieldName, St
 }
 
 // Function declarations - defined first so they can be used by validation
-inline const char *getDeviceOwnerKey()
+// By value: the caller may keep the name past a save, after which the settings
+// slot it came from can be reused
+inline NameBuf getDeviceOwnerKey()
 {
     // Check if config system is initialized first to avoid accessing uninitialized strings
     // Use the config loader's initialization status
     extern bool g_configLoaded; // Reference to the global from config_loader.cpp
 
+    NameBuf owner;
     if (!g_configLoaded)
     {
         // If config not loaded yet, return default to avoid string access issues
-        return defaultDeviceOwner;
+        strlcpy(owner.text, defaultDeviceOwner, sizeof(owner.text));
+        return owner;
     }
 
-    // Copy the name out of the settings slot: a caller may keep the pointer
-    // past a save, after which that slot can be reused
-    static thread_local char owner[cfgMaxOwnerLength + 1];
     const RuntimeConfig &config = getRuntimeConfig();
-    strlcpy(owner, config.deviceOwner.isEmpty() ? defaultDeviceOwner : config.deviceOwner.c_str(), sizeof(owner));
+    strlcpy(owner.text, config.deviceOwner.isEmpty() ? defaultDeviceOwner : config.deviceOwner.c_str(), sizeof(owner.text));
     return owner;
 }
 
@@ -67,7 +70,8 @@ inline ValidationResult validateDeviceConfig()
 
     // For validation purposes, we need to check if required config exists
     // Since this is called during validation, use defaults if runtime not loaded yet
-    const char *deviceOwner = getDeviceOwnerKey();
+    NameBuf deviceOwnerName = getDeviceOwnerKey();
+    const char *deviceOwner = deviceOwnerName.c_str();
 
     // Validate deviceOwner
     if (!isValidString(deviceOwner, cfgMaxOwnerLength, "Device owner", error))
@@ -78,22 +82,19 @@ inline ValidationResult validateDeviceConfig()
     return ValidationResult(true);
 }
 
-inline const char *getLocalPrinterName()
+inline NameBuf getLocalPrinterName()
 {
     // Check if we have a registered mDNS hostname (handles conflict resolution)
-    extern const char* getRegisteredMdnsHostname();
-    const char* registered = getRegisteredMdnsHostname();
+    NameBuf registered = getRegisteredMdnsHostname();
 
-    if (registered != nullptr && registered[0] != '\0')
+    if (!registered.empty())
     {
         // Extract printer name from registered hostname (strip "scribe-" prefix)
         // e.g., "scribe-pharkie2" -> "pharkie2"
-        if (strncmp(registered, "scribe-", 7) == 0)
-        {
-            return registered + 7; // Return pointer to name after "scribe-"
-        }
-        // Fallback if hostname doesn't have expected prefix
-        return registered;
+        NameBuf name;
+        const char *start = strncmp(registered.text, "scribe-", 7) == 0 ? registered.text + 7 : registered.text;
+        strlcpy(name.text, start, sizeof(name.text));
+        return name;
     }
 
     // Fallback: Use deviceOwner (AP mode, early boot before mDNS setup)
@@ -104,33 +105,30 @@ inline String getLocalPrinterTopic()
 {
     // Use printer name (which includes mDNS conflict resolution suffix if present)
     // This ensures MQTT topics stay synchronized with mDNS hostnames
-    return buildMqttTopic(getLocalPrinterName());
+    return buildMqttTopic(getLocalPrinterName().c_str());
 }
 
-inline const char *getMdnsHostname()
+inline NameBuf getMdnsHostname()
 {
     // First, check if we have a registered hostname from setupmDNS()
-    // (requires forward declaration or include of network.h)
-    extern const char* getRegisteredMdnsHostname();
-    const char* registered = getRegisteredMdnsHostname();
+    NameBuf registered = getRegisteredMdnsHostname();
 
-    if (registered != nullptr && registered[0] != '\0')
+    if (!registered.empty())
     {
         // Return the actual registered hostname (may have conflict suffix like "scribe-pharkie2")
         return registered;
     }
 
-    static thread_local char derivedMdnsHostname[stringBufferSize];
-
     // Fallback: Build desired hostname from deviceOwner for pre-setup calls
     // This is used by setupmDNS() to determine what name to try first
-    snprintf(derivedMdnsHostname, sizeof(derivedMdnsHostname), "scribe-%s", getDeviceOwnerKey());
+    NameBuf derived;
+    snprintf(derived.text, sizeof(derived.text), "scribe-%s", getDeviceOwnerKey().c_str());
     // Convert to lowercase for URL compatibility
-    for (int i = 0; derivedMdnsHostname[i]; i++)
+    for (int i = 0; derived.text[i]; i++)
     {
-        derivedMdnsHostname[i] = tolower(derivedMdnsHostname[i]);
+        derived.text[i] = tolower(derived.text[i]);
     }
-    return derivedMdnsHostname;
+    return derived;
 }
 
 #endif

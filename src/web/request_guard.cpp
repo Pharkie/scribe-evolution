@@ -34,7 +34,7 @@ bool isAllowedHost(AsyncWebServerRequest *request)
         return host.equals(WiFi.softAPIP().toString());
     }
 
-    String mdns = String(getMdnsHostname());
+    String mdns = String(getMdnsHostname().c_str());
     return host.equalsIgnoreCase(WiFi.localIP().toString()) ||
            host.equalsIgnoreCase(mdns + ".local") ||
            host.equalsIgnoreCase(mdns);

@@ -7,6 +7,7 @@
 #include <ESPmDNS.h>
 #include <DNSServer.h>
 #include <config/config.h>
+#include "name_buf.h"
 
 // WiFi mode enumeration
 enum WiFiConnectionMode
@@ -26,7 +27,7 @@ extern DNSServer dnsServer;
 WiFiConnectionMode connectToWiFi();
 void startFallbackAP();
 void setupmDNS();
-const char* getRegisteredMdnsHostname(); // Returns actual registered mDNS hostname (empty if failed)
+NameBuf getRegisteredMdnsHostname(); // Actual registered mDNS hostname, by value (empty if mDNS is off)
 void handleWiFiReconnection();
 void updateStatusLED();
 void initializeStatusLED();

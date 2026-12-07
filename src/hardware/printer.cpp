@@ -330,7 +330,8 @@ void PrinterManager::printStartupMessage()
     {
         // In STA mode, print normal server info
         String serverInfo;
-        const char* mdnsHostname = getMdnsHostname();
+        NameBuf mdnsName = getMdnsHostname();
+        const char* mdnsHostname = mdnsName.c_str();
         if (mdnsHostname != nullptr && mdnsHostname[0] != '\0')
         {
             serverInfo = "Web interface: " + String(mdnsHostname) + ".local or " + WiFi.localIP().toString();

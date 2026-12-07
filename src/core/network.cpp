@@ -239,7 +239,7 @@ void setupmDNS()
     // Desired name from the owner (nothing is registered yet), e.g. "scribe-pharkie".
     // No ping first: resolving a .local name blocked here for about 6 s, and
     // IDF's own probe finds a clash and renames (see getRegisteredMdnsHostname).
-    String baseHostname = String(getMdnsHostname());
+    String baseHostname = String(getMdnsHostname().c_str());
     if (!MDNS.begin(baseHostname.c_str()))
     {
         LOG_ERROR("MDNS", "Could not start mDNS as %s.local: use the IP address", baseHostname.c_str());
@@ -273,26 +273,28 @@ static bool findMdnsNameInUse(char (&out)[sizeof(g_registeredMdnsHostname)])
     return false;
 }
 
-// A copy in a per-task buffer, valid until the same task calls again. Empty
-// when mDNS is not running (setup mode, or it failed to start).
-const char *getRegisteredMdnsHostname()
+// A copy by value. Empty when mDNS is not running (setup mode, or it failed
+// to start).
+NameBuf getRegisteredMdnsHostname()
 {
-    static thread_local char name[sizeof(g_registeredMdnsHostname)];
+    static_assert(sizeof(g_registeredMdnsHostname) == sizeof(NameBuf::text), "NameBuf must hold a registered name");
+    NameBuf result;
+    char *name = result.text;
     portENTER_CRITICAL(&mdnsNameMux);
-    strlcpy(name, g_registeredMdnsHostname, sizeof(name));
+    strlcpy(name, g_registeredMdnsHostname, sizeof(result.text));
     portEXIT_CRITICAL(&mdnsNameMux);
 
     // mdns_hostname_exists() only compares strings: cheap enough for every call
     if (name[0] == '\0' || mdns_hostname_exists(name))
     {
-        return name;
+        return result;
     }
 
     // IDF renamed us: another device answers for the name we had
     char inUse[sizeof(g_registeredMdnsHostname)];
     if (!findMdnsNameInUse(inUse))
     {
-        return name;
+        return result;
     }
     bool changed = false;
     portENTER_CRITICAL(&mdnsNameMux);
@@ -306,8 +308,8 @@ const char *getRegisteredMdnsHostname()
     {
         LOG_WARNING("MDNS", "%s.local is taken by another device: this one is %s.local", g_mdnsBaseName, inUse);
     }
-    strlcpy(name, inUse, sizeof(name));
-    return name;
+    strlcpy(name, inUse, sizeof(result.text));
+    return result;
 }
 
 // After a power cut the printer often boots before the router. Instead of

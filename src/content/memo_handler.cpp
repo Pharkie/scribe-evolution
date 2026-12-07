@@ -151,5 +151,5 @@ String getDeviceIP()
 
 String getDeviceMDNS()
 {
-    return String(getMdnsHostname()) + ".local";
+    return String(getMdnsHostname().c_str()) + ".local";
 }

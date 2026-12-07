@@ -81,7 +81,7 @@ bool MQTTManager::isValidServerName(const String& server)
 
 String MQTTManager::buildLocalPrintTopic()
 {
-    String name = getLocalPrinterName();
+    String name = getLocalPrinterName().c_str();
 
     if (name.length() == 0 || name.length() > (unsigned int)mqttPrinterNameMaxLength)
     {

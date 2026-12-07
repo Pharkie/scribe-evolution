@@ -166,7 +166,8 @@ void setup()
   float bootSeconds = (millis() - bootStartTime) / 1000.0f;
   if (currentWiFiMode == WIFI_MODE_STA_CONNECTED)
   {
-    const char *mdnsHostname = getMdnsHostname();
+    NameBuf mdnsName = getMdnsHostname();
+    const char *mdnsHostname = mdnsName.c_str();
     String ip = WiFi.localIP().toString();
     if (mdnsHostname != nullptr && mdnsHostname[0] != '\0')
     {

@@ -59,9 +59,9 @@ void handleConfigGet(AsyncWebServerRequest *request)
     device["firmwareVersion"] = getFirmwareVersion();
     device["chipModel"] = ESP.getChipModel();
     device["bootTime"] = getDeviceBootTime();
-    device["mdns"] = String(getMdnsHostname()) + ".local";
+    device["mdns"] = String(getMdnsHostname().c_str()) + ".local";
     device["ipAddress"] = WiFi.localIP().toString();
-    device["printerName"] = getLocalPrinterName();
+    device["printerName"] = getLocalPrinterName().c_str();
     device["mqttTopic"] = getLocalPrinterTopic();
     device["type"] = "local";
 
@@ -88,7 +88,7 @@ void handleConfigGet(AsyncWebServerRequest *request)
     // Fallback AP details for client use (the AP password is not returned)
     wifi["fallbackApSsid"] = fallbackAPSSID;
     // Always provide mDNS hostname as it's consistent and preferred
-    wifi["fallbackApMdns"] = String(getMdnsHostname()) + ".local";
+    wifi["fallbackApMdns"] = String(getMdnsHostname().c_str()) + ".local";
 
     // WiFi status information
     JsonObject wifiStatus = wifi["status"].to<JsonObject>();
