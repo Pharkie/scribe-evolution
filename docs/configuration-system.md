@@ -37,9 +37,10 @@ interface instead. Filling them in saves typing after a flash erase.
 
 ## Pins
 
-Every pin (printer, buttons, LEDs) is wired on the PCB and set in
-`src/config/boards/esp32s3_custom_pcb.h`. Pins are not settings: the
-Settings pages show them as text, and the API refuses a change.
+The PCB's default pins (printer, buttons, LEDs) come from
+`src/config/boards/esp32s3_custom_pcb.h`. The pins in use are NVS settings,
+changed under Settings, and the web interface only offers pins that are safe
+on the board.
 
 ## Starting again
 
