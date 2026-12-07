@@ -5,6 +5,7 @@
 #include <core/logging.h>
 #include <core/network.h>
 #include <core/config_utils.h>
+#include <core/config_loader.h>
 #include <WiFi.h>
 
 // Strip an optional ":port" from a Host value
@@ -125,6 +126,10 @@ void guardedHandler(AsyncWebServerRequest *request,
     }
 
     setRateLimitClient(request->client()->remoteIP());
+
+    // The whole request reads one settings snapshot; a save in it moves the
+    // scope to the new settings (ConfigManager::update)
+    ConfigScope configScope;
     handler(request);
 
     // Free any body the handler did not consume (the library would free() it,

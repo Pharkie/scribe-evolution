@@ -204,7 +204,8 @@ static const int cfgMaxAiProviderLength = 50;
 static const int cfgMaxAiModelLength = 100;
 static const int cfgMaxButtonActionLength = 20;
 static const int cfgMaxLedEffectLength = 20;
-static const int cfgMaxBoardTypeLength = 50;     // NVS board_type (BOARD_NAME)
+static const uint32_t configWriterLockTimeoutMs = 2000; // A save waits this long for another, then 503 "busy"
+static const unsigned long configSlotReuseGraceMs = 2000; // A settings slot is reused only this long after it stopped being current
 
 // Restarts and safe mode (src/core/system_health.*)
 static const uint32_t restartPrepareMs = 500;          // eFuse rails off this long before esp_restart()

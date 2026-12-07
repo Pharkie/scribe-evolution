@@ -8,6 +8,7 @@
 #include <Preferences.h>
 #include <nvs_flash.h>
 #include <esp_err.h>
+#include <atomic>
 #include <web/config_field_registry.h>
 
 #include "led_config_loader.h"
@@ -15,9 +16,49 @@
 // NVS configuration constants
 static const char *NVS_NAMESPACE = "scribe-app";
 
-// Global runtime configuration instance
-static RuntimeConfig g_runtimeConfig;
+// Settings slots (see ConfigScope in config_loader.h). g_slotMux guards the
+// pin counts, retiredAt and g_current; never log or allocate inside it.
+static const int configSlotCount = 3;
+static RuntimeConfig g_slots[configSlotCount];
+static uint8_t g_slotPins[configSlotCount] = {};
+static uint32_t g_slotRetiredAt[configSlotCount] = {}; // millis() when it stopped being current; 0 = never current
+static int g_current = 0;
+static portMUX_TYPE g_slotMux = portMUX_INITIALIZER_UNLOCKED;
+static std::atomic<uint32_t> g_unscopedReads{0};
+
+// This task's pin: the slot it reads and how many scopes are open
+static thread_local int8_t t_pinSlot = -1;
+static thread_local uint16_t t_pinDepth = 0;
+
+static_assert(sizeof(RuntimeConfig) * configSlotCount < 6144, "Three settings slots must stay under 6 KB of static RAM");
+
 bool g_configLoaded = false;
+
+static void fillDefaultConfig(RuntimeConfig &config);
+
+ConfigScope::ConfigScope()
+{
+    if (t_pinDepth++ > 0)
+    {
+        return; // An outer scope already pins a slot
+    }
+    portENTER_CRITICAL(&g_slotMux);
+    t_pinSlot = g_current;
+    g_slotPins[g_current]++;
+    portEXIT_CRITICAL(&g_slotMux);
+}
+
+ConfigScope::~ConfigScope()
+{
+    if (--t_pinDepth > 0)
+    {
+        return;
+    }
+    portENTER_CRITICAL(&g_slotMux);
+    g_slotPins[t_pinSlot]--;
+    portEXIT_CRITICAL(&g_slotMux);
+    t_pinSlot = -1;
+}
 
 // Singleton instance (Meyer's singleton - thread-safe in C++11+)
 ConfigManager& ConfigManager::instance() {
@@ -36,13 +77,53 @@ void ConfigManager::begin() {
         return;
     }
 
-    mutex = xSemaphoreCreateMutex();
-    if (mutex == nullptr) {
-        LOG_ERROR("CONFIG", "Failed to create ConfigManager mutex!");
+    writerMutex = xSemaphoreCreateMutex();
+    if (writerMutex == nullptr) {
+        LOG_ERROR("CONFIG", "Failed to create the settings writer mutex");
         return;
     }
 
+    LOG_NOTICE("CONFIG", "Settings: %d slots of %u bytes", configSlotCount, (unsigned)sizeof(RuntimeConfig));
     initialized = true;
+}
+
+// A slot no task pins, not current, and out of use for configSlotReuseGraceMs
+// (an unscoped reader may still hold a reference to it). Writer mutex held.
+int ConfigManager::takeFreeSlot()
+{
+    uint32_t now = millis();
+    int found = -1;
+    portENTER_CRITICAL(&g_slotMux);
+    for (int i = 0; i < configSlotCount; i++)
+    {
+        if (i != g_current && g_slotPins[i] == 0 &&
+            (g_slotRetiredAt[i] == 0 || now - g_slotRetiredAt[i] >= configSlotReuseGraceMs))
+        {
+            found = i;
+            break;
+        }
+    }
+    portEXIT_CRITICAL(&g_slotMux);
+    return found;
+}
+
+// Make `slot` current. A caller inside a ConfigScope moves its pin with it,
+// so it reads what it just saved. Writer mutex held.
+void ConfigManager::publishSlot(int slot)
+{
+    uint32_t now = millis();
+    portENTER_CRITICAL(&g_slotMux);
+    g_slotRetiredAt[g_current] = now == 0 ? 1 : now;
+    g_slotRetiredAt[slot] = 0;
+    g_current = slot;
+    if (t_pinDepth > 0)
+    {
+        g_slotPins[t_pinSlot]--;
+        t_pinSlot = slot;
+        g_slotPins[slot]++;
+    }
+    portEXIT_CRITICAL(&g_slotMux);
+    g_configLoaded = true;
 }
 
 // Every pin on RevA is hard-wired: the config carries the board's pins so
@@ -138,35 +219,33 @@ bool ConfigManager::loadRuntimeConfig()
         return false;
     }
 
-    // Acquire mutex using RAII
-    ManagerLock lock(mutex, "CONFIG");
+    ManagerLock lock(writerMutex, "CONFIG", configWriterLockTimeoutMs);
     if (!lock.isLocked()) {
-        LOG_ERROR("CONFIG", "Failed to acquire ConfigManager mutex!");
+        LOG_ERROR("CONFIG", "Settings writer lock busy: settings not loaded");
+        return false;
+    }
+
+    int slot = takeFreeSlot();
+    if (slot < 0) {
+        LOG_ERROR("CONFIG", "No free settings slot: settings not loaded");
         return false;
     }
 
     // Load configuration from NVS (with auto-initialization of missing keys)
     bool success = true;
-    if (!loadNVSConfigInternal())
+    if (!loadNVSConfigInternal(g_slots[slot]))
     {
         LOG_ERROR("CONFIG", "Failed to load from NVS, using defaults");
         success = false;
-        loadDefaultConfigInternal();
-        g_configLoaded = true;
-        LOG_NOTICE("CONFIG", "Runtime configuration loaded from defaults");
+        fillDefaultConfig(g_slots[slot]);
     }
-    else
-    {
-        g_configLoaded = true;
-        LOG_NOTICE("CONFIG", "Runtime configuration loaded from NVS");
-    }
-
-    // Mutex automatically released by ManagerLock destructor
+    publishSlot(slot);
+    LOG_NOTICE("CONFIG", "Settings loaded from %s", success ? "NVS" : "defaults");
     return success;
 }
 
-// Internal helper: loadNVSConfigInternal (mutex already held)
-bool ConfigManager::loadNVSConfigInternal()
+// Internal helper: loadNVSConfigInternal (writer mutex already held)
+bool ConfigManager::loadNVSConfigInternal(RuntimeConfig &config)
 {
     Preferences prefs;
 
@@ -188,48 +267,48 @@ bool ConfigManager::loadNVSConfigInternal()
     }
 
     // Load device configuration
-    g_runtimeConfig.deviceOwner = getNVSString(prefs, NVS_DEVICE_OWNER, defaultDeviceOwner, cfgMaxOwnerLength);
-    g_runtimeConfig.timezone = getNVSString(prefs, NVS_DEVICE_TIMEZONE, defaultTimezone, cfgMaxTimezoneLength);
+    config.deviceOwner = getNVSString(prefs, NVS_DEVICE_OWNER, defaultDeviceOwner, cfgMaxOwnerLength);
+    config.timezone = getNVSString(prefs, NVS_DEVICE_TIMEZONE, defaultTimezone, cfgMaxTimezoneLength);
 
-    applyBoardPins(g_runtimeConfig);
+    applyBoardPins(config);
 
     // Load WiFi configuration
-    g_runtimeConfig.wifiSSID = getNVSString(prefs, NVS_WIFI_SSID, defaultWifiSSID, cfgMaxSsidLength);
-    g_runtimeConfig.wifiPassword = getNVSString(prefs, NVS_WIFI_PASSWORD, defaultWifiPassword, cfgMaxWifiPasswordLength);
-    g_runtimeConfig.wifiConnectTimeoutMs = wifiConnectTimeoutMs; // Runtime-only constant from system_constants.h
+    config.wifiSSID = getNVSString(prefs, NVS_WIFI_SSID, defaultWifiSSID, cfgMaxSsidLength);
+    config.wifiPassword = getNVSString(prefs, NVS_WIFI_PASSWORD, defaultWifiPassword, cfgMaxWifiPasswordLength);
+    config.wifiConnectTimeoutMs = wifiConnectTimeoutMs; // Runtime-only constant from system_constants.h
 
     // Load MQTT configuration (write default if missing)
-    g_runtimeConfig.mqttEnabled = getNVSBool(prefs, NVS_MQTT_ENABLED, defaultMqttEnabled);
-    g_runtimeConfig.mqttServer = getNVSString(prefs, NVS_MQTT_SERVER, defaultMqttServer, mqttMaxServerLength);
-    g_runtimeConfig.mqttPort = getNVSInt(prefs, NVS_MQTT_PORT, defaultMqttPort, 1, 65535);
-    g_runtimeConfig.mqttUsername = getNVSString(prefs, NVS_MQTT_USERNAME, defaultMqttUsername, cfgMaxMqttUserLength);
-    g_runtimeConfig.mqttPassword = getNVSString(prefs, NVS_MQTT_PASSWORD, defaultMqttPassword, cfgMaxMqttPasswordLength);
+    config.mqttEnabled = getNVSBool(prefs, NVS_MQTT_ENABLED, defaultMqttEnabled);
+    config.mqttServer = getNVSString(prefs, NVS_MQTT_SERVER, defaultMqttServer, mqttMaxServerLength);
+    config.mqttPort = getNVSInt(prefs, NVS_MQTT_PORT, defaultMqttPort, 1, 65535);
+    config.mqttUsername = getNVSString(prefs, NVS_MQTT_USERNAME, defaultMqttUsername, cfgMaxMqttUserLength);
+    config.mqttPassword = getNVSString(prefs, NVS_MQTT_PASSWORD, defaultMqttPassword, cfgMaxMqttPasswordLength);
 
     // Load API configuration (non-user configurable APIs remain as constants)
-    g_runtimeConfig.jokeAPI = jokeAPI;
-    g_runtimeConfig.quoteAPI = quoteAPI;
-    g_runtimeConfig.triviaAPI = triviaAPI;
-    g_runtimeConfig.newsAPI = newsAPI;
-    g_runtimeConfig.chatgptApiToken = getNVSString(prefs, NVS_CHATGPT_TOKEN, defaultChatgptApiToken, cfgMaxApiKeyLength);
-    g_runtimeConfig.anthropicApiKey = getNVSString(prefs, NVS_ANTHROPIC_KEY, defaultAnthropicApiKey, cfgMaxApiKeyLength);
-    g_runtimeConfig.googleApiKey = getNVSString(prefs, NVS_GOOGLE_KEY, defaultGoogleApiKey, cfgMaxApiKeyLength);
-    g_runtimeConfig.aiProvider = getNVSString(prefs, NVS_AI_PROVIDER, defaultAiProvider, cfgMaxAiProviderLength);
-    g_runtimeConfig.aiModel = getNVSString(prefs, NVS_AI_MODEL, defaultAiModel, cfgMaxAiModelLength);
-    g_runtimeConfig.aiTemperature = getNVSFloat(prefs, NVS_AI_TEMPERATURE, defaultAiTemperature, 0.0f, 2.0f);
-    g_runtimeConfig.aiMaxTokens = getNVSInt(prefs, NVS_AI_MAX_TOKENS, defaultAiMaxTokens, 50, 500);
-    g_runtimeConfig.chatgptApiEndpoint = chatgptApiEndpoint;
-    g_runtimeConfig.anthropicApiEndpoint = anthropicApiEndpoint;
-    g_runtimeConfig.googleApiEndpoint = googleApiEndpoint;
+    config.jokeAPI = jokeAPI;
+    config.quoteAPI = quoteAPI;
+    config.triviaAPI = triviaAPI;
+    config.newsAPI = newsAPI;
+    config.chatgptApiToken = getNVSString(prefs, NVS_CHATGPT_TOKEN, defaultChatgptApiToken, cfgMaxApiKeyLength);
+    config.anthropicApiKey = getNVSString(prefs, NVS_ANTHROPIC_KEY, defaultAnthropicApiKey, cfgMaxApiKeyLength);
+    config.googleApiKey = getNVSString(prefs, NVS_GOOGLE_KEY, defaultGoogleApiKey, cfgMaxApiKeyLength);
+    config.aiProvider = getNVSString(prefs, NVS_AI_PROVIDER, defaultAiProvider, cfgMaxAiProviderLength);
+    config.aiModel = getNVSString(prefs, NVS_AI_MODEL, defaultAiModel, cfgMaxAiModelLength);
+    config.aiTemperature = getNVSFloat(prefs, NVS_AI_TEMPERATURE, defaultAiTemperature, 0.0f, 2.0f);
+    config.aiMaxTokens = getNVSInt(prefs, NVS_AI_MAX_TOKENS, defaultAiMaxTokens, 50, 500);
+    config.chatgptApiEndpoint = chatgptApiEndpoint;
+    config.anthropicApiEndpoint = anthropicApiEndpoint;
+    config.googleApiEndpoint = googleApiEndpoint;
 
     // Load validation configuration (hardcoded from config.h)
-    g_runtimeConfig.maxCharacters = maxCharacters;
+    config.maxCharacters = maxCharacters;
 
     // Load Unbidden Ink settings
-    g_runtimeConfig.unbiddenInkEnabled = getNVSBool(prefs, NVS_UNBIDDEN_ENABLED, defaultEnableUnbiddenInk);
-    g_runtimeConfig.unbiddenInkStartHour = getNVSInt(prefs, NVS_UNBIDDEN_START_HOUR, defaultUnbiddenInkStartHour, 0, 24);
-    g_runtimeConfig.unbiddenInkEndHour = getNVSInt(prefs, NVS_UNBIDDEN_END_HOUR, defaultUnbiddenInkEndHour, 0, 24);
-    g_runtimeConfig.unbiddenInkFrequencyMinutes = getNVSInt(prefs, NVS_UNBIDDEN_FREQUENCY, defaultUnbiddenInkFrequencyMinutes, minUnbiddenInkFrequencyMinutes, maxUnbiddenInkFrequencyMinutes);
-    g_runtimeConfig.unbiddenInkPrompt = getNVSString(prefs, NVS_UNBIDDEN_PROMPT, defaultUnbiddenInkPrompt, maxPromptCharacters);
+    config.unbiddenInkEnabled = getNVSBool(prefs, NVS_UNBIDDEN_ENABLED, defaultEnableUnbiddenInk);
+    config.unbiddenInkStartHour = getNVSInt(prefs, NVS_UNBIDDEN_START_HOUR, defaultUnbiddenInkStartHour, 0, 24);
+    config.unbiddenInkEndHour = getNVSInt(prefs, NVS_UNBIDDEN_END_HOUR, defaultUnbiddenInkEndHour, 0, 24);
+    config.unbiddenInkFrequencyMinutes = getNVSInt(prefs, NVS_UNBIDDEN_FREQUENCY, defaultUnbiddenInkFrequencyMinutes, minUnbiddenInkFrequencyMinutes, maxUnbiddenInkFrequencyMinutes);
+    config.unbiddenInkPrompt = getNVSString(prefs, NVS_UNBIDDEN_PROMPT, defaultUnbiddenInkPrompt, maxPromptCharacters);
 
     // Load button configuration (4 buttons, 6 fields each = 24 keys)
     for (int i = 0; i < 4; i++)
@@ -237,126 +316,110 @@ bool ConfigManager::loadNVSConfigInternal()
         String buttonPrefix = "btn" + String(i + 1) + "_";
 
         // Load button actions from NVS (use defaults if missing)
-        g_runtimeConfig.buttonShortActions[i] = getNVSString(prefs, (buttonPrefix + "short_act").c_str(), defaultButtonActions[i].shortAction, cfgMaxButtonActionLength);
-        g_runtimeConfig.buttonLongActions[i] = getNVSString(prefs, (buttonPrefix + "long_act").c_str(), defaultButtonActions[i].longAction, cfgMaxButtonActionLength);
+        config.buttonShortActions[i] = getNVSString(prefs, (buttonPrefix + "short_act").c_str(), defaultButtonActions[i].shortAction, cfgMaxButtonActionLength);
+        config.buttonLongActions[i] = getNVSString(prefs, (buttonPrefix + "long_act").c_str(), defaultButtonActions[i].longAction, cfgMaxButtonActionLength);
 
         // Load MQTT topics and LED effects
-        g_runtimeConfig.buttonShortMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "short_mq").c_str(), defaultButtonActions[i].shortMqttTopic, maxMqttTopicLength);
-        g_runtimeConfig.buttonLongMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "long_mq").c_str(), defaultButtonActions[i].longMqttTopic, maxMqttTopicLength);
+        config.buttonShortMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "short_mq").c_str(), defaultButtonActions[i].shortMqttTopic, maxMqttTopicLength);
+        config.buttonLongMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "long_mq").c_str(), defaultButtonActions[i].longMqttTopic, maxMqttTopicLength);
 
         // LED effects, with defaults from defaultButtonActions
-        g_runtimeConfig.buttonShortLedEffects[i] = getNVSString(prefs, (buttonPrefix + "short_led").c_str(), defaultButtonActions[i].shortLedEffect, cfgMaxLedEffectLength);
-        g_runtimeConfig.buttonLongLedEffects[i] = getNVSString(prefs, (buttonPrefix + "long_led").c_str(), defaultButtonActions[i].longLedEffect, cfgMaxLedEffectLength);
+        config.buttonShortLedEffects[i] = getNVSString(prefs, (buttonPrefix + "short_led").c_str(), defaultButtonActions[i].shortLedEffect, cfgMaxLedEffectLength);
+        config.buttonLongLedEffects[i] = getNVSString(prefs, (buttonPrefix + "long_led").c_str(), defaultButtonActions[i].longLedEffect, cfgMaxLedEffectLength);
     }
 
     // Load LED configuration (board-aware GPIO limits)
-    g_runtimeConfig.ledCount = getNVSInt(prefs, NVS_LED_COUNT, DEFAULT_LED_COUNT, 1, 300);
-    g_runtimeConfig.ledBrightness = getNVSInt(prefs, NVS_LED_BRIGHTNESS, DEFAULT_LED_BRIGHTNESS, 0, 255);
+    config.ledCount = getNVSInt(prefs, NVS_LED_COUNT, DEFAULT_LED_COUNT, 1, 300);
+    config.ledBrightness = getNVSInt(prefs, NVS_LED_BRIGHTNESS, DEFAULT_LED_BRIGHTNESS, 0, 255);
     // ledRefreshRate removed - hardcoded to 60 Hz in LedEffects
 
     // Load LED effects configuration (this will need custom handling if complex)
-    g_runtimeConfig.ledEffects = getDefaultLedEffectsConfig();
+    config.ledEffects = getDefaultLedEffectsConfig();
 
     // Load memo configuration (4 memo slots)
-    g_runtimeConfig.memos[0] = getNVSString(prefs, NVS_MEMO_1, defaultMemo1, MEMO_MAX_LENGTH);
-    g_runtimeConfig.memos[1] = getNVSString(prefs, NVS_MEMO_2, defaultMemo2, MEMO_MAX_LENGTH);
-    g_runtimeConfig.memos[2] = getNVSString(prefs, NVS_MEMO_3, defaultMemo3, MEMO_MAX_LENGTH);
-    g_runtimeConfig.memos[3] = getNVSString(prefs, NVS_MEMO_4, defaultMemo4, MEMO_MAX_LENGTH);
+    config.memos[0] = getNVSString(prefs, NVS_MEMO_1, defaultMemo1, MEMO_MAX_LENGTH);
+    config.memos[1] = getNVSString(prefs, NVS_MEMO_2, defaultMemo2, MEMO_MAX_LENGTH);
+    config.memos[2] = getNVSString(prefs, NVS_MEMO_3, defaultMemo3, MEMO_MAX_LENGTH);
+    config.memos[3] = getNVSString(prefs, NVS_MEMO_4, defaultMemo4, MEMO_MAX_LENGTH);
 
     prefs.end();
     return true;
 }
 
-// Internal helper: loadDefaultConfigInternal (mutex already held)
-void ConfigManager::loadDefaultConfigInternal()
+// The compile-time defaults, for a slot no reader can see yet
+static void fillDefaultConfig(RuntimeConfig &config)
 {
     // Load device defaults
-    g_runtimeConfig.deviceOwner = defaultDeviceOwner;
-    g_runtimeConfig.timezone = defaultTimezone;
+    config.deviceOwner = defaultDeviceOwner;
+    config.timezone = defaultTimezone;
 
     // Pins are the board's
-    applyBoardPins(g_runtimeConfig);
+    applyBoardPins(config);
 
     // Load WiFi defaults (empty by default, must be configured)
-    g_runtimeConfig.wifiSSID = defaultWifiSSID;
-    g_runtimeConfig.wifiPassword = defaultWifiPassword;
-    g_runtimeConfig.wifiConnectTimeoutMs = wifiConnectTimeoutMs;
+    config.wifiSSID = defaultWifiSSID;
+    config.wifiPassword = defaultWifiPassword;
+    config.wifiConnectTimeoutMs = wifiConnectTimeoutMs;
 
     // Load defaults from config.h constants
-    g_runtimeConfig.mqttEnabled = defaultMqttEnabled;
-    g_runtimeConfig.mqttServer = defaultMqttServer;
-    g_runtimeConfig.mqttPort = defaultMqttPort;
-    g_runtimeConfig.mqttUsername = defaultMqttUsername;
-    g_runtimeConfig.mqttPassword = defaultMqttPassword;
+    config.mqttEnabled = defaultMqttEnabled;
+    config.mqttServer = defaultMqttServer;
+    config.mqttPort = defaultMqttPort;
+    config.mqttUsername = defaultMqttUsername;
+    config.mqttPassword = defaultMqttPassword;
 
-    g_runtimeConfig.jokeAPI = jokeAPI;
-    g_runtimeConfig.quoteAPI = quoteAPI;
-    g_runtimeConfig.triviaAPI = triviaAPI;
-    g_runtimeConfig.newsAPI = newsAPI;
-    g_runtimeConfig.chatgptApiToken = defaultChatgptApiToken;
-    g_runtimeConfig.anthropicApiKey = defaultAnthropicApiKey;
-    g_runtimeConfig.googleApiKey = defaultGoogleApiKey;
-    g_runtimeConfig.aiProvider = defaultAiProvider;
-    g_runtimeConfig.aiModel = defaultAiModel;
-    g_runtimeConfig.aiTemperature = defaultAiTemperature;
-    g_runtimeConfig.aiMaxTokens = defaultAiMaxTokens;
-    g_runtimeConfig.chatgptApiEndpoint = chatgptApiEndpoint;
-    g_runtimeConfig.anthropicApiEndpoint = anthropicApiEndpoint;
-    g_runtimeConfig.googleApiEndpoint = googleApiEndpoint;
+    config.jokeAPI = jokeAPI;
+    config.quoteAPI = quoteAPI;
+    config.triviaAPI = triviaAPI;
+    config.newsAPI = newsAPI;
+    config.chatgptApiToken = defaultChatgptApiToken;
+    config.anthropicApiKey = defaultAnthropicApiKey;
+    config.googleApiKey = defaultGoogleApiKey;
+    config.aiProvider = defaultAiProvider;
+    config.aiModel = defaultAiModel;
+    config.aiTemperature = defaultAiTemperature;
+    config.aiMaxTokens = defaultAiMaxTokens;
+    config.chatgptApiEndpoint = chatgptApiEndpoint;
+    config.anthropicApiEndpoint = anthropicApiEndpoint;
+    config.googleApiEndpoint = googleApiEndpoint;
 
-    g_runtimeConfig.maxCharacters = maxCharacters;
+    config.maxCharacters = maxCharacters;
 
-    g_runtimeConfig.unbiddenInkEnabled = defaultEnableUnbiddenInk;
-    g_runtimeConfig.unbiddenInkStartHour = defaultUnbiddenInkStartHour;
-    g_runtimeConfig.unbiddenInkEndHour = defaultUnbiddenInkEndHour;
-    g_runtimeConfig.unbiddenInkFrequencyMinutes = defaultUnbiddenInkFrequencyMinutes;
-    g_runtimeConfig.unbiddenInkPrompt = defaultUnbiddenInkPrompt;
+    config.unbiddenInkEnabled = defaultEnableUnbiddenInk;
+    config.unbiddenInkStartHour = defaultUnbiddenInkStartHour;
+    config.unbiddenInkEndHour = defaultUnbiddenInkEndHour;
+    config.unbiddenInkFrequencyMinutes = defaultUnbiddenInkFrequencyMinutes;
+    config.unbiddenInkPrompt = defaultUnbiddenInkPrompt;
 
     // Load default button configuration
     for (int i = 0; i < 4; i++)
     {
-        g_runtimeConfig.buttonShortActions[i] = defaultButtonActions[i].shortAction;
-        g_runtimeConfig.buttonShortMqttTopics[i] = defaultButtonActions[i].shortMqttTopic;
-        g_runtimeConfig.buttonLongActions[i] = defaultButtonActions[i].longAction;
-        g_runtimeConfig.buttonLongMqttTopics[i] = defaultButtonActions[i].longMqttTopic;
+        config.buttonShortActions[i] = defaultButtonActions[i].shortAction;
+        config.buttonShortMqttTopics[i] = defaultButtonActions[i].shortMqttTopic;
+        config.buttonLongActions[i] = defaultButtonActions[i].longAction;
+        config.buttonLongMqttTopics[i] = defaultButtonActions[i].longMqttTopic;
 
         // LED effects from defaultButtonActions
-        g_runtimeConfig.buttonShortLedEffects[i] = defaultButtonActions[i].shortLedEffect;
-        g_runtimeConfig.buttonLongLedEffects[i] = defaultButtonActions[i].longLedEffect;
+        config.buttonShortLedEffects[i] = defaultButtonActions[i].shortLedEffect;
+        config.buttonLongLedEffects[i] = defaultButtonActions[i].longLedEffect;
     }
 
     // Load default LED configuration
-    g_runtimeConfig.ledCount = DEFAULT_LED_COUNT;
-    g_runtimeConfig.ledBrightness = DEFAULT_LED_BRIGHTNESS;
+    config.ledCount = DEFAULT_LED_COUNT;
+    config.ledBrightness = DEFAULT_LED_BRIGHTNESS;
     // ledRefreshRate removed - hardcoded to 60 Hz in LedEffects
-    g_runtimeConfig.ledEffects = getDefaultLedEffectsConfig();
+    config.ledEffects = getDefaultLedEffectsConfig();
+}
 
+// Before the first load only (setup, one task): defaults into the current slot
+void ConfigManager::loadDefaultConfigInternal()
+{
+    fillDefaultConfig(g_slots[g_current]);
     g_configLoaded = true;
     LOG_NOTICE("CONFIG", "Using default configuration from config.h");
 }
 
-// Public method: saveNVSConfig (thread-safe)
-bool ConfigManager::saveNVSConfig(const RuntimeConfig &config)
-{
-    if (!initialized) {
-        LOG_ERROR("CONFIG", "ConfigManager not initialized - call begin() first!");
-        return false;
-    }
-
-    // Acquire mutex using RAII
-    ManagerLock lock(mutex, "CONFIG");
-    if (!lock.isLocked()) {
-        LOG_ERROR("CONFIG", "Failed to acquire ConfigManager mutex!");
-        return false;
-    }
-
-    bool result = saveNVSConfigInternal(config);
-
-    // Mutex automatically released by ManagerLock destructor
-    return result;
-}
-
-// Internal helper: saveNVSConfigInternal (mutex already held)
+// Internal helper: saveNVSConfigInternal (writer mutex already held)
 // Optimized to only write changed values to reduce NVS wear and fragmentation
 bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
 {
@@ -506,51 +569,53 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
 
     return true;
 }
-
-// Public method: setRuntimeConfig (thread-safe)
-void ConfigManager::setRuntimeConfig(const RuntimeConfig &config)
+int ConfigManager::update(const ConfigMutator &mutator, String &errorMsg)
 {
     if (!initialized) {
-        LOG_ERROR("CONFIG", "ConfigManager not initialized - call begin() first!");
-        return;
+        errorMsg = "Settings are not ready yet";
+        return 503;
     }
 
-    // Acquire mutex using RAII
-    ManagerLock lock(mutex, "CONFIG");
+    // Only writers take this lock; readers never wait on it
+    ManagerLock lock(writerMutex, "CONFIG", configWriterLockTimeoutMs);
     if (!lock.isLocked()) {
-        LOG_ERROR("CONFIG", "Failed to acquire ConfigManager mutex!");
-        return;
+        errorMsg = "Settings are busy, try again";
+        return 503;
     }
 
-    g_runtimeConfig = config;
-    g_configLoaded = true;
+    int slot = takeFreeSlot();
+    if (slot < 0) {
+        LOG_WARNING("CONFIG", "No free settings slot: every other slot is pinned or was current under %lu ms ago",
+                    configSlotReuseGraceMs);
+        errorMsg = "Settings are busy, try again";
+        return 503;
+    }
 
-    // Mutex automatically released by ManagerLock destructor
+    // The current slot is never written, so copying it needs no lock; the
+    // target is not current and no task pins it, so nobody reads it
+    const RuntimeConfig &current = g_slots[g_current];
+    g_slots[slot] = current;
+    if (!mutator(g_slots[slot], errorMsg)) {
+        return 400;
+    }
+
+    if (!saveNVSConfigInternal(g_slots[slot])) {
+        // Some keys may be written: put the old values back so NVS matches
+        // the settings still in use
+        bool restored = saveNVSConfigInternal(current);
+        LOG_ERROR("CONFIG", "Saving settings failed; previous settings %s", restored ? "restored" : "NOT restored");
+        errorMsg = restored ? "Saving failed; previous settings restored" : "Saving failed; settings in NVS may be mixed";
+        return 500;
+    }
+
+    publishSlot(slot);
+    return 200;
 }
 
-// Public method: applyConfigChanges (thread-safe, zero-copy)
-bool ConfigManager::applyConfigChanges(JsonObject jsonObj, String& errorMsg)
+bool ConfigManager::applyJsonToConfig(RuntimeConfig &config, JsonObject jsonObj, String &errorMsg)
 {
-    if (!initialized) {
-        LOG_ERROR("CONFIG", "ConfigManager not initialized - call begin() first!");
-        errorMsg = "ConfigManager not initialized";
-        return false;
-    }
-
-    // Acquire mutex using RAII
-    ManagerLock lock(mutex, "CONFIG");
-    if (!lock.isLocked()) {
-        LOG_ERROR("CONFIG", "Failed to acquire ConfigManager mutex!");
-        errorMsg = "Failed to acquire configuration lock";
-        return false;
-    }
-
-    // Apply changes directly to g_runtimeConfig (in-place mutation)
-    // processJsonObject uses pointer arithmetic (offsetof) for efficient field updates
-    if (!processJsonObject("", jsonObj, g_runtimeConfig, errorMsg)) {
-        // Validation failed - rollback by reloading from NVS
-        LOG_WARNING("CONFIG", "Validation failed, rolling back: %s", errorMsg.c_str());
-        loadNVSConfigInternal();
+    // processJsonObject uses offsetof into RuntimeConfig for each registry field
+    if (!processJsonObject("", jsonObj, config, errorMsg)) {
         return false;
     }
 
@@ -558,29 +623,35 @@ bool ConfigManager::applyConfigChanges(JsonObject jsonObj, String& errorMsg)
     // one of them, so an old stored value cannot block unrelated saves.
     JsonObjectConst unbidden = jsonObj["unbiddenInk"];
     if (!unbidden.isNull() && (!unbidden["aiProvider"].isNull() || !unbidden["aiModel"].isNull())) {
-        AIProviderType providerType = AIProviderFactory::parseProviderType(g_runtimeConfig.aiProvider);
-        if (!AIProviderFactory::isModelSupported(providerType, g_runtimeConfig.aiModel)) {
-            errorMsg = "unbiddenInk.aiModel '" + g_runtimeConfig.aiModel + "' is not available for provider '" + g_runtimeConfig.aiProvider + "'";
-            LOG_WARNING("CONFIG", "%s, rolling back", errorMsg.c_str());
-            loadNVSConfigInternal();
+        AIProviderType providerType = AIProviderFactory::parseProviderType(config.aiProvider);
+        if (!AIProviderFactory::isModelSupported(providerType, config.aiModel)) {
+            errorMsg = "unbiddenInk.aiModel '" + config.aiModel + "' is not available for provider '" + config.aiProvider + "'";
             return false;
         }
     }
 
-    // Set runtime-only constants (these are NEVER in NVS or JSON)
-    g_runtimeConfig.jokeAPI = jokeAPI;
-    g_runtimeConfig.quoteAPI = quoteAPI;
-    g_runtimeConfig.triviaAPI = triviaAPI;
-    g_runtimeConfig.newsAPI = newsAPI;
-    g_runtimeConfig.chatgptApiEndpoint = chatgptApiEndpoint;
-    g_runtimeConfig.wifiConnectTimeoutMs = wifiConnectTimeoutMs;
-    g_runtimeConfig.maxCharacters = maxCharacters;
-
-    g_configLoaded = true;
-
-    // Mutex automatically released by ManagerLock destructor
+    // Never stored or sent: always the compile-time values
+    config.ledEffects = getDefaultLedEffectsConfig();
+    config.jokeAPI = jokeAPI;
+    config.quoteAPI = quoteAPI;
+    config.triviaAPI = triviaAPI;
+    config.newsAPI = newsAPI;
+    config.chatgptApiEndpoint = chatgptApiEndpoint;
+    config.wifiConnectTimeoutMs = wifiConnectTimeoutMs;
+    config.maxCharacters = maxCharacters;
     return true;
 }
+
+int ConfigManager::applyConfigChanges(JsonObject jsonObj, String &errorMsg)
+{
+    int status = update([jsonObj](RuntimeConfig &config, String &err) { return applyJsonToConfig(config, jsonObj, err); },
+                        errorMsg);
+    if (status != 200) {
+        LOG_WARNING("CONFIG", "Settings not saved (%d): %s", status, errorMsg.c_str());
+    }
+    return status;
+}
+
 
 // Public method: initializeConfigSystem
 bool ConfigManager::initializeConfigSystem()
@@ -611,17 +682,29 @@ bool ConfigManager::initializeNVSConfig()
     return true;
 }
 
-// Direct read access, no mutex
+// Reads: never block, never fail
 
 const RuntimeConfig &getRuntimeConfig()
 {
     if (!g_configLoaded)
     {
-        // Don't use LOG_NOTICE here to avoid recursive calls during logging initialization
-        // First-time startup: Loading default configuration from config.h
+        // Only in setup(), before the first load
         loadDefaultConfig();
     }
-    return g_runtimeConfig;
+    if (t_pinDepth > 0)
+    {
+        return g_slots[t_pinSlot];
+    }
+    g_unscopedReads.fetch_add(1, std::memory_order_relaxed);
+    portENTER_CRITICAL(&g_slotMux);
+    int slot = g_current;
+    portEXIT_CRITICAL(&g_slotMux);
+    return g_slots[slot];
+}
+
+uint32_t getUnscopedConfigReads()
+{
+    return g_unscopedReads.load(std::memory_order_relaxed);
 }
 
 void loadDefaultConfig()
