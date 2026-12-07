@@ -485,6 +485,21 @@ def bore_passes():
     return out
 
 
+def plate_margins():
+    """For each key: the least plate between its cutouts (MX hole, both
+    stabilisers' openings and the wire's slot) and the plate's edge, and the
+    least past the MX hole alone."""
+    a, b = ell_ab(PLATE_TOP)
+    e = P.PLATE_EDGE_FIT
+    edge = (Plane.XY.offset(PLATE_TOP) * Ellipse(a - WALL - e, b - WALL - e)).wires()[0]
+    F = P.MX_HOLE_FIT
+    out = []
+    for k in range(4):
+        mx = Box(P.MX_HOLE + F, P.MX_HOLE + F, 1.0).moved(Pos(0, P.SW_R, PLATE_TOP)).moved(cap_frame(k))
+        out.append((key_cutouts(k, 1.0, PLATE_TOP - 0.5).distance_to(edge), mx.distance_to(edge)))
+    return out
+
+
 def snap_strain():
     """Most strain in a snap arm going in, with the socket printed 0.1 tight:
     a cantilever, 1.5 t y / L^2 (the sofa's check_seam). L is the free arc
@@ -742,6 +757,14 @@ def checks(fast=False):
         notes.append(note)
         if not ok:
             fails.append(f"the stem's bore does not pass {what}")
+    # the plate past every key cutout (stage 5: the first test print broke at a
+    # stabiliser opening's far corner, 0.13 from the plate's edge)
+    for k, (least, mx) in enumerate(plate_margins()):
+        notes.append(f"plate past key {k + 1}'s cutouts: {least:.2f} at the least (a stabiliser's far corner), "
+                     f"{mx:.2f} past the MX hole")
+        if least < P.PLATE_MARGIN_MIN - 1e-6:
+            fails.append(f"plate margin: key {k + 1}'s cutouts come {least:.2f} from the plate's edge "
+                         f"(need {P.PLATE_MARGIN_MIN})")
     s = snap_strain()
     notes.append(f"snap strain going in {100 * s:.2f}% (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
     if s > P.SNAP_STRAIN_MAX:
@@ -952,6 +975,8 @@ def write_prints(folder=OUT):
 # OPEN with its reason instead of stopping the build. Take a key out once he
 # has chosen, so the check gates again.
 OPEN = {
+    "plate margin": "the stabilisers' far corners reach the base wall; every way to 3 mm moves the "
+                    "switches in, under the caps' inner edge, or changes the stabilisers: Adam to choose",
     "rocker clash": "no place on the back wall fits the measured rocker under the keys: the board's top "
                     "to the switches' undersides is 8.18, the body 8.3. Adam to choose",
 }
