@@ -189,7 +189,8 @@ static const unsigned long ledPowerLimitLogIntervalMs = ScribeTime::Minutes(1); 
 // per LED, and allocates 4 times that (idf4_rmt_impl.cpp initPulseBuffer):
 // 384 bytes per LED in one block, at the strip's first frame
 static const int ledRmtBytesPerLed = 384;
-static const unsigned long ledEfuseSettleMs = 20; // After EN high, before the first frame
+static const unsigned long ledEfuseOffMs = 100;   // powerCycle(): EN low this long; also clears a latched TPS259230
+static const unsigned long ledEfuseSettleMs = 20; // powerCycle(): after EN high, before the first frame
 
 // Input Validation Limits
 static const unsigned long minRequestIntervalMs = 100;                 // 100ms minimum between requests

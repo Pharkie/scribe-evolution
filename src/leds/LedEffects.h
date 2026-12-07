@@ -98,6 +98,15 @@ public:
      */
     void updateEffectConfig(const LedEffectsConfig &newConfig);
 
+    /**
+     * @brief Switch the strip's 5 V off and on again (eFuse EN low for
+     * ledEfuseOffMs), which also clears a latched TPS259230 after an
+     * overload. Stops the running effect. Blocks for about 120 ms, so call
+     * it from loop or a worker task, not from a web handler.
+     * @return false if the LEDs were busy or never started
+     */
+    bool powerCycle();
+
 private:
     // Private constructor for singleton pattern
     LedEffects();
@@ -144,6 +153,9 @@ private:
     // Modular effect system
     EffectBase *currentEffect;
     EffectRegistry *effectRegistry;
+
+    // True while powerCycle() has the strip's power off; no effect may start
+    bool powerCycling;
 
     // Internal methods - MUST be called with mutex already held
     bool reinitializeInternal(int pin, int count, int brightness,

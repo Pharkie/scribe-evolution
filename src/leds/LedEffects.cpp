@@ -41,7 +41,8 @@ LedEffects::LedEffects() : mutex(nullptr),
                            effectDirection(1),
                            effectPhase(0.0f),
                            currentEffect(nullptr),
-                           effectRegistry(nullptr)
+                           effectRegistry(nullptr),
+                           powerCycling(false)
 {
     // The mutex is created in begin(), once FreeRTOS is running
 }
@@ -299,6 +300,12 @@ bool LedEffects::startEffectCycles(const String &effectName, int cycles,
         return false;
     }
 
+    if (powerCycling)
+    {
+        LOG_WARNING("LEDS", "effect %s not started: strip power is cycling", effectName.c_str());
+        return false;
+    }
+
     // Stop current effect (internal - mutex already held)
     stopEffectInternal();
 
@@ -458,3 +465,43 @@ void LedEffects::updateEffectConfig(const LedEffectsConfig &newConfig)
     }
 }
 
+bool LedEffects::powerCycle()
+{
+    if (!initialized || leds == nullptr)
+    {
+        LOG_ERROR("LEDS", "strip power cycle asked for before the strip started");
+        return false;
+    }
+
+    {
+        ManagerLock lock(mutex, "LEDS", 1000);
+        if (!lock.isLocked())
+        {
+            LOG_ERROR("LEDS", "Failed to acquire LED mutex in powerCycle()");
+            return false;
+        }
+        stopEffectInternal();
+        powerCycling = true;
+    }
+
+    // No lock across the waits. EN low also clears a latched TPS259230
+    // (TI SLVSCV0B: toggle EN/UVLO from high to low).
+    digitalWrite(BOARD_EFUSE_LED_PIN, LOW);
+    delay(ledEfuseOffMs);
+    digitalWrite(BOARD_EFUSE_LED_PIN, HIGH);
+    delay(ledEfuseSettleMs);
+
+    ManagerLock lock(mutex, "LEDS", 1000);
+    if (!lock.isLocked())
+    {
+        LOG_ERROR("LEDS", "Failed to acquire LED mutex in powerCycle(): effects stay blocked");
+        return false;
+    }
+    // A freshly powered strip shows whatever it latched: clear it
+    fill_solid(leds, ledCount, CRGB::Black);
+    ledShowAll();
+    powerCycling = false;
+
+    LOG_NOTICE("LEDS", "strip power cycled: eFuse off %lu ms", ledEfuseOffMs);
+    return true;
+}
