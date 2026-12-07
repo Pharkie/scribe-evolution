@@ -15,6 +15,4 @@ String getPrinterId();
 String getFirmwareVersion();
 String createOfflinePayload();
 
-extern std::vector<DiscoveredPrinter> discoveredPrinters;
-
 #endif
