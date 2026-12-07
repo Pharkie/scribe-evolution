@@ -156,13 +156,14 @@ KEY_TURN = -10.0                  # [decision, -9 to -12] every key turned this 
 
 # --- the deck and walls (LED band rules) ------------------------------------
 DECK_T = 2.5                      # [decision, 2-3]
-LED_STRIP_W = 5.0                 # [guess] Adam to give the strip's width. 10 does
-                                  # NOT fit between the board and the switches: the
-                                  # U channel's room is LED_BAND_Z, 6 mm of strip at most
-LED_STRIP_T = 3.0                 # [guess] strip + LED height
+LED_STRIP_W = 5.0                 # [measured, Adam's calipers 2026-12-07] the strip's
+                                  # width. It stands on edge in the U channel, whose room
+                                  # is LED_BAND_Z: 6 mm of strip at most
+LED_STRIP_T = 2.6                 # [measured, Adam's calipers 2026-12-07] strip + LED
+                                  # height, at the LEDs (was a 3.0 guess)
 LED_COVER = 3.0                   # [decision, 2.5-5] plastic between strip and outside
 LED_CHANNEL_FIT = 0.4             # [decision, 0.3-0.6] channel wider than the strip
-BASE_WALL = LED_COVER + LED_STRIP_T + 1.2   # cover + strip + inner lip = 7.2
+BASE_WALL = LED_COVER + LED_STRIP_T + 1.2   # cover + strip + inner lip = 6.8
 BASE_WALL_LOW = 3.0               # [decision, 2.5-3.5] wall below the band, where the
                                   # board's edge (48 from the axis) and USB-C reach the wall
 LED_BAND_Z = (10.5, 16.0)         # [decision] the U channel's floor, and the most the

@@ -550,8 +550,9 @@ def led_path():
     lo = P.LED_BAND_Z[0]
     strip = ell_loft([lo, lo + P.LED_STRIP_W], WALL + 0.2) - ell_loft([lo - 1, lo + P.LED_STRIP_W + 1], WALL + 0.2 + P.LED_STRIP_T)
     strip -= port_sector()
-    y_r = math.sqrt((P.CABLE_BORE / 2) ** 2 - (P.LED_STRIP_W / 2) ** 2) - 0.8 - 0.1
-    riser = Box(P.LED_STRIP_W, 1.6, HEAD_Z0 + 12 - PLATE_BOT).moved(
+    # flat on the bore's wall, LEDs inwards, as bore_passes() has it
+    y_r = math.sqrt((P.CABLE_BORE / 2) ** 2 - (P.LED_STRIP_W / 2) ** 2) - P.LED_STRIP_T / 2 - 0.1
+    riser = Box(P.LED_STRIP_W, P.LED_STRIP_T, HEAD_Z0 + 12 - PLATE_BOT).moved(
         Pos(0, -y_r, (HEAD_Z0 + 12 + PLATE_BOT) / 2))
     (cx, cy, cz), (w, d, h) = head_box()
     y_loop = cy + d / 2 - P.PRN_DEPTH - 12
