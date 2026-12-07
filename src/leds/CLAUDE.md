@@ -14,14 +14,17 @@ are always built.
   under one mutex: the status LED at 255, the strip at its own brightness
   under the power limit. No other file calls `FastLED.addLeds()`, `.show()`,
   `.setBrightness()` or `showLeds()`.
-- **The strip is registered once per boot, for `ledCount` LEDs.** FastLED
-  3.10.3 allocates its RMT buffer at the strip's first frame, 384 bytes per
-  LED in one block (4 times what it uses: `ledRmtBytesPerLed`), and never
-  grows it, so a new pin or count applies after a reboot (`reinitialize()`
-  returns false). Growing a registered strip overruns that buffer.
-  Measured (7 Dec 2026): 113 KB when it was registered for 300 LEDs.
-- **The data pin is a template parameter.** `addLeds<WS2812B, pin, GRB>`
-  needs a compile-time pin, hence the `STRIP_CASE` switch in LedOutput.cpp.
+- **The strip is registered once per boot, for `ledCount` LEDs**, with
+  LedOutput's `StripController`: FastLED's WS2812B on the same RMT driver,
+  but with an RMT buffer of 96 bytes per LED (`ledRmtBytesPerLed`) where
+  FastLED 3.10.3's own controller allocates 384. The buffer is one block,
+  allocated at the first frame and never grown, so a new pin or count
+  applies after a reboot (`reinitialize()` returns false); growing a
+  registered strip would overrun it. Measured (7 Dec 2026): 113 KB when
+  FastLED's controller was registered for 300 LEDs.
+- **The strip pin is a runtime value** (`StripController`), checked by
+  `isSafeGPIO()`; the status LED's is the compile-time
+  `BOARD_STATUS_LED_PIN`.
 - **Power limit.** Each strip frame's current is estimated (20 mA per colour
   channel at 255, 1 mA per LED idle) and its brightness lowered to stay under
   `ledStripMaxCurrentMa` (1.5 A), below the eFuse's ~1.8 A minimum limit and
