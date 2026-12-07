@@ -67,7 +67,14 @@ String fields in `config_field_registry.cpp` each carry a `maxLength` equal to
 what the NVS loader keeps, and a character rule where the value ends up in a
 host name, topic, header or URL (owner, MQTT server, AI model, button topics,
 and the three AI API keys, which must be printable ASCII with no spaces).
-`/api/setup` validates through the same registry.
+`/api/setup` validates through the same registry. `mqtt.server` goes through
+`MQTTManager::isValidServerName()`, `device.owner` must match `[A-Za-z0-9-]{1,32}`,
+and `unbiddenInk.aiProvider` / `aiModel` must be a provider and one of that
+provider's models (checked in `ConfigManager::applyConfigChanges()` against
+`AIProviderFactory::isModelSupported()`). A changed time zone is applied with
+`updateTimezone()` before the config is saved (a failure rolls back and returns
+502); in AP setup mode, where there is no internet, it is saved and
+`maintainTimezone()` applies it from the main loop later.
 </access_model>
 
 <paved_path>
@@ -130,10 +137,9 @@ Testing MQTT Connections:
 
 The `/api/test-mqtt` endpoint uses `MQTTManager::instance().testConnection()` to safely test credentials:
 
-- Temporarily stops production MQTT (if running)
-- Tests new credentials with 5-second timeout
-- Feeds watchdog timer during test (prevents timeout)
-- Restores production MQTT state after test
+- Does NOT stop or touch the production MQTT client: the test uses its own separate, short-lived esp-mqtt client
+- The server must pass `MQTTManager::isValidServerName()` (host name of 1-128 characters: letters, digits, '.', '-')
+- Tests the credentials with a 5-second timeout and feeds the watchdog meanwhile
 - Thread-safe via MQTTManager mutex
 - Returns error message on failure for user feedback
 

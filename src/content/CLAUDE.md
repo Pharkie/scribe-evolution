@@ -1,8 +1,8 @@
 # Content Generation - CLAUDE.md
 
 <system_context>
-Content generation system: jokes, riddles, AI integration.
-Unbidden Ink scheduling with ChatGPT API integration.
+Content generation system: jokes, riddles, quotes, quizzes, news and AI-written
+Unbidden Ink. Three AI providers: OpenAI, Anthropic and Google.
 </system_context>
 
 <critical_notes>
@@ -10,19 +10,27 @@ Unbidden Ink scheduling with ChatGPT API integration.
 - All autoprompts defined in config.h (Creative, Wisdom, Humor, DoctorWho)
 - Default prompt is Creative (defaultUnbiddenInkPrompt)
 - Time-window scheduling prevents collisions
-- API client handles rate limiting and errors
+- A generator that fails returns an empty result and the request fails with an
+  error; nothing prints a header-only slip
+- The content routes apply the rate limit (the route does it, not the handler)
   </critical_notes>
 
 <paved_path>
-Unbidden Ink System:
+AI flow (`content_generators.cpp`, providers in `*_provider.cpp`):
 
-1. Autoprompts defined as constants in config.h
-2. Scheduling uses time windows to avoid conflicts
-3. ChatGPT API client in utils/ handles requests
-4. Generated content stored in Message structure
+1. `AIProviderFactory::parseProviderType(config.aiProvider)` picks the provider
+   (openai, anthropic or google; anything else is refused by the config API)
+2. Before each call, `AIProviderFactory::isModelSupported(type, config.aiModel)`
+   checks the model against that provider's own list (`getSupportedModels()`,
+   the single list; the web config API and the settings page use the same one)
+3. The provider sends the request over HTTPS with the embedded CA bundle
+   (`src/certs`, set in `utils/api_client.cpp`), so certificates are verified
+4. The Google key goes in the `x-goog-api-key` header, never in the URL;
+   OpenAI uses a Bearer header and Anthropic `x-api-key`
+5. Generated content is returned as {header, body}
 
 Content Flow:
-User request → Content generation → Message → Printer
+User request or button → Content generation → Message → Printer
 </paved_path>
 
 <patterns>
