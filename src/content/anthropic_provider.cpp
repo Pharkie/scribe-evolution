@@ -25,16 +25,16 @@
 
 // Supported Anthropic models
 static const char *ANTHROPIC_MODELS[] = {
-    "claude-sonnet-4-5-20250929",
-    "claude-sonnet-4-20250514",
-    "claude-3-5-sonnet-20241022",
-    "claude-3-5-haiku-20241022",
-    "claude-3-opus-20240229"
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5",
+    "claude-opus-5-5",
+    "claude-fable-5-2"
 };
 static const int ANTHROPIC_MODEL_COUNT = sizeof(ANTHROPIC_MODELS) / sizeof(ANTHROPIC_MODELS[0]);
 
 // Default API endpoints
 static const char *ANTHROPIC_API_ENDPOINT = "https://api.anthropic.com/v1/messages";
+static const char *ANTHROPIC_MODELS_ENDPOINT = "https://api.anthropic.com/v1/models";
 static const char *ANTHROPIC_API_VERSION = "2023-06-01";
 
 String AnthropicProvider::generateContent(const String &prompt, const AIProviderConfig &config)
@@ -61,8 +61,8 @@ String AnthropicProvider::generateContent(const String &prompt, const AIProvider
     payloadDoc["model"] = model;
     payloadDoc["max_tokens"] = config.maxTokens;
 
-    // Anthropic doesn't use temperature parameter exactly like OpenAI
-    // But we can still include it if needed (optional)
+    // Anthropic accepts 0.0-1.0 (the setting allows up to 2.0)
+    payloadDoc["temperature"] = config.temperature > 1.0f ? 1.0f : config.temperature;
 
     JsonArray messages = payloadDoc["messages"].to<JsonArray>();
     JsonObject userMessage = messages.add<JsonObject>();
@@ -109,23 +109,15 @@ bool AnthropicProvider::testConnection(const String &apiKey, const String &endpo
         return false;
     }
 
-    // For Anthropic, we can test by making a simple request with minimal tokens
-    String testEndpoint = endpoint.length() > 0 ? endpoint : ANTHROPIC_API_ENDPOINT;
+    // Test with the free models-list call, not a billed generation, so a retired
+    // default model cannot make a valid key look broken.
+    String testEndpoint = ANTHROPIC_MODELS_ENDPOINT;
+    if (endpoint.length() > 0 && endpoint.endsWith("/messages"))
+    {
+        testEndpoint = endpoint.substring(0, endpoint.length() - 9) + "/models";
+    }
 
     LOG_VERBOSE("ANTHROPIC", "Testing connection to: %s", testEndpoint.c_str());
-
-    // Build minimal test payload
-    JsonDocument payloadDoc;
-    payloadDoc["model"] = getDefaultModel();
-    payloadDoc["max_tokens"] = 10; // Minimal tokens for test
-
-    JsonArray messages = payloadDoc["messages"].to<JsonArray>();
-    JsonObject userMessage = messages.add<JsonObject>();
-    userMessage["role"] = "user";
-    userMessage["content"] = "test";
-
-    String jsonPayload;
-    serializeJson(payloadDoc, jsonPayload);
 
     // Prepare custom headers
     const char *headers[][2] = {
@@ -134,9 +126,8 @@ bool AnthropicProvider::testConnection(const String &apiKey, const String &endpo
     };
     int headerCount = 2;
 
-    String response = APIClient::instance().postToAPIWithCustomHeaders(
+    String response = APIClient::instance().fetchFromAPIWithCustomHeaders(
         testEndpoint,
-        jsonPayload,
         "ScribeEvolution/1.0",
         headers,
         headerCount,
@@ -159,8 +150,8 @@ bool AnthropicProvider::testConnection(const String &apiKey, const String &endpo
         return false;
     }
 
-    // Check if response contains "content" array (valid message response)
-    if (!doc["content"].is<JsonArray>())
+    // Models list response has a "data" array
+    if (!doc["data"].is<JsonArray>())
     {
         LOG_ERROR("ANTHROPIC", "Connection test failed: unexpected response format");
         return false;
@@ -178,7 +169,7 @@ const char **AnthropicProvider::getSupportedModels(int &count) const
 
 const char *AnthropicProvider::getDefaultModel() const
 {
-    return "claude-sonnet-4-5-20250929";
+    return "claude-sonnet-5-5";
 }
 
 String AnthropicProvider::parseResponse(const String &response)

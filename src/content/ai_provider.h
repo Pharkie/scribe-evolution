@@ -28,10 +28,11 @@
  */
 enum class AIProviderType
 {
-    OPENAI,    // OpenAI ChatGPT (GPT-4o, GPT-4o-mini, GPT-3.5-turbo)
-    ANTHROPIC, // Anthropic Claude (Claude 3.5 Sonnet, Claude 3 Haiku)
-    GOOGLE,    // Google Gemini (Gemini 1.5 Flash, Gemini 1.5 Pro)
-    LOCAL      // Local LLM via HTTP endpoint
+    OPENAI,    // OpenAI ChatGPT (see openai_provider.cpp for the model list)
+    ANTHROPIC, // Anthropic Claude (see anthropic_provider.cpp for the model list)
+    GOOGLE,    // Google Gemini (see google_provider.cpp for the model list)
+    LOCAL,     // Local LLM via HTTP endpoint
+    UNKNOWN    // Provider name not recognised (never silently mapped to another provider)
 };
 
 /**
