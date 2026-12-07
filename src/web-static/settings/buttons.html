@@ -179,10 +179,7 @@
                         </svg>
                         Short Press
                       </h4>
-                      <div
-                        class="grid grid-cols-1 gap-4"
-                        :class="config?.leds?.enabled ? 'md:grid-cols-3' : 'md:grid-cols-2'"
-                      >
+                      <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                         <!-- Action -->
                         <div class="space-y-2">
                           <label
@@ -237,8 +234,8 @@
                           ></p>
                         </div>
 
-                        <!-- LED Effect (only show if LEDs enabled) -->
-                        <div class="space-y-2" x-show="config?.leds?.enabled">
+                        <!-- LED Effect -->
+                        <div class="space-y-2">
                           <label
                             :for="`button${buttonNum}-short-led`"
                             class="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wide"
@@ -286,10 +283,7 @@
                         </svg>
                         Long Press
                       </h4>
-                      <div
-                        class="grid grid-cols-1 gap-4"
-                        :class="config?.leds?.enabled ? 'md:grid-cols-3' : 'md:grid-cols-2'"
-                      >
+                      <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                         <!-- Action -->
                         <div class="space-y-2">
                           <label
@@ -344,8 +338,8 @@
                           ></p>
                         </div>
 
-                        <!-- LED Effect (only show if LEDs enabled) -->
-                        <div class="space-y-2" x-show="config?.leds?.enabled">
+                        <!-- LED Effect -->
+                        <div class="space-y-2">
                           <label
                             :for="`button${buttonNum}-long-led`"
                             class="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wide"

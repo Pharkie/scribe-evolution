@@ -238,7 +238,6 @@ void handleConfigGet(AsyncWebServerRequest *request)
 
     // LEDs configuration - top-level section matching settings.html
     JsonObject leds = configDoc["leds"].to<JsonObject>();
-    leds["enabled"] = true; // LED support is compiled in
     leds["pin"] = config.ledPin;
     leds["count"] = config.ledCount;
     leds["brightness"] = config.ledBrightness;

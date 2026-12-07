@@ -100,7 +100,6 @@ export function createSettingsDeviceStore() {
 
       // LEDs GPIO configuration
       if (serverConfig.leds) {
-        this.config.leds.enabled = serverConfig.leds.enabled || false;
         this.config.leds.pin = Number(serverConfig.leds.pin);
       } else {
         console.warn("Missing leds section in config");
@@ -218,11 +217,9 @@ export function createSettingsDeviceStore() {
         }
       }
 
-      // Check LED configuration changes (if LEDs are enabled)
-      if (this.config.leds.enabled) {
-        if (this.config.leds.pin !== (original.leds?.pin || null)) {
-          return true;
-        }
+      // Check LED configuration changes
+      if (this.config.leds.pin !== (original.leds?.pin || null)) {
+        return true;
       }
 
       return false;
@@ -270,12 +267,9 @@ export function createSettingsDeviceStore() {
           },
         };
 
-        // Include LED configuration if LEDs are compiled in (card is visible)
-        if (this.config.leds.enabled) {
-          partialConfig.leds = {
-            pin: this.config.leds.pin,
-          };
-        }
+        partialConfig.leds = {
+          pin: this.config.leds.pin,
+        };
 
         await saveConfiguration(partialConfig);
 
