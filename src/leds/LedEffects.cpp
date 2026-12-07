@@ -95,11 +95,9 @@ bool LedEffects::begin()
     // Load configuration
     const RuntimeConfig &config = getRuntimeConfig();
 
-    // Enable LED eFuse if present (custom PCB only)
-#if BOARD_HAS_EFUSES
+    // Enable the LED strip eFuse
     pinMode(BOARD_EFUSE_LED_PIN, OUTPUT);
     digitalWrite(BOARD_EFUSE_LED_PIN, HIGH);
-#endif
 
     // The refresh rate is fixed at DEFAULT_LED_REFRESH_RATE (60 Hz)
     return reinitializeInternal(config.ledPin, config.ledCount, config.ledBrightness,

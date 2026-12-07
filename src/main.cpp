@@ -24,9 +24,7 @@
 #include "utils/api_client.h"
 #include "content/unbidden_ink.h"
 #include "leds/LedEffects.h"
-#if defined(BOARD_ESP32S3_CUSTOM_PCB)
 #include "leds/StatusLed.h"
-#endif
 
 AsyncWebServer server(webServerPort);
 

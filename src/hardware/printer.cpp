@@ -68,12 +68,10 @@ void PrinterManager::initialize()
     // Get board-specific printer configuration
     const RuntimeConfig &config = getRuntimeConfig();
 
-    // Enable printer eFuse if present (custom PCB only)
+    // Enable the printer eFuse
     // MUST happen immediately before UART init to prevent printer boot gibberish
-#if BOARD_HAS_EFUSES
     pinMode(BOARD_EFUSE_PRINTER_PIN, OUTPUT);
     digitalWrite(BOARD_EFUSE_PRINTER_PIN, HIGH);
-#endif
 
     // Ensure clean state - call end() first to clear any stale state
     uart->end();

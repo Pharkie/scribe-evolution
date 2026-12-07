@@ -26,7 +26,6 @@
 
 #define BOARD_NAME "ESP32-S3-custom-PCB"
 #define BOARD_MAX_GPIO 48
-#define BOARD_HAS_EFUSES true  // Custom PCB has eFuse power control
 
 // eFuse GPIO pins for power control
 #define BOARD_EFUSE_PRINTER_PIN 9

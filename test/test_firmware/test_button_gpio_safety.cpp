@@ -1,7 +1,6 @@
 #include <unity.h>
 #include "../../src/config/config.h"
 
-#ifdef BOARD_ESP32S3_CUSTOM_PCB
 // Custom PCB: no button may sit on a pin the S3 reserves.
 void test_button_gpio_pcb_safe_pins()
 {
@@ -18,7 +17,6 @@ void test_button_gpio_pcb_safe_pins()
         }
     }
 }
-#endif // BOARD_ESP32S3_CUSTOM_PCB
 
 void test_button_configuration_consistency()
 {
@@ -36,8 +34,6 @@ void test_button_configuration_consistency()
 
 void run_button_gpio_safety_tests()
 {
-#ifdef BOARD_ESP32S3_CUSTOM_PCB
     RUN_TEST(test_button_gpio_pcb_safe_pins);
-#endif
     RUN_TEST(test_button_configuration_consistency);
 }
