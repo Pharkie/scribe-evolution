@@ -49,6 +49,26 @@ def named(shape, name, colour):
     return shape
 
 
+def cached(name, fn, deps=()):
+    """fn() from out/cache/ when params.py and the source of fn and deps are
+    unchanged since it was last built (the lofted base takes 2.5 minutes)."""
+    import hashlib
+    import inspect
+    from build123d import export_brep, import_brep
+    h = hashlib.sha1((HERE / "params.py").read_bytes())
+    for f in (fn, *deps):
+        h.update(inspect.getsource(f).encode())
+    path = OUT / "cache" / f"{name}-{h.hexdigest()[:12]}.brep"
+    if path.exists():
+        return import_brep(str(path))
+    shape = fn()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for old in path.parent.glob(f"{name}-*.brep"):
+        old.unlink()
+    export_brep(shape, str(path))
+    return shape
+
+
 # ---------------------------------------------------------------- heights
 RIM_Z = P.BASE_H                                  # the base's top: the caps' hard stop
 CAP_U = RIM_Z + P.REST_GAP                        # cap underside at rest
@@ -60,7 +80,7 @@ BOARD_TOP = BOARD_Z + P.PCB_T
 HEAD_Z0 = P.STEM_TOP_Z                            # where the neck meets the head
 WALL = P.LED_COVER                                # the base wall everywhere but the band
 LED_W_THICK = P.LED_COVER + P.LED_STRIP_T + P.LED_CHANNEL_FIT + 1.2   # with the band's lip
-POCKET_D = P.MX_TOP_HOUSING[1] - (P.CAP_SEAT - P.REST_GAP) + P.POCKET_CLEAR
+POCKET_D = P.MX_TOP_HOUSING[1] - (P.CAP_SEAT - P.REST_GAP) + P.POCKET_TOP_CLEAR
 
 
 def ell_ab(z, rows=None):
@@ -209,7 +229,7 @@ def rocker_z():
     return (BOARD_TOP + 0.5 + PLATE_BOT - 0.5) / 2
 
 
-def base():
+def base_shell():
     zs = [r[0] for r in P.BASE_ELLIPSES if r[0] >= 2.0]
     outer = ell_loft([P.LID_FLOOR] + zs, 0.0)
     inner = ell_loft([P.LID_FLOOR - 1] + zs[:-1] + [P.BASE_H + 1], WALL)
@@ -217,6 +237,12 @@ def base():
     shell += led_band()
     shell += corbels()
     shell -= wall_cuts()
+    return shell
+
+
+def base():
+    shell = cached("base", base_shell, (ell_ab, ell_loft, led_band, port_sector, corbels, corbel_xy,
+                                        wall_cuts, rocker_z, pcb_xy))
     return [named(shell, "Base shell", "white")]
 
 
@@ -355,8 +381,8 @@ def switch_dummies(press=0.0, stems=True):
         if stems:
             for x in (-P.STAB_OFFSET_2U, 0, P.STAB_OFFSET_2U):
                 st += Box(4.0, 4.0, P.MX_STEM_TOP - hh).moved(Pos(x, P.SW_R, PLATE_TOP + hh + (P.MX_STEM_TOP - hh) / 2 - press))
-        out.append(named(sw_.moved(cap_frame(k)), f"MX switch {k + 1} (wired to J{3 + k})", "switch"))
-        out.append(named(st.moved(cap_frame(k)), f"Stabiliser 2U {k + 1}", "stab"))
+        out.append(named(sw_.moved(cap_frame(k)), f"Key switch {k + 1} (MX, wired to J{3 + k})", "switch"))
+        out.append(named(st.moved(cap_frame(k)), f"Key stabiliser {k + 1} (2U)", "stab"))
     return out
 
 
@@ -376,13 +402,15 @@ def cap_profile_face():
 
 def pocket_rects():
     """The pocket under a cap, in its own frame (u along the chord, v out):
-    round the switch's top housing and each stabiliser's, POCKET_CLEAR clear,
-    and open through the cap's inner edge (v down to 20)."""
+    round the switch's top housing and each stabiliser's, POCKET_CLEAR clear.
+    Closed all round (stage 3), so its ceiling is a bridge held on every side;
+    stage 2's ran out through the cap's inner edge and printed as a floating
+    cantilever, and cut a flat spur off the cap at its split edge."""
     c = P.POCKET_CLEAR
     hw = P.MX_TOP_HOUSING[0] / 2 + c
     sw, sl = P.STAB_HOUSING[0] / 2 + c, (P.STAB_HOUSING[1] - 2) / 2 + c
     o = P.STAB_OFFSET_2U
-    return [(-hw, hw, 20.0, P.SW_R + hw), (-o - sw, o + sw, 20.0, P.SW_R + sl)]
+    return [(-hw, hw, P.SW_R - hw, P.SW_R + hw), (-o - sw, o + sw, P.SW_R - sl, P.SW_R + sl)]
 
 
 def cap(k):
@@ -411,7 +439,7 @@ def cap(k):
 
 
 def caps(press=0.0):
-    return [named(cap(k).moved(Pos(0, 0, -press)), f"Cap {k + 1}", "cap") for k in range(4)]
+    return [named(cap(k).moved(Pos(0, 0, -press)), f"Key cap {k + 1}", "cap") for k in range(4)]
 
 
 # ---------------------------------------------------------------- the stem
@@ -527,6 +555,20 @@ def checks(fast=False):
         roof = P.CAP_SKIRT + dome_h(r) - P.STEM_DEPTH
         if roof < P.CAP_ROOF:
             fails.append(f"cap roof over the socket at r {r:.1f} is {roof:.2f}, need {P.CAP_ROOF}")
+    # the pocket stays inside the cap: CAP_INNER_WALL to the inner edge, and
+    # clear of the split edges (the nearest point of each rectangle, in the frame)
+    for u0, u1, v0, v1 in pocket_rects():
+        r_in = math.hypot(0.0 if u0 <= 0 <= u1 else min(abs(u0), abs(u1)), v0)
+        if r_in - P.BTN_R_IN < P.CAP_INNER_WALL - 1e-6:
+            fails.append(f"pocket comes {r_in - P.BTN_R_IN:.2f} from the cap's inner edge, need {P.CAP_INNER_WALL}")
+        for u, v in ((u0, v0), (u1, v0), (u0, v1), (u1, v1)):
+            a = math.radians(P.SW_ANGLE + P.KEY_TURN) + math.atan2(-u, v)
+            r = math.hypot(u, v)
+            for edge in (r * math.sin(a), r * math.cos(a)):     # distance to the y = 0 and x = 0 splits
+                if edge - P.BTN_SPLIT_GAP / 2 < 2.0:
+                    fails.append(f"pocket corner ({u:.1f}, {v:.1f}) comes {edge - P.BTN_SPLIT_GAP / 2:.2f} from a split edge")
+    notes.append("pocket closed: " + ", ".join(f"{math.hypot(0.0 if u0 <= 0 <= u1 else min(abs(u0), abs(u1)), v0) - P.BTN_R_IN:.2f}"
+                                             for u0, u1, v0, v1 in pocket_rects()) + " from the inner edge")
     r_po = max(math.hypot(max(abs(u0), abs(u1)), v1) for u0, u1, v0, v1 in pocket_rects())
     roof = P.CAP_SKIRT + dome_h(r_po) - POCKET_D
     notes.append(f"thinnest cap roof: over the pocket's outer corner (r {r_po:.1f}) {roof:.2f}")
@@ -614,40 +656,96 @@ def deviations():
 
 # ---------------------------------------------------------------- test print
 def test_print():
-    """One quarter of the switch plate with its MX hole, stabiliser cutouts and
-    wire slot, cut from the real plate, plus one real cap. Each laid for printing:
-    the plate flat as it prints, the cap on its flat underside."""
-    PRINT.mkdir(parents=True, exist_ok=True)
+    """The button test (stage 3): key 1's window of the real switch plate, with
+    its MX hole, both stabiliser cutouts and the wire's slot, and one real cap.
+    Fit one Baby Kangaroo and one 2U Gateron stabiliser.
+
+    The plate piece prints TOP FACE DOWN, so the bed gives the face the switch
+    and stabilisers sit on, and the 1.5 clip thickness is exact. A skirt grows
+    up from its edge (down, in use) so it stands on the table with the
+    switch's pins and the stabiliser housings clear, and holds the 1.5 plate
+    flat. The cap prints on its flat underside, dome up, as the real ones.
+    Returns [(name, laid solid)], each with its lowest point on z 0."""
     pl = plate()[0]
-    # a window round key 1: the plate only (no spigot), its footprint plus 4
-    win = Box(2 * (P.STAB_OFFSET_2U + 9), P.MX_HOLE + 2 * 6, PLATE_TOP - PLATE_BOT + 0.02).moved(
-        Pos(0, P.SW_R - 1.5, (PLATE_TOP + PLATE_BOT) / 2)).moved(cap_frame(0))
-    q = pl & win
-    q = q.moved(cap_frame(0).inverse()) if hasattr(cap_frame(0), "inverse") else q
-    q = q.moved(Pos(0, -P.SW_R, -PLATE_BOT))
-    # a rim 3 mm tall round its edge so it stands stiff like the real plate
-    bb = q.bounding_box()
-    frame = Box(bb.size.X, bb.size.Y, 3.0).moved(Pos(bb.center().X, bb.center().Y, 1.5)) - \
-        Box(bb.size.X - 4, bb.size.Y - 4, 10).moved(Pos(bb.center().X, bb.center().Y, 0))
-    q = q + frame
-    q = q.moved(Pos(-round(bb.min.X) + 5, -round(bb.min.Y) + 5, 0))
-    c = cap(0).moved(Rot(0, 0, -(P.SW_ANGLE - 90)))
-    c = c.moved(Pos(0, 0, -CAP_U))
-    cb = c.bounding_box()
-    c = c.moved(Pos(-round(cb.min.X) + 5, -round(cb.min.Y) + 5 + 40, 0))
+    u = 2 * (P.STAB_OFFSET_2U + P.TEST_MARGIN_U)
+    v0, v1 = P.SW_R - P.TEST_MARGIN_V[0], P.SW_R + P.TEST_MARGIN_V[1]
+    win = Box(u, v1 - v0, P.PLATE_CLIP_T + 0.02).moved(Pos(0, (v0 + v1) / 2, (PLATE_TOP + PLATE_BOT) / 2))
+    q = (pl & win.moved(cap_frame(0))).moved(cap_frame(0).inverse())      # back in the key's frame
+    # the skirt, under the plate in use: along the inner edge and both ends,
+    # not the outer edge, where the plate's own edge is 1.4 past the MX hole
+    # and the switch's housing below leaves no room. Kept inside the plate's
+    # outline, so in the print every wall stands on the plate.
+    sk_h = P.MX_BELOW + P.MX_PINS + P.TEST_FOOT_CLEAR - P.PLATE_CLIP_T
+    t = P.TEST_SKIRT_T
+    walls = Box(u, t, sk_h).moved(Pos(0, v0 + t / 2, 0))
+    for sgn in (-1, 1):
+        walls += Box(t, v1 - v0, sk_h).moved(Pos(sgn * (u - t) / 2, (v0 + v1) / 2, 0))
+    a, b = ell_ab(PLATE_TOP)
+    e = P.PLATE_EDGE_FIT
+    foot = extrude(Plane.XY.offset(-sk_h) * Ellipse(a - WALL - e, b - WALL - e), 2 * sk_h)
+    walls = walls.moved(Pos(0, 0, PLATE_BOT - sk_h / 2)) & foot.moved(Pos(0, 0, PLATE_BOT)).moved(cap_frame(0).inverse())
+    q += walls
+    # check: the switch and stabiliser (key 1, in this frame) clear the piece
+    for d in switch_dummies(stems=False)[:2]:
+        hit = vol(q & d.moved(cap_frame(0).inverse()))
+        if hit > 0.01:
+            sys.exit(f"test print: {d.label} hits the plate piece ({hit:.1f} mm3)")
+    # lay it: top face down
+    q = q.moved(Pos(0, -(v0 + v1) / 2, -PLATE_TOP)).moved(Rot(180, 0, 0))
+    c = cap(0).moved(Rot(0, 0, -(P.SW_ANGLE + P.KEY_TURN - 90))).moved(Pos(0, 0, -CAP_U))
+    out = []
+    for name, part in (("test_switch_plate", q), ("test_cap", c)):
+        bb = part.bounding_box()
+        part = part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
+        out.append((name, part))
+    return out
+
+
+def write_test_print(folder=OUT):
+    """STL and 3MF for each test piece in folder, slicechecked. Returns the
+    pieces and the slicecheck's output."""
     files = []
-    for part, name in ((q, "test_switch_plate"), (c, "test_cap")):
-        stl = PRINT / f"{name}.stl"
+    pieces = test_print()
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, part in pieces:
+        stl = folder / f"{name}.stl"
         export_stl(part, str(stl), tolerance=0.01, angular_tolerance=0.1)
+        m = Mesher()
+        m.add_shape(part)
+        m.write(str(folder / f"{name}.3mf"))
         files.append(stl)
-    m = Mesher()
-    m.add_shape([q, c])
-    m.write(str(PRINT / "button_test.3mf"))
-    return q, c, files
+    r = subprocess.run([sys.executable, str(HERE / "slicecheck.py")] + [str(f) for f in files],
+                       capture_output=True, text=True)
+    return pieces, r.stdout.strip()
+
+
+TEST_PRINTS = [
+    {"name": "test_switch_plate", "label": "Button test: switch plate piece", "file": "test_switch_plate.3mf",
+     "test": True, "plate": "Button test", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Top face down. Fit one Baby Kangaroo and one 2U Gateron stabiliser"},
+    {"name": "test_cap", "label": "Button test: cap 1", "file": "test_cap.3mf", "test": True,
+     "plate": "Button test", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Flat underside down, dome up"},
+]
+
+
+TEST_PLATES = [{"name": "Button test", "filament": {"material": "PLA", "colour": "white"},
+                "note": "One key: fit a Baby Kangaroo and a 2U Gateron stabiliser"}]
+
+
+def test_group(pieces):
+    """The test pieces as they lie on the bed, set beside the model (+x)."""
+    kids = []
+    x = 90.0
+    for name, part in pieces:
+        bb = part.bounding_box()
+        kids.append(named(part.moved(Pos(x - bb.min.X, -bb.center().Y, 0)), f"Test {name[5:].replace('_', ' ')} (as printed)", "test"))
+        x += bb.size.X + 10
+    return Compound(children=kids, label="Button test print")
 
 
 # ---------------------------------------------------------------- build
-def assembly(press=0.0):
+def assembly(press=0.0, test_pieces=None):
     groups = []
 
     def grp(name, kids):
@@ -659,14 +757,19 @@ def assembly(press=0.0):
                        ref_mesh("Ref head (Urban Circles)", "head.stl"), ref_printer()])
     grp("PCB RevA", ref_pcb())
     grp("Base", base() + lid() + plate() + [rocker_dummy()])
-    grp("Keys", switch_dummies() + caps(press))
+    sd = switch_dummies()
+    grp("Keys", [Compound(children=caps(press), label="Key caps"),
+                 Compound(children=sd[0::2], label="Key switches"),
+                 Compound(children=sd[1::2], label="Key stabilisers")])
+    if test_pieces:
+        groups.append(test_group(test_pieces))
     grp("Stem", stem())
     grp("Head", head())
     grp("LED path", led_path())
     return Compound(children=groups, label="Scribe Evolution")
 
 
-BUILDERS = {"base": base, "lid": lid, "plate": plate, "buttons": lambda: caps() + switch_dummies(),
+BUILDERS = {"test": None, "key_section": None, "base": base, "lid": lid, "plate": plate, "buttons": lambda: caps() + switch_dummies(),
             "stem": stem, "head": head}
 
 
@@ -684,24 +787,52 @@ def main():
     if fails:
         sys.exit(1)
     OUT.mkdir(exist_ok=True)
+    if a.only == "test":
+        T = OUT / "test"
+        pieces, sc = write_test_print(T)
+        print(sc)
+        export_gltf(Compound(children=[test_group(pieces)], label="Button test"), str(T / "assembly.glb"), binary=True)
+        (T / "viewer.json").write_text(json.dumps({
+            "title": "Scribe Evolution button test", "floor_z": 0, "storage_prefix": "scribe-button-test",
+            "prints": TEST_PRINTS, "plates": TEST_PLATES}, indent=1))
+        print("wrote the test print and its viewer in", T)
+        if "BAD" in sc:
+            sys.exit("slicecheck: a print file needs support")
+        return
+    if a.only == "key_section":
+        # key 1's parts turned so its line (switch and both stabilisers) runs
+        # along x at y = SW_R; plynth shot --section y=SW_R cuts along it
+        inv = cap_frame(0).inverse()
+        sd = switch_dummies()
+        kids = [named(p.moved(inv), p.label, c) for p, c in
+                ((base()[0], "white"), (plate()[0], "plate"), (sd[0], "switch"), (sd[1], "stab"),
+                 (caps()[0], "cap"))]
+        kids += [named(p.moved(inv), p.label, "pcb" if "board" in p.label else "comp") for p in ref_pcb()]
+        T = OUT / "key_section"
+        T.mkdir(parents=True, exist_ok=True)
+        export_gltf(Compound(children=kids, label="Key 1 section"), str(T / "assembly.glb"), binary=True)
+        (T / "viewer.json").write_text(json.dumps({"title": "Key 1, along its line", "floor_z": 0,
+                                                   "storage_prefix": "scribe-key-section"}))
+        print("wrote", T, f"(cut at y={P.SW_R})")
+        return
     if a.only:
         export_gltf(Compound(children=BUILDERS[a.only](), label=a.only), str(OUT / f"{a.only}.glb"), binary=True)
         print("wrote", OUT / f"{a.only}.glb")
         return
-    export_gltf(assembly(), str(OUT / "assembly.glb"), binary=True)
-    q, c, files = test_print()
-    r = subprocess.run([sys.executable, str(HERE / "slicecheck.py")] + [str(f) for f in files],
-                       capture_output=True, text=True)
-    print(r.stdout.strip())
-    if "BAD" in r.stdout:
+    pieces, sc = write_test_print()
+    print(sc)
+    export_gltf(assembly(test_pieces=pieces), str(OUT / "assembly.glb"), binary=True)
+    if "BAD" in sc:
         sys.exit("slicecheck: a print file needs support")
     if not a.fast:
         for k, v in deviations().items():
             print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")
-    viewer = {"title": "Scribe Evolution enclosure, stage 2", "floor_z": 0,
+    viewer = {"title": "Scribe Evolution enclosure, stage 3", "floor_z": 0,
               "hidden": ["References/Ref stem (Urban Circles)"],
               "frame": "Base shell", "storage_prefix": "scribe-enclosure",
-              "motions": [{"label": "Press cap 1", "parts": ["Keys/Cap 1"], "type": "slide",
+              "prints": TEST_PRINTS,
+              "plates": TEST_PLATES,
+              "motions": [{"label": "Press cap 1", "parts": ["Keys/Key caps/Key cap 1"], "type": "slide",
                            "axis": [0, 0, -1], "range": [0, P.REST_GAP]}]}
     (OUT / "viewer.json").write_text(json.dumps(viewer, indent=1))
     print("wrote", OUT / "assembly.glb", "and viewer.json")

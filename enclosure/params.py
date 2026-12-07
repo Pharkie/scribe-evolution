@@ -101,15 +101,34 @@ STAB_STEM_FIT = 0.3               # [the sofa: verified on a Gateron stab stem]
 STEM_DEPTH = 4.0                  # [standard] socket depth
 CAP_SEAT = MX_STEM_TOP - min(STEM_DEPTH, MX_STEM_CROSS)   # DERIVED 6.68: cap underside above plate
 CAP_ROOF = 1.2                    # [decision, 1.0-1.6] cap above a socket or pocket
-SW_R = 35.0                       # [decision, 34-36] each switch's radius, mid-quarter
+SW_R = 35.75                      # [decision, 35.7-36] each switch's radius, mid-quarter.
+                                  # Stage 3: was 35.0, where the switch's top housing
+                                  # reached the cap's inner edge, so the pocket had to
+                                  # open through it and its ceiling printed as a
+                                  # floating cantilever. At 35.75 the pocket is closed
+                                  # all round (CAP_INNER_WALL), a bridge
+CAP_INNER_WALL = 0.9              # [decision, 0.85-1.2] least wall between the pocket and
+                                  # the cap's inner edge (two 0.42 lines and a bit)
 REST_GAP = 3.0                    # [decision, 2.8-3.5] cap underside above the base rim
                                   # at rest; the rim is the hard stop, past actuation
 CAP_SKIRT = 3.0                   # [decision, 2.8-3.4] the cap's vertical outer edge
                                   # under the dome (Fusion: a knife edge): the cap must be
                                   # CAP_ROOF thicker than the pocket over the switch
-POCKET_CLEAR = 0.5                # [decision] pocket round the housing, a side and above
+POCKET_CLEAR = 0.5                # [decision, 0.4-0.6] pocket round the housing, a side
+POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above the housing
+                                  # with the cap down on the rim (the hard stop, so this
+                                  # gap is fixed); was 0.5, lowered to keep CAP_ROOF over
+                                  # the pocket's outer corner once SW_R moved out
 PLATE_SCREW = "M3 x 6 into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] 4, under the splits
 PLATE_EDGE_FIT = 0.3              # [decision] plate's edge to the base wall
+
+# The button test print (stage 3): key 1's window of the real plate, on a skirt.
+TEST_MARGIN_U = 7.5               # [decision, 7-9] window past each stabiliser's centre:
+                                  # its wedge notches reach 4.2, the skirt is inside that
+TEST_MARGIN_V = (13.0, 10.0)      # [decision] inwards (the wire's slot reaches 8) and outwards
+                                  # (the MX hole reaches 7.05)
+TEST_SKIRT_T = 1.6                # [decision] four 0.42 lines
+TEST_FOOT_CLEAR = 1.0             # [decision] under the switch's pins, standing on the table
 
 # The four user buttons are NOT on the PCB (KiCad, HW_buttons sheet): GPIO 5-8
 # come out on J3, J4, J5, J6 (JST XH 2-pin); each MX switch is wired back to one.
