@@ -247,7 +247,6 @@ static const int maxOtherPrinters = 10;                                // Max ot
 static const int discoveredPrinterFieldMaxLength = 64;                 // Longest string kept from a discovery status message
 static const int discoveredPrinterExpiryHeartbeats = 5;                // Forget a printer not heard from for this many heartbeats
 static const int stringBufferSize = 64;                                // Standard string buffer size
-static const int maxWifiPasswordLength = 64;                           // Max WiFi password length
 static const int minJokeLength = 10;                                   // Minimum joke length to be considered valid
 
 // Config string limits: the longest value the settings API accepts and the

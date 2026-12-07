@@ -420,8 +420,8 @@ void handleTestWiFi(AsyncWebServerRequest *request)
         return;
     }
 
-    // Basic password length validation using config constraint if available
-    if (password.length() > maxWifiPasswordLength)
+    // The same limit the settings accept
+    if (password.length() > (unsigned int)cfgMaxWifiPasswordLength)
     {
         releaseMutex();
         sendErrorResponse(request, 422, "Invalid payload: password too long");
