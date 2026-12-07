@@ -171,6 +171,10 @@ TEST_MARGIN_V = (13.0, 12.5)      # [decision] inwards (the wire's slot reaches 
                                   # outer side is the real plate's edge
 TEST_SKIRT_T = 1.6                # [decision] four 0.42 lines
 TEST_FOOT_CLEAR = 1.0             # [decision] under the switch's pins, standing on the table
+# The LED channel test (stage 6): an arc of the real base at the LED band.
+TEST_LED_ARC = 60.0               # [decision, 60-80] along the wall, at the strip: 9 LEDs at
+                                  # 6.25. Centred at 45 degrees, between the corbels at 0
+                                  # and 90 (70 would reach them)
 
 # The four user buttons are NOT on the PCB (KiCad, HW_buttons sheet): GPIO 5-8
 # come out on J3, J4, J5, J6 (JST XH 2-pin); each MX switch is wired back to one.

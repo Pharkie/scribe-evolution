@@ -3,7 +3,7 @@
     HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build uv run -q --with build123d --with trimesh \\
         --with scipy --with networkx --with lxml --with rtree python enclosure/model.py
     ... python enclosure/model.py --fast         (skips the travel, clash and deviation checks)
-    ... python enclosure/model.py --only test    (just the button test, about 10 s)
+    ... python enclosure/model.py --only test    (just the test prints)
 
 networkx, lxml and rtree are for the deviation check: trimesh needs the first two
 to read the Fusion 3MF meshes it compares against, and rtree to cast rays at them.
@@ -1081,7 +1081,33 @@ def test_print():
         bb = part.bounding_box()
         part = part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
         out.append((name, part))
-    return out
+    return out + [("test_led_channel", test_led_channel())]
+
+
+def test_led_channel():
+    """The LED channel test (stage 6): an arc of the real base, TEST_LED_ARC
+    along the wall at the strip, from 1 below the band's 45 degree shelf to 2
+    above the strip's top. It prints as the base does, bottom down, so its
+    shelf and the U channel's lip are the base's own overhangs. Push the 5.0 x
+    2.6 strip in from above or from an end, and light it: the cover is the
+    base's 3.0 of white PLA."""
+    b = base()[0]
+    z_strip = P.LED_BAND_Z[0] + P.LED_STRIP_W / 2
+    lo = P.LED_BAND_Z[0]
+    z0 = lo - 1.2 - (LED_W_THICK - WALL) - 1.0
+    z1 = lo + P.LED_STRIP_W + 2.0
+    c = math.radians(45.0)
+    r = ell_r(ell_ab(z_strip), c) - WALL - 0.2
+    h = P.TEST_LED_ARC / 2 / r
+    R = 80
+    wedge = extrude(Plane.XY.offset(z0) * make_face(Polyline(
+        (0, 0), (R * math.cos(c - h), R * math.sin(c - h)), (R * math.cos(c), R * math.sin(c)),
+        (R * math.cos(c + h), R * math.sin(c + h)), close=True)), z1 - z0)
+    piece = b & wedge
+    strip = led_path()[0] & wedge
+    if vol(piece & strip) > 0.001:
+        sys.exit(f"LED channel test: the strip does not fit the channel ({vol(piece & strip):.2f} mm3)")
+    return laid(piece.moved(Rot(0, 0, -45.0)))
 
 
 def write_test_print(folder=OUT):
@@ -1169,11 +1195,16 @@ TEST_PRINTS = [
     {"name": "test_cap", "label": "Button test: cap 1", "file": "test_cap.3mf", "test": True,
      "plate": "Button test", "filament": {"material": "PLA", "colour": "white"},
      "note": "Flat underside down, dome up"},
+    {"name": "test_led_channel", "label": "LED channel test: an arc of the base wall", "file": "test_led_channel.3mf",
+     "test": True, "plate": "LED channel test", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Bottom down, as the base. Push the 5.0 x 2.6 strip into the channel and light it"},
 ]
 
 
 TEST_PLATES = [{"name": "Button test", "filament": {"material": "PLA", "colour": "white"},
-                "note": "One key: fit a Baby Kangaroo and a 2U Gateron stabiliser"}]
+                "note": "One key: fit a Baby Kangaroo and a 2U Gateron stabiliser"},
+               {"name": "LED channel test", "filament": {"material": "PLA", "colour": "white"},
+                "note": "Does the strip slide in, and how evenly does the cover spread its light"}]
 
 
 def test_group(pieces):
@@ -1184,7 +1215,7 @@ def test_group(pieces):
         bb = part.bounding_box()
         kids.append(named(part.moved(Pos(x - bb.min.X, -bb.center().Y, 0)), f"Test {name[5:].replace('_', ' ')} (as printed)", "test"))
         x += bb.size.X + 10
-    return Compound(children=kids, label="Button test print")
+    return Compound(children=kids, label="Test prints")
 
 
 # ---------------------------------------------------------------- build
@@ -1240,9 +1271,9 @@ def main():
         T = OUT / "test"
         pieces, sc = write_test_print(T)
         print(sc)
-        export_gltf(Compound(children=[test_group(pieces)], label="Button test"), str(T / "assembly.glb"), binary=True)
+        export_gltf(Compound(children=[test_group(pieces)], label="Test prints"), str(T / "assembly.glb"), binary=True)
         (T / "viewer.json").write_text(json.dumps({
-            "title": "Scribe Evolution button test", "floor_z": 0, "storage_prefix": "scribe-button-test",
+            "title": "Scribe Evolution test prints", "floor_z": 0, "storage_prefix": "scribe-button-test",
             "prints": TEST_PRINTS, "plates": TEST_PLATES}, indent=1))
         print("wrote the test print and its viewer in", T)
         if "BAD" in sc:
@@ -1289,7 +1320,7 @@ def main():
     if not a.fast:
         for k, v in deviations().items():
             print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")
-    viewer = {"title": "Scribe Evolution enclosure, stage 5", "floor_z": 0,
+    viewer = {"title": "Scribe Evolution enclosure, stage 6", "floor_z": 0,
               "hidden": ["References/Ref stem (Urban Circles)"],
               "frame": "Base shell", "storage_prefix": "scribe-enclosure",
               "prints": TEST_PRINTS + PART_PRINTS,
