@@ -29,7 +29,8 @@
 #include "api_led_handlers.h"
 #endif
 #include "validation.h"
-#include "auth_middleware.h"
+#include "request_guard.h"
+#include <utils/json_helpers.h>
 #include <content/content_handlers.h>
 #include <config/config.h>
 #include <core/logging.h>
@@ -55,10 +56,17 @@ SemaphoreHandle_t currentMessageMutex = nullptr;
 // CAPTIVE PORTAL HANDLER FOR AP MODE
 // ========================================
 
+// Absolute URL, so the setup page always loads from the AP's own address:
+// that is the only Host the /api guard accepts in AP mode
+static String setupPageUrl()
+{
+    return String("http://") + WiFi.softAPIP().toString() + "/setup.html";
+}
+
 void handleCaptivePortal(AsyncWebServerRequest *request)
 {
     // In AP mode, anything reaching onNotFound should redirect to setup
-    request->redirect("/setup.html");
+    request->redirect(setupPageUrl());
 }
 
 // Helper functions for POST body handling using request's built-in storage
@@ -83,8 +91,14 @@ String getRequestBody(AsyncWebServerRequest *request)
 }
 
 // Helper function for chunked upload handling (DRY principle)
+// Bodies over maxJsonPayloadSize are not stored; guardedHandler answers 413.
 void handleChunkedUpload(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
+    if (total > (size_t)maxJsonPayloadSize)
+    {
+        return;
+    }
+
     String *bodyPtr = static_cast<String *>(request->_tempObject);
     if (index == 0)
     {
@@ -93,14 +107,21 @@ void handleChunkedUpload(AsyncWebServerRequest *request, uint8_t *data, size_t l
             delete bodyPtr;
         bodyPtr = new String();
         request->_tempObject = bodyPtr;
-        bodyPtr->reserve(total); // Reserve space for entire body
+        bodyPtr->reserve(total); // Reserve space for entire body (bounded above)
+        // If the client drops before the handler runs, the library would
+        // free() this String and leak its buffer: delete it here instead.
+        // Runs before the request is destroyed; a no-op once already freed.
+        request->onDisconnect([request]()
+                              { releaseRequestBody(request); });
+    }
+
+    if (!bodyPtr)
+    {
+        return;
     }
 
     // Append this chunk
-    for (size_t i = 0; i < len; i++)
-    {
-        *bodyPtr += (char)data[i];
-    }
+    bodyPtr->concat(reinterpret_cast<const char *>(data), len);
 }
 
 // ========================================
@@ -155,48 +176,21 @@ static void setupStaticFileServing(bool isAP)
 {
     if (isAP)
     {
-        // AP mode - serve files for captive portal
+        // AP mode - serve files for captive portal, only on the AP's own
+        // address; other host names fall through to the setup redirect
         server.serveStatic("/", LittleFS, "/")
             .setDefaultFile("setup.html")
-            .setCacheControl("no-cache");
+            .setCacheControl("no-cache")
+            .setFilter(isAllowedHost);
     }
     else
     {
-        // STA mode - Custom handler for index.html to create sessions and set cookie header
-        server.on("/", HTTP_GET, [](AsyncWebServerRequest* request) {
-            IPAddress clientIP = request->client()->remoteIP();
-            String sessionToken = createSession(clientIP);
-
-            // Let AsyncWebServer handle compression automatically
-            if (!LittleFS.exists("/index.html") && !LittleFS.exists("/index.html.gz")) {
-                request->send(404, "text/plain", "index.html not found");
-                return;
-            }
-
-            // Build response so we can add Set-Cookie - AsyncWebServer will find .gz automatically
-            AsyncWebServerResponse* response = request->beginResponse(LittleFS, "/index.html", "text/html");
-
-            if (sessionToken.length() > 0) {
-                String sessionCookie = getSessionCookieValue(sessionToken);
-                if (sessionCookie.length() > 0) {
-                    response->addHeader("Set-Cookie", sessionCookie);
-                }
-                // Also attach CSRF cookie (readable by JS)
-                String csrfToken = getCsrfForSession(sessionToken, clientIP);
-                String csrfCookie = csrfToken.length() > 0 ? getCsrfCookieValue(csrfToken) : "";
-                if (csrfCookie.length() > 0) {
-                    response->addHeader("Set-Cookie", csrfCookie);
-                }
-                LOG_VERBOSE("AUTH", "Created session and set cookies for %s", clientIP.toString().c_str());
-            }
-
-            request->send(response);
-        });
-
-        // Serve all other static files with compression (no session needed)
+        // STA mode - static files only for requests addressed to this device
+        // (a DNS-rebinding page gets 404 instead of the UI)
         server.serveStatic("/", LittleFS, "/")
             .setDefaultFile("index.html")
-            .setCacheControl("max-age=31536000");
+            .setCacheControl("max-age=31536000")
+            .setFilter(isAllowedHost);
     }
 }
 
@@ -204,9 +198,6 @@ void setupWebServerRoutes(int maxChars)
 {
     setMaxCharacters(maxChars);
     bool isAP = isAPMode();
-
-    // Initialize authentication system
-    initAuthSystem();
 
     LOG_NOTICE("WEB", "Setting up %s mode routes", isAP ? "AP (captive portal)" : "STA (full web interface)");
 
@@ -230,30 +221,35 @@ void setupWebServerRoutes(int maxChars)
 void setupAPModeRoutes()
 {
     // Setup page - main captive portal entry point
+    // (other host names fall through to the absolute redirect in onNotFound)
     server.on("/setup.html", HTTP_GET, [](AsyncWebServerRequest *request)
-              { request->send(LittleFS, "/setup.html", "text/html"); });
+              { request->send(LittleFS, "/setup.html", "text/html"); })
+        .setFilter(isAllowedHost);
 
     // Setup API endpoints
-    server.on("/api/setup", HTTP_GET, handleSetupGet);
+    server.on("/api/setup", HTTP_GET, [](AsyncWebServerRequest *request)
+              { guardedHandler(request, handleSetupGet); });
     server.on("/api/setup", HTTP_POST, [](AsyncWebServerRequest *request)
-              { handleSetupPost(request); }, NULL, handleChunkedUpload);
-    server.on("/api/wifi-scan", HTTP_GET, handleWiFiScan);
+              { guardedHandler(request, handleSetupPost); }, NULL, handleChunkedUpload);
+    server.on("/api/wifi-scan", HTTP_GET, [](AsyncWebServerRequest *request)
+              { guardedHandler(request, handleWiFiScanThrottled); });
     server.on("/api/test-wifi", HTTP_POST, [](AsyncWebServerRequest *request)
-              { handleTestWiFi(request); }, NULL, handleChunkedUpload);
+              { guardedHandler(request, handleTestWiFi); }, NULL, handleChunkedUpload);
 
     // Captive portal detection - redirect to setup
     const char *captiveUrls[] = {"/hotspot-detect.html", "/generate_204", "/connectivity-check.html", "/ncsi.txt"};
     for (const char *url : captiveUrls)
     {
         server.on(url, HTTP_GET, [](AsyncWebServerRequest *request)
-                  { request->redirect("/setup.html"); });
+                  { request->redirect(setupPageUrl()); });
     }
 
-    // Block diagnostics and settings pages in AP mode
-    server.on("^\\/diagnostics\\/.*", HTTP_GET, [](AsyncWebServerRequest *request)
-              { request->redirect("/setup.html"); });
-    server.on("^\\/settings\\/.*", HTTP_GET, [](AsyncWebServerRequest *request)
-              { request->redirect("/setup.html"); });
+    // Block diagnostics and settings pages in AP mode. The library treats a
+    // path as a regex only when it starts with ^ and ends with $.
+    server.on("^\\/diagnostics(?:\\/.*)?$", HTTP_GET, [](AsyncWebServerRequest *request)
+              { request->redirect(setupPageUrl()); });
+    server.on("^\\/settings(?:\\/.*)?$", HTTP_GET, [](AsyncWebServerRequest *request)
+              { request->redirect(setupPageUrl()); });
 
     // Static files with captive portal defaults
     setupStaticFileServing(true);
@@ -272,6 +268,13 @@ void setupSTAModeRoutes()
                         {
         String printerData = getDiscoveredPrintersJson();
         client->send(printerData.c_str(), "printer-update", millis()); });
+    // Client cap, then Host and origin checks (EventSource cannot send the
+    // custom header). The cap is enforced here, before the client object
+    // exists: closing a client from onConnect frees it while the library's
+    // constructor is still using it. A refused request falls through to 404.
+    sseEvents.setFilter([](AsyncWebServerRequest *request)
+                        { return sseEvents.count() < (size_t)maxSseClients &&
+                                 passiveRequestFilter(request); });
     server.addHandler(&sseEvents);
     registerRoute("GET", "/mqtt-printers", "Server-sent events");
 
@@ -298,112 +301,126 @@ void setupSTAModeRoutes()
 
 void setupAPIRoutes()
 {
-    // Print endpoints (with authentication)
-    server.on("/api/print-local", HTTP_GET, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handlePrintLocal);
-    });
-    registerRoute("GET", "/api/print-local", "Print custom message");
+    // Every /api route goes through guardedHandler (see request_guard.h)
+
+    // Print endpoint
     server.on("/api/print-local", HTTP_POST, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handlePrintLocal);
+        guardedHandler(request, handlePrintLocal);
     }, NULL, handleChunkedUpload);
     registerRoute("POST", "/api/print-local", "Print custom message");
+    server.on("/api/print-ap-details", HTTP_POST, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handlePrintAPDetails);
+    }, NULL, handleChunkedUpload);
+    registerRoute("POST", "/api/print-ap-details", "Print fallback AP name and password");
 
-    // Content generation - unified endpoint (with authentication)
-    // Matches: /api/content/riddle, /api/content/joke, /api/content/quote, etc.
-    server.on("^\\/api\\/content\\/(riddle|joke|quote|quiz|news|poke|unbidden-ink|user-message)$", HTTP_GET, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleContent);
+    // Content generation - POST because it calls external APIs and can spend AI credit.
+    // Parameters stay in the query string (target, message, prompt).
+    server.on("^\\/api\\/content\\/(riddle|joke|quote|quiz|news|poke|unbidden-ink|user-message)$", HTTP_POST, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handleContentGuarded);
     });
-    registerRoute("GET", "/api/content/{type}", "Generate content (riddle|joke|quote|quiz|news|poke|unbidden-ink|user-message)");
+    registerRoute("POST", "/api/content/{type}", "Generate content (riddle|joke|quote|quiz|news|poke|unbidden-ink|user-message)");
 
     // Memo endpoints (regex for path parameters)
     server.on("^\\/api\\/memo\\/([1-4])$", HTTP_GET, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleMemoGet);
+        guardedHandler(request, handleMemoGet);
     });
     registerRoute("GET", "/api/memo/{id}", "Get processed memo content");
-    server.on("^\\/api\\/memo\\/([1-4])$", HTTP_POST, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleMemoUpdate);
-    }, NULL, handleChunkedUpload);
-    registerRoute("POST", "/api/memo/{id}", "Update specific memo");
     server.on("/api/memos", HTTP_GET, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleMemosGet);
+        guardedHandler(request, handleMemosGet);
     });
     registerRoute("GET", "/api/memos", "Get all memos");
     server.on("/api/memos", HTTP_POST, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleMemosPost);
+        guardedHandler(request, handleMemosPost);
     }, NULL, handleChunkedUpload);
     registerRoute("POST", "/api/memos", "Update all memos");
 
     // System endpoints
     server.on("/api/diagnostics", HTTP_GET, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleDiagnostics);
+        guardedHandler(request, handleDiagnostics);
     });
     registerRoute("GET", "/api/diagnostics", "System diagnostics");
     server.on("/api/routes", HTTP_GET, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleRoutes);
+        guardedHandler(request, handleRoutes);
     });
     registerRoute("GET", "/api/routes", "List all routes and endpoints");
     server.on("/api/nvs-dump", HTTP_GET, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleNVSDump);
+        guardedHandler(request, handleNVSDump);
     });
     registerRoute("GET", "/api/nvs-dump", "Raw NVS storage dump");
     server.on("/api/config", HTTP_GET, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleConfigGet);
+        guardedHandler(request, handleConfigGet);
     });
     registerRoute("GET", "/api/config", "Get configuration");
     server.on("/api/config", HTTP_POST, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleConfigPost);
+        guardedHandler(request, handleConfigPost);
     }, NULL, handleChunkedUpload);
     registerRoute("POST", "/api/config", "Update configuration");
     server.on("/api/wifi-scan", HTTP_GET, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleWiFiScan);
+        guardedHandler(request, handleWiFiScanThrottled);
     });
     registerRoute("GET", "/api/wifi-scan", "Scan WiFi networks");
 
     // MQTT endpoints
     server.on("/api/print-mqtt", HTTP_POST, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handlePrintMQTT);
+        guardedHandler(request, handlePrintMQTT);
     }, NULL, handleChunkedUpload);
     registerRoute("POST", "/api/print-mqtt", "Send MQTT message");
     server.on("/api/test-mqtt", HTTP_POST, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleTestMQTT);
+        guardedHandler(request, handleTestMQTT);
     }, NULL, handleChunkedUpload);
     registerRoute("POST", "/api/test-mqtt", "Test MQTT connection");
 
     // ChatGPT test endpoint
     server.on("/api/test-chatgpt", HTTP_POST, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleTestChatGPT);
+        guardedHandler(request, handleTestChatGPT);
     }, NULL, handleChunkedUpload);
     registerRoute("POST", "/api/test-chatgpt", "Test ChatGPT API token");
 
 
 #if ENABLE_LEDS
     server.on("/api/leds/test", HTTP_POST, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleLedEffect);
+        guardedHandler(request, handleLedEffect);
     }, NULL, handleChunkedUpload);
     registerRoute("POST", "/api/leds/test", "Trigger LED Effect");
     server.on("/api/leds/off", HTTP_POST, [](AsyncWebServerRequest *request) {
-        authenticatedHandler(request, handleLedOff);
+        guardedHandler(request, handleLedOff);
     }, NULL, handleChunkedUpload);
     registerRoute("POST", "/api/leds/off", "Turn LEDs Off");
 #endif
+}
 
-    // Debug endpoint to list LittleFS contents (only in STA mode)
-    server.on("/debug/filesystem", HTTP_GET, [](AsyncWebServerRequest *request)
-              {
-        String output = "LittleFS Debug:\n\nTotal space: " + String(LittleFS.totalBytes()) + " bytes\n";
-        output += "Used space: " + String(LittleFS.usedBytes()) + " bytes\n";
-        output += "Free space: " + String(LittleFS.totalBytes() - LittleFS.usedBytes()) + " bytes\n\n";
-        output += "Files:\n";
-        
-        File root = LittleFS.open("/");
-        if (!root || !root.isDirectory()) {
-            output += "Failed to open root directory\n";
-        } else {
-            listDirectory(root, output, 0);
-        }
-        
-        request->send(200, "text/plain", output); });
-    registerRoute("GET", "/debug/filesystem", "LittleFS debug info");
+// Content generation with the checks the content handler leaves out:
+// rate limit (it calls external APIs) and the prompt length cap
+void handleContentGuarded(AsyncWebServerRequest *request)
+{
+    if (isRateLimited())
+    {
+        sendRateLimitResponse(request);
+        return;
+    }
+    if (request->hasParam("prompt") &&
+        request->getParam("prompt")->value().length() > (size_t)maxPromptCharacters)
+    {
+        sendErrorResponse(request, 400, String("prompt exceeds maximum length of ") + String(maxPromptCharacters) + " characters");
+        return;
+    }
+    handleContent(request);
+}
+
+// WiFi scans block the web server task for ~2s, so space them out
+void handleWiFiScanThrottled(AsyncWebServerRequest *request)
+{
+    static unsigned long lastScanTime = 0;
+    static bool scannedOnce = false;
+    unsigned long now = millis();
+    if (scannedOnce && (now - lastScanTime) < wifiScanMinIntervalMs)
+    {
+        sendErrorResponse(request, 429, "WiFi scan already run recently - try again in a few seconds");
+        return;
+    }
+    scannedOnce = true;
+    lastScanTime = now;
+    handleWiFiScan(request);
 }
 
 void setupStaticAssets()
@@ -425,36 +442,6 @@ void setupStaticAssets()
     registerRoute("GET", "/css/*", "Stylesheets", false);
     registerRoute("GET", "/js/*", "JavaScript files", false);
     registerRoute("GET", "/images/*", "Image assets", false);
-}
-
-// Helper function to recursively list directory contents
-void listDirectory(File dir, String &output, int level)
-{
-    while (true)
-    {
-        File entry = dir.openNextFile();
-        if (!entry)
-        {
-            break;
-        }
-
-        // Add indentation
-        for (int i = 0; i < level; i++)
-        {
-            output += "  ";
-        }
-
-        if (entry.isDirectory())
-        {
-            output += "[DIR] " + String(entry.name()) + "/\n";
-            listDirectory(entry, output, level + 1);
-        }
-        else
-        {
-            output += "[FILE] " + String(entry.name()) + " (" + String(entry.size()) + " bytes)\n";
-        }
-        entry.close();
-    }
 }
 
 // Simple, robust real-time updates via smart polling

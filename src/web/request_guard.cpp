@@ -1,0 +1,137 @@
+/**
+ * @file request_guard.cpp
+ * @brief Same-origin request guard (no login, no sessions, no CORS)
+ */
+
+#include "request_guard.h"
+#include "validation.h"
+#include <config/config.h>
+#include <core/logging.h>
+#include <core/network.h>
+#include <core/config_utils.h>
+#include <WiFi.h>
+
+// Strip an optional ":port" from a Host value
+static String hostWithoutPort(const String &host)
+{
+    int colon = host.lastIndexOf(':');
+    if (colon < 0)
+    {
+        return host;
+    }
+    return host.substring(0, colon);
+}
+
+bool isAllowedHost(AsyncWebServerRequest *request)
+{
+    String host = hostWithoutPort(request->host());
+    if (host.length() == 0)
+    {
+        return false;
+    }
+
+    // AP mode: the setup DNS server answers every name with the AP address,
+    // so only the bare AP address proves the page was loaded from this device
+    if (isAPMode())
+    {
+        return host.equals(WiFi.softAPIP().toString());
+    }
+
+    String mdns = String(getMdnsHostname());
+    return host.equalsIgnoreCase(WiFi.localIP().toString()) ||
+           host.equalsIgnoreCase(mdns + ".local") ||
+           host.equalsIgnoreCase(mdns);
+}
+
+bool isSameOriginRequest(AsyncWebServerRequest *request)
+{
+    if (request->hasHeader("Origin"))
+    {
+        String origin = request->getHeader("Origin")->value();
+        String expected = String("http://") + request->host();
+        if (!origin.equalsIgnoreCase(expected))
+        {
+            return false;
+        }
+    }
+
+    if (request->hasHeader("Sec-Fetch-Site"))
+    {
+        String site = request->getHeader("Sec-Fetch-Site")->value();
+        if (!site.equalsIgnoreCase("same-origin"))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool passiveRequestFilter(AsyncWebServerRequest *request)
+{
+    return isAllowedHost(request) && isSameOriginRequest(request);
+}
+
+void releaseRequestBody(AsyncWebServerRequest *request)
+{
+    if (request->_tempObject)
+    {
+        delete static_cast<String *>(request->_tempObject);
+        request->_tempObject = nullptr;
+    }
+}
+
+static void rejectRequest(AsyncWebServerRequest *request, int code, const char *reason)
+{
+    LOG_WARNING("WEB", "Refused %s from %s: %s", request->url().c_str(),
+                request->client()->remoteIP().toString().c_str(), reason);
+    releaseRequestBody(request);
+    request->send(code, "application/json", String("{\"error\":\"") + reason + "\"}");
+}
+
+void guardedHandler(AsyncWebServerRequest *request,
+                    std::function<void(AsyncWebServerRequest *)> handler)
+{
+    if (!isAllowedHost(request))
+    {
+        rejectRequest(request, 403, "Host not allowed");
+        return;
+    }
+
+    if (!isSameOriginRequest(request))
+    {
+        rejectRequest(request, 403, "Cross-origin request refused");
+        return;
+    }
+
+    if (!request->hasHeader(requestGuardHeaderName) ||
+        request->getHeader(requestGuardHeaderName)->value() != requestGuardHeaderValue)
+    {
+        rejectRequest(request, 403, "Missing X-Scribe-Request header");
+        return;
+    }
+
+    if (request->contentLength() > (size_t)maxJsonPayloadSize)
+    {
+        rejectRequest(request, 413, "Request body too large");
+        return;
+    }
+
+    if (request->contentLength() > 0)
+    {
+        String contentType = request->contentType();
+        contentType.toLowerCase();
+        if (!contentType.startsWith("application/json"))
+        {
+            rejectRequest(request, 415, "Content-Type must be application/json");
+            return;
+        }
+    }
+
+    setRateLimitClient(request->client()->remoteIP());
+    handler(request);
+
+    // Free any body the handler did not consume (the library would free() it,
+    // leaking the String's buffer)
+    releaseRequestBody(request);
+}

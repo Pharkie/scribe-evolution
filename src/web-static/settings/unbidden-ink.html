@@ -224,6 +224,7 @@
                     id="chatgpt-api-token"
                     class="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700"
                     x-model="config.unbiddenInk.chatgptApiToken"
+                    :placeholder="config.unbiddenInk.chatgptApiTokenSet ? 'Saved - leave blank to keep' : ''"
                     @focus="clearChatgptTokenFieldOnFocus()"
                     @input="trackChatgptTokenChange($event.target.value)"
                     @blur="validateChatgptToken($event.target.value)"
@@ -295,6 +296,7 @@
                     id="anthropic-api-key"
                     class="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700"
                     x-model="config.unbiddenInk.anthropicApiKey"
+                    :placeholder="config.unbiddenInk.anthropicApiKeySet ? 'Saved - leave blank to keep' : ''"
                   />
                   <p class="text-sm text-gray-600 dark:text-gray-400">
                     Your Anthropic API key for Claude access.
@@ -324,6 +326,7 @@
                     id="google-api-key"
                     class="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700"
                     x-model="config.unbiddenInk.googleApiKey"
+                    :placeholder="config.unbiddenInk.googleApiKeySet ? 'Saved - leave blank to keep' : ''"
                   />
                   <p class="text-sm text-gray-600 dark:text-gray-400">
                     Your Google API key for Gemini access.

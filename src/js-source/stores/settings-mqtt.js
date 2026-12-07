@@ -6,6 +6,7 @@
  */
 
 import { loadConfiguration, saveConfiguration } from "../api/settings.js";
+import { apiFetch } from "../api/http.js";
 
 export function createSettingsMqttStore() {
   return {
@@ -124,11 +125,29 @@ export function createSettingsMqttStore() {
       }
     },
 
+    // The device never sends the stored password to a new server, port or
+    // username, so changing any of them needs the password typed again
+    get mqttTargetChanged() {
+      if (!this.originalConfig) return false;
+      return (
+        this.config.mqtt.server !== this.originalConfig.mqtt.server ||
+        this.config.mqtt.port !== this.originalConfig.mqtt.port ||
+        this.config.mqtt.username !== this.originalConfig.mqtt.username
+      );
+    },
+
     // Validate MQTT password field
     validatePassword(value) {
-      if (this.config.mqtt.enabled && (!value || value.trim() === "")) {
-        this.validation.errors["mqtt.password"] =
-          "Password cannot be blank when MQTT enabled";
+      // Blank keeps the stored password, so it is only an error when none is
+      // stored or when the server, port or username changed
+      if (
+        this.config.mqtt.enabled &&
+        (!this.config.mqtt.passwordSet || this.mqttTargetChanged) &&
+        (!value || value.trim() === "")
+      ) {
+        this.validation.errors["mqtt.password"] = this.mqttTargetChanged
+          ? "Enter the password again for the changed server or username"
+          : "Password cannot be blank when MQTT enabled";
       } else {
         if (this.validation.errors["mqtt.password"]) {
           delete this.validation.errors["mqtt.password"];
@@ -159,11 +178,13 @@ export function createSettingsMqttStore() {
         }
 
         if (
-          !this.config.mqtt.password ||
-          this.config.mqtt.password.trim() === ""
+          (!this.config.mqtt.passwordSet || this.mqttTargetChanged) &&
+          (!this.config.mqtt.password ||
+            this.config.mqtt.password.trim() === "")
         ) {
-          errors["mqtt.password"] =
-            "Password cannot be blank when MQTT enabled";
+          errors["mqtt.password"] = this.mqttTargetChanged
+            ? "Enter the password again for the changed server or username"
+            : "Password cannot be blank when MQTT enabled";
         }
       }
 
@@ -203,7 +224,7 @@ export function createSettingsMqttStore() {
           testData.password = this.config.mqtt.password;
         }
 
-        const response = await fetch("/api/test-mqtt", {
+        const response = await apiFetch("/api/test-mqtt", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -284,7 +305,9 @@ export function createSettingsMqttStore() {
           server: data.mqtt?.server ?? "",
           port: data.mqtt?.port ?? 1883,
           username: data.mqtt?.username ?? "",
-          password: data.mqtt?.password ?? "",
+          // The device never returns the password, only whether one is stored
+          password: "",
+          passwordSet: data.mqtt?.passwordSet ?? false,
         };
 
         // Store original for change detection

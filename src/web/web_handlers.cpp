@@ -27,6 +27,7 @@ extern AsyncWebServer server;
 void handleNotFound(AsyncWebServerRequest *request)
 {
     // Rate limit 404 requests to prevent abuse
+    setRateLimitClient(request->client()->remoteIP());
     if (isRateLimited())
     {
         request->send(429, "text/plain", getRateLimitReason());

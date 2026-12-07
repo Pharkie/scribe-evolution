@@ -9,7 +9,7 @@ import {
   loadConfiguration,
   saveConfiguration,
   scanWiFiNetworks,
-  printLocalContent,
+  printFallbackAPDetails,
 } from "../api/settings.js";
 import {
   createWiFiState,
@@ -209,6 +209,18 @@ export function createSettingsWifiStore() {
       );
 
       this.validation.errors = { ...wifiValidation.errors };
+
+      // The device never reuses the stored password for a different network
+      if (
+        getEffectiveSSID(this.wifiScan) !== this.wifiScan.currentSSID &&
+        this.config.device.wifi.passwordSet &&
+        !this.passwordsModified.wifiPassword &&
+        !this.validation.errors["wifi.password"]
+      ) {
+        this.validation.errors["wifi.password"] =
+          "Enter the password for the new network";
+      }
+
       return Object.keys(this.validation.errors).length === 0;
     },
 
@@ -290,45 +302,9 @@ export function createSettingsWifiStore() {
         // Set scribing state
         this.apPrintStatus = "scribing";
 
-        // Get fallback AP details from configuration - error if not available
-        const fallbackSSID = this.config?.device?.wifi?.fallbackApSsid;
-        const fallbackPassword = this.config?.device?.wifi?.fallbackApPassword;
-
-        if (!fallbackSSID || !fallbackPassword) {
-          throw new Error("WiFi fallback AP credentials not configured");
-        }
-
-        // Create print request with AP details
-        const printRequest = {
-          content_type: "memo",
-          content: {
-            title: "WiFi Fallback AP",
-            text: `Network: ${fallbackSSID}
-Password: ${fallbackPassword}
-
-Connect to this network if device WiFi fails.
-
-Device will be available at:
-http://192.168.4.1
-
-This memo printed from Settings → WiFi`,
-          },
-        };
-
-        // Submit print request using local content
-        const content = `WiFi Fallback AP
-                
-Network: ${fallbackSSID}
-Password: ${fallbackPassword}
-
-Connect to this network if device WiFi fails.
-
-Device will be available at:
-http://192.168.4.1
-
-This memo printed from Settings → WiFi`;
-
-        await printLocalContent(content);
+        // The device prints the AP name and password itself (the password
+        // is never returned by the API)
+        await printFallbackAPDetails();
 
         console.log("📡 WiFi: AP details printed");
 

@@ -13,10 +13,18 @@
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
 
-// Static variables for rate limiting
-static unsigned long lastRequestTime = 0;
-static unsigned long requestCount = 0;
-static unsigned long rateLimitWindow = 0;
+// Per-client rate limiting state. All handlers run on the single async web
+// server task, so this table is only touched from that task.
+struct RateLimitSlot
+{
+    uint32_t ip;
+    unsigned long lastRequestTime;
+    unsigned long windowStart;
+    unsigned long requestCount;
+    bool used;
+};
+static RateLimitSlot rateLimitSlots[rateLimitClientSlots] = {};
+static uint32_t currentRateLimitClient = 0;
 
 // Local storage for max message chars
 static int localMaxMessageChars = maxCharacters;
@@ -28,19 +36,54 @@ static int localMaxMessageChars = maxCharacters;
 // Static variable to store the last rate limit reason
 static String lastRateLimitReason = "";
 
+void setRateLimitClient(const IPAddress &clientIP)
+{
+    currentRateLimitClient = (uint32_t)clientIP;
+}
+
+// Find the slot for this client, or reuse the least recently active one
+static RateLimitSlot &rateLimitSlotFor(uint32_t ip)
+{
+    int oldest = 0;
+    for (int i = 0; i < rateLimitClientSlots; i++)
+    {
+        if (rateLimitSlots[i].used && rateLimitSlots[i].ip == ip)
+        {
+            return rateLimitSlots[i];
+        }
+        if (!rateLimitSlots[i].used)
+        {
+            oldest = i;
+            break;
+        }
+        if (rateLimitSlots[i].lastRequestTime < rateLimitSlots[oldest].lastRequestTime)
+        {
+            oldest = i;
+        }
+    }
+    RateLimitSlot &slot = rateLimitSlots[oldest];
+    slot.ip = ip;
+    slot.lastRequestTime = 0;
+    slot.windowStart = millis();
+    slot.requestCount = 0;
+    slot.used = true;
+    return slot;
+}
+
 bool isRateLimited()
 {
     // Disable rate limiting completely in AP mode for initial setup
-    extern bool isAPMode(); 
+    extern bool isAPMode();
     if (isAPMode()) {
         return false;
     }
 
+    RateLimitSlot &slot = rateLimitSlotFor(currentRateLimitClient);
     unsigned long currentTime = millis();
 
     // Basic timing rate limit (prevent rapid-fire requests)
-    unsigned long timeSinceLastRequest = currentTime - lastRequestTime;
-    if (timeSinceLastRequest < minRequestIntervalMs)
+    unsigned long timeSinceLastRequest = currentTime - slot.lastRequestTime;
+    if (slot.lastRequestTime != 0 && timeSinceLastRequest < minRequestIntervalMs)
     {
         lastRateLimitReason = "Too many requests too quickly. Only " + String(timeSinceLastRequest) + "ms since last request (minimum " + String(minRequestIntervalMs) + "ms required).";
         LOG_WARNING("WEB", "Rate limit triggered: only %lums since last request (min: %lums)",
@@ -49,22 +92,22 @@ bool isRateLimited()
     }
 
     // Reset rate limit window every minute
-    if (currentTime - rateLimitWindow > rateLimitWindowMs)
+    if (currentTime - slot.windowStart > rateLimitWindowMs)
     {
-        rateLimitWindow = currentTime;
-        requestCount = 0;
+        slot.windowStart = currentTime;
+        slot.requestCount = 0;
     }
 
     // Check requests per minute
-    requestCount++;
-    if (requestCount > maxRequestsPerMinute)
+    slot.requestCount++;
+    if (slot.requestCount > maxRequestsPerMinute)
     {
         lastRateLimitReason = "Too many requests per minute. Maximum " + String(maxRequestsPerMinute) + " requests allowed per minute.";
-        LOG_WARNING("WEB", "Rate limit exceeded: %lu requests in current window", requestCount);
+        LOG_WARNING("WEB", "Rate limit exceeded: %lu requests in current window", slot.requestCount);
         return true;
     }
 
-    lastRequestTime = currentTime;
+    slot.lastRequestTime = currentTime;
     return false;
 }
 
@@ -196,6 +239,36 @@ ValidationResult validateJSON(const String &jsonString, const char *requiredFiel
     }
 
     return ValidationResult(true);
+}
+
+bool isValidApiKey(const String &key)
+{
+    for (unsigned int i = 0; i < key.length(); i++)
+    {
+        char c = key.charAt(i);
+        if (c < 0x21 || c > 0x7E)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool isValidHostname(const String &host)
+{
+    if (host.length() == 0 || host.length() > 128)
+    {
+        return false;
+    }
+    for (unsigned int i = 0; i < host.length(); i++)
+    {
+        char c = host.charAt(i);
+        if (!isalnum((unsigned char)c) && c != '.' && c != '-')
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 ValidationResult validateMQTTTopic(const String &topic)

@@ -35,6 +35,12 @@ struct ValidationResult
 bool isRateLimited();
 
 /**
+ * @brief Set the client the next isRateLimited() call counts against
+ * @note Called by guardedHandler before each /api handler runs
+ */
+void setRateLimitClient(const IPAddress &clientIP);
+
+/**
  * @brief Get the reason for the last rate limit (if any)
  * @return String describing why the request was rate limited
  */
@@ -74,6 +80,17 @@ ValidationResult validateJSON(const String &jsonString, const char *requiredFiel
  * @param topic The topic to validate
  * @return ValidationResult with validation status and error message
  */
+/**
+ * @brief Check a host name or IPv4 address: 1-128 chars of letters, digits, '.', '-'
+ */
+bool isValidHostname(const String &host);
+
+/**
+ * @brief Check an API key: printable ASCII with no spaces (0x21-0x7E).
+ * Keys go into HTTP headers or a URL, so CR, LF and spaces are refused.
+ */
+bool isValidApiKey(const String &key);
+
 ValidationResult validateMQTTTopic(const String &topic);
 
 /**

@@ -25,6 +25,8 @@
 #include <freertos/semphr.h>
 #include <WiFi.h>
 #include <esp_ota_ops.h>
+#include <core/shared_types.h>
+#include <utils/time_utils.h>
 #include <esp_task_wdt.h>
 
 // External references
@@ -206,9 +208,7 @@ void handleRoutes(AsyncWebServerRequest *request)
     String response;
     serializeJson(*doc, response);
     
-    AsyncWebServerResponse *res = request->beginResponse(200, "application/json", response);
-    res->addHeader("Access-Control-Allow-Origin", "*");
-    request->send(res);
+    request->send(200, "application/json", response);
     
     LOG_VERBOSE("WEB", "Routes data sent (%zu bytes)", response.length());
 }
@@ -568,11 +568,33 @@ void handleTestWiFi(AsyncWebServerRequest *request)
         }
     }
 
-    JsonDocument resp;
-    resp["success"] = false;
-    resp["message"] = message;
-    String out;
-    serializeJson(resp, out);
     releaseMutex();
-    request->send(statusCode, "application/json", out);
+    sendErrorResponse(request, statusCode, message);
+}
+
+void handlePrintAPDetails(AsyncWebServerRequest *request)
+{
+    if (isRateLimited())
+    {
+        sendRateLimitResponse(request);
+        return;
+    }
+
+    String content = String("WiFi Fallback AP\n\nNetwork: ") + fallbackAPSSID +
+                     "\nPassword: " + fallbackAPPassword +
+                     "\n\nConnect to this network if device WiFi fails.\n\n"
+                     "Device will be available at:\nhttp://192.168.4.1\n\n"
+                     "This memo printed from Settings - WiFi";
+
+    if (xSemaphoreTake(currentMessageMutex, pdMS_TO_TICKS(100)) != pdTRUE)
+    {
+        sendErrorResponse(request, 503, "System busy, please try again");
+        return;
+    }
+    currentMessage.message = content;
+    currentMessage.timestamp = getFormattedDateTime();
+    currentMessage.shouldPrintLocally = true;
+    xSemaphoreGive(currentMessageMutex);
+
+    request->send(200);
 }

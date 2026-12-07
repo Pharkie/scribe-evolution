@@ -23,25 +23,5 @@
  */
 void handleMemoGet(AsyncWebServerRequest *request);
 
-/**
- * @brief Handle memo update request
- * @param request The HTTP request
- * 
- * Endpoint: POST /api/memo/{id}
- * Body: JSON with "content" field
- * Updates specific memo content with validation
- */
-void handleMemoUpdate(AsyncWebServerRequest *request);
-
-
-/**
- * @brief Handle all memos update request  
- * @param request The HTTP request
- * 
- * Endpoint: POST /api/memos
- * Body: JSON with "memos" array
- * Updates all memo content with validation
- */
-void handleMemosUpdate(AsyncWebServerRequest *request);
 
 #endif // API_MEMO_HANDLERS_H

@@ -150,7 +150,7 @@ void handleNVSDump(AsyncWebServerRequest *request)
 
                 if (keyInfo.isSecret && value.length() > 0)
                 {
-                    keyObj["value"] = value.length() > 8 ? value.substring(0, 2) + "●●●●●●●●" + value.substring(value.length() - 2) : "●●●●●●●●";
+                    keyObj["value"] = "(set)"; // never any part of a secret
                 }
                 else
                 {

@@ -6,6 +6,7 @@
  */
 
 import { loadConfiguration, saveConfiguration } from "../api/settings.js";
+import { apiFetch } from "../api/http.js";
 
 export function createSettingsUnbiddenInkStore() {
   return {
@@ -75,17 +76,22 @@ export function createSettingsUnbiddenInkStore() {
 
         // ✅ CRITICAL: Direct assignment to config object
         this.config.unbiddenInk = {
-          enabled: config.unbiddenInk?.enabled || false,
-          chatgptApiToken: config.unbiddenInk?.chatgptApiToken || "",
-          anthropicApiKey: config.unbiddenInk?.anthropicApiKey || "",
-          googleApiKey: config.unbiddenInk?.googleApiKey || "",
-          aiProvider: config.unbiddenInk?.aiProvider || "openai",
-          aiModel: config.unbiddenInk?.aiModel || "gpt-4o-mini",
-          aiTemperature: config.unbiddenInk?.aiTemperature || 0.7,
-          aiMaxTokens: config.unbiddenInk?.aiMaxTokens || 150,
-          startHour: config.unbiddenInk?.startHour || 8,
-          endHour: config.unbiddenInk?.endHour || 22,
-          frequencyMinutes: config.unbiddenInk?.frequencyMinutes || 120,
+          enabled: config.unbiddenInk?.enabled ?? false,
+          // The device never returns keys, only whether each is stored.
+          // A blank key on save keeps the stored one.
+          chatgptApiToken: "",
+          anthropicApiKey: "",
+          googleApiKey: "",
+          chatgptApiTokenSet: config.unbiddenInk?.chatgptApiTokenSet ?? false,
+          anthropicApiKeySet: config.unbiddenInk?.anthropicApiKeySet ?? false,
+          googleApiKeySet: config.unbiddenInk?.googleApiKeySet ?? false,
+          aiProvider: config.unbiddenInk?.aiProvider ?? "openai",
+          aiModel: config.unbiddenInk?.aiModel ?? "gpt-4o-mini",
+          aiTemperature: config.unbiddenInk?.aiTemperature ?? 0.7,
+          aiMaxTokens: config.unbiddenInk?.aiMaxTokens ?? 150,
+          startHour: config.unbiddenInk?.startHour ?? 8,
+          endHour: config.unbiddenInk?.endHour ?? 22,
+          frequencyMinutes: config.unbiddenInk?.frequencyMinutes ?? 120,
           prompt: config.unbiddenInk?.prompt || "",
           promptPresets: config.unbiddenInk?.promptPresets || {},
           status: config.unbiddenInk?.status || "Disabled",
@@ -285,7 +291,7 @@ export function createSettingsUnbiddenInkStore() {
 
       this.chatgptTesting = true;
       try {
-        const resp = await fetch("/api/test-chatgpt", {
+        const resp = await apiFetch("/api/test-chatgpt", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token }),
@@ -319,7 +325,11 @@ export function createSettingsUnbiddenInkStore() {
 
     // ================== VALIDATION ==================
     validateChatgptToken(value) {
-      if (this.config.unbiddenInk.enabled && (!value || value.trim() === "")) {
+      if (
+        this.config.unbiddenInk.enabled &&
+        !this.config.unbiddenInk.chatgptApiTokenSet &&
+        (!value || value.trim() === "")
+      ) {
         this.validation.errors["unbiddenInk.chatgptApiToken"] =
           "API Token cannot be blank when Unbidden Ink is enabled";
       } else {
