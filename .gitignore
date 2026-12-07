@@ -32,7 +32,6 @@ Thumbs.db
 
 # Add build artifacts to gitignore
 node_modules/
-package-lock.json
 
 # Generated frontend build directory (all files are auto-generated from src/)
 data/
@@ -46,3 +45,8 @@ __pycache__/
 scripts/.mqtt_secrets
 !scripts/.mqtt_secrets.example
 /.claude/sounds
+
+# curl cookie jars and local PlatformIO overrides (port, per-machine settings)
+cookies.txt
+*.cookies
+platformio_override.ini
