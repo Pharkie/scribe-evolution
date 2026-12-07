@@ -130,12 +130,4 @@ inline const char *getMdnsHostname()
     return derivedMdnsHostname;
 }
 
-// Simple initialization function
-inline void initializePrinterConfig()
-{
-    Serial.begin(115200);
-    delay(100);
-    // Configuration initialized silently - details available via diagnostics page
-}
-
 #endif

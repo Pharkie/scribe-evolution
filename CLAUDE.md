@@ -52,16 +52,18 @@ asked; don't build test envs. A USB port goes in the git-ignored
 ## Web API
 
 - Every POST answers **200 with an empty body**, or **non-200 with JSON
-  `{"error": "..."}`**; the client reads the body only on failure. The
-  exception is `POST /api/content/{type}`, which returns `{header, body}`.
+  `{"error": "..."}`**; the client reads the body only on failure. Two
+  exceptions: `POST /api/content/{type}` returns `{header, body}`, and
+  `POST /api/config` returns `{"restart": true, "reason": "wifi_change"}`
+  when the WiFi network changed.
 - No login. Every `/api` route goes through `guardedHandler` (same-origin
   checks, `X-Scribe-Request: 1`, JSON bodies), and the frontend calls the API
   only through `apiFetch()` (`src/js-source/api/http.js`). See
   `src/web/CLAUDE.md`.
 - To read a running board:
   `curl -H 'X-Scribe-Request: 1' http://scribe-<name>.local/api/diagnostics`
-  (heap, largest free block, uptime, flash) and `/api/config` (firmware
-  version and settings; secrets show only as set or not).
+  (firmware version, heap, largest free block, uptime, flash) and
+  `/api/config` (settings; secrets show only as set or not).
 
 ## Frontend
 

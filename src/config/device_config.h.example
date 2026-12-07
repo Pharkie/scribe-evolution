@@ -32,10 +32,4 @@ static const int defaultUnbiddenInkStartHour = 10;                              
 static const int defaultUnbiddenInkEndHour = 16;                                                   // Working hours end (24-hour format)
 static const int defaultUnbiddenInkFrequencyMinutes = 60;                                          // Send 1 message in every X minute window
 
-// Read only by /api/diagnostics, which still reports them. They go when it
-// stops (there is no file or remote logging).
-static const bool enableSerialLogging = true;
-static const bool enableFileLogging = false;
-static const bool enableBetterStackLogging = false;
-
 #endif

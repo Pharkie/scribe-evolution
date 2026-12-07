@@ -20,13 +20,10 @@
 #define LOG_LEVEL_ERROR 1
 #define LOG_LEVEL_WARNING 2
 #define LOG_LEVEL_NOTICE 3
-#define LOG_LEVEL_VERBOSE 4
 
 #ifndef APP_LOG_LEVEL
 #error "APP_LOG_LEVEL must be defined in platformio.ini build flags (e.g., -DAPP_LOG_LEVEL=LOG_LEVEL_NOTICE)"
 #endif
-
-String getLogLevelString(int level);
 
 #define LOG_ERROR(tag, fmt, ...)                                         \
     do                                                                   \
@@ -47,17 +44,6 @@ String getLogLevelString(int level);
     {                                                                    \
         if (LOG_LEVEL_NOTICE <= APP_LOG_LEVEL)                           \
             LogManager::instance().log('I', tag, fmt, ##__VA_ARGS__);    \
-    } while (0)
-
-// No build has ever printed VERBOSE. It does nothing and goes once its last
-// calls are deleted; the arguments are still evaluated in a dead branch so
-// that variables used only here stay "used".
-inline void logVerboseDiscard(const char *, ...) {}
-#define LOG_VERBOSE(tag, fmt, ...)                                       \
-    do                                                                   \
-    {                                                                    \
-        if (false)                                                       \
-            logVerboseDiscard(tag, fmt, ##__VA_ARGS__);                  \
     } while (0)
 
 #endif // LOGGING_H

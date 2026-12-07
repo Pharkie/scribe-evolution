@@ -57,7 +57,6 @@ void initializeGlobalTestEnvironment()
 
     // Initialize configuration
     validateConfig();
-    initializePrinterConfig();
 
 #ifndef TEST_SKIP_NETWORK_TESTS
     // Connect to WiFi

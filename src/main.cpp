@@ -121,9 +121,6 @@ void setup()
   // Validate configuration (loads from NVS - requires ConfigManager to be initialized)
   validateConfig();
 
-  // Initialize printer configuration lookup functions
-  initializePrinterConfig();
-
   // Initialize status LED
   initializeStatusLED();
 
