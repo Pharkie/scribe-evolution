@@ -1,52 +1,81 @@
 #!/usr/bin/env python3
 """
-Pre-build script to build frontend assets (CSS and JS) before compiling firmware.
-This ensures production builds always have the latest frontend assets.
+Build the frontend (Tailwind CSS, esbuild JS, filesystem optimisation) once
+per build, only when something is being built.
+
+Hooked as a pre-action on the firmware program ("buildprog") and the
+filesystem image ("buildfs", which "uploadfs" runs first). It is not run when
+PlatformIO merely loads the script, so "pio run -t clean", "-t compiledb" and
+"pio device ..." do not trigger an npm build.
+
+A build of two envs in one command, or "buildprog" followed by "buildfs", runs
+npm once: a stamp of the frontend inputs is kept in .pio/, and when it matches
+and data/ exists the npm build is skipped.
 """
 
+import hashlib
+import os
 import subprocess
 import sys
 
-Import("env")  # pylint: disable=undefined-variable  # type: ignore
+Import("env")  # type: ignore # pylint: disable=undefined-variable
+
+PROJECT_DIR = env.subst("$PROJECT_DIR")  # type: ignore # pylint: disable=undefined-variable
+INPUTS = [
+    "src/css-source",
+    "src/js-source",
+    "src/web-static",
+    "scripts/esbuild.config.js",
+    "scripts/bin/optimize_filesystem.py",
+    "package.json",
+]
+STAMP = os.path.join(PROJECT_DIR, ".pio", "frontend-build.stamp")
 
 
-def build_frontend(source, target, env):  # pylint: disable=unused-argument
-    """Build frontend CSS and JavaScript assets"""
-    print("=" * 60)
-    print("🎨 BUILDING FRONTEND ASSETS (CSS + JavaScript)")
-    print("=" * 60)
-    print("Running: npm run build")
-
-    try:
-        # Build frontend assets using npm (production builds for minified assets)
-        result = subprocess.run(
-            ["npm", "run", "build"], check=False, text=True
-        )
-
-        if result.returncode == 0:
-            print("=" * 60)
-            print("✅ FRONTEND BUILD COMPLETED SUCCESSFULLY")
-            print("   CSS + JavaScript assets are ready for ESP32")
-            print("=" * 60)
+def inputs_digest():
+    digest = hashlib.sha256()
+    for entry in INPUTS:
+        path = os.path.join(PROJECT_DIR, entry)
+        if os.path.isdir(path):
+            files = sorted(
+                os.path.join(root, name)
+                for root, _, names in os.walk(path)
+                for name in names
+            )
+        elif os.path.isfile(path):
+            files = [path]
         else:
-            print("=" * 60)
-            print(f"❌ FRONTEND BUILD FAILED (exit code: {result.returncode})")
-            print("=" * 60)
-            sys.exit(1)
+            sys.exit(f"Frontend input missing: {entry}")
+        for file_path in files:
+            digest.update(os.path.relpath(file_path, PROJECT_DIR).encode())
+            with open(file_path, "rb") as f:
+                digest.update(f.read())
+    return digest.hexdigest()
 
+
+def build_frontend(source, target, env):  # pylint: disable=unused-argument,redefined-outer-name
+    digest = inputs_digest()
+    data_dir = os.path.join(PROJECT_DIR, "data")
+    if os.path.isdir(data_dir) and os.path.isfile(STAMP):
+        with open(STAMP, "r", encoding="utf-8") as f:
+            if f.read().strip() == digest:
+                print("Frontend unchanged since the last build, skipping npm build")
+                return
+
+    print("Building frontend (npm run build)")
+    try:
+        result = subprocess.run(
+            ["npm", "run", "build"], cwd=PROJECT_DIR, check=False, text=True
+        )
     except FileNotFoundError:
-        print("=" * 60)
-        print("❌ ERROR: npm not found")
-        print("   Please install Node.js and npm first")
-        print("=" * 60)
-        sys.exit(1)
-    except subprocess.SubprocessError as e:
-        print("=" * 60)
-        print(f"❌ FRONTEND BUILD SUBPROCESS FAILED: {e}")
-        print("=" * 60)
-        sys.exit(1)
+        sys.exit("npm not found. Install Node.js (see .nvmrc) and run npm install")
+    if result.returncode != 0:
+        sys.exit(f"Frontend build failed (exit code {result.returncode})")
+
+    os.makedirs(os.path.dirname(STAMP), exist_ok=True)
+    with open(STAMP, "w", encoding="utf-8") as f:
+        f.write(digest)
 
 
-# Run the build function during the pre-build phase
-build_frontend(None, None, env)  # pylint: disable=undefined-variable
-
+env.AddPreAction("buildprog", build_frontend)  # type: ignore # pylint: disable=undefined-variable
+env.AddPreAction("buildfs", build_frontend)  # type: ignore # pylint: disable=undefined-variable

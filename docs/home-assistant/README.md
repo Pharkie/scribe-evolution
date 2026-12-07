@@ -87,3 +87,15 @@ Before starting, you need:
 ---
 
 For questions or issues, please create an issue in the repository.
+
+## Topics the firmware uses
+
+All Scribe Evolution topics sit under `scribe-evolution/`, so the bridge line
+is `topic scribe-evolution/# both 0`.
+
+| Topic                           | Direction      | Meaning                                                                                                               |
+| ------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `scribe-evolution/print/<name>` | to a printer   | Print a message. `<name>` is the device name in lower case, for example `my-printer`. MQTT topics are case sensitive. |
+| `scribe-evolution/status/<id>`  | from a printer | Presence and status of each printer.                                                                                  |
+
+The payload is JSON with `header`, `body` and `sender`.

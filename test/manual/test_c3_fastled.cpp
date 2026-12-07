@@ -42,7 +42,7 @@
 #define COLOR_ORDER GRB
 
 // MQTT credentials from device_config.h
-#include "../src/config/device_config.h"
+#include "../../src/config/device_config.h"
 
 CRGB leds[NUM_LEDS];
 AsyncWebServer server(80);

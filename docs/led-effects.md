@@ -157,7 +157,7 @@ The LED system is integrated into the main application:
 
 The LED Settings section in the web interface (`/settings.html`) provides:
 
-- **GPIO Pin Selection**: Dropdown for ESP32-C3 compatible pins (0-10)
+- **GPIO Pin Selection**: Dropdown of the pins the current board allows
 - **LED Count**: Number of LEDs in the strip (1-300)
 - **Brightness Control**: LED brightness from 0-255
 - **Refresh Rate**: Update frequency in Hz (10-120)

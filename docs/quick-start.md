@@ -3,7 +3,7 @@
 ## Step 1: Download Scribe Evolution Firmware
 
 1. Download firmware for your board from the [Releases](https://github.com/Pharkie/scribe/releases) page
-2. Extract the zip file to get `scribe-{environment}-complete.bin`.
+2. Extract the zip file to get `scribe-<env>-complete.bin`.
 
 ## Step 2: Connect Your Board
 
@@ -23,15 +23,14 @@ esptool --port /dev/cu.usbmodem1101 erase-flash
 ### Step 3b: Flash firmware
 
 ```bash
-esptool --port /dev/cu.usbmodem1101 --baud 460800 write-flash 0x0 scribe-esp32c3-prod-no-leds-complete.bin
+esptool --port /dev/cu.usbmodem1101 --baud 460800 write-flash 0x0 scribe-s3-pcb-prod-complete.bin
 ```
 
-Where the .bin is one of:
+The image is `scribe-<env>-complete.bin`, one file flashed at address `0x0`:
 
-- `scribe-esp32c3-prod-no-leds-complete.bin` (ESP32-C3 without LEDs)
-- `scribe-esp32c3-prod-complete.bin` (ESP32-C3 with LEDs)
-- `scribe-esp32s3-mini-prod-complete.bin` (ESP32-S3 Mini with LEDs)
-- `scribe-lolin32lite-no-leds-complete.bin` (Lolin32 Lite without LEDs)
+- `scribe-s3-pcb-prod-complete.bin`: the Scribe Evolution custom PCB (ESP32-S3, 8 MB flash)
+- `scribe-s3-4mb-prod-complete.bin`: ESP32-S3 mini with PSRAM (built on request)
+- `scribe-c3-4mb-prod-complete.bin`: ESP32-C3 mini, LEDs off (built on request)
 
 ## Step 4: Power up!
 

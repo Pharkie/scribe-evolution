@@ -1,333 +1,88 @@
-# Scribe Evolution ESP32-C3 Testing Guide
+# Scribe Evolution Testing Guide
 
 ## Overview
 
-This project uses the **PlatformIO Unity Testing Framework** for embedded tests on ESP32‑C3.
+Unit tests use the PlatformIO Unity framework and run on a connected board.
+They are not part of routine builds: building or running them is a separate,
+deliberate step.
 
-## Testing Framework Status
-
-✅ **IMPLEMENTED & WORKING**
-
-- PlatformIO Unity testing framework integration
-- ESP32-C3 test environment configuration
-- Automated test execution with hardware upload
-- Serial output capture and reporting
-- Basic functionality validation tests
-
-## Test Environment Setup
-
-### Hardware Requirements
-
-- ESP32-C3 development board
-- USB connection for testing and serial output
-- No additional hardware required for unit tests
-
-### Configuration
-
-Tests run under a dedicated PlatformIO environment (see `platformio.ini`). Example:
-
-```ini
-[env:c3-4mb-test]
-platform = espressif32
-board = esp32-c3-devkitc-02
-framework = arduino
-test_framework = unity
-test_port = /dev/cu.usbmodem1201
-test_speed = 115200
-lib_deps = ${env:esp32-c3.lib_deps}
-build_flags =
-    ${env:esp32-c3.build_flags}
-    -DUNIT_TEST
-    -DTEST_MODE
-test_filter = *
-build_src_filter = +<*> -<main.cpp>
-```
-
-## Current Test Suite
-
-### `test_basic.cpp` - Core Functionality Tests
-
-**Status: ✅ WORKING**
-
-Tests fundamental Arduino framework functionality and patterns used throughout
-the project:
-
-- **Arduino Framework**: String handling, basic operations
-- **String Operations**: Replace operations (core of character mapping)
-- **Character Access**: ASCII range validation patterns
-- **Configuration Constants**: Compile-time constant validation
-- **Time Functions**: Arduino `millis()` and `delay()` functionality
-- **Memory Functions**: Dynamic allocation testing
-- **Validation Patterns**: Input validation logic testing
-
-### Test Results
+## Layout
 
 ```
-7 Tests 0 Failures 0 Ignored
-OK
+test/
+  unity_config.h            Unity output settings
+  test_firmware/            the one test suite (one program)
+    test_firmware.cpp       the only setup()/loop(): initialises, then runs every suite below
+    test_character_mapping.cpp
+    test_config_validation.cpp
+    test_web_validation.cpp
+    test_time_utils.cpp
+    test_nvs_config.cpp
+    test_memo_handler.cpp
+    test_button_gpio_safety.cpp
+    test_endpoint_integration.cpp   network only, compiled out by default
+  manual/                   hardware probes, not unit tests, never run by pio test
+    test_c3_fastled.cpp  test_littlefs_minimal.cpp  test_mqtt_poc.cpp
 ```
 
-## Advanced Test Files (Pending Integration)
+PlatformIO treats each folder named `test_*` under `test/` as one suite and
+links every `.cpp` in it into a single program, so a suite may contain only one
+`setup()` and one `loop()`. To add tests: write a `run_<name>_tests()` function
+in a new file in `test/test_firmware/`, declare it `extern` in
+`test_firmware.cpp`, and call it from `setup()`.
 
-The following comprehensive test suites have been created but require source
-file linking resolution:
+## Environments
 
-### `test_character_mapping.cpp` - Character Translation Tests
+| Env           | Board             | Notes                                |
+| ------------- | ----------------- | ------------------------------------ |
+| `s3-pcb-test` | Custom PCB (RevA) | Includes the PCB button pin checks   |
+| `c3-4mb-test` | ESP32-C3 mini     | LEDs off (FastLED crashes on the C3) |
 
-**Status: 🔄 NEEDS LINKING RESOLUTION**
+Both set `TEST_SKIP_NETWORK_TESTS`, so the runner never connects to WiFi and
+never uses the credentials in `device_config.h`. The endpoint integration tests
+are compiled out under that flag.
 
-- Unicode to ASCII character mapping
-- Special character cleaning
-- Empty string handling
-- International character support
-
-### `test_config_validation.cpp` - Configuration Tests
-
-**Status: 🔄 NEEDS LINKING RESOLUTION**
-
-- Device configuration validation
-- MQTT setup verification
-- Printer config lookup
-- Network configuration validation
-
-### `test_web_validation.cpp` - Web Input Validation Tests
-
-**Status: 🔄 NEEDS LINKING RESOLUTION**
-
-- Message validation (length, content)
-- JSON parsing validation
-- MQTT topic validation
-- Rate limiting functionality
-
-### `test_time_utils.cpp` - Time Utility Tests
-
-**Status: 🔄 NEEDS LINKING RESOLUTION**
-
-- DateTime formatting
-- Timezone handling
-- Time constant validation
-
-## Running Tests
-
-### Execute All Tests
+## Running
 
 ```bash
-# Run complete test suite
-pio test -e c3-4mb-test
-
-# Verbose output
-pio test -e c3-4mb-test --verbose
-
-# Filter specific tests
-pio test -e c3-4mb-test --filter "*basic*"
+./run_tests.sh                  # s3-pcb-test
+./run_tests.sh c3-4mb-test
+npm test                        # same as the first
 ```
 
-### Offline vs Online Runs
+This uploads the test firmware to the attached board and reads the results over
+serial. Do not run it with other firmware you care about on the board unless
+you intend to reflash it.
 
-- Default behavior: Tests run with WiFi + web server enabled (networked), LEDs on.
-- Optional offline run: Skip network-heavy tests without creating a new env.
+## What is not covered
 
-Use a project option to define a skip flag at invocation time:
+- No test builds or runs in CI. There is no CI yet.
+- The pure logic (character mapping, validation, time) would run on the
+  computer with a native PlatformIO env, but several of those headers include
+  ESP-only libraries. Splitting them is a possible next step.
+- The PCB's eFuse pins and flash layout are checked by hand, not by a test.
 
-```bash
-# Skip WiFi/HTTP/network-dependent tests
-pio test -e c3-4mb-test -v -o "build_flags=-DTEST_SKIP_NETWORK_TESTS=1"
-```
-
-This flag:
-
-- Skips WiFi connection and web-server route setup in the runner.
-- Skips the timezone/NTP synchronization test.
-- Skips endpoint tests that depend on HTTP routes.
-
-### Quick Subsets via Filters
-
-Run just “unit” style suites (no network):
-
-```bash
-pio test -e c3-4mb-test --filter "*character_mapping*" "*config_validation*" "*web_validation*" "*time_utils*" "*nvs_config*" "*memo_handler*"
-```
-
-Run only the networked endpoint tests:
-
-```bash
-pio test -e c3-4mb-test --filter "*endpoint_integration*"
-```
-
-### Automated Test Script
-
-```bash
-# Use the automated test runner
-./run_tests.sh
-```
-
-The script provides:
-
-- Colored output for easy result identification
-- Automatic hardware detection
-- Comprehensive error reporting
-- Test summary statistics
-
-## Test Development Guidelines
-
-### Creating New Tests
-
-1. **File Naming**: Use `test_[module_name].cpp` pattern
-2. **Structure**: Follow Unity testing conventions
-3. **Setup/Teardown**: Use `setUp()` and `tearDown()` for test isolation
-4. **Assertions**: Use Unity's `TEST_ASSERT_*` macros
-
-### Example Test Function
-
-```cpp
-void test_example_functionality() {
-    // Arrange
-    String input = "test input";
-
-    // Act
-    String result = processInput(input);
-
-    // Assert
-    TEST_ASSERT_EQUAL_STRING("expected output", result.c_str());
-    TEST_ASSERT_TRUE(result.length() > 0);
-}
-```
-
-### Unity Test Structure
+## Writing a test
 
 ```cpp
 #include <unity.h>
-#include <Arduino.h>
+#include "../../src/utils/character_mapping.h"
 
-void setUp(void) {
-    // Pre-test setup
+void test_ascii_passes_through()
+{
+    TEST_ASSERT_EQUAL_STRING("Hello", cleanString("Hello").c_str());
 }
 
-void tearDown(void) {
-    // Post-test cleanup
-}
-
-void setup() {
-    delay(2000); // Wait for serial monitor
-    UNITY_BEGIN();
-
-    RUN_TEST(test_example_functionality);
-
-    UNITY_END();
-}
-
-void loop() {
-    // Unity handles everything in setup()
+void run_example_tests()
+{
+    RUN_TEST(test_ascii_passes_through);
 }
 ```
 
-## Integration Notes
+## Debugging failures
 
-### Source File Linking
-
-**Challenge**: PlatformIO test environment doesn't automatically include all
-source files.
-
-Use `build_src_filter = +<*> -<main.cpp>` to exclude the main app entry point.
-
-**Future Enhancement**: May require individual test file organization or mock
-implementations for complex dependencies.
-
-### Hardware Dependencies
-
-**Challenge**: Some functionality requires actual hardware (WiFi, MQTT,
-printer).
-
-**Solution**: Use dependency injection and mocking for hardware-dependent tests.
-
-### Real-time Testing
-
-**Challenge**: Network operations and time-dependent functionality.
-
-**Solution**: Mock external dependencies and use controlled test data.
-
-## Best Practices
-
-### Test Organization
-
-- Keep tests focused on single functionality
-- Use descriptive test names
-- Group related tests in logical modules
-- Maintain independence between tests
-
-### Embedded Testing Considerations
-
-- **Memory Constraints**: Keep test data size reasonable
-- **Execution Time**: Tests should complete quickly
-- **Hardware Limitations**: Account for ESP32-C3 capabilities
-- **Serial Output**: Use appropriate baud rates for reliable communication
-
-### Continuous Integration
-
-The testing framework is ready for CI/CD integration:
-
-```yaml
-# Example GitHub Actions workflow
-- name: Run PlatformIO Tests
-  run: pio test -e test
-```
-
-## Debugging Test Failures
-
-### Common Issues
-
-1. **Serial Port**: Ensure correct test port configuration
-2. **Hardware Connection**: Verify ESP32-C3 board connection
-3. **Memory Issues**: Check for memory leaks in tests
-4. **Timing Issues**: Account for hardware boot time
-
-### Debug Techniques
-
-- Use `Serial.println()` for additional debug output
-- Increase test timeout values if needed
-- Run tests individually to isolate issues
-- Check Unity documentation for assertion details
-
-## Future Enhancements
-
-### Planned Improvements
-
-1. **Integration Tests**: Full system integration testing
-2. **Performance Tests**: Memory usage and execution time validation
-3. **Hardware-in-Loop**: Automated testing with real hardware components
-4. **Coverage Analysis**: Code coverage reporting
-5. **Mock Framework**: Comprehensive mocking for external dependencies
-
-### Test Coverage Goals
-
-- [ ] 100% core functionality coverage
-- [ ] Network operation validation
-- [ ] Error handling verification
-- [ ] Performance benchmarking
-- [ ] Security validation
-
-## Resources
-
-- [Unity Testing Framework](https://github.com/ThrowTheSwitch/Unity)
-- [PlatformIO Testing Guide](https://docs.platformio.org/en/latest/advanced/unit-testing/index.html)
-- [ESP32-C3 Documentation](https://docs.espressif.com/projects/esp-idf/en/latest/esp32c3/)
-
----
-
-## Quick Reference
-
-### Test Commands
-
-```bash
-pio test -e test                    # Run all tests
-pio test -e test --verbose          # Verbose output
-pio test -e test --filter="basic"   # Run specific tests
-./run_tests.sh                      # Automated test runner
-```
-
-### Test Status Summary
-
-- ✅ **Basic Framework Tests**: 7/7 passing
-- 🔄 **Advanced Tests**: 4 suites pending integration
-- 📊 **Coverage**: Core functionality validated
-- 🎯 **Next Priority**: Resolve source file linking for comprehensive testing
+- Read the serial output: Unity prints the file, line and message of each failure.
+- A suite that does not link usually has a second `setup()` or `loop()`
+  somewhere in `test/test_firmware/`.
+- A hang right after boot is usually a mutex or singleton used before
+  `initializeGlobalTestEnvironment()` has run.

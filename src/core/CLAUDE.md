@@ -40,7 +40,7 @@ The Scribe Evolution configuration system uses a **dual-layer architecture** tha
 - Saved to ESP32 Non-Volatile Storage (NVS) across reboots
 - Exposed in web configuration interface (see `config_field_registry.cpp`)
 - Initial values from `device_config.h`, runtime values from NVS
-- **Total: ~51 NVS keys** (see `nvs_keys.h` for complete list)
+- **Total: about 60 NVS keys** (see `nvs_keys.h` for complete list)
 
 **Examples:**
 
@@ -98,7 +98,7 @@ The Scribe Evolution configuration system uses a **dual-layer architecture** tha
 - System internals (endpoints, timeouts, limits) → Compile-time constants
 - RuntimeConfig struct intentionally contains BOTH types
 
-### NVS Key Inventory (51 total)
+### NVS Key Inventory (about 60)
 
 | Category      | Count | NVS Keys                                                                               |
 | ------------- | ----- | -------------------------------------------------------------------------------------- |

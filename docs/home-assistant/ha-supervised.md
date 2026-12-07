@@ -50,7 +50,7 @@ bridge_tls_version tlsv1.2
 
 # Topic routing
 # Mirror Scribe messages both ways
-topic scribe/# both 0
+topic scribe-evolution/# both 0
 ```
 
 ---
@@ -100,7 +100,7 @@ customize:
 
 1. Go to **Settings** → **Devices & Services** → **MQTT** → **Configure**
 2. Select **Listen to a topic**
-3. Enter topic: `scribe/#`
+3. Enter topic: `scribe-evolution/#`
 4. Select **Start listening**
 5. Publish a test message to your HiveMQ broker:
    ```json
@@ -117,7 +117,7 @@ customize:
 ### Test Home Assistant → HiveMQ
 
 1. On the same screen, select **Publish a packet**
-2. Topic: `scribe/inbox`
+2. Topic: `scribe-evolution/print/my-printer`
 3. Payload:
    ```json
    {
@@ -154,7 +154,7 @@ automation:
     action:
       - service: mqtt.publish
         data:
-          topic: "scribe-evolution/print/YourPrinterName"
+          topic: "scribe-evolution/print/my-printer"
           payload: >
             {
               "header": "GOOD MORNING",
@@ -168,7 +168,7 @@ automation:
 Manually publish to your Scribe topic using **Developer Tools** → **Actions**:
 
 1. Type "mqtt" in search bar and choose "Publish" action
-2. Set topic: `scribe-evolution/print/Krists`
+2. Set topic: `scribe-evolution/print/my-printer`
 3. Tick **Payload** then paste:
    ```json
    {

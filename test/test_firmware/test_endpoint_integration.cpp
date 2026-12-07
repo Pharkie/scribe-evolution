@@ -4,6 +4,8 @@
  * @description Tests endpoints by calling handlers directly with WebServer
  */
 
+#ifndef TEST_SKIP_NETWORK_TESTS
+
 #include <unity.h>
 #include <Arduino.h>
 #include <WiFi.h>
@@ -12,14 +14,14 @@
 #include <ArduinoJson.h>
 
 // Include core modules like main.cpp
-#include "../src/config/config.h"
-#include "../src/core/network.h"
-#include "../src/web/web_server.h"
-#include "../src/web/web_handlers.h"
-#include "../src/content/content_handlers.h"
-#include "../src/content/content_generators.h"
-#include "../src/web/validation.h"
-#include "../src/core/logging.h"
+#include "../../src/config/config.h"
+#include "../../src/core/network.h"
+#include "../../src/web/web_server.h"
+#include "../../src/web/web_handlers.h"
+#include "../../src/content/content_handlers.h"
+#include "../../src/content/content_generators.h"
+#include "../../src/web/validation.h"
+#include "../../src/core/logging.h"
 
 // Web server instance - use external one from test_runner.cpp
 extern WebServer server;
@@ -374,3 +376,5 @@ void run_endpoint_integration_tests()
     RUN_TEST(test_endpoint_rate_limiting);
     RUN_TEST(test_content_files_accessible);
 }
+
+#endif // TEST_SKIP_NETWORK_TESTS

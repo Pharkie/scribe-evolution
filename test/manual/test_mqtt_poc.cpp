@@ -16,7 +16,7 @@
 #include <unity.h>
 #include <esp_task_wdt.h>
 #include "ESP32MQTTClient.h"
-#include <config/device_config.h>
+#include "../../src/config/device_config.h"
 
 // WiFi credentials (from device_config.h)
 // Using: defaultWifiSSID, defaultWifiPassword

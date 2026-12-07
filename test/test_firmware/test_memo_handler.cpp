@@ -6,8 +6,8 @@
  */
 
 #include <unity.h>
-#include "../src/content/memo_handler.h"
-#include "../src/utils/time_utils.h"
+#include "../../src/content/memo_handler.h"
+#include "../../src/utils/time_utils.h"
 
 void setUp() {
     // Initialize random seed for consistent testing
