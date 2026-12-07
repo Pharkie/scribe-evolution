@@ -70,11 +70,17 @@ public:
 
     bool isEnabled();
 
-    /** Mark MQTT wanted. @param immediate connect on next loop pass */
-    void startClient(bool immediate = true);
+    /**
+     * Mark MQTT wanted. @param immediate connect on next loop pass
+     * @return false (logged) if the lock stayed busy for mqttCallerLockTimeoutMs
+     */
+    bool startClient(bool immediate = true);
 
-    /** Stop and free the client; no more messages are queued after this returns. */
-    void stopClient();
+    /**
+     * Stop and free the client; no more messages are queued after this returns.
+     * @return false (logged) if the lock stayed busy for mqttCallerLockTimeoutMs
+     */
+    bool stopClient();
 
     bool isConnected();
 
@@ -191,16 +197,16 @@ inline bool isMQTTEnabled() {
  * @brief Start MQTT client
  * Wrapper for MQTTManager::instance().startClient()
  */
-inline void startMQTTClient(bool immediate = true) {
-    MQTTManager::instance().startClient(immediate);
+inline bool startMQTTClient(bool immediate = true) {
+    return MQTTManager::instance().startClient(immediate);
 }
 
 /**
  * @brief Stop MQTT client
  * Wrapper for MQTTManager::instance().stopClient()
  */
-inline void stopMQTTClient() {
-    MQTTManager::instance().stopClient();
+inline bool stopMQTTClient() {
+    return MQTTManager::instance().stopClient();
 }
 
 #endif // MQTT_HANDLER_H

@@ -585,11 +585,12 @@ bool MQTTManager::publishRawMessage(const String& topic, const String& payload, 
     }
 
     // Held across the publish so the handle cannot be detached and destroyed
-    // under us. The esp-mqtt task never takes this mutex, so this cannot deadlock.
-    ManagerLock lock(mutex, "MQTT");
+    // under us. The esp-mqtt task never takes this mutex, so this cannot
+    // deadlock. Only the worker publishes, so it may wait one network timeout.
+    ManagerLock lock(mutex, "MQTT", mqttNetworkTimeoutMs);
     if (!lock.isLocked())
     {
-        LOG_ERROR("MQTT", "Failed to acquire MQTT mutex!");
+        LOG_ERROR("MQTT", "publish to %s dropped: MQTT lock busy for %d ms", topic.c_str(), mqttNetworkTimeoutMs);
         return false;
     }
 
@@ -616,28 +617,29 @@ bool MQTTManager::isEnabled()
     return config.mqttEnabled;
 }
 
-void MQTTManager::startClient(bool immediate)
+bool MQTTManager::startClient(bool immediate)
 {
     if (isSafeMode())
     {
         LOG_WARNING("MQTT", "Safe mode: MQTT client not started");
-        return;
+        return true; // Not an error: safe mode never runs MQTT
     }
     if (!initialized)
     {
         LOG_ERROR("MQTT", "MQTTManager not initialized - call begin() first!");
-        return;
+        return false;
     }
     if (!isEnabled())
     {
-        return;
+        return true;
     }
 
-    ManagerLock lock(mutex, "MQTT");
+    // Called from setup and the settings save (async_tcp): never wait long
+    ManagerLock lock(mutex, "MQTT", mqttCallerLockTimeoutMs);
     if (!lock.isLocked())
     {
-        LOG_ERROR("MQTT", "Failed to acquire MQTT mutex!");
-        return;
+        LOG_ERROR("MQTT", "start refused: MQTT lock busy for %u ms", (unsigned)mqttCallerLockTimeoutMs);
+        return false;
     }
 
     if (mqttState == MQTT_STATE_DISABLED)
@@ -646,28 +648,31 @@ void MQTTManager::startClient(bool immediate)
         mqttState = MQTT_STATE_ENABLED_DISCONNECTED;
         lastStartAttempt = immediate ? 0 : millis();
     }
+    return true;
 }
 
-void MQTTManager::stopClient()
+bool MQTTManager::stopClient()
 {
     if (!initialized)
     {
         LOG_ERROR("MQTT", "MQTTManager not initialized - call begin() first!");
-        return;
+        return false;
     }
 
     LOG_NOTICE("MQTT", "Stopping MQTT client");
 
-    ManagerLock lock(mutex, "MQTT");
+    // Called from the settings save (async_tcp): never wait long
+    ManagerLock lock(mutex, "MQTT", mqttCallerLockTimeoutMs);
     if (!lock.isLocked())
     {
-        LOG_ERROR("MQTT", "Failed to acquire MQTT mutex!");
-        return;
+        LOG_ERROR("MQTT", "stop refused: MQTT lock busy for %u ms", (unsigned)mqttCallerLockTimeoutMs);
+        return false;
     }
 
     detachClientInternal();
     mqttState = MQTT_STATE_DISABLED;
     lastStartAttempt = 0;
+    return true;
 }
 
 bool MQTTManager::isConnected()

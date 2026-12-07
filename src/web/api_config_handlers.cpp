@@ -568,29 +568,31 @@ void handleConfigPost(AsyncWebServerRequest *request)
     }
 
 
-    // Handle dynamic MQTT start/stop
+    // Handle dynamic MQTT start/stop. Each gives up after
+    // mqttCallerLockTimeoutMs if a publish holds the MQTT lock (logged); the
+    // settings are saved either way and the page is told to save again.
+    bool mqttApplied = true;
     if (mqttStateChanged)
     {
         if (newConfig.mqttEnabled)
         {
             LOG_NOTICE("WEB", "MQTT enabled - starting client");
-            startMQTTClient(true);  // true = immediate connection
+            mqttApplied = startMQTTClient(true);  // true = immediate connection
         }
         else
         {
             LOG_NOTICE("WEB", "MQTT disabled - stopping client");
-            stopMQTTClient();
+            mqttApplied = stopMQTTClient();
         }
     }
     else if (mqttSettingsChanged)
     {
         // MQTT settings changed but was already enabled - restart cleanly
         LOG_NOTICE("WEB", "MQTT settings updated - restarting client");
-        stopMQTTClient();
-        startMQTTClient(true);  // true = immediate reconnection
+        mqttApplied = stopMQTTClient() && startMQTTClient(true);  // true = immediate reconnection
     }
 
-    // Handle dynamic UnbiddenInk start/stop
+    // Handle dynamic UnbiddenInk start/stop (startUnbiddenInk refuses in safe mode)
     if (unbiddenStateChanged)
     {
         if (newConfig.unbiddenInkEnabled)
@@ -630,6 +632,12 @@ void handleConfigPost(AsyncWebServerRequest *request)
         return;
     }
 
+    if (!mqttApplied)
+    {
+        sendErrorResponse(request, 503, "Settings saved, but MQTT was busy and did not restart: save again");
+        return;
+    }
+
     // Saved from setup mode: restart to join the network
     if (isAPMode())
     {
@@ -640,6 +648,13 @@ void handleConfigPost(AsyncWebServerRequest *request)
 
     // Normal success response (no restart needed)
     request->send(200);
+
+    // Safe mode never starts the strip: the settings apply after the restart
+    if (isSafeMode())
+    {
+        LOG_NOTICE("WEB", "Safe mode: LED settings saved, strip not started");
+        return;
+    }
 
     // Reinitialize LED system with new configuration (refresh rate hardcoded to 60 Hz)
     // Heap check inside reinitialize() will catch insufficient memory

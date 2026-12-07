@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "unbidden_ink.h"
+#include <core/system_health.h>
 #include <config/config.h>
 #include <core/config_loader.h>
 #include <utils/time_utils.h>
@@ -142,6 +143,13 @@ unsigned long getNextUnbiddenInkTime()
 
 void startUnbiddenInk(bool immediate)
 {
+    // Safe mode switches Unbidden Ink off, at boot and after a settings save
+    if (isSafeMode())
+    {
+        LOG_WARNING("UNBIDDENINK", "Safe mode: not started");
+        return;
+    }
+
     // Load current settings from runtime config
     loadUnbiddenInkSettings();
 
