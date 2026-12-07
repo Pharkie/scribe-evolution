@@ -1,12 +1,4 @@
-/**
- * @file validation.cpp
- * @brief Implementation of input validation utilities for web server
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "validation.h"
 #include <config/config.h>
 #include <core/logging.h>
@@ -28,10 +20,6 @@ static uint32_t currentRateLimitClient = 0;
 
 // Local storage for max message chars
 static int localMaxMessageChars = maxCharacters;
-
-// ========================================
-// RATE LIMITING
-// ========================================
 
 // Static variable to store the last rate limit reason
 static String lastRateLimitReason = "";
@@ -115,10 +103,6 @@ String getRateLimitReason()
 {
     return lastRateLimitReason;
 }
-
-// ========================================
-// VALIDATION FUNCTIONS
-// ========================================
 
 ValidationResult validateMessage(const String &message, int maxLength)
 {

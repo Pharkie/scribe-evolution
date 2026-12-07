@@ -1,12 +1,4 @@
-/**
- * @file api_led_handlers.cpp
- * @brief LED API endpoint handlers for FastLED effects
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_led_handlers.h"
 
 #if ENABLE_LEDS
@@ -22,10 +14,6 @@
 #include <FastLED.h>
 
 // External LED effects instance
-
-// ========================================
-// LED API HANDLERS
-// ========================================
 
 void handleLedEffect(AsyncWebServerRequest *request)
 {

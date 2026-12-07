@@ -1,12 +1,4 @@
-/**
- * @file web_handlers.h
- * @brief Basic web request handlers (static files, config, etc.)
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef WEB_HANDLERS_H
 #define WEB_HANDLERS_H
 

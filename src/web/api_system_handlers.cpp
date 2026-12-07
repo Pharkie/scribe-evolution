@@ -1,14 +1,6 @@
-/**
- * @file api_system_handlers.cpp
- * @brief System and diagnostics API endpoint handlers
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_system_handlers.h"
-#include "api_handlers.h" // For shared utilities
+#include "api_handlers.h"
 #include "validation.h"
 #include "web_server.h"
 #include <config/config.h>
@@ -21,19 +13,11 @@
 #include <LittleFS.h>
 #include <WiFi.h>
 #include <esp_task_wdt.h>
+#include <esp_ota_ops.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
-#include <WiFi.h>
-#include <esp_ota_ops.h>
 #include <core/shared_types.h>
 #include <utils/time_utils.h>
-#include <esp_task_wdt.h>
-
-// External references
-
-// ========================================
-// SYSTEM API HANDLERS
-// ========================================
 
 void handleDiagnostics(AsyncWebServerRequest *request)
 {
@@ -45,7 +29,6 @@ void handleDiagnostics(AsyncWebServerRequest *request)
 
     JsonDocument doc;
 
-    // === MICROCONTROLLER SECTION ===
     JsonObject microcontroller = doc["microcontroller"].to<JsonObject>();
 
     // Hardware information
@@ -372,10 +355,6 @@ void handleWiFiScan(AsyncWebServerRequest *request)
     // Clean up scan results to free memory
     WiFi.scanDelete();
 }
-
-// ========================================
-// WiFi Test Endpoint (blocking, AP mode provisioning)
-// ========================================
 
 static SemaphoreHandle_t wifiTestMutex = nullptr;
 static volatile int lastStaDisconnectReason = 0; // from WiFi event, if available

@@ -1,12 +1,4 @@
-/**
- * @file api_memo_handlers.cpp
- * @brief Implementation of memo API endpoint handlers
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_memo_handlers.h"
 #include <content/memo_handler.h>
 #include <content/content_handlers.h>

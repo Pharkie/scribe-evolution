@@ -1,23 +1,4 @@
-/**
- * @file web_server.cpp
- * @brief Core web server setup and routing for Scribe ESP32-C3 Thermal Printer
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file is part of the Scribe ESP32-C3 Thermal Printer project.
- *
- * This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
- * International License. To view a copy of this license, visit
- * http://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to
- * Creative Commons, PO Box 1866, Mountain View, CA 94042, USA.
- *
- * Commercial use is prohibited without explicit written permission from the author.
- * For commercial licensing inquiries, please contact Adam Knowles.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "web_server.h"
 #include "web_handlers.h"
 #include "api_handlers.h"
@@ -50,10 +31,6 @@ Message currentMessage = {"", "", false};
 
 // Mutex to protect concurrent access to currentMessage between cores
 SemaphoreHandle_t currentMessageMutex = nullptr;
-
-// ========================================
-// CAPTIVE PORTAL HANDLER FOR AP MODE
-// ========================================
 
 // Absolute URL, so the setup page always loads from the AP's own address:
 // that is the only Host the /api guard accepts in AP mode
@@ -371,10 +348,6 @@ String getDiscoveredPrintersJson()
     serializeJson(doc, response);
     return response;
 }
-
-// ========================================
-// SSE (Server-Sent Events) Functions
-// ========================================
 
 void sendPrinterUpdate()
 {

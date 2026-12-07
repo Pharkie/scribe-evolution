@@ -1,8 +1,4 @@
-/**
- * @file request_guard.cpp
- * @brief Same-origin request guard (no login, no sessions, no CORS)
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "request_guard.h"
 #include "validation.h"
 #include <config/config.h>

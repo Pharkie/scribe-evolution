@@ -1,14 +1,7 @@
-/**
- * @file api_config_handlers.cpp
- * @brief Configuration API endpoint handlers
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_config_handlers.h"
-#include "api_handlers.h" // For shared utilities
+#include "api_handlers.h"
+#include "config_field_registry.h"
 #include "validation.h"
 #include <config/config.h>
 #include <core/nvs_keys.h>
@@ -20,8 +13,6 @@
 #include <utils/time_utils.h>
 #include <core/network.h>
 #include <core/mqtt_handler.h>
-
-
 #include <content/unbidden_ink.h>
 #include <hardware/hardware_buttons.h>
 #if ENABLE_LEDS
@@ -34,29 +25,10 @@
 #include <utils/api_client.h>
 #include <config/system_constants.h>
 
-#if ENABLE_LEDS
-#include <leds/LedEffects.h>
-// Note: ledEffects() is a singleton accessor function, not an extern object
-#endif
-
-// ========================================
-// CONFIGURATION API HANDLERS
-// ========================================
-
 void handleConfigGet(AsyncWebServerRequest *request)
 {
-    if (isAPMode())
-    {
-        // DEBUG: handleConfigGet() called
-    }
-
-    // Check rate limiting
     if (isRateLimited())
     {
-        if (isAPMode())
-        {
-            // DEBUG: handleConfigGet - rate limited
-        }
         JsonDocument errorResponse;
         errorResponse["error"] = getRateLimitReason();
 
@@ -64,11 +36,6 @@ void handleConfigGet(AsyncWebServerRequest *request)
         serializeJson(errorResponse, errorString);
         request->send(429, "application/json", errorString);
         return;
-    }
-
-    if (isAPMode())
-    {
-        // DEBUG: handleConfigGet - getting runtime config
     }
 
     // Get current runtime configuration (from NVS or defaults)
@@ -384,8 +351,6 @@ void handleConfigGet(AsyncWebServerRequest *request)
 
     request->send(200, "application/json", configString);
 }
-
-#include "config_field_registry.h"
 
 // Secret fields: GET never returns them, and POST treats an empty value as
 // "keep the stored one", so removing it before validation leaves NVS alone
@@ -712,10 +677,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
     ledEffects().startEffectCycles("chase_single", 1, CRGB::Green);
 #endif
 }
-
-// ========================================
-// MEMOS API ENDPOINTS
-// ========================================
 
 void handleMemosGet(AsyncWebServerRequest *request)
 {
