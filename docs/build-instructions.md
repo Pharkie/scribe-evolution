@@ -57,9 +57,9 @@ pio run -e c3-4mb-prod        # opt-in: ESP32-C3, 4 MB
 pio run -e s3-4mb-prod        # opt-in: ESP32-S3 mini with PSRAM, 4 MB
 ```
 
-The frontend is built once per build, by a pre-action on the firmware and the
-filesystem image. If nothing under `src/css-source`, `src/js-source` or
-`src/web-static` changed, the npm step is skipped.
+PlatformIO runs `npm run build` itself, once, for any build or upload
+(`upload` and `uploadfs` included). If nothing under `src/css-source`,
+`src/js-source` or `src/web-static` changed, the npm step is skipped.
 
 ### Environments
 
@@ -69,7 +69,6 @@ filesystem image. If nothing under `src/css-source`, `src/js-source` or
 | `s3-4mb-dev`, `s3-4mb-prod`  | ESP32-S3 mini with 2 MB PSRAM                   | 4 MB  | `partitions_4mb_no_ota.csv` |
 | `c3-4mb-dev`, `c3-4mb-prod`  | ESP32-C3 mini (LEDs off: FastLED crashes there) | 4 MB  | `partitions_4mb_no_ota.csv` |
 | `s3-pcb-test`, `c3-4mb-test` | Unit tests                                      |       |                             |
-| `c3-mqtt-poc`                | MQTT proof of concept probe                     |       |                             |
 
 The partition tables put the app at `0x20000`, the filesystem partition is
 named `littlefs`.
@@ -136,8 +135,7 @@ partition table. For the PCB:
 ## Tests
 
 ```bash
-./run_tests.sh              # s3-pcb-test, needs a board on USB
-./run_tests.sh c3-4mb-test
+npm test                    # pio test -e s3-pcb-test, needs a board on USB
 ```
 
 See [testing.md](testing.md). Tests are not part of routine builds.

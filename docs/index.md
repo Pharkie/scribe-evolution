@@ -1,53 +1,26 @@
-# Scribe Evolution Documentation Index
+# Scribe Evolution Documentation
 
-Welcome! This index groups the most useful docs so you can find things fast.
+## Getting started
 
-## Getting Started
+- [Quick Start](quick-start.md): flash the pre-built firmware and set up WiFi
+- [Hardware Guide](hardware.md): parts, wiring and power
+- [Troubleshooting](troubleshooting.md): common problems, buttons, reading the serial log
 
-- Quick Start: flash pre-built firmware — [docs/quick-start.md](quick-start.md)
-- Hardware Guide: parts, wiring, power — [docs/hardware.md](hardware.md)
-- Troubleshooting: common issues and fixes — [docs/troubleshooting.md](troubleshooting.md)
+## Remote printing
 
-## Build & Deploy
+- [MQTT Integration](mqtt-integration.md): set up a broker, topics and message format
+- [Home Assistant](home-assistant/README.md): print from automations
+- [Apple Shortcuts](apple-shortcuts.md): print from an iPhone or Mac
+- [Pipedream Bridge](pipedream-integration.md): a webhook that publishes to MQTT
 
-- Build Instructions: web assets + firmware — [docs/build-instructions.md](build-instructions.md)
-- Testing Guide: PlatformIO Unity tests — [docs/testing.md](testing.md)
+## Features
 
-## Configuration
+- [LED Effects](led-effects.md): the LED strip, its effects and the playground
 
-- Configuration System: correct usage patterns — [docs/configuration-system.md](configuration-system.md)
-- Data‑Driven Config (advanced) — [docs/DATA_DRIVEN_CONFIG.md](DATA_DRIVEN_CONFIG.md)
-- WiFi Provisioning Test Gating — [docs/wifi-provisioning-test-gating.md](wifi-provisioning-test-gating.md)
+## Building from source
 
-## Remote Printing
+- [Build Instructions](build-instructions.md): build, upload, release images
+- [Configuration](configuration-system.md): first-boot values in `device_config.h` and the settings the device keeps
+- [Testing](testing.md): the on-board unit tests
 
-- MQTT Integration: setup, topics, examples — [docs/mqtt-integration.md](mqtt-integration.md)
-- Home Assistant: MQTT bridge integration — [docs/home-assistant/README.md](home-assistant/README.md)
-- Apple Shortcuts: send via HTTP→MQTT — [docs/apple-shortcuts.md](apple-shortcuts.md)
-- Pipedream Bridge: webhook→MQTT workflow — [docs/pipedream-integration.md](pipedream-integration.md)
-
-## Features & Components
-
-- LED Effects — [docs/led-effects.md](led-effects.md)
-- Button Debugging Guide — [docs/button-debugging-guide.md](button-debugging-guide.md)
-- Logging System — [docs/logging-system.md](logging-system.md)
-
-## Architecture (For Contributors)
-
-- Code Structure & directories — [docs/code-structure.md](code-structure.md)
-- Frontend Patterns (UI) — [docs/frontend-patterns.md](frontend-patterns.md)
-
-## Security
-
-- See security notes in MQTT Integration
-
-## Hardware (Extras)
-
-- PCB files and notes — [docs/PCB](PCB)
-
-Notes
-
-- The MQTT Integration guide contains a note that message examples may need refreshing to match the latest web UI payloads.
-- If you’re contributing, start with Code Structure and Frontend Patterns.
-
-If anything feels unclear or missing, open an issue or PR. ❤️
+If something is unclear or missing, open an issue or a pull request.

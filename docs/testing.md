@@ -21,8 +21,6 @@ test/
     test_memo_handler.cpp
     test_button_gpio_safety.cpp
     test_endpoint_integration.cpp   network only, compiled out by default
-  manual/                   hardware probes, not unit tests, never run by pio test
-    test_c3_fastled.cpp  test_littlefs_minimal.cpp  test_mqtt_poc.cpp
 ```
 
 PlatformIO treats each folder named `test_*` under `test/` as one suite and
@@ -45,9 +43,8 @@ are compiled out under that flag.
 ## Running
 
 ```bash
-./run_tests.sh                  # s3-pcb-test
-./run_tests.sh c3-4mb-test
-npm test                        # same as the first
+npm test                        # pio test -e s3-pcb-test
+pio test -e c3-4mb-test
 ```
 
 This uploads the test firmware to the attached board and reads the results over

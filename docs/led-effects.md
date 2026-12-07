@@ -1,203 +1,59 @@
-# LED Effects Overview (FastLED)
+# LED Effects
 
-Optional WS2812B LED support with a runtime‑configurable effects manager.
+Scribe Evolution can drive a WS2812B (NeoPixel) LED strip. The LEDs play an
+effect when the printer starts, when you press a button, and whenever you test
+one from the web interface. The strip is optional.
 
-## Features
+## Setting up the strip
 
-- **Optional compilation**: Wrapped in `#ifdef ENABLE_LEDS` - zero impact when
-  disabled
-- **Non-blocking effects**: All effects integrate seamlessly with the main loop
-- **Runtime configurable**: All LED settings can be changed via web interface
-  without restart
-- **Dynamic memory allocation**: Only allocates LED buffer when enabled, sized
-  for actual LED count
-- **Web interface integration**: Full LED settings panel with validation and Effect Playground
-- **6 built-in effects**: Complete set of visual effects for various use cases
-- **Cycle-based control**: All effects operate on cycle counting (1 cycle = one complete pattern)
-- **Effect Playground**: Interactive testing interface with real-time parameter adjustment
-- **Boot effect**: Automatic LED effect on system startup
+- **Pin**: Settings → Device. Only pins that are safe on your board are offered.
+- **Count** (1-300) and **brightness**: Settings → LEDs.
 
-## Configuration
+The pin, count and brightness are saved and survive a restart.
 
-- Enable at build time (`ENABLE_LEDS`).
-- Try effects at runtime via Settings → LEDs; pin, count and brightness are stored, per-effect values are not.
+## Effects
 
-Per-effect LED settings (fade speed, twinkle density, chase speed and so on)
-are compile-time defaults from `src/core/led_config.h`. They are **not saved**:
-they reset to the defaults on every boot. Only the LED pin, count and brightness are stored in NVS.
-The Settings → LEDs page can try an effect live, but changes to its per-effect
-values last until the next restart.
+| Effect | What it does |
+| --- | --- |
+| `chase_single` | One dot runs along the strip (also the start-up effect) |
+| `chase_multi` | Three coloured dots chase each other |
+| `rainbow` | A rainbow wave moves along the strip |
+| `pulse` | The whole strip fades in and out |
+| `matrix` | Drops fall along the strip with fading trails |
+| `twinkle` | Random stars light up and fade |
+| `knight_rider` | A glowing block scans back and forth |
 
-## Usage
+Effects run in **cycles**: one cycle is one complete pattern (one pass of a
+chase, one wave of the rainbow, one pulse). The strip turns off when the cycles
+are done.
 
-Firmware (non‑blocking):
+## Trying effects: the Effect Playground
 
-```cpp
-#ifdef ENABLE_LEDS
-ledEffects.begin();      // in setup()
-ledEffects.update();     // in loop()
-ledEffects.startEffectCycles("rainbow", 1);
-#endif
-```
+Settings → LEDs has a playground. Choose an effect, then set:
 
-HTTP API (UI uses these):
+- **Speed** (1-100) and **intensity** (1-100)
+- **Cycles** (1-10)
+- **Colour**, or three colours for `chase_multi`
 
-- `POST /api/leds/test` with JSON `{ "effect": "rainbow", "speed": 50, ... }`
+Select **Test Effect** to run it, or **Turn Off LEDs** to stop. Playground
+values are not saved: each effect's fine settings go back to their defaults
+when the printer restarts.
+
+## Effects on buttons
+
+Settings → Buttons lets you give each button's short press and long press an
+LED effect, or "No Effect". A press plays one cycle of it.
+
+## From other tools
+
+The web interface uses two endpoints, which you can call too (send the
+`X-Scribe-Request: 1` header and address the printer by its IP or `.local`
+name):
+
+- `POST /api/leds/test` with JSON such as `{"effect": "rainbow", "speed": 50, "cycles": 2}`
 - `POST /api/leds/off`
 
-**Note**: LED configuration changes via the web interface automatically:
+## Power
 
-1. Validate the new settings
-2. Apply them to the running LED system (not saved; they reset on restart)
-
-### Example: Updating LED Settings at Runtime
-
-```cpp
-#ifdef ENABLE_LEDS
-// Method 1: Via web interface (recommended)
-// Navigate to /settings.html -> LED Settings section
-// Changes are automatically validated and applied
-
-// Method 2: Programmatically (for custom implementations)
-bool success = updateLedConfiguration(
-    4,    // GPIO pin 4
-    50,   // 50 LEDs
-    128,  // 50% brightness
-    60,   // 60Hz refresh rate
-    5,    // Fade speed
-    10,   // Twinkle density
-    3,    // Chase speed
-    7     // Matrix drops
-);
-
-if (success) {
-    LOG_NOTICE("APP", "LED configuration updated successfully");
-    // LED system automatically reinitialized with new settings
-} else {
-    LOG_ERROR("APP", "Failed to update LED configuration");
-}
-#endif
-```
-
-## Built‑in Effects
-
-rainbow, pulse, matrix, twinkle, chase_single, chase_multi
-
-### Effect Parameters
-
-Each effect supports the following unified parameters:
-
-- **cycles**: Number of complete patterns to execute (1-10 in playground, unlimited via API)
-- **speed**: Animation speed (1-100, higher = faster)
-- **intensity**: Effect-specific intensity parameter (1-100)
-- **colors**: Array of colors (single color for most effects, 3 colors for chase_multi)
-
-Additional effect-specific parameters:
-
-- **Twinkle**: fadeSpeed, starCount
-- **Matrix**: trailLength, colorSpacing, drops
-- **Rainbow**: waveLength
-
-## Integration
-
-The LED system is integrated into the main application:
-
-- **Initialization**: Called in `setup()` after hardware buttons initialization
-- **Updates**: Called in `loop()` after hardware button checks
-- **Logging**: Uses the existing logging system for status messages
-- **Conditional compilation**: Zero code size impact when disabled
-
-## Notes
-
-- Non‑blocking update loop; cycle‑based completion and graceful fade for rainbow.
-- GPIO safety validated; memory allocated dynamically to match LED count.
-
-## Files
-
-- `src/leds/LedEffects.h`: Class declarations and API with runtime configuration
-  support
-- `src/leds/LedEffects.cpp`: Effect implementations with dynamic memory
-  allocation
-- `src/core/config.h`: LED default configuration constants with `DEFAULT_`
-  prefixes
-- `src/core/config_loader.h`: Runtime configuration structure and LED config
-  functions
-- `src/core/config_loader.cpp`: LED configuration loading, saving, and
-  validation
-- `src/main.cpp`: Integration points for initialization, updates, and boot
-  effect
-- `data/html/settings.html`: Web interface LED Settings section
-- `src/js/settings.js`: JavaScript for LED settings form handling
-- `src/web/api_handlers.cpp`: LED configuration validation and system
-  reinitialization
-- `platformio.ini`: FastLED library dependency
-
-## Web Interface
-
-The LED Settings section in the web interface (`/settings.html`) provides:
-
-- **GPIO Pin Selection**: Dropdown of the pins the current board allows
-- **LED Count**: Number of LEDs in the strip (1-300)
-- **Brightness Control**: LED brightness from 0-255
-- **Refresh Rate**: Update frequency in Hz (10-120)
-- **Effect Parameters**: Fine-tuning for all built-in effects
-- **Real-time Validation**: Input validation with helpful error messages
-- **Live Updates**: Changes apply immediately without restart
-
-### Effect Playground
-
-The **Effect Playground** provides an interactive interface for testing LED effects with real-time parameter adjustment:
-
-#### Control Parameters
-
-- **Effect Selection**: Choose from 6 built-in effects (chase_single, rainbow, twinkle, chase_multi, pulse, matrix)
-- **Speed (1-100)**: Effect animation speed
-- **Intensity (1-100)**: Effect brightness/density parameter
-- **Number of Cycles (1-10)**: How many complete patterns to run during testing
-
-#### Color Controls
-
-- **Primary Color**: Color picker for single-color effects
-- **Multi-color Support**: Additional color pickers for chase_multi effect (supports 3 colors)
-
-#### Effect-Specific Parameters
-
-Each effect exposes custom parameters via additional sliders:
-
-- **Twinkle**: Fade Speed, Number of Stars
-- **Matrix**: Trail Length, Color Spacing, Number of Drops
-- **Rainbow**: Wave Length (affects pattern density)
-
-#### Testing Features
-
-- **🎨 Test Effect**: Runs the selected effect with current parameters
-- **💡 Turn Off LEDs**: Immediately stops all effects and turns off LEDs
-- **Dynamic Feedback**: Toast notifications show test status (e.g., "Testing chase_single effect for 3 cycles")
-- **Live Updates**: Parameter changes are reflected immediately when testing
-
-#### Cycle-Based Operation
-
-All effects in the playground operate on a **cycle-based system**:
-
-- **1 cycle** = One complete pattern execution
-- **Chase effects**: 1 cycle = one complete traversal from start to end
-- **Rainbow effects**: 1 cycle = one complete wave across the strip
-- **Pulse effects**: 1 cycle = one complete brightness pulse
-- **Matrix effects**: 1 cycle = one set of drops falling and completing
-- **Twinkle effects**: 1 cycle = one complete twinkle sequence
-
-This provides predictable, consistent behavior where users can test exactly the number of complete patterns they want to see.
-
-## Notes
-
-- **Default state**: LEDs disabled (ENABLE_LEDS commented out)
-- **Hardware**: Optimized for WS2812B strips with GRB color order
-- **Safety**: Power limited to 1A at 5V to prevent hardware damage
-- **Performance**: Configurable refresh rate with dynamic update intervals
-- **Compatibility**: Works alongside existing status LED system without conflicts
-- **Memory**: Dynamic allocation based on actual LED count (more efficient)
-- **Configuration**: All settings runtime-configurable via web interface
-- **Boot Effect**: Automatic 5-second rainbow effect on successful initialization
-- **Cycle-based Operation**: All effects use unified cycle counting for predictable behavior
-- **Effect Playground**: Interactive testing interface with real-time parameter adjustment
-- **API Consistency**: Both time-based and cycle-based APIs supported for backward compatibility
+Each LED draws up to 60 mA at full white. A long strip at high brightness needs
+its own 5 V supply rather than the printer's.
