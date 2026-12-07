@@ -1,12 +1,4 @@
-/**
- * @file api_led_handlers.h
- * @brief LED API endpoint handlers for FastLED effects
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef API_LED_HANDLERS_H
 #define API_LED_HANDLERS_H
 
@@ -15,25 +7,11 @@
 
 #ifdef ENABLE_LEDS
 
-/**
- * @brief Handle LED effect trigger requests
- * @param request The HTTP request containing effect parameters
- *
- * Endpoint: POST /api/leds/test
- * Body JSON: { effect, speed, intensity, cycles, colors }
- * Example: { "effect": "chase_single", "speed": 50, "intensity": 50, "cycles": 3, "colors": ["#0062ff"] }
- *
- * Supported effects: chase_single, chase_multi, rainbow, twinkle, pulse, matrix
- * Supported colors: red, green, blue, yellow, purple, cyan, white, orange, pink, black
- */
+// POST /api/leds/test {effect, speed 1-100, intensity 1-100, cycles (0 =
+// continuous), colors ["#rrggbb", ...]}: runs an effect without saving it
 void handleLedEffect(AsyncWebServerRequest *request);
 
-/**
- * @brief Handle LED off request (stops all effects)
- * @param request The HTTP request
- *
- * Endpoint: POST /api/leds/off
- */
+// POST /api/leds/off: stops the running effect
 void handleLedOff(AsyncWebServerRequest *request);
 
 #endif // ENABLE_LEDS

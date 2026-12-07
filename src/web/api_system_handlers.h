@@ -1,62 +1,27 @@
-/**
- * @file api_system_handlers.h
- * @brief System and diagnostics API endpoint handlers
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef API_SYSTEM_HANDLERS_H
 #define API_SYSTEM_HANDLERS_H
 
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
 
-/**
- * @brief Handle system diagnostics request
- * @param request The HTTP request
- *
- * Endpoint: GET /api/diagnostics
- * Returns comprehensive system diagnostics including device info,
- * hardware status, memory usage, network status, and feature configuration.
- */
+// GET /api/diagnostics: firmware version, chip, reset reason, temperature,
+// uptime, heap (free, largest block), flash and filesystem use
 void handleDiagnostics(AsyncWebServerRequest *request);
 
-/**
- * @brief Handle routes listing request
- * @param request The HTTP request
- *
- * Endpoint: GET /api/routes
- * Returns all registered web pages and API endpoints with descriptions.
- */
-void handleRoutes(AsyncWebServerRequest *request);
-
-/**
- * @brief Handle MQTT message sending request
- * @param request The HTTP request containing MQTT topic and message
- *
- * Endpoint: POST /api/print-mqtt
- * Body: JSON with "topic" and "message" fields
- *
- * Validates MQTT connectivity, topic format, and message content
- * before publishing to the MQTT broker
- */
+// POST /api/print-mqtt {topic, header, body}: publish to another printer
+// (body may be empty, e.g. for POKE)
 void handlePrintMQTT(AsyncWebServerRequest *request);
 
-/**
- * @brief Handle WiFi network scanning request
- * @details Scans for available WiFi networks and returns them with signal strength
- *
- * Endpoint: GET /api/scan-wifi
- */
+// GET /api/wifi-scan (throttled by handleWiFiScanThrottled): blocks ~2 s
 void handleWiFiScan(AsyncWebServerRequest *request);
+
+// POST /api/test-wifi {ssid, password}, AP setup mode: tries to join, then
+// leaves; blocks up to 6.5 s
 void handleTestWiFi(AsyncWebServerRequest *request);
 
-/**
- * @brief Print the fallback AP name and password on the local printer
- * @note The AP password is never returned by any API; the device prints it itself
- */
+// POST /api/print-ap-details: prints the fallback AP name and password.
+// The AP password is never returned by any API; the device prints it instead.
 void handlePrintAPDetails(AsyncWebServerRequest *request);
 
 #endif // API_SYSTEM_HANDLERS_H

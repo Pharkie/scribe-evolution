@@ -1,12 +1,4 @@
-/**
- * @file api_memo_handlers.cpp
- * @brief Implementation of memo API endpoint handlers
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_memo_handlers.h"
 #include <content/memo_handler.h>
 #include <content/content_handlers.h>
@@ -28,8 +20,6 @@ extern Message currentMessage;
 
 void handleMemoGet(AsyncWebServerRequest *request)
 {
-    LOG_VERBOSE("WEB", "Memo GET requested from %s", request->client()->remoteIP().toString().c_str());
-
     // Get memo ID from path parameter
     String idParam = request->pathArg(0);
     int memoId = idParam.toInt();
@@ -63,6 +53,4 @@ void handleMemoGet(AsyncWebServerRequest *request)
     String response;
     serializeJson(doc, response);
     request->send(200, "application/json", response);
-
-    LOG_VERBOSE("WEB", "Memo %d retrieved: %s", memoId, expandedContent.c_str());
 }

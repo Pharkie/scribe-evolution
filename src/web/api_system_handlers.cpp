@@ -1,39 +1,24 @@
-/**
- * @file api_system_handlers.cpp
- * @brief System and diagnostics API endpoint handlers
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_system_handlers.h"
-#include "api_handlers.h" // For shared utilities
+#include "api_handlers.h"
 #include "validation.h"
-#include "web_server.h" // For addRegisteredRoutesToJson
+#include "web_server.h"
 #include <config/config.h>
 #include <core/config_loader.h>
 #include <core/config_utils.h>
 #include <core/logging.h>
 #include <core/network.h>
 #include <core/mqtt_handler.h>
+#include <core/printer_discovery.h>
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <WiFi.h>
 #include <esp_task_wdt.h>
+#include <esp_ota_ops.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
-#include <WiFi.h>
-#include <esp_ota_ops.h>
 #include <core/shared_types.h>
 #include <utils/time_utils.h>
-#include <esp_task_wdt.h>
-
-// External references
-
-// ========================================
-// SYSTEM API HANDLERS
-// ========================================
 
 void handleDiagnostics(AsyncWebServerRequest *request)
 {
@@ -43,14 +28,12 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     totalBytes = LittleFS.totalBytes();
     usedBytes = LittleFS.usedBytes();
 
-    const RuntimeConfig &runtimeConfig = getRuntimeConfig();
-
     JsonDocument doc;
 
-    // === MICROCONTROLLER SECTION ===
     JsonObject microcontroller = doc["microcontroller"].to<JsonObject>();
 
     // Hardware information
+    doc["firmwareVersion"] = getFirmwareVersion();
     microcontroller["chipModel"] = ESP.getChipModel();
     microcontroller["chipRevision"] = ESP.getChipRevision();
     microcontroller["cpuFrequencyMhz"] = ESP.getCpuFreqMHz();
@@ -97,21 +80,16 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     }
     microcontroller["resetReason"] = resetReasonStr;
 
-    // Temperature (ESP32-C3 internal sensor)
+    // Internal temperature sensor; null when the reading is implausible
     float temp = temperatureRead();
-    LOG_VERBOSE("WEB", "Raw temperature reading: %.2f°C, isnan: %s, isfinite: %s",
-                temp, isnan(temp) ? "true" : "false", isfinite(temp) ? "true" : "false");
-
-    if (isfinite(temp) && temp > -100 && temp < 200) // Very lenient range for debugging
+    if (isfinite(temp) && temp > -100 && temp < 200)
     {
         microcontroller["temperature"] = temp;
-        LOG_VERBOSE("WEB", "Temperature added to JSON: %.2f°C", temp);
     }
     else
     {
-        microcontroller["temperature"] = nullptr; // Explicitly set to null for JSON
-        LOG_WARNING("WEB", "Invalid temperature reading filtered out: %.2f°C (isnan: %s, isfinite: %s)",
-                    temp, isnan(temp) ? "true" : "false", isfinite(temp) ? "true" : "false");
+        microcontroller["temperature"] = nullptr;
+        LOG_WARNING("WEB", "Temperature sensor read %.1f C, reported as null", temp);
     }
 
     // System status
@@ -142,7 +120,6 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     // Flash storage breakdown
     JsonObject flash = microcontroller["flash"].to<JsonObject>();
 
-    // Total flash chip size (4MB on ESP32-C3)
     uint32_t totalFlashSize = ESP.getFlashChipSize();
     flash["totalChipSize"] = totalFlashSize;
 
@@ -177,40 +154,10 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     filesystem["total"] = totalBytes;
     filesystem["percentOfTotalFlash"] = (totalBytes * 100) / totalFlashSize;
 
-    // === LOGGING CONFIGURATION ===
-    JsonObject logging = doc["logging"].to<JsonObject>();
-    logging["level"] = APP_LOG_LEVEL;
-    logging["levelName"] = getLogLevelString(APP_LOG_LEVEL);
-    logging["serialEnabled"] = enableSerialLogging;
-    logging["fileEnabled"] = enableFileLogging;
-    logging["betterstackEnabled"] = enableBetterStackLogging;
-
-    // Pages and endpoints moved to separate /api/routes endpoint
-
     // Serialize and send
     String response;
     serializeJson(doc, response);
     request->send(200, "application/json", response);
-}
-
-void handleRoutes(AsyncWebServerRequest *request)
-{
-    LOG_VERBOSE("WEB", "handleRoutes() called - listing pages and API endpoints");
-
-    // Use heap allocation for large JSON documents to prevent stack overflow
-    std::unique_ptr<JsonDocument> doc(new JsonDocument());
-    JsonObject routes = doc->to<JsonObject>();
-
-    // === PAGES AND ENDPOINTS ===
-    addRegisteredRoutesToJson(routes);
-
-    // Serialize and send
-    String response;
-    serializeJson(*doc, response);
-    
-    request->send(200, "application/json", response);
-    
-    LOG_VERBOSE("WEB", "Routes data sent (%zu bytes)", response.length());
 }
 
 void handlePrintMQTT(AsyncWebServerRequest *request)
@@ -288,7 +235,7 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
     bool success = publishMQTTMessage(topic, header, bodyContent);
     
     if (success) {
-        LOG_VERBOSE("WEB", "MQTT message sent via centralized function to topic: %s", topic.c_str());
+        LOG_NOTICE("WEB", "MQTT message sent to %s", topic.c_str());
         request->send(200);
     } else {
         LOG_ERROR("WEB", "Failed to send MQTT message to topic: %s", topic.c_str());
@@ -298,9 +245,6 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
 
 void handleWiFiScan(AsyncWebServerRequest *request)
 {
-    LOG_VERBOSE("WEB", "WiFi scan requested");
-
-
     // Only allow GET method
     if (request->method() != HTTP_GET)
     {
@@ -314,9 +258,7 @@ void handleWiFiScan(AsyncWebServerRequest *request)
     // Tuned synchronous scan to reduce disruption in AP-STA mode:
     // - passive=true (less active probing)
     // - max_ms_per_chan=120 to keep scan quick across channels
-    LOG_VERBOSE("WEB", "Starting WiFi scan (passive, 120ms/channel)");
     int networkCount = WiFi.scanNetworks(false, false, true, 120);
-    LOG_VERBOSE("WEB", "WiFi scan completed, found %d networks", networkCount);
     
     // Feed watchdog after scan completes
     esp_task_wdt_reset();
@@ -410,24 +352,17 @@ void handleWiFiScan(AsyncWebServerRequest *request)
     String response;
     serializeJson(doc, response);
 
-    LOG_VERBOSE("WEB", "WiFi scan response sent - found %d networks", networkCount);
     request->send(200, "application/json", response);
 
     // Clean up scan results to free memory
     WiFi.scanDelete();
 }
 
-// ========================================
-// WiFi Test Endpoint (blocking, AP mode provisioning)
-// ========================================
-
 static SemaphoreHandle_t wifiTestMutex = nullptr;
 static volatile int lastStaDisconnectReason = 0; // from WiFi event, if available
 
 void handleTestWiFi(AsyncWebServerRequest *request)
 {
-    LOG_VERBOSE("WEB", "WiFi test requested");
-
     if (request->method() != HTTP_POST)
     {
         sendErrorResponse(request, 405, "Method not allowed");
@@ -534,13 +469,9 @@ void handleTestWiFi(AsyncWebServerRequest *request)
 
     if (connected)
     {
-        JsonDocument resp;
-        resp["success"] = true;
-        resp["rssi"] = rssi;
-        String out;
-        serializeJson(resp, out);
+        LOG_NOTICE("WEB", "WiFi test: joined '%s' at %d dBm", ssid.c_str(), rssi);
         releaseMutex();
-        request->send(200, "application/json", out);
+        request->send(200);
         return;
     }
 
@@ -568,6 +499,8 @@ void handleTestWiFi(AsyncWebServerRequest *request)
         }
     }
 
+    LOG_WARNING("WEB", "WiFi test: '%s' failed: %s (reason %d)", ssid.c_str(), message,
+                (int)lastStaDisconnectReason);
     releaseMutex();
     sendErrorResponse(request, statusCode, message);
 }

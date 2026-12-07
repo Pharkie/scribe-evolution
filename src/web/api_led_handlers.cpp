@@ -1,12 +1,4 @@
-/**
- * @file api_led_handlers.cpp
- * @brief LED API endpoint handlers for FastLED effects
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_led_handlers.h"
 
 #if ENABLE_LEDS
@@ -22,10 +14,6 @@
 #include <FastLED.h>
 
 // External LED effects instance
-
-// ========================================
-// LED API HANDLERS
-// ========================================
 
 void handleLedEffect(AsyncWebServerRequest *request)
 {
@@ -50,7 +38,7 @@ void handleLedEffect(AsyncWebServerRequest *request)
 
     if (error)
     {
-        LOG_ERROR("API", "Failed to parse LED effect JSON: %s", error.c_str());
+        LOG_ERROR("LEDS", "Failed to parse LED effect JSON: %s", error.c_str());
         sendErrorResponse(request, 400, "Invalid JSON in request body");
         return;
     }
@@ -62,9 +50,6 @@ void handleLedEffect(AsyncWebServerRequest *request)
         sendErrorResponse(request, 400, "No effect name provided in JSON");
         return;
     }
-
-    LOG_VERBOSE("LEDS", "LED effect request: %s", effectName.c_str());
-    LOG_VERBOSE("LEDS", "Full request body: %s", body.c_str());
 
     // Parse required parameters
     int cycles = DEFAULT_LED_EFFECT_CYCLES; // Default cycles from led_config.h
@@ -146,7 +131,6 @@ void handleLedEffect(AsyncWebServerRequest *request)
 
     // Parse colors into CRGB values (effect-specific rules, defaults when needed)
     CRGB c1 = CRGB::Blue, c2 = CRGB::Black, c3 = CRGB::Black;
-    bool colorsAdjusted = false;
 
     auto setDefaultColorsForEffect = [&](const String &name)
     {
@@ -180,7 +164,6 @@ void handleLedEffect(AsyncWebServerRequest *request)
     if (effectName.equalsIgnoreCase("rainbow"))
     {
         // Rainbow ignores colors; use internal color generation
-        LOG_VERBOSE("LEDS", "Rainbow effect: ignoring explicit colors");
     }
     else if (effectName.equalsIgnoreCase("chase_multi"))
     {
@@ -205,15 +188,11 @@ void handleLedEffect(AsyncWebServerRequest *request)
                     c2 = d2;
                 if (n < 3)
                     c3 = d3;
-                colorsAdjusted = true;
             }
-            if (n > 3)
-                colorsAdjusted = true; // extras ignored
         }
         else
         {
             setDefaultColorsForEffect(effectName);
-            colorsAdjusted = true;
         }
     }
     else
@@ -224,20 +203,16 @@ void handleLedEffect(AsyncWebServerRequest *request)
             JsonArray colorsArray = doc["colors"].as<JsonArray>();
             if (colorsArray.size() >= 1)
             {
-                c1 = parseHexColor(colorsArray[0].as<String>());
-                if (colorsArray.size() > 1)
-                    colorsAdjusted = true; // extras ignored
+                c1 = parseHexColor(colorsArray[0].as<String>()); // extras ignored
             }
             else
             {
                 setDefaultColorsForEffect(effectName);
-                colorsAdjusted = true;
             }
         }
         else
         {
             setDefaultColorsForEffect(effectName);
-            colorsAdjusted = true;
         }
     }
 
@@ -422,53 +397,12 @@ void handleLedEffect(AsyncWebServerRequest *request)
     }
 #endif
 
-    LOG_VERBOSE("LEDS", "Applied settings for LED effect: %s", effectName.c_str());
-    int colorsCount = 0;
-    if (hasColors)
-    {
-        JsonArray ca = doc["colors"].as<JsonArray>();
-        colorsCount = ca.size();
-    }
-    LOG_VERBOSE("LEDS", "Parsed %d colors from settings", colorsCount);
-
-    // Unified cycle-based system: all effects run for cycles (0 = continuous)
-    bool success;
-    if (cycles > 0)
-    {
-        // Run effect for specific number of cycles
-        success = ledEffects().startEffectCycles(effectName, cycles, c1, c2, c3);
-        LOG_VERBOSE("LEDS", "Started LED effect: %s for %d cycles", effectName.c_str(), cycles);
-    }
-    else
-    {
-        // Run effect continuously (cycles=0 means indefinite)
-        success = ledEffects().startEffectCycles(effectName, 0, c1, c2, c3);
-        LOG_VERBOSE("LEDS", "Started LED effect: %s continuously", effectName.c_str());
-    }
+    // All effects run for a number of cycles; 0 = continuously
+    bool success = ledEffects().startEffectCycles(effectName, cycles > 0 ? cycles : 0, c1, c2, c3);
 
     if (success)
     {
-        JsonDocument response;
-        response["message"] = "LED effect started";
-        response["effect"] = effectName;
-        response["cycles"] = cycles;
-
-        if (colorsAdjusted)
-        {
-            response["note"] = "Colors adjusted for effect; defaults applied where necessary";
-        }
-
-        // Include the resolved colors used
-        JsonArray used = response["colorsUsed"].to<JsonArray>();
-        used.add(String("#") + String(c1.r, HEX) + String(c1.g, HEX) + String(c1.b, HEX));
-        used.add(String("#") + String(c2.r, HEX) + String(c2.g, HEX) + String(c2.b, HEX));
-        used.add(String("#") + String(c3.r, HEX) + String(c3.g, HEX) + String(c3.b, HEX));
-
-        // Response includes only new-format fields; no legacy echo
-
-        String responseStr;
-        serializeJson(response, responseStr);
-        request->send(200, "application/json", responseStr);
+        request->send(200);
     }
     else
     {
@@ -486,20 +420,11 @@ void handleLedOff(AsyncWebServerRequest *request)
         return;
     }
 
-    LOG_VERBOSE("LEDS", "LED off request");
-
     // Stop current effect and turn off LEDs
     ledEffects().stopEffect();
 
     LOG_NOTICE("LEDS", "LEDs turned off");
-
-    JsonDocument response;
-    response["success"] = true;
-    response["message"] = "LEDs turned off";
-
-    String responseStr;
-    serializeJson(response, responseStr);
-    request->send(200, "application/json", responseStr);
+    request->send(200);
 }
 
 #endif // ENABLE_LEDS

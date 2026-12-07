@@ -1,12 +1,4 @@
-/**
- * @file validation.cpp
- * @brief Implementation of input validation utilities for web server
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "validation.h"
 #include <config/config.h>
 #include <core/logging.h>
@@ -28,10 +20,6 @@ static uint32_t currentRateLimitClient = 0;
 
 // Local storage for max message chars
 static int localMaxMessageChars = maxCharacters;
-
-// ========================================
-// RATE LIMITING
-// ========================================
 
 // Static variable to store the last rate limit reason
 static String lastRateLimitReason = "";
@@ -116,10 +104,6 @@ String getRateLimitReason()
     return lastRateLimitReason;
 }
 
-// ========================================
-// VALIDATION FUNCTIONS
-// ========================================
-
 ValidationResult validateMessage(const String &message, int maxLength)
 {
     if (maxLength == -1)
@@ -144,7 +128,7 @@ ValidationResult validateMessage(const String &message, int maxLength)
     {
         if (message.charAt(i) == '\0')
         {
-            LOG_WARNING("WEB", "Found null byte at position %d in message content", i);
+            LOG_WARNING("WEB", "Found null byte at position %u in message content", i);
             return ValidationResult(false, "Message contains null bytes which are not allowed");
         }
     }
@@ -186,23 +170,6 @@ ValidationResult validateMessage(const String &message, int maxLength)
         {
             return ValidationResult(false, "Message contains potentially malicious content");
         }
-    }
-
-    return ValidationResult(true);
-}
-
-ValidationResult validateMemo(const String &memo, int maxLength)
-{
-    if (maxLength == -1)
-    {
-        maxLength = MEMO_MAX_LENGTH; // Use memo specific max length
-    }
-
-    // Unlike validateMessage(), memos CAN be empty
-    // Only check length if memo is not empty
-    if (memo.length() > 0 && memo.length() > maxLength)
-    {
-        return ValidationResult(false, "Memo too long (max " + String(maxLength) + " characters)");
     }
 
     return ValidationResult(true);
@@ -283,78 +250,6 @@ ValidationResult validateMQTTTopic(const String &topic)
     }
 
     return ValidationResult(true);
-}
-
-ValidationResult validateParameter(const String &param, const String &paramName, int maxLength, bool allowEmpty)
-{
-    if (!allowEmpty && param.length() == 0)
-    {
-        return ValidationResult(false, "Parameter '" + paramName + "' cannot be empty");
-    }
-
-    if (param.length() > maxLength)
-    {
-        return ValidationResult(false, "Parameter '" + paramName + "' too long (max " + String(maxLength) + " characters)");
-    }
-
-    // Check for path traversal attempts
-    if (param.indexOf("..") != -1 || param.indexOf("./") != -1 || 
-        param.indexOf("\\") != -1 || param.indexOf("//") != -1)
-    {
-        return ValidationResult(false, "Parameter '" + paramName + "' contains invalid path characters");
-    }
-
-    return ValidationResult(true);
-}
-
-ValidationResult validateRemoteParameter(AsyncWebServerRequest *request)
-{
-    if (request->hasParam("remote"))
-    {
-        String remote = request->getParam("remote")->value();
-        ValidationResult paramValidation = validateParameter(remote, "remote", maxRemoteParameterLength, false);
-        if (!paramValidation.isValid)
-        {
-            return paramValidation;
-        }
-    }
-    return ValidationResult(true);
-}
-
-// ========================================
-// UTILITY FUNCTIONS
-// ========================================
-
-String urlDecode(String str)
-{
-    String decoded = "";
-    char temp[] = "00";
-    unsigned int len = str.length();
-
-    for (unsigned int i = 0; i < len; i++)
-    {
-        char decodedChar;
-        if (str[i] == '%')
-        {
-            if (i + 2 < len)
-            {
-                temp[0] = str[i + 1];
-                temp[1] = str[i + 2];
-                decodedChar = (char)strtol(temp, NULL, 16);
-                decoded += decodedChar;
-                i += 2;
-            }
-            else
-            {
-                decoded += str[i]; // Invalid encoding, keep as-is
-            }
-        }
-        else
-        {
-            decoded += str[i];
-        }
-    }
-    return decoded;
 }
 
 void sendValidationError(AsyncWebServerRequest *request, const ValidationResult &result, int statusCode)

@@ -1,18 +1,14 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #pragma once
 
 #include <ArduinoJson.h>
 #include "config/config.h"
 #include "core/config_loader.h"
 
-/**
- * @file config_field_registry.h
- * @brief Data-driven configuration field definitions and validation
- * 
- * This system provides a single source of truth for all configuration fields,
- * their validation rules, and automatic mapping to RuntimeConfig struct fields.
- * 
- * Adding a new config field requires only one entry in CONFIG_FIELDS array.
- */
+// Every field POST /api/config and /api/setup accept: its JSON path, its
+// validation rule and where it lives in RuntimeConfig. A new setting also
+// needs an NVS key, a loader line and a GET /api/config line: see
+// src/core/CLAUDE.md.
 
 enum class ValidationType {
     STRING,              // Any string value (including empty)

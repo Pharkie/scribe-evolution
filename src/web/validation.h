@@ -1,12 +1,4 @@
-/**
- * @file validation.h
- * @brief Input validation utilities for web server
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef VALIDATION_H
 #define VALIDATION_H
 
@@ -23,10 +15,6 @@ struct ValidationResult
 
     ValidationResult(bool valid, const String &error = "") : isValid(valid), errorMessage(error) {}
 };
-
-// ========================================
-// RATE LIMITING
-// ========================================
 
 /**
  * @brief Check if request should be rate limited
@@ -46,10 +34,6 @@ void setRateLimitClient(const IPAddress &clientIP);
  */
 String getRateLimitReason();
 
-// ========================================
-// VALIDATION FUNCTIONS
-// ========================================
-
 /**
  * @brief Validate message content for printing
  * @param message The message to validate
@@ -57,14 +41,6 @@ String getRateLimitReason();
  * @return ValidationResult with validation status and error message
  */
 ValidationResult validateMessage(const String &message, int maxLength = -1);
-
-/**
- * @brief Validate memo content (allows empty memos)
- * @param memo The memo content to validate
- * @param maxLength Maximum allowed length (-1 for default)
- * @return ValidationResult with validation status and error message
- */
-ValidationResult validateMemo(const String &memo, int maxLength = -1);
 
 /**
  * @brief Validate JSON payload
@@ -76,45 +52,16 @@ ValidationResult validateMemo(const String &memo, int maxLength = -1);
 ValidationResult validateJSON(const String &jsonString, const char *requiredFields[], int fieldCount);
 
 /**
- * @brief Validate MQTT topic format
- * @param topic The topic to validate
- * @return ValidationResult with validation status and error message
- */
-/**
  * @brief Check an API key: printable ASCII with no spaces (0x21-0x7E).
  * Keys go into HTTP headers or a URL, so CR, LF and spaces are refused.
  */
 bool isValidApiKey(const String &key);
 
+/**
+ * @brief Validate a publish topic: 1..maxMqttTopicLength printable
+ * characters, no wildcards (+, #)
+ */
 ValidationResult validateMQTTTopic(const String &topic);
-
-/**
- * @brief Validate HTTP parameter
- * @param param The parameter value to validate
- * @param paramName The parameter name for error messages
- * @param maxLength Maximum allowed length
- * @param allowEmpty Whether empty values are allowed
- * @return ValidationResult with validation status and error message
- */
-ValidationResult validateParameter(const String &param, const String &paramName, int maxLength = 1000, bool allowEmpty = false);
-
-/**
- * @brief Validate optional remote parameter (for MQTT sending)
- * @param request The async web server request
- * @return ValidationResult with validation status and error message
- */
-ValidationResult validateRemoteParameter(AsyncWebServerRequest* request);
-
-// ========================================
-// UTILITY FUNCTIONS
-// ========================================
-
-/**
- * @brief URL decode a string (handle %XX encoding)
- * @param str String to decode
- * @return Decoded string
- */
-String urlDecode(String str);
 
 /**
  * @brief Send validation error response for async requests

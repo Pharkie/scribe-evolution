@@ -1,11 +1,8 @@
-/**
- * @file request_guard.h
- * @brief Same-origin request guard for the Scribe Evolution web server
- *
- * Access model: no login. Anyone on the home network may use the device.
- * The guard stops a web page on another site, or a DNS-rebinding page, from
- * driving the device through the owner's browser. See src/web/CLAUDE.md.
- */
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
+//
+// Access model: no login. Anyone on the home network may use the device.
+// The guard stops a web page on another site, or a DNS-rebinding page, from
+// driving the device through the owner's browser. See src/web/CLAUDE.md.
 
 #ifndef REQUEST_GUARD_H
 #define REQUEST_GUARD_H

@@ -1,14 +1,7 @@
-/**
- * @file api_config_handlers.cpp
- * @brief Configuration API endpoint handlers
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_config_handlers.h"
-#include "api_handlers.h" // For shared utilities
+#include "api_handlers.h"
+#include "config_field_registry.h"
 #include "validation.h"
 #include <config/config.h>
 #include <core/nvs_keys.h>
@@ -20,8 +13,6 @@
 #include <utils/time_utils.h>
 #include <core/network.h>
 #include <core/mqtt_handler.h>
-
-
 #include <content/unbidden_ink.h>
 #include <hardware/hardware_buttons.h>
 #if ENABLE_LEDS
@@ -34,29 +25,10 @@
 #include <utils/api_client.h>
 #include <config/system_constants.h>
 
-#if ENABLE_LEDS
-#include <leds/LedEffects.h>
-// Note: ledEffects() is a singleton accessor function, not an extern object
-#endif
-
-// ========================================
-// CONFIGURATION API HANDLERS
-// ========================================
-
 void handleConfigGet(AsyncWebServerRequest *request)
 {
-    if (isAPMode())
-    {
-        // DEBUG: handleConfigGet() called
-    }
-
-    // Check rate limiting
     if (isRateLimited())
     {
-        if (isAPMode())
-        {
-            // DEBUG: handleConfigGet - rate limited
-        }
         JsonDocument errorResponse;
         errorResponse["error"] = getRateLimitReason();
 
@@ -64,11 +36,6 @@ void handleConfigGet(AsyncWebServerRequest *request)
         serializeJson(errorResponse, errorString);
         request->send(429, "application/json", errorString);
         return;
-    }
-
-    if (isAPMode())
-    {
-        // DEBUG: handleConfigGet - getting runtime config
     }
 
     // Get current runtime configuration (from NVS or defaults)
@@ -360,7 +327,7 @@ void handleConfigGet(AsyncWebServerRequest *request)
     // Check if JSON document has overflowed before serialization
     if (configDoc.overflowed())
     {
-        LOG_ERROR("CONFIG", "JSON document overflow detected!");
+        LOG_ERROR("WEB", "Config JSON document overflowed");
         sendErrorResponse(request, 500, "Configuration too large for buffer");
         return;
     }
@@ -384,8 +351,6 @@ void handleConfigGet(AsyncWebServerRequest *request)
 
     request->send(200, "application/json", configString);
 }
-
-#include "config_field_registry.h"
 
 // Secret fields: GET never returns them, and POST treats an empty value as
 // "keep the stored one", so removing it before validation leaves NVS alone
@@ -493,8 +458,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
     DeserializationError error = deserializeJson(doc, body);
     if (error)
     {
-        LOG_ERROR("WEB", "JSON deserialization failed: %s", error.c_str());
-        LOG_ERROR("WEB", "JSON body length: %d", body.length());
         sendValidationError(request, ValidationResult(false, "Invalid JSON format: " + String(error.c_str())));
         return;
     }
@@ -670,7 +633,7 @@ void handleConfigPost(AsyncWebServerRequest *request)
     // Handle WiFi credential changes requiring restart
     if (wifiCredentialsChanged && !isAPMode())
     {
-        LOG_NOTICE("WEB", "WiFi credentials changed - device will restart to apply new settings");
+        LOG_NOTICE("WEB", "WiFi settings changed: restarting in 2 s to join '%s'", newConfig.wifiSSID.c_str());
 
         // Send response with restart flag
         JsonDocument response;
@@ -682,8 +645,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
 
         // Schedule restart after response is sent
         delay(2000);  // Give frontend time to show overlay
-        LOG_NOTICE("WEB", "Restarting to connect to new WiFi network: %s",
-                   newConfig.wifiSSID.c_str());
         ESP.restart();
         return;
     }
@@ -707,8 +668,8 @@ void handleConfigPost(AsyncWebServerRequest *request)
     if (!ledEffects().reinitialize(newConfig.ledPin, newConfig.ledCount, newConfig.ledBrightness,
                                     newConfig.ledEffects))
     {
-        LOG_ERROR("WEB", "Failed to reinitialize LED system - insufficient heap");
-        LOG_ERROR("WEB", "LED configuration saved to NVS but not active until reboot");
+        LOG_ERROR("WEB", "LED restart failed (heap %u free): new LED settings saved, active after reboot",
+                  (unsigned int)ESP.getFreeHeap());
         return;
     }
 
@@ -716,10 +677,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
     ledEffects().startEffectCycles("chase_single", 1, CRGB::Green);
 #endif
 }
-
-// ========================================
-// MEMOS API ENDPOINTS
-// ========================================
 
 void handleMemosGet(AsyncWebServerRequest *request)
 {
@@ -737,7 +694,7 @@ void handleMemosGet(AsyncWebServerRequest *request)
     // Check for overflow
     if (memosDoc.overflowed())
     {
-        LOG_ERROR("MEMOS", "Memos JSON document overflow detected!");
+        LOG_ERROR("WEB", "Memos JSON document overflowed");
         sendErrorResponse(request, 500, "Memos too large for buffer");
         return;
     }
@@ -813,7 +770,7 @@ void handleMemosPost(AsyncWebServerRequest *request)
     setRuntimeConfig(currentConfig);
 
     request->send(200);
-    LOG_NOTICE("WEB", "All memos saved successfully");
+    LOG_NOTICE("WEB", "Memos saved");
 }
 
 void handleSetupPost(AsyncWebServerRequest *request)
@@ -835,7 +792,6 @@ void handleSetupPost(AsyncWebServerRequest *request)
     DeserializationError error = deserializeJson(doc, body);
     if (error)
     {
-        LOG_ERROR("WEB", "Setup JSON deserialization failed: %s", error.c_str());
         sendValidationError(request, ValidationResult(false, "Invalid JSON format: " + String(error.c_str())));
         return;
     }
@@ -910,7 +866,7 @@ void handleSetupPost(AsyncWebServerRequest *request)
         return;
     }
 
-    LOG_NOTICE("WEB", "Setup configuration saved successfully");
+    LOG_NOTICE("WEB", "Setup saved");
 
     request->send(200);
 
@@ -989,7 +945,6 @@ void handleTestMQTT(AsyncWebServerRequest *request)
     DeserializationError error = deserializeJson(doc, body);
     if (error)
     {
-        LOG_ERROR("WEB", "MQTT test JSON deserialization failed: %s", error.c_str());
         sendValidationError(request, ValidationResult(false, "Invalid JSON format: " + String(error.c_str())));
         return;
     }
@@ -1037,18 +992,9 @@ void handleTestMQTT(AsyncWebServerRequest *request)
     String errorMsg;
     bool success = MQTTManager::instance().testConnection(testCreds, errorMsg);
 
-    // Build response
-    JsonDocument response;
-
     if (success)
     {
-        response["success"] = true;
-        response["message"] = "Successfully connected to MQTT broker";
-
-        String responseStr;
-        serializeJson(response, responseStr);
-
-        request->send(200, "application/json", responseStr);
+        request->send(200);
     }
     else
     {
@@ -1105,13 +1051,9 @@ void handleTestChatGPT(AsyncWebServerRequest *request)
     String bearer = String("Bearer ") + token;
     String response = fetchFromAPIWithBearer(chatgptApiTestEndpoint, bearer, apiUserAgent, 6000);
 
-    JsonDocument out;
     if (response.length() > 0)
     {
-        out["success"] = true;
-        String resp;
-        serializeJson(out, resp);
-        request->send(200, "application/json", resp);
+        request->send(200);
     }
     else
     {

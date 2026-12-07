@@ -1,28 +1,8 @@
-/**
- * @file web_server.cpp
- * @brief Core web server setup and routing for Scribe ESP32-C3 Thermal Printer
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file is part of the Scribe ESP32-C3 Thermal Printer project.
- *
- * This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
- * International License. To view a copy of this license, visit
- * http://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to
- * Creative Commons, PO Box 1866, Mountain View, CA 94042, USA.
- *
- * Commercial use is prohibited without explicit written permission from the author.
- * For commercial licensing inquiries, please contact Adam Knowles.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "web_server.h"
 #include "web_handlers.h"
 #include "api_handlers.h"
 #include "api_system_handlers.h"
-#include "api_nvs_handlers.h"
 #include "api_config_handlers.h"
 #include "api_memo_handlers.h"
 #if ENABLE_LEDS
@@ -52,10 +32,6 @@ Message currentMessage = {"", "", false};
 // Mutex to protect concurrent access to currentMessage between cores
 SemaphoreHandle_t currentMessageMutex = nullptr;
 
-// ========================================
-// CAPTIVE PORTAL HANDLER FOR AP MODE
-// ========================================
-
 // Absolute URL, so the setup page always loads from the AP's own address:
 // that is the only Host the /api guard accepts in AP mode
 static String setupPageUrl()
@@ -67,14 +43,6 @@ void handleCaptivePortal(AsyncWebServerRequest *request)
 {
     // In AP mode, anything reaching onNotFound should redirect to setup
     request->redirect(setupPageUrl());
-}
-
-// Helper functions for POST body handling using request's built-in storage
-void storeRequestBody(AsyncWebServerRequest *request, const String &body)
-{
-    // Use the request's built-in _tempObject to store the body
-    // This automatically cleans up when the request is destroyed
-    request->_tempObject = new String(body);
 }
 
 String getRequestBody(AsyncWebServerRequest *request)
@@ -124,54 +92,6 @@ void handleChunkedUpload(AsyncWebServerRequest *request, uint8_t *data, size_t l
     bodyPtr->concat(reinterpret_cast<const char *>(data), len);
 }
 
-// ========================================
-// Lightweight Route Registry
-// ========================================
-
-struct RouteInfo
-{
-    String method;
-    String path;
-    String description;
-    bool isAPI;
-};
-
-static std::vector<RouteInfo> registeredRoutes;
-
-void registerRoute(const char *method, const char *path, const char *description, bool isAPI)
-{
-    RouteInfo route;
-    route.method = String(method);
-    route.path = String(path);
-    route.description = String(description);
-    route.isAPI = isAPI;
-    registeredRoutes.push_back(route);
-    // Individual route logging removed - see summary in setupRoutes()
-}
-
-void addRegisteredRoutesToJson(JsonObject &endpoints)
-{
-    JsonArray webPages = endpoints["webPages"].to<JsonArray>();
-    JsonArray apiEndpoints = endpoints["apiEndpoints"].to<JsonArray>();
-
-    for (const auto &route : registeredRoutes)
-    {
-        if (route.isAPI)
-        {
-            JsonObject api = apiEndpoints.add<JsonObject>();
-            api["method"] = route.method;
-            api["path"] = route.path;
-            api["description"] = route.description;
-        }
-        else
-        {
-            JsonObject page = webPages.add<JsonObject>();
-            page["path"] = route.path;
-            page["description"] = route.description;
-        }
-    }
-}
-
 static void setupStaticFileServing(bool isAP)
 {
     if (isAP)
@@ -203,9 +123,6 @@ void setupWebServerRoutes(int maxChars)
 
     LOG_NOTICE("WEB", "Setting up %s mode routes", isAP ? "AP (captive portal)" : "STA (full web interface)");
 
-    // Clear previous routes and count
-    int routesBeforeSetup = registeredRoutes.size();
-
     if (isAP)
     {
         setupAPModeRoutes();
@@ -214,10 +131,6 @@ void setupWebServerRoutes(int maxChars)
     {
         setupSTAModeRoutes();
     }
-
-    // Log summary of registered routes
-    int totalRoutes = registeredRoutes.size() - routesBeforeSetup;
-    LOG_VERBOSE("WEB", "Registered %d HTTP routes for %s mode", totalRoutes, isAP ? "AP" : "STA");
 }
 
 void setupAPModeRoutes()
@@ -262,9 +175,6 @@ void setupAPModeRoutes()
 
 void setupSTAModeRoutes()
 {
-    // Clear previous route registry for STA mode
-    registeredRoutes.clear();
-
     // SSE for real-time updates
     sseEvents.onConnect([](AsyncEventSourceClient *client)
                         {
@@ -278,7 +188,6 @@ void setupSTAModeRoutes()
                         { return sseEvents.count() < (size_t)maxSseClients &&
                                  passiveRequestFilter(request); });
     server.addHandler(&sseEvents);
-    registerRoute("GET", "/mqtt-printers", "Server-sent events");
 
     // Connectivity check endpoints (return success, not redirects)
     server.on("/generate_204", HTTP_GET, [](AsyncWebServerRequest *request)
@@ -289,10 +198,6 @@ void setupSTAModeRoutes()
               { request->send(200, "text/html", "<html><body>OK</body></html>"); });
     server.on("/ncsi.txt", HTTP_GET, [](AsyncWebServerRequest *request)
               { request->send(200, "text/plain", "Microsoft NCSI"); });
-    registerRoute("GET", "/generate_204", "Connectivity check");
-    registerRoute("GET", "/hotspot-detect.html", "Captive portal detection");
-    registerRoute("GET", "/connectivity-check.html", "Network connectivity test");
-    registerRoute("GET", "/ncsi.txt", "Network connectivity status indicator");
 
     setupAPIRoutes();
     setupStaticAssets();
@@ -309,85 +214,62 @@ void setupAPIRoutes()
     server.on("/api/print-local", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handlePrintLocal);
     }, NULL, handleChunkedUpload);
-    registerRoute("POST", "/api/print-local", "Print custom message");
     server.on("/api/print-ap-details", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handlePrintAPDetails);
     }, NULL, handleChunkedUpload);
-    registerRoute("POST", "/api/print-ap-details", "Print fallback AP name and password");
 
     // Content generation - POST because it calls external APIs and can spend AI credit.
     // Parameters stay in the query string (target, message, prompt).
     server.on("^\\/api\\/content\\/(riddle|joke|quote|quiz|news|poke|unbidden-ink|user-message)$", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleContentGuarded);
     });
-    registerRoute("POST", "/api/content/{type}", "Generate content (riddle|joke|quote|quiz|news|poke|unbidden-ink|user-message)");
 
     // Memo endpoints (regex for path parameters)
     server.on("^\\/api\\/memo\\/([1-4])$", HTTP_GET, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleMemoGet);
     });
-    registerRoute("GET", "/api/memo/{id}", "Get processed memo content");
     server.on("/api/memos", HTTP_GET, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleMemosGet);
     });
-    registerRoute("GET", "/api/memos", "Get all memos");
     server.on("/api/memos", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleMemosPost);
     }, NULL, handleChunkedUpload);
-    registerRoute("POST", "/api/memos", "Update all memos");
 
     // System endpoints
     server.on("/api/diagnostics", HTTP_GET, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleDiagnostics);
     });
-    registerRoute("GET", "/api/diagnostics", "System diagnostics");
-    server.on("/api/routes", HTTP_GET, [](AsyncWebServerRequest *request) {
-        guardedHandler(request, handleRoutes);
-    });
-    registerRoute("GET", "/api/routes", "List all routes and endpoints");
-    server.on("/api/nvs-dump", HTTP_GET, [](AsyncWebServerRequest *request) {
-        guardedHandler(request, handleNVSDump);
-    });
-    registerRoute("GET", "/api/nvs-dump", "Raw NVS storage dump");
     server.on("/api/config", HTTP_GET, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleConfigGet);
     });
-    registerRoute("GET", "/api/config", "Get configuration");
     server.on("/api/config", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleConfigPost);
     }, NULL, handleChunkedUpload);
-    registerRoute("POST", "/api/config", "Update configuration");
     server.on("/api/wifi-scan", HTTP_GET, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleWiFiScanThrottled);
     });
-    registerRoute("GET", "/api/wifi-scan", "Scan WiFi networks");
 
     // MQTT endpoints
     server.on("/api/print-mqtt", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handlePrintMQTT);
     }, NULL, handleChunkedUpload);
-    registerRoute("POST", "/api/print-mqtt", "Send MQTT message");
     server.on("/api/test-mqtt", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleTestMQTT);
     }, NULL, handleChunkedUpload);
-    registerRoute("POST", "/api/test-mqtt", "Test MQTT connection");
 
     // ChatGPT test endpoint
     server.on("/api/test-chatgpt", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleTestChatGPT);
     }, NULL, handleChunkedUpload);
-    registerRoute("POST", "/api/test-chatgpt", "Test ChatGPT API token");
 
 
 #if ENABLE_LEDS
     server.on("/api/leds/test", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleLedEffect);
     }, NULL, handleChunkedUpload);
-    registerRoute("POST", "/api/leds/test", "Trigger LED Effect");
     server.on("/api/leds/off", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleLedOff);
     }, NULL, handleChunkedUpload);
-    registerRoute("POST", "/api/leds/off", "Turn LEDs Off");
 #endif
 }
 
@@ -430,24 +312,10 @@ void setupStaticAssets()
     // Font: explicitly disable gzip fallback (no .woff2.gz present / immutable)
     server.serveStatic("/fonts/outfit-variable.woff2", LittleFS, "/fonts/outfit-variable.woff2")
         .setCacheControl("max-age=31536000");
-    registerRoute("GET", "/fonts/outfit-variable.woff2", "Outfit variable font", false);
 
     // All other static files (including favicons with better 1-year caching)
     setupStaticFileServing(false);
-
-    // Register major static routes
-    registerRoute("GET", "/", "Main interface", false);
-    registerRoute("GET", "/index.html", "Main interface", false);
-    registerRoute("GET", "/setup.html", "Device setup (AP mode only)", false);
-    registerRoute("GET", "/settings/*", "Settings pages", false);
-    registerRoute("GET", "/diagnostics/*", "Diagnostics pages", false);
-    registerRoute("GET", "/css/*", "Stylesheets", false);
-    registerRoute("GET", "/js/*", "JavaScript files", false);
-    registerRoute("GET", "/images/*", "Image assets", false);
 }
-
-// Simple, robust real-time updates via smart polling
-static String lastPrinterListHash = "";
 
 // Helper function to get printer JSON data for SSE
 String getDiscoveredPrintersJson()
@@ -481,34 +349,11 @@ String getDiscoveredPrintersJson()
     return response;
 }
 
-// Removed handlePrinterUpdates (unused)
-
-// ========================================
-// SSE (Server-Sent Events) Functions
-// ========================================
-
 void sendPrinterUpdate()
 {
     if (sseEvents.count() > 0) // Only send if there are connected clients
     {
         String printerData = getDiscoveredPrintersJson();
         sseEvents.send(printerData.c_str(), "printer-update", millis());
-        LOG_VERBOSE("WEB", "Sent SSE printer update to %d clients", sseEvents.count());
-    }
-}
-
-void sendSystemStatus(const String &status, const String &message)
-{
-    if (sseEvents.count() > 0)
-    {
-        JsonDocument doc;
-        doc["status"] = status;
-        doc["message"] = message;
-        doc["timestamp"] = millis();
-
-        String statusData;
-        serializeJson(doc, statusData);
-        sseEvents.send(statusData.c_str(), "system-status", millis());
-        LOG_VERBOSE("WEB", "Sent SSE system status: %s", status.c_str());
     }
 }

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "config_field_registry.h"
 #include "config/config.h"
 #include "core/logging.h"
