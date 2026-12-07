@@ -43,8 +43,6 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     totalBytes = LittleFS.totalBytes();
     usedBytes = LittleFS.usedBytes();
 
-    const RuntimeConfig &runtimeConfig = getRuntimeConfig();
-
     JsonDocument doc;
 
     // === MICROCONTROLLER SECTION ===
@@ -97,21 +95,16 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     }
     microcontroller["resetReason"] = resetReasonStr;
 
-    // Temperature (ESP32-C3 internal sensor)
+    // Internal temperature sensor; null when the reading is implausible
     float temp = temperatureRead();
-    LOG_VERBOSE("WEB", "Raw temperature reading: %.2f°C, isnan: %s, isfinite: %s",
-                temp, isnan(temp) ? "true" : "false", isfinite(temp) ? "true" : "false");
-
-    if (isfinite(temp) && temp > -100 && temp < 200) // Very lenient range for debugging
+    if (isfinite(temp) && temp > -100 && temp < 200)
     {
         microcontroller["temperature"] = temp;
-        LOG_VERBOSE("WEB", "Temperature added to JSON: %.2f°C", temp);
     }
     else
     {
-        microcontroller["temperature"] = nullptr; // Explicitly set to null for JSON
-        LOG_WARNING("WEB", "Invalid temperature reading filtered out: %.2f°C (isnan: %s, isfinite: %s)",
-                    temp, isnan(temp) ? "true" : "false", isfinite(temp) ? "true" : "false");
+        microcontroller["temperature"] = nullptr;
+        LOG_WARNING("WEB", "Temperature sensor read %.1f C, reported as null", temp);
     }
 
     // System status
@@ -142,7 +135,6 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     // Flash storage breakdown
     JsonObject flash = microcontroller["flash"].to<JsonObject>();
 
-    // Total flash chip size (4MB on ESP32-C3)
     uint32_t totalFlashSize = ESP.getFlashChipSize();
     flash["totalChipSize"] = totalFlashSize;
 
@@ -176,14 +168,6 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     filesystem["free"] = totalBytes - usedBytes;
     filesystem["total"] = totalBytes;
     filesystem["percentOfTotalFlash"] = (totalBytes * 100) / totalFlashSize;
-
-    // === LOGGING CONFIGURATION ===
-    JsonObject logging = doc["logging"].to<JsonObject>();
-    logging["level"] = APP_LOG_LEVEL;
-    logging["levelName"] = getLogLevelString(APP_LOG_LEVEL);
-    logging["serialEnabled"] = enableSerialLogging;
-    logging["fileEnabled"] = enableFileLogging;
-    logging["betterstackEnabled"] = enableBetterStackLogging;
 
     // Serialize and send
     String response;
