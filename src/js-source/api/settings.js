@@ -1,9 +1,3 @@
-/**
- * @file settings.js
- * @brief API communication module - handles all server interactions
- * @description Focused module for loading and saving configuration data
- */
-
 import { apiFetch } from "./http.js";
 
 /**
@@ -237,8 +231,6 @@ export async function scanWiFiNetworks() {
  */
 export async function loadMemos() {
   try {
-    console.log("API: Loading memos from server...");
-
     const response = await apiFetch("/api/memos");
     if (!response.ok) {
       throw new Error(
@@ -247,7 +239,6 @@ export async function loadMemos() {
     }
 
     const memos = await response.json();
-    console.log("API: Memos loaded successfully");
     return memos;
   } catch (error) {
     console.error("API: Failed to load memos:", error);

@@ -1,8 +1,3 @@
-/**
- * @file index.js
- * @brief Alpine.js reactive store for index page functionality (ES6 module)
- */
-
 import { buildPrintTopic } from "../config/mqtt.js";
 import {
   loadConfiguration,
@@ -141,7 +136,6 @@ export function createIndexStore() {
     async loadData() {
       // Duplicate initialization guard (failsafe)
       if (this.initialized) {
-        console.log("📋 Index: Already initialized, skipping");
         return;
       }
       this.initialized = true;
@@ -163,7 +157,7 @@ export function createIndexStore() {
         this.setupEventListeners();
         this.loaded = true;
       } catch (error) {
-        console.error("📋 Index: Config loading failed:", error);
+        console.error("Index: Config loading failed:", error);
         this.error = error.message;
       }
     },
@@ -196,7 +190,7 @@ export function createIndexStore() {
 
         return this.data.config;
       } catch (error) {
-        console.error("📋 Index: Failed to load config:", error);
+        console.error("Index: Failed to load config:", error);
         this.error = error.message;
         throw error; // Re-throw to ensure proper error handling
       }
@@ -854,8 +848,6 @@ export function createIndexStore() {
       window.location.href = "/settings/"; // New modular settings overview page
     },
 
-    // === Memo Functions ===
-
     async loadMemosFromAPI() {
       // Don't reload if already loaded
       if (this.memosLoaded) return;
@@ -873,7 +865,7 @@ export function createIndexStore() {
 
         this.memosLoaded = true;
       } catch (error) {
-        console.error("📝 Failed to load memos:", error);
+        console.error("Failed to load memos:", error);
         // Fallback to empty memos
         this.memos = [
           { id: 1, content: "" },

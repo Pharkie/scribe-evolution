@@ -1,9 +1,3 @@
-/**
- * @file settings-mqtt.js
- * @brief Entry point for MQTT settings page - imports and registers Alpine.js store
- * @description Modern ES6 module-based page initialization for MQTT configuration
- */
-
 import { createSettingsMqttStore } from "../stores/settings-mqtt.js";
 
 // Register the store with Alpine.js on initialization
@@ -22,5 +16,4 @@ document.addEventListener("alpine:init", () => {
   });
 
   // No manual init() - let HTML handle initialization timing with x-init
-  console.log("✅ MQTT Settings Store registered with ES6 modules");
 });

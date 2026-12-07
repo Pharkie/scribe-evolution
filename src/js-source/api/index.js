@@ -1,9 +1,3 @@
-/**
- * @file index.js
- * @brief API communication module for index page - handles all server interactions
- * @description Focused module for loading config, printing, and quick actions
- */
-
 import { apiFetch } from "./http.js";
 
 /**
@@ -12,8 +6,6 @@ import { apiFetch } from "./http.js";
  */
 export async function loadConfiguration() {
   try {
-    console.log("API: Loading configuration from server...");
-
     const response = await apiFetch("/api/config");
     if (!response.ok) {
       throw new Error(
@@ -22,7 +14,6 @@ export async function loadConfiguration() {
     }
 
     const config = await response.json();
-    console.log("API: Configuration loaded successfully");
     return config;
   } catch (error) {
     console.error("API: Failed to load configuration:", error);
@@ -37,8 +28,6 @@ export async function loadConfiguration() {
  */
 export async function printLocalContent(content) {
   try {
-    console.log("API: Sending content to local printer...");
-
     const response = await apiFetch("/api/print-local", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -49,8 +38,6 @@ export async function printLocalContent(content) {
       const errorData = await response.text();
       throw new Error(`Print failed: ${errorData}`);
     }
-
-    console.log("API: Content sent to local printer successfully");
   } catch (error) {
     console.error("API: Failed to print local content:", error);
     throw error;
@@ -66,8 +53,6 @@ export async function printLocalContent(content) {
  */
 export async function printMQTT(header, body, topic) {
   try {
-    console.log(`API: Sending content to MQTT printer on topic: ${topic}`);
-
     const response = await apiFetch("/api/print-mqtt", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -82,8 +67,6 @@ export async function printMQTT(header, body, topic) {
       const errorData = await response.text();
       throw new Error(`MQTT print failed: ${errorData}`);
     }
-
-    console.log("API: Content sent to MQTT printer successfully");
   } catch (error) {
     console.error("API: Failed to print MQTT content:", error);
     throw error;
@@ -97,8 +80,6 @@ export async function printMQTT(header, body, topic) {
  */
 export async function executeQuickAction(action) {
   try {
-    console.log(`API: Executing quick action: ${action}`);
-
     const response = await apiFetch(`/api/content/${action}`, {
       method: "POST",
     });
@@ -109,7 +90,6 @@ export async function executeQuickAction(action) {
     }
 
     const result = await response.json();
-    console.log(`API: Quick action '${action}' completed successfully`);
     return result;
   } catch (error) {
     console.error(`API: Failed to execute quick action '${action}':`, error);
@@ -125,8 +105,6 @@ export async function executeQuickAction(action) {
  */
 export async function generateUserMessage(message, target = "local-direct") {
   try {
-    console.log("API: Generating user message content...");
-
     // Build query parameters for proper header formatting
     const params = new URLSearchParams({ message: message });
     if (target !== "local-direct") {
@@ -142,7 +120,6 @@ export async function generateUserMessage(message, target = "local-direct") {
     }
 
     const result = await response.json();
-    console.log("API: User message content generated successfully");
     return result;
   } catch (error) {
     console.error("API: Failed to generate user message content:", error);
@@ -156,8 +133,6 @@ export async function generateUserMessage(message, target = "local-direct") {
  */
 export async function loadMemos() {
   try {
-    console.log("API: Loading memos from server...");
-
     const response = await apiFetch("/api/memos");
     if (!response.ok) {
       throw new Error(
@@ -166,7 +141,6 @@ export async function loadMemos() {
     }
 
     const memos = await response.json();
-    console.log("API: Memos loaded successfully");
     return memos;
   } catch (error) {
     console.error("API: Failed to load memos:", error);

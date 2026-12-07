@@ -1,10 +1,3 @@
-/**
- * @file settings-device.js
- * @brief Alpine.js store factory for device settings page
- * @description Focused Alpine store for device-specific configuration
- * Converted from legacy concatenated JavaScript to ES6 modules
- */
-
 import { loadConfiguration, saveConfiguration } from "../api/settings.js";
 import {
   createTimezoneState,
@@ -17,13 +10,11 @@ import {
 
 export function createSettingsDeviceStore() {
   return {
-    // ================== UTILITY FUNCTIONS ==================
     // Error helper: set inline reactive error state
     showErrorMessage(message) {
       this.error = message;
     },
 
-    // ================== STATE MANAGEMENT ==================
     // Core state management
     loaded: false,
     config: {},
@@ -42,12 +33,10 @@ export function createSettingsDeviceStore() {
     // Timezone picker UI state
     searchQuery: "",
 
-    // ================== DEVICE CONFIGURATION API ==================
     // Load configuration data from server
     async loadConfiguration() {
       // Prevent duplicate initialization
       if (this.initialized) {
-        console.log("⚙️ Device Settings: Already initialized, skipping");
         return;
       }
       this.initialized = true;
@@ -67,8 +56,6 @@ export function createSettingsDeviceStore() {
         if (this.config.device?.timezone) {
           await this.loadTimezones();
         }
-
-        console.log("Alpine Device Store: Configuration loaded successfully");
       } catch (error) {
         console.error(
           "Alpine Device Store: Failed to load configuration:",
@@ -82,8 +69,6 @@ export function createSettingsDeviceStore() {
 
     // Merge server config into reactive state (device section only)
     mergeDeviceConfig(serverConfig) {
-      console.log("🔧 Merging device config from server:", serverConfig);
-
       // Device configuration
       if (serverConfig.device) {
         this.config.device.owner = serverConfig.device.owner || "";
@@ -91,13 +76,13 @@ export function createSettingsDeviceStore() {
         this.config.device.printerTxPin = serverConfig.device.printerTxPin;
 
         if (!serverConfig.device.owner) {
-          console.warn("⚠️ Missing device.owner in config");
+          console.warn("Missing device.owner in config");
         }
         if (!serverConfig.device.timezone) {
-          console.warn("⚠️ Missing device.timezone in config");
+          console.warn("Missing device.timezone in config");
         }
       } else {
-        console.error("❌ Missing device section in config");
+        console.error("Missing device section in config");
       }
 
       // Buttons GPIO configuration
@@ -110,7 +95,7 @@ export function createSettingsDeviceStore() {
           }
         }
       } else {
-        console.warn("⚠️ Missing buttons section in config");
+        console.warn("Missing buttons section in config");
       }
 
       // LEDs GPIO configuration
@@ -118,7 +103,7 @@ export function createSettingsDeviceStore() {
         this.config.leds.enabled = serverConfig.leds.enabled || false;
         this.config.leds.pin = Number(serverConfig.leds.pin);
       } else {
-        console.warn("⚠️ Missing leds section in config");
+        console.warn("Missing leds section in config");
       }
 
       // GPIO information
@@ -127,10 +112,8 @@ export function createSettingsDeviceStore() {
         this.gpio.safePins = serverConfig.gpio.safePins || [];
         this.gpio.pinDescriptions = serverConfig.gpio.pinDescriptions || {};
       } else {
-        console.warn("⚠️ Missing gpio section in config");
+        console.warn("Missing gpio section in config");
       }
-
-      console.log("✅ Device config merge complete:", this.config);
     },
 
     // Validate device owner field specifically (called from UI)
@@ -294,10 +277,7 @@ export function createSettingsDeviceStore() {
           };
         }
 
-        console.log("Saving partial device configuration:", partialConfig);
         await saveConfiguration(partialConfig);
-
-        console.log("Alpine Device Store: Configuration saved successfully");
 
         // Redirect immediately with success parameter
         window.location.href = "/settings/?saved=device";
@@ -319,7 +299,6 @@ export function createSettingsDeviceStore() {
       window.location.href = "/settings/";
     },
 
-    // ================== GPIO MANAGEMENT ==================
     // Get what each GPIO pin is assigned to (reactive getter)
     getGpioAssignment(pinNumber) {
       if (pinNumber === -1 || pinNumber === null) return null;

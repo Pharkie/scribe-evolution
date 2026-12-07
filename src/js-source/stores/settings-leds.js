@@ -1,10 +1,3 @@
-/**
- * @file settings-leds.js
- * @brief Alpine.js store factory for LED settings page
- * @description Focused Alpine store for LED-specific configuration
- * Converted from legacy JavaScript to ES6 modules following established patterns
- */
-
 import {
   loadConfiguration,
   saveConfiguration,
@@ -14,7 +7,6 @@ import {
 
 export function createSettingsLedsStore() {
   return {
-    // ================== STATE MANAGEMENT ==================
     loaded: false, // Simple loading flag (starts false)
     error: null,
     saving: false,
@@ -51,7 +43,6 @@ export function createSettingsLedsStore() {
       "#00ffff", // Cyan
     ],
 
-    // ================== COMPUTED PROPERTIES ==================
     get canSave() {
       return !this.saving && this.loaded && !this.error && this.hasChanges;
     },
@@ -72,7 +63,6 @@ export function createSettingsLedsStore() {
       );
     },
 
-    // ================== LED CONFIGURATION API ==================
     async loadConfiguration() {
       // Duplicate initialization guard (failsafe)
       if (this.initialized) {
@@ -132,7 +122,6 @@ export function createSettingsLedsStore() {
           },
         };
 
-        console.log("Saving partial LED configuration:", partialConfig);
         await saveConfiguration(partialConfig);
 
         // Success - update original config for system settings only (not playground effects)
@@ -154,7 +143,6 @@ export function createSettingsLedsStore() {
       window.location.href = "/settings/";
     },
 
-    // ================== COLOR CONTROL FUNCTIONS ==================
     showColorControls() {
       return (
         this.config.leds &&
@@ -187,7 +175,6 @@ export function createSettingsLedsStore() {
       }
     },
 
-    // ================== LED EFFECT TESTING ==================
     get testButtonLabel() {
       // Two end states: started or error; default label otherwise
       if (this.testStatus === "started") return "LED effect started";
@@ -234,8 +221,6 @@ export function createSettingsLedsStore() {
           colors: colors,
         };
 
-        console.log("Testing LED effect:", effectParams);
-
         // Use triggerLedEffect from API
         await triggerLedEffect(effectParams);
         // Success: show pressed state immediately, then fade back
@@ -274,7 +259,6 @@ export function createSettingsLedsStore() {
 
     async turnOffLeds() {
       try {
-        console.log("Turning off LEDs");
         await turnOffLeds();
         const fadeMs = 2000;
         this.stopStatus = "stopped";
@@ -306,7 +290,6 @@ export function createSettingsLedsStore() {
       }
     },
 
-    // ================== UTILITY FUNCTIONS ==================
     showErrorMessage(message) {
       this.error = message;
     },

@@ -44,7 +44,6 @@ export function createSetupStore() {
     loaded: false, // Simple loading flag (starts false)
     error: null,
     saving: false,
-    scanning: false,
     initialized: false,
 
     // CRITICAL: Empty object (NO pre-initialized nulls)
@@ -162,7 +161,6 @@ export function createSetupStore() {
       this.onWiFiCredentialsChanged();
     },
 
-    // ================== TIMEZONE FUNCTIONALITY ==================
     // Timezone functionality using shared utilities
     async loadTimezones() {
       await loadTimezones(this.timezonePicker);
@@ -186,7 +184,6 @@ export function createSetupStore() {
       return filterTimezones(this.timezonePicker.timezones, this.searchQuery);
     },
 
-    // ================== SAVE FUNCTIONALITY ==================
     // Save configuration and restart (setup-specific behavior)
     async saveAndRestart() {
       if (!this.canSave) {
@@ -225,7 +222,6 @@ export function createSetupStore() {
       }
     },
 
-    // ================== WIFI TEST GATING ==================
     get testWifiButtonLabel() {
       if (this.wifiTesting) return "Testing...";
       if (this.wifiTestResult) {

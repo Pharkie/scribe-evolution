@@ -1,10 +1,3 @@
-/**
- * @file wifi-utils.js
- * @brief Shared WiFi utilities for device configuration pages
- * @description Common WiFi scanning, network management, and validation logic
- * shared between setup.html and settings/wifi.html pages
- */
-
 // No direct API import - scan function will be passed as parameter
 
 /**
@@ -133,20 +126,10 @@ export async function performWiFiScan(
       );
       if (currentNetwork) {
         wifiState.selectedNetwork = wifiState.currentSSID;
-        console.log(
-          "📡 WiFi Utils: Auto-selected current network:",
-          wifiState.currentSSID,
-        );
       }
     }
-
-    console.log(
-      "📡 WiFi Utils: Scan found",
-      processedNetworks.length,
-      "networks",
-    );
   } catch (error) {
-    console.error("📡 WiFi Utils: Scan failed:", error);
+    console.error("WiFi Utils: Scan failed:", error);
     wifiState.error = error.message;
     if (showErrorMessage) {
       showErrorMessage(`WiFi scan failed: ${error.message}`);

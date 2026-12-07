@@ -1,10 +1,3 @@
-/**
- * @file settings-wifi.js
- * @brief Alpine.js store factory for WiFi settings page
- * @description Focused Alpine store for WiFi-specific configuration
- * Converted from legacy JavaScript to ES6 modules following established patterns
- */
-
 import {
   loadConfiguration,
   saveConfiguration,
@@ -20,14 +13,12 @@ import {
 
 export function createSettingsWifiStore() {
   return {
-    // ================== UTILITY FUNCTIONS ==================
     // Error helper: set inline reactive error state
     showErrorMessage(message) {
       this.error = message;
       if (this.wifiScan) this.wifiScan.error = message;
     },
 
-    // ================== STATE MANAGEMENT ==================
     // Simple Loading Flag Pattern
     loaded: false, // Simple loading flag (starts false)
     error: null,
@@ -103,12 +94,10 @@ export function createSettingsWifiStore() {
       return this.saving ? "Saving..." : "Save";
     },
 
-    // ================== WIFI CONFIGURATION API ==================
     // Load data from server
     async loadConfiguration() {
       // Duplicate initialization guard (failsafe)
       if (this.initialized) {
-        console.log("📡 WiFi Settings: Already initialized, skipping");
         return;
       }
       this.initialized = true;
@@ -128,10 +117,9 @@ export function createSettingsWifiStore() {
         // Initialize password tracking
         this.initializePasswordTracking();
 
-        console.log("📡 WiFi: Configuration loaded");
         this.loaded = true;
       } catch (error) {
-        console.error("📡 WiFi: Failed to load configuration:", error);
+        console.error("WiFi: Failed to load configuration:", error);
         this.error = error.message;
       }
     },
@@ -164,7 +152,6 @@ export function createSettingsWifiStore() {
       this.wifiScan = createWiFiState(currentSSID);
     },
 
-    // ================== WIFI API ==================
     // WiFi scanning using shared utility
     async scanWiFiNetworks() {
       await performWiFiScan(
@@ -282,23 +269,19 @@ export function createSettingsWifiStore() {
           partialConfig.wifi.password = this.config.device.wifi.password;
         }
 
-        console.log("📡 WiFi: Saving configuration");
         const response = await saveConfiguration(partialConfig);
 
         // Check if response indicates restart is required
         if (response && response.restart) {
-          console.log("📡 WiFi: Device restarting to apply new settings");
           this.showRestartOverlay = true;
           // Don't redirect - let the overlay show
           return;
         }
 
-        console.log("📡 WiFi: Configuration saved successfully");
-
         // Normal save (no restart) - redirect to settings with success parameter
         window.location.href = "/settings/?saved=wifi";
       } catch (error) {
-        console.error("📡 WiFi: Failed to save configuration:", error);
+        console.error("WiFi: Failed to save configuration:", error);
         this.showErrorMessage("Failed to save WiFi settings: " + error.message);
         this.saving = false; // Only reset on error
       }
@@ -310,7 +293,6 @@ export function createSettingsWifiStore() {
       window.location.href = "/settings/";
     },
 
-    // ================== SYSTEM/PRINTING API ==================
     // Print AP details to thermal printer
     async printAPDetails() {
       try {
@@ -321,14 +303,12 @@ export function createSettingsWifiStore() {
         // is never returned by the API)
         await printFallbackAPDetails();
 
-        console.log("📡 WiFi: AP details printed");
-
         // Show "Scribing" for 2 seconds then revert to normal
         setTimeout(() => {
           this.apPrintStatus = "normal";
         }, 2000);
       } catch (error) {
-        console.error("📡 WiFi: Failed to print AP details:", error);
+        console.error("WiFi: Failed to print AP details:", error);
         // Reset to normal state and show error to user
         this.apPrintStatus = "normal";
 
