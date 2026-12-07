@@ -77,9 +77,10 @@ anyone in range of the setup network can reach it.
   APIClient or publishes over MQTT is a worker job. `POST /api/print-mqtt`
   answers 200 once the publish is queued (a publish that then fails is
   logged), 503 when the work queue is full.
-- A settings save that changes MQTT answers 503 "MQTT was busy" when the
-  MQTT lock stayed busy for `mqttCallerLockTimeoutMs`: the settings are
-  saved, the client was not restarted; saving again applies them.
+- A settings save that changes MQTT answers 200 like any other: it posts a
+  request (`requestMQTTStart/Stop/Restart`) that loop applies on its next
+  pass that gets the MQTT lock (`src/core/CLAUDE.md`). It never waits for
+  the MQTT lock.
 - A settings save (`POST /api/config`, `/api/setup`, `/api/memos`) can also
   answer 503 when another save holds the settings or no slot is free (try
   again), and 500 when NVS refused the write (the previous values are

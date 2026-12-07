@@ -135,8 +135,8 @@ prefix, and is read from there; it needs no NVS key or registry entry.
   holds its mutex across the publish (waiting at most `mqttNetworkTimeoutMs`
   for it) so the client cannot be destroyed under it; the esp-mqtt task
   never takes that mutex. Every other MQTT lock take is bounded: loop
-  `mqttLoopLockTimeoutMs` (skips the pass), start and stop
-  `mqttCallerLockTimeoutMs` (return false; the settings save answers 503).
+  `mqttLoopLockTimeoutMs` (skips the pass), `startClient` at boot
+  `mqttCallerLockTimeoutMs` (returns false).
 - `LOG_*` takes no application lock, so it is safe under a manager mutex,
   but never inside a critical section or spinlock: a log line allocates.
 - The settings writer mutex comes first in the lock order: a mutator may
@@ -161,3 +161,15 @@ prefix, and is read from there; it needs no NVS key or registry entry.
   is `deliver()` in `worker.cpp`); loop and async_tcp queue a job instead.
 - The status payload carries `resetReason` and `restartCulprit`, named as
   in `/api/diagnostics`; receivers read only the fields they know.
+- A settings save never starts or stops the client itself: it posts one
+  request (`requestStart`, `requestStop`, `requestRestart`, an atomic) and
+  answers 200. `handleConnection()` applies it on loop's next pass that gets
+  the lock, so a publish holding the lock cannot lose it. Requests combine:
+  stop or restart replaces what was pending, and start after a pending stop
+  or restart becomes a restart. Safe mode starts nothing. Boot's own
+  `startClient()` in `setup()` is unchanged.
+- The print topic follows the mDNS name in use (`getLocalPrinterName()`,
+  at most `cfgMaxOwnerLength + 2`: the longest `-9` suffix). When the topic
+  built now differs from the one last subscribed, `handleConnection()`
+  unsubscribes the old, subscribes the new, logs one line and queues a
+  STATUS job. Both topics are kept under the MQTT mutex.
