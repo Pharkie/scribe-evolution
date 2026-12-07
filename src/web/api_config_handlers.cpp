@@ -1037,18 +1037,9 @@ void handleTestMQTT(AsyncWebServerRequest *request)
     String errorMsg;
     bool success = MQTTManager::instance().testConnection(testCreds, errorMsg);
 
-    // Build response
-    JsonDocument response;
-
     if (success)
     {
-        response["success"] = true;
-        response["message"] = "Successfully connected to MQTT broker";
-
-        String responseStr;
-        serializeJson(response, responseStr);
-
-        request->send(200, "application/json", responseStr);
+        request->send(200);
     }
     else
     {

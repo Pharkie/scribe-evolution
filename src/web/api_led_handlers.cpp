@@ -146,7 +146,6 @@ void handleLedEffect(AsyncWebServerRequest *request)
 
     // Parse colors into CRGB values (effect-specific rules, defaults when needed)
     CRGB c1 = CRGB::Blue, c2 = CRGB::Black, c3 = CRGB::Black;
-    bool colorsAdjusted = false;
 
     auto setDefaultColorsForEffect = [&](const String &name)
     {
@@ -205,15 +204,11 @@ void handleLedEffect(AsyncWebServerRequest *request)
                     c2 = d2;
                 if (n < 3)
                     c3 = d3;
-                colorsAdjusted = true;
             }
-            if (n > 3)
-                colorsAdjusted = true; // extras ignored
         }
         else
         {
             setDefaultColorsForEffect(effectName);
-            colorsAdjusted = true;
         }
     }
     else
@@ -224,20 +219,16 @@ void handleLedEffect(AsyncWebServerRequest *request)
             JsonArray colorsArray = doc["colors"].as<JsonArray>();
             if (colorsArray.size() >= 1)
             {
-                c1 = parseHexColor(colorsArray[0].as<String>());
-                if (colorsArray.size() > 1)
-                    colorsAdjusted = true; // extras ignored
+                c1 = parseHexColor(colorsArray[0].as<String>()); // extras ignored
             }
             else
             {
                 setDefaultColorsForEffect(effectName);
-                colorsAdjusted = true;
             }
         }
         else
         {
             setDefaultColorsForEffect(effectName);
-            colorsAdjusted = true;
         }
     }
 
@@ -448,27 +439,7 @@ void handleLedEffect(AsyncWebServerRequest *request)
 
     if (success)
     {
-        JsonDocument response;
-        response["message"] = "LED effect started";
-        response["effect"] = effectName;
-        response["cycles"] = cycles;
-
-        if (colorsAdjusted)
-        {
-            response["note"] = "Colors adjusted for effect; defaults applied where necessary";
-        }
-
-        // Include the resolved colors used
-        JsonArray used = response["colorsUsed"].to<JsonArray>();
-        used.add(String("#") + String(c1.r, HEX) + String(c1.g, HEX) + String(c1.b, HEX));
-        used.add(String("#") + String(c2.r, HEX) + String(c2.g, HEX) + String(c2.b, HEX));
-        used.add(String("#") + String(c3.r, HEX) + String(c3.g, HEX) + String(c3.b, HEX));
-
-        // Response includes only new-format fields; no legacy echo
-
-        String responseStr;
-        serializeJson(response, responseStr);
-        request->send(200, "application/json", responseStr);
+        request->send(200);
     }
     else
     {
@@ -492,14 +463,7 @@ void handleLedOff(AsyncWebServerRequest *request)
     ledEffects().stopEffect();
 
     LOG_NOTICE("LEDS", "LEDs turned off");
-
-    JsonDocument response;
-    response["success"] = true;
-    response["message"] = "LEDs turned off";
-
-    String responseStr;
-    serializeJson(response, responseStr);
-    request->send(200, "application/json", responseStr);
+    request->send(200);
 }
 
 #endif // ENABLE_LEDS
