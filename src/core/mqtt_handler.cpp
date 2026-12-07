@@ -281,6 +281,9 @@ esp_err_t MQTTManager::eventHandler(esp_mqtt_event_handle_t event)
 
 void MQTTManager::onEvent(esp_mqtt_event_handle_t event)
 {
+    // One settings snapshot per event (memo placeholders, printer names)
+    ConfigScope configScope;
+
     if (event->client != client.load())
     {
         return; // A detached client that is being torn down

@@ -101,6 +101,10 @@ void setup()
   // before anything can enqueue, so it is made here.
   bool printQueueCreated = printQueueBegin();
 
+  // One settings snapshot for the whole of setup(); a save during boot moves
+  // it to the new settings (ConfigManager::update). loop() opens its own.
+  ConfigScope bootScope;
+
   // 3. USB CDC: wait up to serialTimeoutMs for a host so the first lines are seen
   Serial.begin(115200);
   while (!Serial && (millis() - bootStartTime < serialTimeoutMs))

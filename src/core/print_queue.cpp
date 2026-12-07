@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "print_queue.h"
 #include <config/config.h>
+#include <core/config_loader.h>
 #include <core/logging.h>
 #include <hardware/printer.h>
 #include <utils/time_utils.h>
@@ -111,6 +112,9 @@ static void printerTaskMain(void *)
         {
             continue;
         }
+
+        // One settings snapshot per job (initialize() reads them)
+        ConfigScope configScope;
 
         // Safe mode leaves the printer unpowered until the first job asks for it
         if (!printerManager.isReady() && isSafeMode() && !job->powerCycle)

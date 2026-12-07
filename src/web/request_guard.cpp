@@ -21,6 +21,10 @@ static String hostWithoutPort(const String &host)
 
 bool isAllowedHost(AsyncWebServerRequest *request)
 {
+    // Runs as a static-file filter too, outside guardedHandler's scope: until
+    // mDNS has registered (never, in safe mode) the name comes from settings
+    ConfigScope configScope;
+
     String host = hostWithoutPort(request->host());
     if (host.length() == 0)
     {

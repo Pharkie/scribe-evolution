@@ -13,8 +13,10 @@ Settings and NVS, WiFi and the setup AP, MQTT, locks, logging.
   (`guardedHandler` does, for every `/api` request); scopes nest. Don't
   hold an unscoped reference across slow work: after two more saves and
   `configSlotReuseGraceMs` its slot can be reused. `loop()` opens one
-  scope per pass, which covers the buttons; the MQTT task still reads
-  unscoped until round 2's P2b.
+  scope per pass (and `setup()` one for all of boot), which covers the
+  buttons; the worker, the printer task and the esp-mqtt task each open
+  one per job or event. `getUnscopedConfigReads()` stays 0: a new task
+  that reads settings opens its own scope.
 - The pin is a fixed table of {task, slot, depth} in `config_loader.cpp`,
   not `thread_local`; a full table aborts. Device names
   (`getLocalPrinterName()` and friends) return a `NameBuf` by value.
@@ -59,14 +61,21 @@ run only on the worker**, never on loop or async_tcp (both are on the 8 s
 watchdog; a TLS handshake or an AI reply can take longer). Online content is
 JOKE, QUOTE, QUIZ, NEWS, UNBIDDEN_INK and the AI key test; memos, riddle,
 poke and the character test read only the device and may also run on loop
-for a button. Producers never wait: `submitPrintJob()` (buttons, Unbidden
+for a button that prints here. APIClient refuses (LOG_ERROR naming the task,
+returns "") a call from any task but the worker (`workerTaskHandle()`).
+Every attempt is bounded (connect, TLS handshake, read; `api*` and `ai*`
+constants) and no attempt starts that could end past
+`apiRequestDeadlineMs`. **Every MQTT publish also runs on the worker**: a
+button bound to a topic (one job: generate, then publish),
+`/api/print-mqtt`, and this printer's status (heartbeat and connect; at
+most one STATUS job waits at a time). Producers never wait: `submitPrintJob()` (buttons, Unbidden
 Ink) and `submitWebJob()` (web, see `src/web/CLAUDE.md`) return false or 0
 on a full queue. Each job runs in its own `ConfigScope`. Its result is
 delivered to the print queue or a web job slot (`jobsMutex`, held only to
 copy Strings); a new delivery (MQTT publish, time zone) is a `Delivery`
 value and a case in `deliver()`. The worker is not on the watchdog: a timer
 restarts the device when a job passes `workerJobHardLimitMs`, culprit
-`worker:<kind>`. Button MQTT sends still generate on loop until P2b-2.
+`worker:<kind>`.
 
 ## Adding a setting
 
@@ -93,9 +102,12 @@ prefix, and is read from there; it needs no NVS key or registry entry.
   scheduler), and takes it through `ManagerLock`.
 - Holding a manager's mutex, don't call another manager, wait on the
   network or `delay()`. Copy what you need, release, then act. The one
-  exception: `MQTTManager::publishRawMessage` holds its mutex across the
-  publish so the client cannot be destroyed under it; the esp-mqtt task never
-  takes that mutex.
+  exception: `MQTTManager::publishRawMessage`, called only on the worker,
+  holds its mutex across the publish (waiting at most `mqttNetworkTimeoutMs`
+  for it) so the client cannot be destroyed under it; the esp-mqtt task
+  never takes that mutex. Every other MQTT lock take is bounded: loop
+  `mqttLoopLockTimeoutMs` (skips the pass), start and stop
+  `mqttCallerLockTimeoutMs` (return false; the settings save answers 503).
 - `LOG_*` takes no application lock, so it is safe under a manager mutex,
   but never inside a critical section or spinlock: a log line allocates.
 - The settings writer mutex comes first in the lock order: a mutator may
@@ -116,3 +128,7 @@ prefix, and is read from there; it needs no NVS key or registry entry.
   never prints or blocks.
 - `testConnection` uses its own short-lived client; the running one is left
   alone.
+- Publishes run only on the worker (`publishRawMessage`'s one caller chain
+  is `deliver()` in `worker.cpp`); loop and async_tcp queue a job instead.
+- The status payload carries `resetReason` and `restartCulprit`, named as
+  in `/api/diagnostics`; receivers read only the fields they know.

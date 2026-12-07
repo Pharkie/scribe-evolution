@@ -66,8 +66,13 @@ anyone in range of the setup network can reach it.
     restart overlay before the device restarts.
 
   Don't add more.
-- A handler never waits on the internet: anything that calls APIClient is a
-  worker job.
+- A handler never waits on the internet or the broker: anything that calls
+  APIClient or publishes over MQTT is a worker job. `POST /api/print-mqtt`
+  answers 200 once the publish is queued (a publish that then fails is
+  logged), 503 when the work queue is full.
+- A settings save that changes MQTT answers 503 "MQTT was busy" when the
+  MQTT lock stayed busy for `mqttCallerLockTimeoutMs`: the settings are
+  saved, the client was not restarted; saving again applies them.
 - A settings save (`POST /api/config`, `/api/setup`, `/api/memos`) can also
   answer 503 when another save holds the settings or no slot is free (try
   again), and 500 when NVS refused the write (the previous values are
@@ -95,6 +100,8 @@ password only for the stored server, port and username.
 `/api/print-ap-details` prints the AP password on paper instead of returning
 it. `POST /api/printer/power-cycle` queues a printer eFuse off/on on the
 print queue (200 empty body, 503 when the queue is full).
+`POST /api/leds/power-cycle` queues an LED strip eFuse off/on on the worker
+(200 empty body, 503 when the work queue is full, 409 in safe mode).
 
 Pins are fixed on RevA. `GET /api/config` returns `"pinsFixed": true` and the
 pins in use (printer, buttons, LED strip, `device.statusLedPin`), which the
