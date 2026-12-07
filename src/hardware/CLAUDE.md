@@ -2,9 +2,8 @@
 
 Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
 
-- Pins come from the NVS settings, with defaults in
-  `src/config/boards/esp32s3_custom_pcb.h`: TX 43, RX 44, DTR 15. RX is set
-  up but never read.
+- Pins are fixed in `src/config/boards/esp32s3_custom_pcb.h`, not
+  settings: TX 43, RX 44, DTR 15. RX is set up but never read.
 - The printer is mounted upside down. `configureInternal()` sends ESC @, the
   heating settings, then ESC { 1 (180 degree rotation), at boot and again at
   the start of every print job (about 350 ms), because the printer forgets

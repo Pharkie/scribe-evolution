@@ -34,9 +34,9 @@ asked; don't build test envs. A USB port goes in the git-ignored
   the example: it holds the owner's real WiFi password and API keys. Read
   `device_config.h.example`. No change may need a new value in his copy.
 - **Never edit `data/`**: `npm run build` generates it.
-- **Never hardcode a GPIO pin.** Defaults live in
-  `src/config/boards/esp32s3_custom_pcb.h` (included by `config.h`); the pins
-  in use are NVS settings, checked against the board's safe-pin list.
+- **Never hardcode a GPIO pin outside the board header.** Every pin is fixed
+  in `src/config/boards/esp32s3_custom_pcb.h` (included by `config.h`), not a
+  setting; `BOARD_FIXED_PINS` is checked by a `static_assert` at build time.
 - **Never define `BOARD_HAS_PSRAM` on a no-PSRAM board, not even as 0.** The
   Arduino core tests it with `#ifdef`, so `=0` turns PSRAM on.
 - **Keep `-DFASTLED_RMT_MAX_CHANNELS=1 -DFASTLED_RMT_BUILTIN_DRIVER=1`** in
