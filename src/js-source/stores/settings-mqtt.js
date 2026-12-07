@@ -125,16 +125,29 @@ export function createSettingsMqttStore() {
       }
     },
 
+    // The device never sends the stored password to a new server, port or
+    // username, so changing any of them needs the password typed again
+    get mqttTargetChanged() {
+      if (!this.originalConfig) return false;
+      return (
+        this.config.mqtt.server !== this.originalConfig.mqtt.server ||
+        this.config.mqtt.port !== this.originalConfig.mqtt.port ||
+        this.config.mqtt.username !== this.originalConfig.mqtt.username
+      );
+    },
+
     // Validate MQTT password field
     validatePassword(value) {
-      // Blank keeps the stored password, so it is only an error when none is stored
+      // Blank keeps the stored password, so it is only an error when none is
+      // stored or when the server, port or username changed
       if (
         this.config.mqtt.enabled &&
-        !this.config.mqtt.passwordSet &&
+        (!this.config.mqtt.passwordSet || this.mqttTargetChanged) &&
         (!value || value.trim() === "")
       ) {
-        this.validation.errors["mqtt.password"] =
-          "Password cannot be blank when MQTT enabled";
+        this.validation.errors["mqtt.password"] = this.mqttTargetChanged
+          ? "Enter the password again for the changed server or username"
+          : "Password cannot be blank when MQTT enabled";
       } else {
         if (this.validation.errors["mqtt.password"]) {
           delete this.validation.errors["mqtt.password"];
@@ -165,12 +178,13 @@ export function createSettingsMqttStore() {
         }
 
         if (
-          !this.config.mqtt.passwordSet &&
+          (!this.config.mqtt.passwordSet || this.mqttTargetChanged) &&
           (!this.config.mqtt.password ||
             this.config.mqtt.password.trim() === "")
         ) {
-          errors["mqtt.password"] =
-            "Password cannot be blank when MQTT enabled";
+          errors["mqtt.password"] = this.mqttTargetChanged
+            ? "Enter the password again for the changed server or username"
+            : "Password cannot be blank when MQTT enabled";
         }
       }
 

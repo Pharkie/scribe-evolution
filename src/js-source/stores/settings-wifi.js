@@ -209,6 +209,18 @@ export function createSettingsWifiStore() {
       );
 
       this.validation.errors = { ...wifiValidation.errors };
+
+      // The device never reuses the stored password for a different network
+      if (
+        getEffectiveSSID(this.wifiScan) !== this.wifiScan.currentSSID &&
+        this.config.device.wifi.passwordSet &&
+        !this.passwordsModified.wifiPassword &&
+        !this.validation.errors["wifi.password"]
+      ) {
+        this.validation.errors["wifi.password"] =
+          "Enter the password for the new network";
+      }
+
       return Object.keys(this.validation.errors).length === 0;
     },
 

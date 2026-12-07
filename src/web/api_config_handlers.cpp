@@ -412,6 +412,63 @@ static void dropEmptySecrets(JsonObject root)
     }
 }
 
+// A stored secret must never follow a changed destination: a request that
+// points MQTT at another server, port or username, or WiFi at another SSID,
+// must carry the password for it. Otherwise any LAN client could send the
+// stored password to a host it controls. Runs after dropEmptySecrets, so an
+// empty password counts as missing.
+//   wifi.openNetwork: true  joins a network with no password (clears the stored one)
+// Returns an error message, or an empty String when the request may go on.
+static String checkSecretsFollowTarget(JsonObject root, const RuntimeConfig &config)
+{
+    if (root["wifi"].is<JsonObject>())
+    {
+        JsonObject wifi = root["wifi"];
+        if (!wifi["openNetwork"].isNull())
+        {
+            if (!wifi["openNetwork"].is<bool>())
+            {
+                return "wifi.openNetwork must be a boolean";
+            }
+            bool open = wifi["openNetwork"].as<bool>();
+            wifi.remove("openNetwork");
+            if (open)
+            {
+                if (!wifi["password"].isNull())
+                {
+                    return "Send either wifi.password or wifi.openNetwork, not both";
+                }
+                wifi["password"] = "";
+            }
+        }
+
+        bool ssidChanged = !wifi["ssid"].isNull() &&
+                           !(wifi["ssid"].is<const char *>() && config.wifiSSID == wifi["ssid"].as<const char *>());
+        if (ssidChanged && wifi["password"].isNull() && config.wifiPassword.length() > 0)
+        {
+            return "Enter the WiFi password for the new network (or set wifi.openNetwork for an open one)";
+        }
+    }
+
+    if (root["mqtt"].is<JsonObject>())
+    {
+        JsonObject mqtt = root["mqtt"];
+        bool serverChanged = !mqtt["server"].isNull() &&
+                             !(mqtt["server"].is<const char *>() && config.mqttServer == mqtt["server"].as<const char *>());
+        bool portChanged = !mqtt["port"].isNull() &&
+                           !(mqtt["port"].is<int>() && config.mqttPort == mqtt["port"].as<int>());
+        bool usernameChanged = !mqtt["username"].isNull() &&
+                               !(mqtt["username"].is<const char *>() && config.mqttUsername == mqtt["username"].as<const char *>());
+        if ((serverChanged || portChanged || usernameChanged) && mqtt["password"].isNull() &&
+            config.mqttPassword.length() > 0)
+        {
+            return "Enter the MQTT password again when the server, port or username changes";
+        }
+    }
+
+    return String();
+}
+
 void handleConfigPost(AsyncWebServerRequest *request)
 {
     if (isRateLimited())
@@ -463,6 +520,12 @@ void handleConfigPost(AsyncWebServerRequest *request)
     // Secrets: an empty or absent value means "keep the stored one"
     JsonObject jsonObj = doc.as<JsonObject>();
     dropEmptySecrets(jsonObj);
+    String secretError = checkSecretsFollowTarget(jsonObj, currentConfig);
+    if (secretError.length() > 0)
+    {
+        sendValidationError(request, ValidationResult(false, secretError));
+        return;
+    }
 
     // Apply changes directly to g_runtimeConfig (zero-copy validation + mutation)
     // This validates and mutates in-place, rolling back on validation failure

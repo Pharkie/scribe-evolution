@@ -52,8 +52,13 @@ Secrets (WiFi password, MQTT password, AI API keys, fallback AP password) are
 never returned by any API. `GET /api/config` returns `passwordSet`,
 `chatgptApiTokenSet`, `anthropicApiKeySet`, `googleApiKeySet` instead; the NVS
 dump shows `(set)`. On `POST /api/config` an empty or absent secret means "keep
-the stored one". `/api/test-mqtt` uses the stored password only for the stored
-server, port and username. `/api/print-ap-details` prints the AP password on
+the stored one", except that a stored secret never follows a changed
+destination: a request that changes `mqtt.server`, `mqtt.port` or
+`mqtt.username` must carry `mqtt.password`, and one that changes `wifi.ssid`
+must carry `wifi.password`, or it gets 400 `{error}`. To join an open network
+send `"wifi": {"ssid": "...", "openNetwork": true}`, which clears the stored
+WiFi password (the flag is not stored). `/api/test-mqtt` uses the stored
+password only for the stored server, port and username. `/api/print-ap-details` prints the AP password on
 paper instead of returning it.
 
 String fields in `config_field_registry.cpp` each carry a `maxLength` equal to
