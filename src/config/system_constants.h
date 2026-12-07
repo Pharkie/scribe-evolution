@@ -171,7 +171,7 @@ static const char *googleApiEndpoint = "https://generativelanguage.googleapis.co
 
 // AI Provider Configuration Defaults
 static const char *defaultAiProvider = "openai";    // Default AI provider (openai/anthropic/google)
-static const char *defaultAiModel = "gpt-4o-mini";  // Default AI model
+static const char *defaultAiModel = "gpt-6-luna";    // Default AI model (must be in the provider's list)
 static const float defaultAiTemperature = 0.7;      // Default temperature (0.0-2.0)
 static const int defaultAiMaxTokens = 150;          // Default max tokens (50-500)
 
@@ -181,7 +181,6 @@ static const char *betterStackEndpoint = "https://s1451477.eu-nbg-2.betterstackd
 // Application Settings
 static const int maxCharacters = 1000;      // Max characters per message (single source of truth)
 static const int maxPromptCharacters = 500; // Max characters for Unbidden Ink prompts
-static const int totalRiddles = 545;        // Total riddles in riddles.ndjson
 static const char *apiUserAgent = "Scribe Thermal Printer (https://github.com/Pharkie/scribe)";
 
 // Hardware Configuration - GPIO Defaults (can be overridden in runtime config)
@@ -268,6 +267,6 @@ static const char *defaultMemo2 =
 static const char *defaultMemo3 =
     "Next week's lotto numbers: [dice:59], [dice:59], [dice:59], [dice:59], [dice:59], [dice:59]\n\nToss a coin: [coin].\n\nWill you defeat the [pick:Beholder|Mind Flayer|Gelatinous Cube|Displacer Beast|Mimic|Tarrasque|Owlbear|Lich|Dragon|Rust Monster|Hydra|Chimera]? Your roll: [dice:20]";
 static const char *defaultMemo4 =
-    "Guest WiFi: chumbawumba\nPassword: igetknockeddown\n\nScribe uptime: [uptime]\nScribe Evolution at: [mdns]\nIP: [ip]";
+    "Guest WiFi: YOUR_NETWORK_NAME\nPassword: YOUR_PASSWORD\n\nScribe uptime: [uptime]\nScribe Evolution at: [mdns]\nIP: [ip]";
 
 #endif
