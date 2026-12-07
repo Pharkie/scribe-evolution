@@ -295,7 +295,7 @@ export function createSettingsDeviceStore() {
         }
 
         console.log("Saving partial device configuration:", partialConfig);
-        const message = await saveConfiguration(partialConfig);
+        await saveConfiguration(partialConfig);
 
         console.log("Alpine Device Store: Configuration saved successfully");
 

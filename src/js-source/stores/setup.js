@@ -15,7 +15,6 @@ import {
   getEffectiveSSID,
   validateWiFiConfig,
 } from "../device-config-utils/wifi-utils.js";
-import { formatSignalStrength } from "../device-config-utils/wifi-utils.js";
 import {
   createTimezoneState,
   loadTimezones,
@@ -56,7 +55,7 @@ export function createSetupStore() {
 
     // WiFi test gating (simple: any credential change clears pass state)
     wifiTesting: false,
-    wifiTestResult: null, // { success, message?, rssi?, ssid }
+    wifiTestResult: null, // { success, message? }
     wifiTestPassed: false,
     _confettiShown: false,
 
@@ -231,10 +230,7 @@ export function createSetupStore() {
       if (this.wifiTesting) return "Testing...";
       if (this.wifiTestResult) {
         if (this.wifiTestPassed) {
-          const rssi = this.wifiTestResult.rssi;
-          const signal =
-            typeof rssi === "number" ? formatSignalStrength(rssi) : "OK";
-          return `WiFi connected (Signal: ${signal})`;
+          return "WiFi connected";
         }
         return "WiFi connection failed";
       }

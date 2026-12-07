@@ -80,10 +80,11 @@ export async function scanWiFiNetworks() {
 }
 
 /**
- * Test WiFi credentials without persisting them
+ * Test WiFi credentials without persisting them. Success is the status
+ * alone; only an error carries a body ({error}).
  * @param {string} ssid
  * @param {string} password
- * @returns {Promise<{success:boolean,rssi?:number,message?:string}>}
+ * @returns {Promise<{success:boolean,message?:string}>}
  */
 export async function testWiFiConnection(ssid, password) {
   const controller = new AbortController();
@@ -98,17 +99,11 @@ export async function testWiFiConnection(ssid, password) {
 
   clearTimeout(timeoutId);
 
-  let data = null;
-  try {
-    data = await response.json();
-  } catch (_) {
-    // ignore JSON parse errors; handler should always send JSON
-  }
-
   if (!response.ok) {
-    const message = data?.error || `WiFi test failed: ${response.status}`;
+    const data = await response.json().catch(() => ({}));
+    const message = data.error || `WiFi test failed: ${response.status}`;
     return { success: false, message };
   }
 
-  return data || { success: true };
+  return { success: true };
 }

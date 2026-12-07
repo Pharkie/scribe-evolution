@@ -133,7 +133,7 @@ export function createSettingsLedsStore() {
         };
 
         console.log("Saving partial LED configuration:", partialConfig);
-        const message = await saveConfiguration(partialConfig);
+        await saveConfiguration(partialConfig);
 
         // Success - update original config for system settings only (not playground effects)
         this.originalConfig.leds = this.originalConfig.leds || {};

@@ -353,7 +353,7 @@ export function createSettingsMqttStore() {
           }
         }
 
-        const message = await saveConfiguration(configUpdate);
+        await saveConfiguration(configUpdate);
 
         // Redirect immediately with success parameter (don't reset saving state)
         window.location.href = "/settings/?saved=mqtt";

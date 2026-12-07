@@ -303,8 +303,8 @@ export function createSettingsUnbiddenInkStore() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token }),
         });
-        const data = await resp.json().catch(() => ({}));
-        if (resp.ok && data && data.success) {
+        // Success is the status alone; only an error carries a body
+        if (resp.ok) {
           // Success: clear any token errors and mark as not modified
           if (this.validation.errors["unbiddenInk.chatgptApiToken"]) {
             delete this.validation.errors["unbiddenInk.chatgptApiToken"];
@@ -313,8 +313,8 @@ export function createSettingsUnbiddenInkStore() {
           this.chatgptTested = true;
           this.chatgptTestSuccess = true;
         } else {
-          const msg =
-            (data && (data.error || data.message)) || "Connection test failed";
+          const data = await resp.json().catch(() => ({}));
+          const msg = data.error || "Connection test failed";
           this.validation.errors["unbiddenInk.chatgptApiToken"] = msg;
           this.apiTokenModified = false; // lock button until user edits again
           this.chatgptTested = true;

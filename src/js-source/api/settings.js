@@ -30,7 +30,9 @@ export async function loadConfiguration() {
 /**
  * Save configuration to server API
  * @param {Object} configData - Configuration object to save
- * @returns {Promise<Object|string>} Server response - object if JSON, string if text
+ * @returns {Promise<Object|null>} {restart: true} when the WiFi credentials
+ *   changed and the device is restarting to join the new network, else null
+ *   (200 with an empty body). The one POST whose success body is read.
  */
 export async function saveConfiguration(configData) {
   try {
@@ -48,13 +50,11 @@ export async function saveConfiguration(configData) {
       throw new Error(`Server error: ${response.status} - ${errorText}`);
     }
 
-    // Check if response is JSON (e.g., restart signal) or text
     const contentType = response.headers.get("content-type");
     if (contentType && contentType.includes("application/json")) {
       return await response.json();
-    } else {
-      return "Configuration saved";
     }
+    return null;
   } catch (error) {
     console.error("API: Failed to save configuration:", error);
     throw error;
@@ -256,14 +256,12 @@ export async function loadMemos() {
 }
 
 /**
- * Save memos to server API
+ * Save memos to server API (success is 200 with an empty body)
  * @param {Object} memosData - Memos object to save
- * @returns {Promise<string>} Server response message
+ * @returns {Promise<void>}
  */
 export async function saveMemos(memosData) {
   try {
-    console.log("API: Sending memos to server...");
-
     const response = await apiFetch("/api/memos", {
       method: "POST",
       headers: {
@@ -274,13 +272,8 @@ export async function saveMemos(memosData) {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("API: Server error response:", errorText);
       throw new Error(`Server error: ${response.status} - ${errorText}`);
     }
-
-    const result = await response.text();
-    console.log("API: Server response:", result);
-    return result;
   } catch (error) {
     console.error("API: Failed to save memos:", error);
     throw error;

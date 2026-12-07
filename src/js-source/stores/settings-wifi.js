@@ -286,7 +286,7 @@ export function createSettingsWifiStore() {
         const response = await saveConfiguration(partialConfig);
 
         // Check if response indicates restart is required
-        if (typeof response === "object" && response.restart) {
+        if (response && response.restart) {
           console.log("📡 WiFi: Device restarting to apply new settings");
           this.showRestartOverlay = true;
           // Don't redirect - let the overlay show

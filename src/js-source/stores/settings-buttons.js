@@ -133,7 +133,7 @@ export function createSettingsButtonsStore() {
         };
 
         console.log("Saving partial button configuration:", partialConfig);
-        const message = await saveConfiguration(partialConfig);
+        await saveConfiguration(partialConfig);
 
         // Success - update original config for buttons section only
         this.originalConfig.buttons = JSON.parse(
