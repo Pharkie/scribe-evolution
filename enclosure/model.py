@@ -1,10 +1,15 @@
-"""Scribe Evolution enclosure, stage 2: MX buttons, the original's curves, head block-out.
+"""Scribe Evolution enclosure: MX buttons, the original's curves, head block-out.
 
-    uv run --with build123d --with trimesh --with scipy python enclosure/model.py
-    uv run --with build123d --with trimesh --with scipy python enclosure/model.py --only buttons
+    HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build uv run -q --with build123d --with trimesh \\
+        --with scipy --with networkx --with lxml --with rtree python enclosure/model.py
+    ... python enclosure/model.py --fast         (skips the travel, clash and deviation checks)
+    ... python enclosure/model.py --only test    (just the button test, about 10 s)
 
-Writes enclosure/out/assembly.glb and viewer.json for Plynth, and the button
-test print in enclosure/out/print/. The reference bodies are extracted first
+networkx, lxml and rtree are for the deviation check: trimesh needs the first two
+to read the Fusion 3MF meshes it compares against, and rtree to cast rays at them.
+
+Writes enclosure/out/assembly.glb and viewer.json for Plynth, and the print
+files in enclosure/out/ (the button test also in out/test/). The reference bodies are extracted first
 by enclosure/refs.py into enclosure/out/ref/ (gitignored: Adam's Fusion bodies
 and Urban Circles' meshes).
 
