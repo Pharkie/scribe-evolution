@@ -1,12 +1,4 @@
-/**
- * @file memo_handler.h
- * @brief Memo management and placeholder expansion for Scribe ESP32-C3 Thermal Printer
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef MEMO_HANDLER_H
 #define MEMO_HANDLER_H
 

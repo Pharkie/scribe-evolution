@@ -1,12 +1,4 @@
-/**
- * @file KnightRider.cpp
- * @brief Implementation of Knight Rider scanning LED effect with spring easing
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "KnightRider.h"
 
 #if ENABLE_LEDS
@@ -58,7 +50,6 @@ bool KnightRider::update(CRGB *leds, int ledCount, int &effectStep, int &effectD
         {
             // Completed full cycle (back at starting position)
             completedCycles++;
-            LOG_VERBOSE("LEDS", "Knight Rider completed cycle %d", completedCycles);
         }
     }
 

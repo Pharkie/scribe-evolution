@@ -1,12 +1,4 @@
-/**
- * @file TwinkleStars.cpp
- * @brief Implementation of twinkling stars effect
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "TwinkleStars.h"
 
 #if ENABLE_LEDS
@@ -152,15 +144,6 @@ void TwinkleStars::reset()
             twinkleStars[i].brightness = 0;
             twinkleStars[i].fadeDirection = 1;
         }
-    }
-}
-
-void TwinkleStars::setDensity(int newDensity)
-{
-    if (newDensity != config.density)
-    {
-        config.density = newDensity;
-        initialized = false; // Force reinitialization
     }
 }
 

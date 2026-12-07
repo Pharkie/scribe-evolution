@@ -1,12 +1,4 @@
-/**
- * @file Matrix.cpp
- * @brief Implementation of Matrix-style falling code effect
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "Matrix.h"
 
 #if ENABLE_LEDS
@@ -177,15 +169,6 @@ void Matrix::reset()
             matrixDrops[i].speed = 1;
             matrixDrops[i].completedCycle = false;
         }
-    }
-}
-
-void Matrix::setDrops(int newDrops)
-{
-    if (newDrops != config.drops)
-    {
-        config.drops = newDrops;
-        initialized = false; // Force reinitialization
     }
 }
 

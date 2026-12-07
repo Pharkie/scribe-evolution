@@ -1,23 +1,4 @@
-/**
- * @file openai_provider.cpp
- * @brief OpenAI ChatGPT provider implementation
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file is part of the Scribe ESP32 Thermal Printer project.
- *
- * This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
- * International License. To view a copy of this license, visit
- * http://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to
- * Creative Commons, PO Box 1866, Mountain View, CA 94042, USA.
- *
- * Commercial use is prohibited without explicit written permission from the author.
- * For commercial licensing inquiries, please contact Adam Knowles.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "openai_provider.h"
 #include <utils/api_client.h>
 #include <core/logging.h>
@@ -58,10 +39,6 @@ String OpenAIProvider::generateContent(const String &prompt, const AIProviderCon
         bearerToken = "Bearer " + bearerToken;
     }
 
-    LOG_VERBOSE("OPENAI", "Calling OpenAI API: %s", endpoint.c_str());
-    LOG_VERBOSE("OPENAI", "Using model: %s", model.c_str());
-    LOG_VERBOSE("OPENAI", "Using prompt: %s", prompt.c_str());
-
     // Build JSON payload for OpenAI ChatGPT API
     JsonDocument payloadDoc;
     payloadDoc["model"] = model;
@@ -93,8 +70,6 @@ String OpenAIProvider::generateContent(const String &prompt, const AIProviderCon
         return "";
     }
 
-    LOG_VERBOSE("OPENAI", "API response received: %s", response.c_str());
-
     // Parse response and return content
     return parseResponse(response);
 }
@@ -115,8 +90,6 @@ bool OpenAIProvider::testConnection(const String &apiKey, const String &endpoint
     {
         bearerToken = "Bearer " + bearerToken;
     }
-
-    LOG_VERBOSE("OPENAI", "Testing connection to: %s", testEndpoint.c_str());
 
     String response = fetchFromAPIWithBearer(
         testEndpoint,
@@ -148,7 +121,6 @@ bool OpenAIProvider::testConnection(const String &apiKey, const String &endpoint
         return false;
     }
 
-    LOG_VERBOSE("OPENAI", "Connection test successful");
     return true;
 }
 
@@ -177,8 +149,7 @@ String OpenAIProvider::parseResponse(const String &response)
     // Validate response structure
     if (!doc["choices"].is<JsonVariant>() || doc["choices"].size() == 0)
     {
-        LOG_ERROR("OPENAI", "Response missing choices array");
-        LOG_ERROR("OPENAI", "Response was: %s", response.c_str());
+        LOG_ERROR("OPENAI", "Response missing choices array: %.200s", response.c_str());
         return "";
     }
 
@@ -186,8 +157,7 @@ String OpenAIProvider::parseResponse(const String &response)
     if (!firstChoice["message"].is<JsonVariant>() ||
         !firstChoice["message"]["content"].is<JsonVariant>())
     {
-        LOG_ERROR("OPENAI", "Response missing message.content field");
-        LOG_ERROR("OPENAI", "Response was: %s", response.c_str());
+        LOG_ERROR("OPENAI", "Response missing message.content field: %.200s", response.c_str());
         return "";
     }
 
@@ -200,6 +170,5 @@ String OpenAIProvider::parseResponse(const String &response)
         return "";
     }
 
-    LOG_VERBOSE("OPENAI", "Extracted content: %s", content.c_str());
     return content;
 }

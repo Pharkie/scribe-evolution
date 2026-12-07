@@ -1,12 +1,4 @@
-/**
- * @file RainbowWave.cpp
- * @brief Implementation of rainbow wave effect
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "RainbowWave.h"
 
 #if ENABLE_LEDS

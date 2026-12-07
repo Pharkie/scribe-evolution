@@ -1,23 +1,4 @@
-/**
- * @file anthropic_provider.cpp
- * @brief Anthropic Claude provider implementation
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file is part of the Scribe ESP32 Thermal Printer project.
- *
- * This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
- * International License. To view a copy of this license, visit
- * http://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to
- * Creative Commons, PO Box 1866, Mountain View, CA 94042, USA.
- *
- * Commercial use is prohibited without explicit written permission from the author.
- * For commercial licensing inquiries, please contact Adam Knowles.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "anthropic_provider.h"
 #include <utils/api_client.h>
 #include <core/logging.h>
@@ -51,10 +32,6 @@ String AnthropicProvider::generateContent(const String &prompt, const AIProvider
 
     // Use provided model or default
     String model = config.model.length() > 0 ? config.model : getDefaultModel();
-
-    LOG_VERBOSE("ANTHROPIC", "Calling Anthropic API: %s", endpoint.c_str());
-    LOG_VERBOSE("ANTHROPIC", "Using model: %s", model.c_str());
-    LOG_VERBOSE("ANTHROPIC", "Using prompt: %s", prompt.c_str());
 
     // Build JSON payload for Anthropic API
     JsonDocument payloadDoc;
@@ -95,8 +72,6 @@ String AnthropicProvider::generateContent(const String &prompt, const AIProvider
         return "";
     }
 
-    LOG_VERBOSE("ANTHROPIC", "API response received: %s", response.c_str());
-
     // Parse response and return content
     return parseResponse(response);
 }
@@ -116,8 +91,6 @@ bool AnthropicProvider::testConnection(const String &apiKey, const String &endpo
     {
         testEndpoint = endpoint.substring(0, endpoint.length() - 9) + "/models";
     }
-
-    LOG_VERBOSE("ANTHROPIC", "Testing connection to: %s", testEndpoint.c_str());
 
     // Prepare custom headers
     const char *headers[][2] = {
@@ -157,7 +130,6 @@ bool AnthropicProvider::testConnection(const String &apiKey, const String &endpo
         return false;
     }
 
-    LOG_VERBOSE("ANTHROPIC", "Connection test successful");
     return true;
 }
 
@@ -186,8 +158,7 @@ String AnthropicProvider::parseResponse(const String &response)
     // Validate response structure
     if (!doc["content"].is<JsonArray>() || doc["content"].size() == 0)
     {
-        LOG_ERROR("ANTHROPIC", "Response missing content array");
-        LOG_ERROR("ANTHROPIC", "Response was: %s", response.c_str());
+        LOG_ERROR("ANTHROPIC", "Response missing content array: %.200s", response.c_str());
         return "";
     }
 
@@ -207,12 +178,10 @@ String AnthropicProvider::parseResponse(const String &response)
                 return "";
             }
 
-            LOG_VERBOSE("ANTHROPIC", "Extracted content: %s", content.c_str());
             return content;
         }
     }
 
-    LOG_ERROR("ANTHROPIC", "No text content found in response");
-    LOG_ERROR("ANTHROPIC", "Response was: %s", response.c_str());
+    LOG_ERROR("ANTHROPIC", "No text content found in response: %.200s", response.c_str());
     return "";
 }

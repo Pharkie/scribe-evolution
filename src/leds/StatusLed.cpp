@@ -1,10 +1,4 @@
-/**
- * @file StatusLed.cpp
- * @brief WS2812 RGB status LED controller implementation
- * @author Adam Knowles
- * @date 2025
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "StatusLed.h"
 #include "config/config.h"
 #include "core/logging.h"
@@ -26,14 +20,6 @@ uint16_t StatusLed::heartbeatPeriod = 0;
 uint16_t StatusLed::heartbeatDuration = 0;
 unsigned long StatusLed::lastHeartbeat = 0;
 bool StatusLed::heartbeatState = false;
-
-// Previous state tracking for logging
-CRGB StatusLed::previousColor = CRGB::Black;
-bool StatusLed::previousIsBlinking = false;
-bool StatusLed::previousIsHeartbeat = false;
-uint16_t StatusLed::previousBlinkInterval = 0;
-uint16_t StatusLed::previousHeartbeatPeriod = 0;
-uint16_t StatusLed::previousHeartbeatDuration = 0;
 
 // Thread safety
 SemaphoreHandle_t StatusLed::mutex = nullptr;
@@ -93,79 +79,6 @@ void StatusLed::begin()
     // Initialize to off
     led[0] = CRGB::Black;
     FastLED.show();
-
-    LOG_VERBOSE("STATUS_LED", "Initialized WS2812 status LED on GPIO %d", BOARD_STATUS_LED_PIN);
-}
-
-// Helper to convert CRGB to human-readable color name for logging
-static const char* colorToString(CRGB color)
-{
-    // Check common named colors
-    if (color == CRGB::Black)       return "Black";
-    if (color == CRGB::Red)         return "Red";
-    if (color == CRGB::Green)       return "Green";
-    if (color == CRGB::Blue)        return "Blue";
-    if (color == CRGB::Yellow)      return "Yellow";
-    if (color == CRGB::Orange)      return "Orange";
-    if (color == CRGB::Purple)      return "Purple";
-    if (color == CRGB::Cyan)        return "Cyan";
-    if (color == CRGB::Magenta)     return "Magenta";
-    if (color == CRGB::White)       return "White";
-
-    // For unknown colors, return hex
-    static char buffer[16];
-    snprintf(buffer, sizeof(buffer), "#%02X%02X%02X", color.r, color.g, color.b);
-    return buffer;
-}
-
-void StatusLed::logColorChange(const char* mode, CRGB newColor, uint16_t intervalMs, const char* reason)
-{
-    // Build previous state description
-    char prevState[64];
-    if (previousColor == CRGB::Black && !previousIsBlinking && !previousIsHeartbeat)
-    {
-        snprintf(prevState, sizeof(prevState), "OFF");
-    }
-    else if (previousIsHeartbeat)
-    {
-        snprintf(prevState, sizeof(prevState), "HEARTBEAT %s (%dms/%dms)",
-                 colorToString(previousColor), previousHeartbeatDuration, previousHeartbeatPeriod);
-    }
-    else if (previousIsBlinking)
-    {
-        snprintf(prevState, sizeof(prevState), "BLINK %s (%dms)",
-                 colorToString(previousColor), previousBlinkInterval);
-    }
-    else
-    {
-        snprintf(prevState, sizeof(prevState), "SOLID %s", colorToString(previousColor));
-    }
-
-    // Build new state description
-    char newState[64];
-    if (newColor == CRGB::Black)
-    {
-        snprintf(newState, sizeof(newState), "OFF");
-    }
-    else if (intervalMs > 0)
-    {
-        snprintf(newState, sizeof(newState), "BLINK %s (%dms)",
-                 colorToString(newColor), intervalMs);
-    }
-    else
-    {
-        snprintf(newState, sizeof(newState), "SOLID %s", colorToString(newColor));
-    }
-
-    // Log with or without reason
-    if (reason && reason[0] != '\0')
-    {
-        LOG_VERBOSE("STATUS_LED", "%s -> %s (%s)", prevState, newState, reason);
-    }
-    else
-    {
-        LOG_VERBOSE("STATUS_LED", "%s -> %s", prevState, newState);
-    }
 }
 
 void StatusLed::setSolid(CRGB color, const char* reason)
@@ -173,22 +86,12 @@ void StatusLed::setSolid(CRGB color, const char* reason)
     // Thread-safe access (critical for dual-core ESP32-S3)
     if (mutex != nullptr && xSemaphoreTake(mutex, pdMS_TO_TICKS(100)) == pdTRUE)
     {
-        // Skip if already in this exact state (prevents logging spam)
+        // Skip if already in this exact state
         if (!isBlinking && !isHeartbeat && currentColor == color)
         {
             xSemaphoreGive(mutex);
             return;
         }
-
-        logColorChange("setSolid", color, 0, reason);
-
-        // Update previous state
-        previousColor = currentColor;
-        previousIsBlinking = isBlinking;
-        previousIsHeartbeat = isHeartbeat;
-        previousBlinkInterval = blinkInterval;
-        previousHeartbeatPeriod = heartbeatPeriod;
-        previousHeartbeatDuration = heartbeatDuration;
 
         // Set new state
         isBlinking = false;
@@ -206,22 +109,12 @@ void StatusLed::setBlink(CRGB color, uint16_t intervalMs, const char* reason)
     // Thread-safe access (critical for dual-core ESP32-S3)
     if (mutex != nullptr && xSemaphoreTake(mutex, pdMS_TO_TICKS(100)) == pdTRUE)
     {
-        // Skip if already in this exact state (prevents logging spam)
+        // Skip if already in this exact state, so the blink phase is kept
         if (isBlinking && !isHeartbeat && currentColor == color && blinkInterval == intervalMs)
         {
             xSemaphoreGive(mutex);
             return;
         }
-
-        logColorChange("setBlink", color, intervalMs, reason);
-
-        // Update previous state
-        previousColor = currentColor;
-        previousIsBlinking = isBlinking;
-        previousIsHeartbeat = isHeartbeat;
-        previousBlinkInterval = blinkInterval;
-        previousHeartbeatPeriod = heartbeatPeriod;
-        previousHeartbeatDuration = heartbeatDuration;
 
         // Set new state
         currentColor = color;
@@ -239,22 +132,12 @@ void StatusLed::off(const char* reason)
     // Thread-safe access (critical for dual-core ESP32-S3)
     if (mutex != nullptr && xSemaphoreTake(mutex, pdMS_TO_TICKS(100)) == pdTRUE)
     {
-        // Skip if already off (prevents logging spam)
+        // Skip if already off
         if (!isBlinking && !isHeartbeat && currentColor == CRGB::Black)
         {
             xSemaphoreGive(mutex);
             return;
         }
-
-        logColorChange("off", CRGB::Black, 0, reason);
-
-        // Update previous state
-        previousColor = currentColor;
-        previousIsBlinking = isBlinking;
-        previousIsHeartbeat = isHeartbeat;
-        previousBlinkInterval = blinkInterval;
-        previousHeartbeatPeriod = heartbeatPeriod;
-        previousHeartbeatDuration = heartbeatDuration;
 
         // Set new state
         isBlinking = false;
@@ -272,53 +155,12 @@ void StatusLed::setHeartbeat(CRGB color, uint16_t flashDurationMs, uint16_t peri
     // Thread-safe access (critical for dual-core ESP32-S3)
     if (mutex != nullptr && xSemaphoreTake(mutex, pdMS_TO_TICKS(100)) == pdTRUE)
     {
-        // Skip if already in this exact heartbeat state (prevents logging spam)
+        // Skip if already in this exact heartbeat state, so the phase is kept
         if (isHeartbeat && currentColor == color && heartbeatDuration == flashDurationMs && heartbeatPeriod == periodMs)
         {
             xSemaphoreGive(mutex);
             return;
         }
-
-        // Log using custom heartbeat format (logColorChange doesn't handle heartbeat in "new state")
-        char prevState[64];
-        if (previousColor == CRGB::Black && !previousIsBlinking && !previousIsHeartbeat)
-        {
-            snprintf(prevState, sizeof(prevState), "OFF");
-        }
-        else if (previousIsHeartbeat)
-        {
-            snprintf(prevState, sizeof(prevState), "HEARTBEAT %s (%dms/%dms)",
-                     colorToString(previousColor), previousHeartbeatDuration, previousHeartbeatPeriod);
-        }
-        else if (previousIsBlinking)
-        {
-            snprintf(prevState, sizeof(prevState), "BLINK %s (%dms)",
-                     colorToString(previousColor), previousBlinkInterval);
-        }
-        else
-        {
-            snprintf(prevState, sizeof(prevState), "SOLID %s", colorToString(previousColor));
-        }
-
-        char newState[64];
-        snprintf(newState, sizeof(newState), "HEARTBEAT %s (%dms/%dms)", colorToString(color), flashDurationMs, periodMs);
-
-        if (reason && reason[0] != '\0')
-        {
-            LOG_VERBOSE("STATUS_LED", "%s -> %s (%s)", prevState, newState, reason);
-        }
-        else
-        {
-            LOG_VERBOSE("STATUS_LED", "%s -> %s", prevState, newState);
-        }
-
-        // Update previous state
-        previousColor = currentColor;
-        previousIsBlinking = isBlinking;
-        previousIsHeartbeat = isHeartbeat;
-        previousBlinkInterval = blinkInterval;
-        previousHeartbeatPeriod = heartbeatPeriod;
-        previousHeartbeatDuration = heartbeatDuration;
 
         // Set new heartbeat state
         isBlinking = false;

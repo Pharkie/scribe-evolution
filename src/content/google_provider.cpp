@@ -1,23 +1,4 @@
-/**
- * @file google_provider.cpp
- * @brief Google Gemini provider implementation
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file is part of the Scribe ESP32 Thermal Printer project.
- *
- * This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
- * International License. To view a copy of this license, visit
- * http://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to
- * Creative Commons, PO Box 1866, Mountain View, CA 94042, USA.
- *
- * Commercial use is prohibited without explicit written permission from the author.
- * For commercial licensing inquiries, please contact Adam Knowles.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "google_provider.h"
 #include <utils/api_client.h>
 #include <core/logging.h>
@@ -49,10 +30,6 @@ String GoogleProvider::generateContent(const String &prompt, const AIProviderCon
 
     // Build endpoint URL with model (the key goes in a header, never the URL)
     String endpoint = buildEndpointURL(model, config.endpoint);
-
-    LOG_VERBOSE("GOOGLE", "Calling Google Gemini API: %s", endpoint.c_str());
-    LOG_VERBOSE("GOOGLE", "Using model: %s", model.c_str());
-    LOG_VERBOSE("GOOGLE", "Using prompt: %s", prompt.c_str());
 
     // Build JSON payload for Google Gemini API
     JsonDocument payloadDoc;
@@ -91,8 +68,6 @@ String GoogleProvider::generateContent(const String &prompt, const AIProviderCon
         return "";
     }
 
-    LOG_VERBOSE("GOOGLE", "API response received: %s", response.c_str());
-
     // Parse response and return content
     return parseResponse(response);
 }
@@ -111,8 +86,6 @@ bool GoogleProvider::testConnection(const String &apiKey, const String &endpoint
     {
         testEndpoint = testEndpoint.substring(0, testEndpoint.length() - 1);
     }
-
-    LOG_VERBOSE("GOOGLE", "Testing connection to: %s", testEndpoint.c_str());
 
     const char *headers[][2] = {
         {"x-goog-api-key", apiKey.c_str()}
@@ -148,7 +121,6 @@ bool GoogleProvider::testConnection(const String &apiKey, const String &endpoint
         return false;
     }
 
-    LOG_VERBOSE("GOOGLE", "Connection test successful");
     return true;
 }
 
@@ -194,8 +166,7 @@ String GoogleProvider::parseResponse(const String &response)
     // Validate response structure
     if (!doc["candidates"].is<JsonArray>() || doc["candidates"].size() == 0)
     {
-        LOG_ERROR("GOOGLE", "Response missing candidates array");
-        LOG_ERROR("GOOGLE", "Response was: %s", response.c_str());
+        LOG_ERROR("GOOGLE", "Response missing candidates array: %.200s", response.c_str());
         return "";
     }
 
@@ -207,8 +178,7 @@ String GoogleProvider::parseResponse(const String &response)
         !firstCandidate["content"]["parts"].is<JsonArray>() ||
         firstCandidate["content"]["parts"].size() == 0)
     {
-        LOG_ERROR("GOOGLE", "Response missing content.parts array");
-        LOG_ERROR("GOOGLE", "Response was: %s", response.c_str());
+        LOG_ERROR("GOOGLE", "Response missing content.parts array: %.200s", response.c_str());
         return "";
     }
 
@@ -217,8 +187,7 @@ String GoogleProvider::parseResponse(const String &response)
 
     if (!firstPart["text"].is<JsonVariant>())
     {
-        LOG_ERROR("GOOGLE", "Response missing text field");
-        LOG_ERROR("GOOGLE", "Response was: %s", response.c_str());
+        LOG_ERROR("GOOGLE", "Response missing text field: %.200s", response.c_str());
         return "";
     }
 
@@ -231,6 +200,5 @@ String GoogleProvider::parseResponse(const String &response)
         return "";
     }
 
-    LOG_VERBOSE("GOOGLE", "Extracted content: %s", content.c_str());
     return content;
 }

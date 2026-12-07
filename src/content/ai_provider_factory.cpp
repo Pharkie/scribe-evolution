@@ -1,23 +1,4 @@
-/**
- * @file ai_provider_factory.cpp
- * @brief Factory for creating AI provider instances
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file is part of the Scribe ESP32 Thermal Printer project.
- *
- * This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
- * International License. To view a copy of this license, visit
- * http://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to
- * Creative Commons, PO Box 1866, Mountain View, CA 94042, USA.
- *
- * Commercial use is prohibited without explicit written permission from the author.
- * For commercial licensing inquiries, please contact Adam Knowles.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "ai_provider_factory.h"
 #include "openai_provider.h"
 #include "anthropic_provider.h"
@@ -29,15 +10,12 @@ AIProvider *AIProviderFactory::createProvider(AIProviderType type)
     switch (type)
     {
     case AIProviderType::OPENAI:
-        LOG_VERBOSE("AIFACTORY", "Creating OpenAI provider");
         return new OpenAIProvider();
 
     case AIProviderType::ANTHROPIC:
-        LOG_VERBOSE("AIFACTORY", "Creating Anthropic provider");
         return new AnthropicProvider();
 
     case AIProviderType::GOOGLE:
-        LOG_VERBOSE("AIFACTORY", "Creating Google provider");
         return new GoogleProvider();
 
     case AIProviderType::LOCAL:

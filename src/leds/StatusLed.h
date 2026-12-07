@@ -1,14 +1,9 @@
-/**
- * @file StatusLed.h
- * @brief WS2812 RGB status LED controller for custom PCB
- * @author Adam Knowles
- * @date 2025
- *
- * Provides simple interface for controlling single WS2812 RGB LED
- * used for WiFi status indication on custom PCB.
- *
- * Only compiled when BOARD_ESP32S3_CUSTOM_PCB and ENABLE_LEDS are both defined.
- */
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
+//
+// The PCB's single WS2812 status LED (GPIO 16), which shows the WiFi state.
+// Compiled only when BOARD_ESP32S3_CUSTOM_PCB and ENABLE_LEDS are both set.
+// The "reason" arguments name the state for the caller's reader; nothing
+// logs them.
 
 #ifndef STATUS_LED_H
 #define STATUS_LED_H
@@ -31,7 +26,7 @@ public:
     /**
      * Set status LED to solid color
      * @param color RGB color value
-     * @param reason Optional description of what this state signifies (for logging)
+     * @param reason What this state means (not logged)
      */
     static void setSolid(CRGB color, const char* reason = nullptr);
 
@@ -39,13 +34,13 @@ public:
      * Set status LED to blink with specified color and interval
      * @param color RGB color value
      * @param intervalMs Blink interval in milliseconds (on/off cycle time)
-     * @param reason Optional description of what this state signifies (for logging)
+     * @param reason What this state means (not logged)
      */
     static void setBlink(CRGB color, uint16_t intervalMs, const char* reason = nullptr);
 
     /**
      * Turn off status LED
-     * @param reason Optional description of what this state signifies (for logging)
+     * @param reason What this state means (not logged)
      */
     static void off(const char* reason = nullptr);
 
@@ -54,7 +49,7 @@ public:
      * @param color RGB color value for the flash
      * @param flashDurationMs Duration of flash in milliseconds
      * @param periodMs Time between flashes in milliseconds
-     * @param reason Optional description of what this state signifies (for logging)
+     * @param reason What this state means (not logged)
      */
     static void setHeartbeat(CRGB color, uint16_t flashDurationMs, uint16_t periodMs, const char* reason = nullptr);
 
@@ -79,19 +74,8 @@ private:
     static unsigned long lastHeartbeat; // Last heartbeat flash time
     static bool heartbeatState;      // Current heartbeat flash on/off state
 
-    // Previous state for logging transitions
-    static CRGB previousColor;
-    static bool previousIsBlinking;
-    static bool previousIsHeartbeat;
-    static uint16_t previousBlinkInterval;
-    static uint16_t previousHeartbeatPeriod;
-    static uint16_t previousHeartbeatDuration;
-
     // Thread safety (critical for dual-core ESP32-S3)
     static SemaphoreHandle_t mutex;
-
-    // Helper to log color changes
-    static void logColorChange(const char* mode, CRGB newColor, uint16_t intervalMs = 0, const char* reason = nullptr);
 };
 
 #endif // BOARD_ESP32S3_CUSTOM_PCB && ENABLE_LEDS

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "hardware_buttons.h"
 #include <web/web_server.h>
 #include "printer.h"
@@ -24,10 +25,6 @@
 extern Message currentMessage;
 extern SemaphoreHandle_t currentMessageMutex;
 
-// ========================================
-// ASYNC BUTTON ACTION MANAGEMENT
-// ========================================
-
 // Thread-safe action tracking with mutex protection
 static volatile bool buttonActionRunning = false;
 static SemaphoreHandle_t buttonActionMutex = nullptr;
@@ -38,10 +35,6 @@ static const int BUTTON_ACTION_TIMEOUT_MS = 3000; // 3s timeout for content gene
 // Forward declarations
 bool executeButtonActionDirect(const char *actionType, bool shouldSetPrintFlag = true);
 bool handleButtonActionSync(int buttonIndex, bool isLongPress);
-
-// ========================================
-// HARDWARE BUTTON IMPLEMENTATION
-// ========================================
 
 // Button state array - dynamically sized based on numHardwareButtons from config.h
 ButtonState buttonStates[sizeof(defaultButtonActions) / sizeof(defaultButtonActions[0])];
@@ -58,9 +51,6 @@ void initializeHardwareButtons()
         }
     }
 
-    LOG_VERBOSE("BUTTONS", "Button config: %d buttons, debounce=%lums, long press=%lums, active %s",
-                numHardwareButtons, buttonDebounceMs, buttonLongPressMs, buttonActiveLow ? "low" : "high");
-
     // Get runtime configuration ONCE after GPIO setup
     const RuntimeConfig &config = getRuntimeConfig();
 
@@ -72,17 +62,17 @@ void initializeHardwareButtons()
         // Validate GPIO using centralized board configuration
         if (!isValidGPIO(gpio))
         {
-            LOG_ERROR("BUTTONS", "Button %d GPIO %d: Invalid GPIO - not available on %s", i, gpio, BOARD_NAME);
+            LOG_ERROR("BUTTONS", "button %d: GPIO %d does not exist on %s", i + 1, gpio, BOARD_NAME);
             continue;
         }
 
         if (!isSafeGPIO(gpio))
         {
-            LOG_WARNING("BUTTONS", "Button %d GPIO %d: %s", i, gpio, getGPIODescription(gpio));
+            LOG_WARNING("BUTTONS", "button %d: GPIO %d: %s", i + 1, gpio, getGPIODescription(gpio));
         }
         if (gpio == 18 || gpio == 19)
         {
-            LOG_ERROR("BUTTONS", "Button %d GPIO %d: USB pins not available for general use", i, gpio);
+            LOG_ERROR("BUTTONS", "button %d: GPIO %d is a USB pin", i + 1, gpio);
             continue;
         }
     }
@@ -95,8 +85,7 @@ void initializeHardwareButtons()
         // Skip invalid GPIOs identified above - use board-specific validation
         if (!isValidGPIO(gpio))
         {
-            LOG_ERROR("BUTTONS", "Skipping button %d initialization (invalid GPIO %d)", i, gpio);
-            // Initialize state as inactive
+            // Leave the button inactive (the loop above logged why)
             buttonStates[i].currentState = buttonActiveLow ? HIGH : LOW;
             buttonStates[i].lastState = buttonStates[i].currentState;
             buttonStates[i].pressed = false;
@@ -109,7 +98,6 @@ void initializeHardwareButtons()
             continue;
         }
 
-        // CHECKPOINT 3: Re-enable pinMode() for buttons
         pinMode(gpio, buttonActiveLow ? INPUT_PULLUP : INPUT_PULLDOWN);
 
         // Small delay for GPIO stabilization
@@ -130,19 +118,7 @@ void initializeHardwareButtons()
         esp_task_wdt_reset();
     }
 
-    // Log button configuration (verbose detail)
-    for (int i = 0; i < numHardwareButtons; i++)
-    {
-        LOG_VERBOSE("BUTTONS", "Button %d: GPIO %d -> Short: '%s', Long: '%s'",
-                    i, config.buttonGpios[i],
-                    config.buttonShortActions[i].c_str(),
-                    config.buttonLongActions[i].c_str());
-
-        // Feed watchdog after each log to prevent timeout
-        esp_task_wdt_reset();
-    }
-
-    LOG_NOTICE("BUTTONS", "%d hardware buttons initialized ✅", numHardwareButtons);
+    LOG_NOTICE("BUTTONS", "%d buttons ready", numHardwareButtons);
 }
 
 void checkHardwareButtons()
@@ -154,7 +130,7 @@ void checkHardwareButtons()
 
     // Get runtime configuration ONCE to avoid repeated calls
     const RuntimeConfig &config = getRuntimeConfig();
-    
+
     for (int i = 0; i < numHardwareButtons; i++)
     {
         int gpio = config.buttonGpios[i];
@@ -193,8 +169,7 @@ void checkHardwareButtons()
                     buttonStates[i].longPressTriggered = false;
                     buttonStates[i].pressStartTime = currentTime;
 
-                    LOG_VERBOSE("BUTTONS", "*** BUTTON %d PRESSED *** GPIO %d -> '%s'",
-                                i, gpio, config.buttonShortActions[i].c_str());
+                    LOG_NOTICE("BUTTONS", "button %d pressed (GPIO %d)", i + 1, gpio);
                 }
                 else if (!isPressed && buttonStates[i].pressed)
                 {
@@ -202,18 +177,17 @@ void checkHardwareButtons()
                     buttonStates[i].pressed = false;
                     unsigned long pressDuration = currentTime - buttonStates[i].pressStartTime;
 
-                    // Only trigger short press if long press wasn't already triggered
-                    if (!buttonStates[i].longPressTriggered)
+                    // A short press acts on release, unless the long press already acted
+                    if (!buttonStates[i].longPressTriggered && pressDuration < buttonLongPressMs)
                     {
-                        if (pressDuration < buttonLongPressMs)
-                        {
-                            LOG_VERBOSE("BUTTONS", "*** BUTTON %d SHORT PRESS *** %lu ms -> '%s'",
-                                        i, pressDuration, config.buttonShortActions[i].c_str());
-                            handleButtonPress(i);
-                        }
+                        LOG_NOTICE("BUTTONS", "button %d released after %lu ms: short press -> %s",
+                                   i + 1, pressDuration, config.buttonShortActions[i].c_str());
+                        handleButtonPress(i);
                     }
-
-                    LOG_VERBOSE("BUTTONS", "Button %d released after %lu ms", i, pressDuration);
+                    else
+                    {
+                        LOG_NOTICE("BUTTONS", "button %d released after %lu ms", i + 1, pressDuration);
+                    }
                 }
             }
         }
@@ -225,8 +199,8 @@ void checkHardwareButtons()
             if (pressDuration >= buttonLongPressMs)
             {
                 buttonStates[i].longPressTriggered = true;
-                LOG_VERBOSE("BUTTONS", "*** BUTTON %d LONG PRESS *** %lu ms -> '%s'",
-                            i, pressDuration, config.buttonLongActions[i].c_str());
+                LOG_NOTICE("BUTTONS", "button %d long press after %lu ms -> %s",
+                           i + 1, pressDuration, config.buttonLongActions[i].c_str());
                 handleButtonLongPress(i);
             }
         }
@@ -246,8 +220,8 @@ bool isButtonRateLimited(int buttonIndex, unsigned long currentTime)
     // Check minimum interval since last press
     if ((currentTime - state.lastPressTime) < buttonMinInterval)
     {
-        LOG_WARNING("BUTTONS", "Button %d rate limited: too soon (last press %lu ms ago)",
-                    buttonIndex, currentTime - state.lastPressTime);
+        LOG_WARNING("BUTTONS", "button %d rate limited: last press %lu ms ago, minimum %lu ms",
+                    buttonIndex + 1, currentTime - state.lastPressTime, buttonMinInterval);
         return true;
     }
 
@@ -261,23 +235,16 @@ bool isButtonRateLimited(int buttonIndex, unsigned long currentTime)
     // Check if we've exceeded max presses per window
     if (state.pressCount >= buttonMaxPerMinute)
     {
-        LOG_WARNING("BUTTONS", "Button %d rate limited: max presses reached (%d/%d in current window)",
-                    buttonIndex, state.pressCount, buttonMaxPerMinute);
+        LOG_WARNING("BUTTONS", "button %d rate limited: %u presses in this %lu ms window, maximum %lu",
+                    buttonIndex + 1, state.pressCount, buttonRateLimitWindow, buttonMaxPerMinute);
         return true;
     }
 
     // Update rate limiting state
     state.lastPressTime = currentTime;
     state.pressCount++;
-
-    LOG_VERBOSE("BUTTONS", "Button %d rate check passed: %d/%d presses in window",
-                buttonIndex, state.pressCount, buttonMaxPerMinute);
     return false;
 }
-
-// ========================================
-// LED EFFECTS (kept for compatibility with async task)
-// ========================================
 
 void triggerButtonLedEffect(int buttonIndex, bool isLongPress)
 {
@@ -295,27 +262,17 @@ void triggerButtonLedEffect(int buttonIndex, bool isLongPress)
         effectName = config.buttonShortLedEffects[buttonIndex];
     }
 
-    // Skip if effect is disabled
     if (effectName == "none" || effectName.length() == 0)
     {
-        LOG_VERBOSE("BUTTONS", "LED effect disabled for button %d (%s press)",
-                    buttonIndex, isLongPress ? "long" : "short");
         return;
     }
 
-    // Trigger configured LED effect for 1 cycle using autonomous defaults
-    if (ledEffects().startEffectCyclesAuto(effectName, 1))
+    // One cycle of the configured effect, with its default settings
+    if (!ledEffects().startEffectCyclesAuto(effectName, 1))
     {
-        LOG_VERBOSE("BUTTONS", "LED effect triggered for button %d (%s press): %s, 1 cycle",
-                    buttonIndex, isLongPress ? "long" : "short", effectName.c_str());
+        LOG_WARNING("BUTTONS", "button %d: LED effect '%s' did not start",
+                    buttonIndex + 1, effectName.c_str());
     }
-    else
-    {
-        LOG_WARNING("BUTTONS", "Failed to trigger LED effect '%s' for button %d",
-                    effectName.c_str(), buttonIndex);
-    }
-#else
-    LOG_VERBOSE("BUTTONS", "LED effects disabled - no effect for button %d", buttonIndex);
 #endif
 }
 
@@ -327,8 +284,6 @@ void handleButtonPress(int buttonIndex)
         return;
     }
 
-    LOG_VERBOSE("BUTTONS", "=== HANDLING BUTTON %d SHORT PRESS ===", buttonIndex);
-
     // Feed watchdog at start of button handling
     esp_task_wdt_reset();
 
@@ -336,8 +291,7 @@ void handleButtonPress(int buttonIndex)
     unsigned long currentTime = millis();
     if (isButtonRateLimited(buttonIndex, currentTime))
     {
-        LOG_WARNING("BUTTONS", "Button %d short press RATE LIMITED", buttonIndex);
-        return; // Rate limited, ignore this press
+        return; // isButtonRateLimited logged why
     }
 
     // Execute action synchronously with mutex protection
@@ -346,7 +300,7 @@ void handleButtonPress(int buttonIndex)
 
     if (!started)
     {
-        LOG_WARNING("BUTTONS", "Button %d SHORT press ignored (action already running)", buttonIndex);
+        LOG_WARNING("BUTTONS", "button %d short press ignored: another action is running", buttonIndex + 1);
     }
 
     // Feed watchdog after quick, non-blocking button handling
@@ -361,8 +315,6 @@ void handleButtonLongPress(int buttonIndex)
         return;
     }
 
-    LOG_VERBOSE("BUTTONS", "=== HANDLING BUTTON %d LONG PRESS ===", buttonIndex);
-
     // Feed watchdog at start of button handling
     esp_task_wdt_reset();
 
@@ -370,8 +322,7 @@ void handleButtonLongPress(int buttonIndex)
     unsigned long currentTime = millis();
     if (isButtonRateLimited(buttonIndex, currentTime))
     {
-        LOG_WARNING("BUTTONS", "Button %d long press RATE LIMITED", buttonIndex);
-        return; // Rate limited, ignore this press
+        return; // isButtonRateLimited logged why
     }
 
     // Execute action synchronously with mutex protection
@@ -380,16 +331,12 @@ void handleButtonLongPress(int buttonIndex)
 
     if (!started)
     {
-        LOG_WARNING("BUTTONS", "Button %d LONG press ignored (action already running)", buttonIndex);
+        LOG_WARNING("BUTTONS", "button %d long press ignored: another action is running", buttonIndex + 1);
     }
 
     // Feed watchdog after quick, non-blocking button handling
     esp_task_wdt_reset();
 }
-
-// ========================================
-// SYNCHRONOUS BUTTON ACTION IMPLEMENTATION
-// ========================================
 
 /**
  * @brief Handle button action synchronously with mutex protection
@@ -401,7 +348,6 @@ bool handleButtonActionSync(int buttonIndex, bool isLongPress)
     if (buttonActionMutex == nullptr ||
         xSemaphoreTake(buttonActionMutex, 0) != pdTRUE)
     {
-        LOG_WARNING("BUTTONS", "Button action mutex unavailable - rejecting button %d press", buttonIndex);
         return false;
     }
 
@@ -409,7 +355,6 @@ bool handleButtonActionSync(int buttonIndex, bool isLongPress)
     if (buttonActionRunning)
     {
         xSemaphoreGive(buttonActionMutex);
-        LOG_WARNING("BUTTONS", "Button action in progress - rejecting button %d press", buttonIndex);
         return false;
     }
 
@@ -433,22 +378,17 @@ bool handleButtonActionSync(int buttonIndex, bool isLongPress)
     // Get configuration for this button
     const RuntimeConfig &config = getRuntimeConfig();
 
-    String actionType, mqttTopic, ledEffect;
+    String actionType, mqttTopic;
     if (isLongPress)
     {
         actionType = config.buttonLongActions[buttonIndex];
         mqttTopic = config.buttonLongMqttTopics[buttonIndex];
-        ledEffect = config.buttonLongLedEffects[buttonIndex];
     }
     else
     {
         actionType = config.buttonShortActions[buttonIndex];
         mqttTopic = config.buttonShortMqttTopics[buttonIndex];
-        ledEffect = config.buttonShortLedEffects[buttonIndex];
     }
-
-    LOG_VERBOSE("BUTTONS", "Processing %s press for button %d: '%s'",
-                isLongPress ? "long" : "short", buttonIndex, actionType.c_str());
 
     // Trigger LED effect immediately (non-blocking)
     triggerButtonLedEffect(buttonIndex, isLongPress);
@@ -479,17 +419,14 @@ bool handleButtonActionSync(int buttonIndex, bool isLongPress)
                 bool mqttSuccess = publishMQTTMessage(mqttTopic, header, body);
 
                 if (mqttSuccess) {
-                    int gpio = config.buttonGpios[buttonIndex];
-                    LOG_NOTICE("BUTTONS", "Button %d (GPIO%d) sent %s via MQTT to: %s",
-                              buttonIndex + 1, gpio, actionType.c_str(), mqttTopic.c_str());
+                    LOG_NOTICE("BUTTONS", "button %d: %s sent over MQTT to %s",
+                               buttonIndex + 1, actionType.c_str(), mqttTopic.c_str());
                 } else {
-                    LOG_ERROR("BUTTONS", "Failed to send button action via MQTT to topic: %s", mqttTopic.c_str());
+                    LOG_ERROR("BUTTONS", "button %d: %s not sent over MQTT to %s",
+                              buttonIndex + 1, actionType.c_str(), mqttTopic.c_str());
                 }
             }
-            else
-            {
-                LOG_WARNING("BUTTONS", "Content generation failed for MQTT button action: %s", actionType.c_str());
-            }
+            // On failure executeButtonActionDirect logged why
         }
     }
     else
@@ -501,11 +438,7 @@ bool handleButtonActionSync(int buttonIndex, bool isLongPress)
 
             if (success)
             {
-                LOG_NOTICE("BUTTONS", "Button action completed for LOCAL printing: %s", actionType.c_str());
-            }
-            else
-            {
-                LOG_WARNING("BUTTONS", "Button action failed: %s", actionType.c_str());
+                LOG_NOTICE("BUTTONS", "button %d: %s queued to print", buttonIndex + 1, actionType.c_str());
             }
         }
     }
@@ -535,24 +468,20 @@ bool executeButtonActionDirect(const char *actionType, bool shouldSetPrintFlag)
     // Skip internet-dependent actions when WiFi is not connected
     if (isAPMode() || WiFi.status() != WL_CONNECTED)
     {
-        LOG_WARNING("BUTTONS", "Skipping button action '%s' - no internet connection (WiFi status: %d)", 
-                    actionType, WiFi.status());
+        LOG_WARNING("BUTTONS", "%s skipped: WiFi not connected (status %d)", actionType, (int)WiFi.status());
         return false;
     }
 
-    LOG_VERBOSE("BUTTONS", "Executing button action directly: %s (print flag: %s)", 
-                actionType, shouldSetPrintFlag ? "true" : "false");
-
     String actionString = String(actionType);
-    
+
     // Convert action type string to ContentActionType enum using utility function
     ContentActionType contentAction = stringToActionType(actionString);
 
     // Get sender information for content generation
     const RuntimeConfig &config = getRuntimeConfig();
-    String senderName = (shouldSetPrintFlag == false && config.deviceOwner.length() > 0) ? 
+    String senderName = (shouldSetPrintFlag == false && config.deviceOwner.length() > 0) ?
                         config.deviceOwner : "";
-    
+
     // Execute content action directly with button-specific timeout
     ContentActionResult result = executeContentActionWithTimeout(
         contentAction, "", senderName, BUTTON_ACTION_TIMEOUT_MS);
@@ -569,20 +498,17 @@ bool executeButtonActionDirect(const char *actionType, bool shouldSetPrintFlag)
             currentMessage.timestamp = getFormattedDateTime();
             currentMessage.shouldPrintLocally = shouldSetPrintFlag;
             xSemaphoreGive(currentMessageMutex);
-
-            LOG_VERBOSE("BUTTONS", "Content generated (%d chars), shouldPrintLocally = %s",
-                        formattedContent.length(), shouldSetPrintFlag ? "true" : "false");
             return true;
         }
         else
         {
-            LOG_ERROR("BUTTONS", "Failed to acquire mutex for currentMessage");
+            LOG_ERROR("BUTTONS", "%s: currentMessage lock not free after 100 ms", actionType);
             return false;
         }
     }
     else
     {
-        LOG_ERROR("BUTTONS", "Failed to generate content for action: %s", actionType);
+        LOG_ERROR("BUTTONS", "%s: no content generated", actionType);
         return false;
     }
 }

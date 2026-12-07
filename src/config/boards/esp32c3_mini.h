@@ -1,38 +1,25 @@
-/**
- * @file esp32c3_mini.h
- * @brief Pin definitions for ESP32-C3-mini board
- * @author Adam Knowles
- * @date 2025
- *
- * ESP32-C3 Characteristics:
- * - Single core RISC-V 32-bit @ 160MHz
- * - GPIOs 0-21 (22 total)
- * - 2x UART, 1x I2C, 1x SPI, 6x PWM
- * - 4x RMT channels (for FastLED)
- * - Built-in USB Serial/JTAG on GPIO 18/19
- * - Strapping pins: GPIO 0, 9
- * - Built-in LED on GPIO 8
- *
- * GPIO Safety Guide:
- * - SAFE: 2, 4, 5, 6, 7, 10, 20, 21
- * - AVOID: 0 (strapping), 1 (TX USB-Serial), 3 (RX USB-Serial),
- *          8 (onboard LED), 9 (strapping), 18 (USB D-), 19 (USB D+)
- */
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
+//
+// ESP32-C3 Characteristics:
+// - Single core RISC-V 32-bit @ 160MHz
+// - GPIOs 0-21 (22 total)
+// - 2x UART, 1x I2C, 1x SPI, 6x PWM
+// - 4x RMT channels (for FastLED)
+// - Built-in USB Serial/JTAG on GPIO 18/19
+// - Strapping pins: GPIO 0, 9
+// - Built-in LED on GPIO 8
+//
+// GPIO Safety Guide:
+// - SAFE: 2, 4, 5, 6, 7, 10, 20, 21
+// - AVOID: 0 (strapping), 1 (TX USB-Serial), 3 (RX USB-Serial),
+//          8 (onboard LED), 9 (strapping), 18 (USB D-), 19 (USB D+)
 
 #ifndef ESP32C3_MINI_H
 #define ESP32C3_MINI_H
 
-// ============================================================================
-// BOARD IDENTIFICATION
-// ============================================================================
-
 #define BOARD_NAME "ESP32-C3-mini"
 #define BOARD_MAX_GPIO 21
 #define BOARD_HAS_EFUSES false
-
-// ============================================================================
-// PIN ASSIGNMENTS
-// ============================================================================
 
 #define BOARD_LED_STRIP_PIN 20      // Safe: UART1 TX
 #define BOARD_PRINTER_TX_PIN 21     // Safe: UART1 RX
@@ -42,10 +29,6 @@
 
 // Button pins (button 0=GPIO4, button 1=GPIO5, button 2=GPIO6, button 3=GPIO7)
 static const int BOARD_BUTTON_PINS[4] = {4, 5, 6, 7};  // All safe GPIOs
-
-// ============================================================================
-// GPIO VALIDATION DATA
-// ============================================================================
 
 // GPIO types
 enum GPIOType {
@@ -84,10 +67,6 @@ static const int BOARD_GPIO_MAP_SIZE = sizeof(BOARD_GPIO_MAP) / sizeof(BOARD_GPI
 // Strapping and avoid pins
 static const int BOARD_STRAPPING_PINS[] = {0, 9};
 static const int BOARD_AVOID_PINS[] = {0, 1, 3, 9, 18, 19};
-
-// ============================================================================
-// VALIDATION HELPER FUNCTIONS
-// ============================================================================
 
 // Check if GPIO number is valid for this board
 inline bool isValidGPIO(int pin) {

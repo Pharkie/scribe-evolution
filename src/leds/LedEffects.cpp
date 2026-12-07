@@ -1,12 +1,4 @@
-/**
- * @file LedEffects.cpp
- * @brief Thread-safe LED effects manager using modular effect system
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "LedEffects.h"
 
 #if ENABLE_LEDS
@@ -20,13 +12,10 @@
 #include <utils/heap_utils.h>
 #include <esp_task_wdt.h>
 
-// Global LED array (non-static so it can be accessed from main.cpp for testing)
+// The strip buffer. FastLED is registered for all MAX_LEDS once, at the first
+// begin(), so a later change of LED count needs no new registration.
 #define MAX_LEDS 300
 CRGB staticLEDs[MAX_LEDS];
-
-// ============================================================================
-// LedEffects Singleton Implementation
-// ============================================================================
 
 LedEffects& LedEffects::getInstance()
 {
@@ -39,16 +28,9 @@ LedEffects::LedEffects() : mutex(nullptr),
                            ledCount(0),
                            ledPin(0),
                            ledBrightness(0),
-                           ledRefreshRate(0),
                            ledUpdateInterval(0),
-                           ledEffectFadeSpeed(0),
-                           ledTwinkleDensity(0),
-                           ledChaseSingleSpeed(0),
-                           ledChaseMultiSpeed(0),
-                           ledMatrixDrops(0),
                            effectActive(false),
                            currentEffectName(""),
-                           effectStartTime(0),
                            lastUpdate(0),
                            targetCycles(1),
                            completedCycles(0),
@@ -60,14 +42,11 @@ LedEffects::LedEffects() : mutex(nullptr),
                            effectPhase(0.0f),
                            currentEffect(nullptr),
                            effectRegistry(nullptr),
-                           finalFadeActive(false),
-                           finalFadeStart(0),
-                           finalFadeBase(nullptr),
                            fastledInitialized(false),
                            fastledInitPin(-1),
                            initialized(false)
 {
-    // Mutex creation moved to begin() to ensure FreeRTOS is fully initialized
+    // The mutex is created in begin(), once FreeRTOS is running
 }
 
 LedEffects::~LedEffects()
@@ -83,8 +62,6 @@ LedEffects::~LedEffects()
         delete effectRegistry;
         effectRegistry = nullptr;
     }
-
-    // LED array is now static (no deallocation needed)
 
     if (mutex != nullptr)
     {
@@ -104,7 +81,7 @@ bool LedEffects::begin()
     mutex = xSemaphoreCreateMutex();
     if (mutex == nullptr)
     {
-        LOG_ERROR("LEDS", "Failed to create LED mutex!");
+        LOG_ERROR("LEDS", "Failed to create LED mutex");
         return false;
     }
 
@@ -124,11 +101,9 @@ bool LedEffects::begin()
 #if BOARD_HAS_EFUSES
     pinMode(BOARD_EFUSE_LED_PIN, OUTPUT);
     digitalWrite(BOARD_EFUSE_LED_PIN, HIGH);
-    LOG_VERBOSE("LEDS", "LED strip eFuse enabled (GPIO %d)", BOARD_EFUSE_LED_PIN);
 #endif
 
-    // Call internal reinitialize (mutex already held)
-    // Note: refresh rate is hardcoded to 60 Hz (removed from config)
+    // The refresh rate is fixed at DEFAULT_LED_REFRESH_RATE (60 Hz)
     return reinitializeInternal(config.ledPin, config.ledCount, config.ledBrightness,
                                 config.ledEffects);
 }
@@ -138,7 +113,7 @@ bool LedEffects::reinitialize(int pin, int count, int brightness,
 {
     if (!initialized)
     {
-        LOG_ERROR("LEDS", "LedEffects not initialized - call begin() first!");
+        LOG_ERROR("LEDS", "LedEffects used before begin()");
         return false;
     }
 
@@ -191,7 +166,6 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
     ledPin = pin;
     ledCount = count;
     ledBrightness = brightness;
-    ledRefreshRate = DEFAULT_LED_REFRESH_RATE; // Hardcoded to 60 Hz
     ledUpdateInterval = 1000 / DEFAULT_LED_REFRESH_RATE; // Convert Hz to milliseconds
 
     // Use static LED array (avoids ESP32-C3 RMT crash with heap allocation)
@@ -208,11 +182,9 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
 
         if (!checkContiguousHeap(fastledBufferSize, safetyMargin, "LEDS", "FastLED init"))
         {
-            LOG_ERROR("LEDS", "Maximum LEDs with current fragmentation: %d", ESP.getMaxAllocHeap() / 96);
+            LOG_ERROR("LEDS", "Maximum LEDs with current fragmentation: %u", ESP.getMaxAllocHeap() / 96);
             return false;
         }
-
-        LOG_VERBOSE("LEDS", "Initializing FastLED on GPIO %d with %d LEDs (max: %d)", ledPin, ledCount, MAX_LEDS);
 
         // FastLED requires GPIO pin as compile-time template parameter
         // Initialize with MAX_LEDS to allow dynamic count changes without reallocation
@@ -272,10 +244,6 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
         fastledInitialized = true;
         fastledInitPin = ledPin;
     }
-    else
-    {
-        LOG_VERBOSE("LEDS", "FastLED already initialized on GPIO %d, updating count to %d", ledPin, ledCount);
-    }
 
     // Update brightness and clear LEDs
     FastLED.setBrightness(ledBrightness);
@@ -296,9 +264,6 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
     {
         effectRegistry = new EffectRegistry(effectsConfig);
     }
-
-    LOG_VERBOSE("LEDS", "LED system initialized: pin=%d, count=%d, brightness=%d, refresh=%dHz",
-                ledPin, ledCount, ledBrightness, ledRefreshRate);
 
     return true;
 }
@@ -327,7 +292,7 @@ void LedEffects::update()
     // Validate LED count
     if (ledCount <= 0 || ledCount > 300)
     {
-        LOG_ERROR("LEDS", "Corrupted ledCount: %d - stopping effect", ledCount);
+        LOG_ERROR("LEDS", "ledCount %d out of range, effect stopped", ledCount);
         stopEffectInternal();
         return;
     }
@@ -350,7 +315,7 @@ void LedEffects::update()
     // Check if cycle-based effect is complete (when target cycles > 0)
     if (targetCycles > 0 && completedCycles >= targetCycles)
     {
-        LOG_NOTICE("LEDS", "Effect '%s' complete after %d cycles", currentEffectName.c_str(), completedCycles);
+        LOG_NOTICE("LEDS", "effect %s done after %d cycles", currentEffectName.c_str(), completedCycles);
         stopEffectInternal();
         return;
     }
@@ -367,7 +332,7 @@ bool LedEffects::startEffectCycles(const String &effectName, int cycles,
 {
     if (!initialized)
     {
-        LOG_ERROR("LEDS", "LedEffects not initialized - call begin() first!");
+        LOG_ERROR("LEDS", "LedEffects used before begin()");
         return false;
     }
 
@@ -402,25 +367,17 @@ bool LedEffects::startEffectCycles(const String &effectName, int cycles,
     effectColor1 = color1;
     effectColor2 = color2;
     effectColor3 = color3;
-    effectStartTime = millis();
     effectActive = true;
     targetCycles = cycles;
     completedCycles = 0;
-    finalFadeActive = false;
-    finalFadeStart = 0;
-    if (finalFadeBase)
-    {
-        delete[] finalFadeBase;
-        finalFadeBase = nullptr;
-    }
 
     // Reset effect state
     effectStep = 0;
     effectDirection = 1;
     effectPhase = 0.0f;
 
-    LOG_NOTICE("LEDS", "Started LED effect: %s (cycles: %d) on GPIO %d with %d LEDs",
-                effectName.c_str(), cycles, ledPin, ledCount);
+    LOG_NOTICE("LEDS", "effect %s started: %d cycles, %d LEDs on GPIO %d",
+               effectName.c_str(), cycles, ledCount, ledPin);
 
     return true;
 }
@@ -429,7 +386,7 @@ bool LedEffects::startEffectCyclesAuto(const String &effectName, int cycles)
 {
     if (!initialized)
     {
-        LOG_ERROR("LEDS", "LedEffects not initialized - call begin() first!");
+        LOG_ERROR("LEDS", "LedEffects used before begin()");
         return false;
     }
 
@@ -480,7 +437,7 @@ void LedEffects::stopEffect()
 {
     if (!initialized)
     {
-        LOG_ERROR("LEDS", "LedEffects not initialized - call begin() first!");
+        LOG_ERROR("LEDS", "LedEffects used before begin()");
         return;
     }
 
@@ -516,13 +473,6 @@ void LedEffects::stopEffectInternal()
         esp_task_wdt_reset();
         FastLED.show();
     }
-    finalFadeActive = false;
-    finalFadeStart = 0;
-    if (finalFadeBase)
-    {
-        delete[] finalFadeBase;
-        finalFadeBase = nullptr;
-    }
 }
 
 bool LedEffects::isEffectRunning() const
@@ -537,54 +487,11 @@ bool LedEffects::isEffectRunning() const
     return effectActive;
 }
 
-String LedEffects::getCurrentEffectName() const
-{
-    if (!initialized)
-    {
-        return "";
-    }
-
-    // String copy needs protection
-    ManagerLock lock(const_cast<SemaphoreHandle_t&>(mutex), "LEDS", 100);
-    if (!lock.isLocked())
-    {
-        return "";
-    }
-    return currentEffectName;
-}
-
-unsigned long LedEffects::getRemainingTime() const
-{
-    if (!initialized)
-    {
-        return 0;
-    }
-
-    ManagerLock lock(const_cast<SemaphoreHandle_t&>(mutex), "LEDS", 100);
-    if (!lock.isLocked())
-    {
-        return 0;
-    }
-
-    if (!effectActive || effectDuration == 0)
-    {
-        return 0;
-    }
-
-    unsigned long elapsed = millis() - effectStartTime;
-    if (elapsed >= effectDuration)
-    {
-        return 0;
-    }
-
-    return effectDuration - elapsed;
-}
-
 void LedEffects::updateEffectConfig(const LedEffectsConfig &newConfig)
 {
     if (!initialized)
     {
-        LOG_ERROR("LEDS", "LedEffects not initialized - call begin() first!");
+        LOG_ERROR("LEDS", "LedEffects used before begin()");
         return;
     }
 
@@ -598,7 +505,6 @@ void LedEffects::updateEffectConfig(const LedEffectsConfig &newConfig)
     if (effectRegistry)
     {
         effectRegistry->updateConfig(newConfig);
-        LOG_VERBOSE("LEDS", "Updated effect configuration for playground use");
     }
 }
 

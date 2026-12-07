@@ -1,12 +1,4 @@
-/**
- * @file ChaseSingleEffect.cpp
- * @brief Implementation of single color chase effect with trailing fade
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "ChaseSingle.h"
 
 #if ENABLE_LEDS
@@ -72,7 +64,6 @@ bool ChaseSingle::update(CRGB *leds, int ledCount, int &effectStep, int &effectD
         completedCycles++;
         effectStep = 0;   // Reset for next cycle
         stepAccumulator = 0.0f; // Reset fractional speed accumulator
-        LOG_VERBOSE("LEDS", "Chase single completed cycle %d", completedCycles);
 
         // Manager will handle cycle counting - effect just reports completion
         return true; // Always continue (manager decides when to stop)

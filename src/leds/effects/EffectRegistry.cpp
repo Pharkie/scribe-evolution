@@ -1,12 +1,4 @@
-/**
- * @file EffectRegistry.cpp
- * @brief Implementation of LED effects registry
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "EffectRegistry.h"
 
 #if ENABLE_LEDS
@@ -85,18 +77,6 @@ bool EffectRegistry::isValidEffect(const String &effectName) const
         }
     }
     return false;
-}
-
-String EffectRegistry::getAvailableEffects() const
-{
-    String result = "";
-    for (int i = 0; i < numEffects; i++)
-    {
-        if (i > 0)
-            result += ", ";
-        result += effectNames[i];
-    }
-    return result;
 }
 
 void EffectRegistry::updateConfig(const LedEffectsConfig &newEffectsConfig)

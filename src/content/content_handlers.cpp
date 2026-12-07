@@ -1,12 +1,4 @@
-/**
- * @file content_handlers.cpp
- * @brief Implementation of content generation request handlers
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "content_handlers.h"
 #include "memo_handler.h"
 #include <web/validation.h>
@@ -25,14 +17,7 @@
 #include <ArduinoJson.h>
 #include <esp_task_wdt.h>
 
-// External declarations
-extern AsyncWebServer server;
 extern String getFormattedDateTime();
-extern String formatCustomDate(String customDate);
-
-// ========================================
-// CONTENT GENERATION HANDLERS
-// ========================================
 
 // Content type enumeration for unified handler
 enum ContentType
@@ -91,18 +76,8 @@ void handleContentGeneration(AsyncWebServerRequest *request, ContentType content
         return;
     }
 
-    LOG_VERBOSE("WEB", "handle%s() called", typeName);
-
-    // Get target parameter and custom data from query parameters
-    String target = "local-direct"; // Default
     String customData = "";
-    
-    // Get target from query parameter
-    if (request->hasParam("target"))
-    {
-        target = request->getParam("target")->value();
-    }
-    
+
     // Handle user message custom data from query parameter
     if (contentType == USER_MESSAGE)
     {
@@ -111,9 +86,9 @@ void handleContentGeneration(AsyncWebServerRequest *request, ContentType content
             sendValidationError(request, ValidationResult(false, "Missing required query parameter 'message'"));
             return;
         }
-        
+
         customData = request->getParam("message")->value();
-        
+
         // Validate message content
         ValidationResult messageValidation = validateMessage(customData);
         if (!messageValidation.isValid)
@@ -141,12 +116,12 @@ void handleContentGeneration(AsyncWebServerRequest *request, ContentType content
         serializeJson(doc, response);
 
         request->send(200, "application/json", response);
-        LOG_VERBOSE("WEB", "%s content generated successfully for target: %s", typeName, target.c_str());
+        LOG_NOTICE("WEB", "%s generated, %u-char body", typeName, result.body.length());
     }
     else
     {
         JsonDocument errorResponse;
-        errorResponse["error"] = result.errorMessage.length() > 0 ? result.errorMessage : 
+        errorResponse["error"] = result.errorMessage.length() > 0 ? result.errorMessage :
                                  String("Failed to generate ") + typeName + " content";
 
         String errorString;
@@ -167,15 +142,12 @@ void handleUserMessage(AsyncWebServerRequest *request) { handleContentGeneration
 
 void handleUnbiddenInk(AsyncWebServerRequest *request)
 {
-    LOG_VERBOSE("WEB", "handleUnbiddenInk() called");
-
     // Check if there's a custom prompt in query parameters
     String customPrompt = "";
     if (request->hasParam("prompt"))
     {
         customPrompt = request->getParam("prompt")->value();
         customPrompt.trim();
-        LOG_VERBOSE("WEB", "Using custom prompt from query parameter: %s", customPrompt.c_str());
     }
 
     // Execute content action using shared business logic
@@ -191,14 +163,12 @@ void handleUnbiddenInk(AsyncWebServerRequest *request)
         String response;
         serializeJson(responseDoc, response);
         request->send(200, "application/json", response);
-
-        LOG_VERBOSE("WEB", "Unbidden Ink content generated and returned");
     }
     else
     {
         // Return JSON error response in the same format as other content endpoints
         JsonDocument errorDoc;
-        errorDoc["error"] = result.errorMessage.length() > 0 ? result.errorMessage : 
+        errorDoc["error"] = result.errorMessage.length() > 0 ? result.errorMessage :
                            "Failed to generate Unbidden Ink content";
 
         String errorResponse;
@@ -265,38 +235,7 @@ void handleContent(AsyncWebServerRequest *request)
 
 bool generateAndQueueUnbiddenInk()
 {
-    LOG_VERBOSE("UNBIDDENINK", "generateAndQueueUnbiddenInk() called");
     return executeAndQueueContent(ContentActionType::UNBIDDEN_INK);
-}
-
-// ========================================
-// INTERNAL CONTENT GENERATION FUNCTIONS
-// ========================================
-
-bool generateAndQueueRiddle()
-{
-    return executeAndQueueContent(ContentActionType::RIDDLE);
-}
-
-bool generateAndQueueJoke()
-{
-    return executeAndQueueContent(ContentActionType::JOKE);
-}
-
-bool generateAndQueueQuote()
-{
-    return executeAndQueueContent(ContentActionType::QUOTE);
-}
-
-bool generateAndQueueQuiz()
-{
-    return executeAndQueueContent(ContentActionType::QUIZ);
-}
-
-
-bool generateAndQueueNews()
-{
-    return executeAndQueueContent(ContentActionType::NEWS);
 }
 
 void handlePrintLocal(AsyncWebServerRequest *request)
@@ -334,9 +273,6 @@ void handlePrintLocal(AsyncWebServerRequest *request)
 
     String message = doc["message"].as<String>();
 
-    // Debug: Log message details
-    LOG_VERBOSE("WEB", "Received message: length=%d, content: '%.50s'", message.length(), message.c_str());
-
     // Validate message content
     ValidationResult messageValidation = validateMessage(message);
     if (!messageValidation.isValid)
@@ -353,22 +289,14 @@ void handlePrintLocal(AsyncWebServerRequest *request)
         currentMessage.timestamp = getFormattedDateTime();
         currentMessage.shouldPrintLocally = true;
         xSemaphoreGive(currentMessageMutex);
-
-        LOG_VERBOSE("WEB", "Custom message queued for local printing");
         request->send(200);
     }
     else
     {
-        LOG_ERROR("WEB", "Failed to acquire mutex for currentMessage");
+        LOG_ERROR("WEB", "print-local: currentMessage lock not free after 100 ms");
         sendValidationError(request, ValidationResult(false, "System busy, please try again"));
     }
 }
-
-// ========================================
-// UTILITY FUNCTIONS
-// ========================================
-
-
 
 String generateMemoContent(int memoId)
 {
@@ -381,7 +309,7 @@ String generateMemoContent(int memoId)
     // Get memo content from centralized config system
     const RuntimeConfig &config = getRuntimeConfig();
     String memoContent = config.memos[memoId - 1];
-    
+
     if (memoContent.isEmpty())
     {
         LOG_ERROR("CONTENT", "Memo %d is empty", memoId);
@@ -390,31 +318,4 @@ String generateMemoContent(int memoId)
 
     // Return raw template - placeholders will be expanded at print time
     return memoContent;
-}
-
-bool generateAndQueueMemo(int memoId)
-{
-    if (memoId < 1 || memoId > MEMO_COUNT)
-    {
-        LOG_ERROR("CONTENT", "Invalid memo ID: %d", memoId);
-        return false;
-    }
-
-    // Get memo content from centralized config system
-    const RuntimeConfig &config = getRuntimeConfig();
-    String memoContent = config.memos[memoId - 1];
-    
-    if (memoContent.isEmpty())
-    {
-        LOG_ERROR("CONTENT", "Memo %d is empty", memoId);
-        return false;
-    }
-
-    // Queue raw template for printing - placeholders will be expanded at print time
-    currentMessage.message = memoContent;
-    currentMessage.timestamp = getFormattedDateTime();
-    currentMessage.hasMessage = true;
-
-    LOG_NOTICE("CONTENT", "Memo %d queued for printing: %s", memoId, memoContent.c_str());
-    return true;
 }

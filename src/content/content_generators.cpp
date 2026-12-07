@@ -1,23 +1,4 @@
-/**
- * @file content_generators.cpp
- * @brief Implementation of content generation functions for entertainment endpoints
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file is part of the Scribe ESP32-C3 Thermal Printer project.
- *
- * This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
- * International License. To view a copy of this license, visit
- * http://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to
- * Creative Commons, PO Box 1866, Mountain View, CA 94042, USA.
- *
- * Commercial use is prohibited without explicit written permission from the author.
- * For commercial licensing inquiries, please contact Adam Knowles.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "content_generators.h"
 #include "ai_provider.h"
 #include "ai_provider_factory.h"
@@ -328,26 +309,22 @@ String generateUnbiddenInkContent(const String &customPrompt)
         return "";
     }
 
-    // Log the request
-    LOG_VERBOSE("UNBIDDENINK", "Using AI provider: %s", provider->getName());
-    LOG_VERBOSE("UNBIDDENINK", "Using model: %s", providerConfig.model.c_str());
-    LOG_VERBOSE("UNBIDDENINK", "Using prompt: %s", prompt.c_str());
-
-    // Generate content
+    unsigned long startMs = millis();
     String content = provider->generateContent(prompt, providerConfig);
-
-    // Clean up provider
+    unsigned long elapsedMs = millis() - startMs;
+    const char *providerName = provider->getName(); // a string literal, valid after delete
     delete provider;
 
-    // Return result
     if (content.length() > 0)
     {
-        LOG_VERBOSE("UNBIDDENINK", "Generated content: %s", content.c_str());
+        LOG_NOTICE("UNBIDDENINK", "%s %s replied in %lu ms, %u chars",
+                   providerName, providerConfig.model.c_str(), elapsedMs, content.length());
         return content;
     }
     else
     {
-        LOG_ERROR("UNBIDDENINK", "Failed to generate content from %s", config.aiProvider.c_str());
+        LOG_ERROR("UNBIDDENINK", "%s %s: no content after %lu ms",
+                  providerName, providerConfig.model.c_str(), elapsedMs);
         return "";
     }
 }
@@ -372,8 +349,6 @@ static void decodeXmlEntities(String &text)
 
 String generateNewsContent(int timeoutMs)
 {
-    LOG_VERBOSE("NEWS", "Fetching news from BBC RSS feed");
-
     // BBC RSS feed URL from config
     const String url = newsAPI;
 
@@ -462,13 +437,8 @@ String generateNewsContent(int timeoutMs)
         return "";
     }
 
-    LOG_VERBOSE("NEWS", "Generated news content with %d items", itemCount);
     return newsContent;
 }
-
-// ================================
-// AP Details Generation
-// ================================
 
 String generateAPDetailsContent()
 {

@@ -1,12 +1,4 @@
-/**
- * @file memo_handler.cpp
- * @brief Implementation of memo processing and placeholder expansion
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "memo_handler.h"
 #include <utils/time_utils.h>
 #include <core/logging.h>
