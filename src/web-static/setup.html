@@ -719,7 +719,7 @@
                       Visit
                       <strong
                         >scribe-<span
-                          x-text="config.device?.owner?.toLowerCase().replace(/[^a-z0-9]/g, '')"
+                          x-text="config.device?.owner?.toLowerCase().replace(/[^a-z0-9-]/g, '')"
                         ></span
                         >.local</strong
                       >
@@ -773,7 +773,7 @@
                       class="text-lg md:text-xl font-semibold text-white break-all font-mono"
                     >
                       scribe-<span
-                        x-text="config.device?.owner?.toLowerCase().replace(/[^a-z0-9]/g, '')"
+                        x-text="config.device?.owner?.toLowerCase().replace(/[^a-z0-9-]/g, '')"
                       ></span
                       >.local
                     </div>
