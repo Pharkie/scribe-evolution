@@ -1,71 +1,66 @@
 #include "mqtt_handler.h"
 #include <utils/time_utils.h>
 #include <hardware/printer.h>
+#include <web/validation.h>
 #include "logging.h"
 #include "config_utils.h"
 #include "config_loader.h"
 #include "printer_discovery.h"
 #include "ManagerLock.h"
 #include <content/memo_handler.h>
+#include <LittleFS.h>
 #include <WiFi.h>
 #include <esp_task_wdt.h>
 
 // ============================================================================
-// GLOBAL EVENT HANDLERS (Required by ESP32MQTTClient)
+// TEST CLIENT CONTEXT
 // ============================================================================
 
-// Connection callback - called when MQTT connection is established
-void onMqttConnect(esp_mqtt_client_handle_t client) {
-    if (MQTTManager::instance().mqttClient.isMyTurn(client)) {
-        LOG_NOTICE("MQTT", "Connected to MQTT broker");
-        MQTTManager::instance().onConnectionEstablished();
-    }
-}
-
-// Message callback wrapper - called by ESP32MQTTClient for incoming messages
-// Signature must match MessageReceivedCallbackWithTopic: void(const std::string&, const std::string&)
-void onMqttMessageCallback(const std::string &topic, const std::string &payload) {
-    // Convert std::string to Arduino String for internal handling
-    MQTTManager::instance().onMessageReceived(String(topic.c_str()), String(payload.c_str()));
-}
-
-// Event handler - routes all MQTT events to ESP32MQTTClient
-#if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(5, 0, 0)
-esp_err_t handleMQTT(esp_mqtt_event_handle_t event) {
-    MQTTManager::instance().mqttClient.onEventCallback(event);
-    return ESP_OK;
-}
-#else  // IDF CHECK
-void handleMQTT(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data) {
-    auto *event = static_cast<esp_mqtt_event_handle_t>(event_data);
-    MQTTManager::instance().mqttClient.onEventCallback(event);
-}
-#endif // IDF CHECK
+struct MQTTTestContext
+{
+    enum Result { PENDING, CONNECTED, REFUSED, TRANSPORT_ERROR };
+    std::atomic<int> result{PENDING};
+    std::atomic<int> refuseCode{0};
+    String uri;      // esp-mqtt copies these, but keep them alive for the
+    String clientId; // whole client lifetime anyway
+};
 
 // ============================================================================
-// MQTTMANAGER SINGLETON IMPLEMENTATION
+// SINGLETON
 // ============================================================================
 
-// Singleton instance (Meyer's singleton - thread-safe in C++11+)
-MQTTManager& MQTTManager::instance() {
+MQTTManager& MQTTManager::instance()
+{
     static MQTTManager instance;
     return instance;
 }
 
-// Constructor
-MQTTManager::MQTTManager() {
-    // ESP32MQTTClient initialization happens in begin()
-}
-
-// Initialize (must be called in setup)
-void MQTTManager::begin() {
-    if (initialized) {
+void MQTTManager::begin()
+{
+    if (initialized)
+    {
         return;
     }
 
     mutex = xSemaphoreCreateMutex();
-    if (mutex == nullptr) {
+    if (mutex == nullptr)
+    {
         LOG_ERROR("MQTT", "Failed to create MQTTManager mutex!");
+        return;
+    }
+
+    inbox = xQueueCreate(mqttInboxDepth, sizeof(String*));
+    if (inbox == nullptr)
+    {
+        LOG_ERROR("MQTT", "Failed to create MQTT inbox queue!");
+        return;
+    }
+
+    // Inbound prints run here, never on the esp-mqtt task (which holds the
+    // esp-mqtt API lock while it runs our handler) and never under our mutex.
+    if (xTaskCreate(printTask, "mqtt_print", 6144, this, 2, nullptr) != pdPASS)
+    {
+        LOG_ERROR("MQTT", "Failed to create MQTT print task!");
         return;
     }
 
@@ -73,647 +68,720 @@ void MQTTManager::begin() {
     LOG_NOTICE("MQTT", "MQTTManager initialized (thread-safe singleton)");
 }
 
-// Event callback: Connection established
-void MQTTManager::onConnectionEstablished() {
-    // Note: This is called from global onMqttConnect which runs in ESP-MQTT task
-    // We need thread-safe access
+// ============================================================================
+// VALIDATION HELPERS
+// ============================================================================
 
-    ManagerLock lock(mutex, "MQTT-Connect");
-    if (!lock.isLocked()) {
-        LOG_ERROR("MQTT", "Failed to acquire mutex in onConnectionEstablished");
-        return;
-    }
-
-    // Update state
-    mqttState = MQTT_STATE_CONNECTED;
-    consecutiveFailures = 0;
-
-    // Subscribe to the print topic
-    String newTopic = String(getLocalPrinterTopic());
-    std::string newTopicStd = newTopic.c_str();
-    bool printTopicOk = mqttClient.subscribe(newTopicStd, onMqttMessageCallback, 0);
-    if (printTopicOk)
+bool MQTTManager::isValidServerName(const String& server)
+{
+    if (server.length() == 0 || server.length() > (unsigned int)mqttMaxServerLength)
     {
-        currentSubscribedTopic = newTopic;
+        return false;
     }
-    else
+    for (unsigned int i = 0; i < server.length(); i++)
     {
-        LOG_ERROR("MQTT", "Failed to subscribe to topic: %s", newTopic.c_str());
+        char c = server.charAt(i);
+        bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                  (c >= '0' && c <= '9') || c == '.' || c == '-';
+        if (!ok)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+String MQTTManager::buildLocalPrintTopic()
+{
+    String name = getLocalPrinterName();
+
+    if (name.length() == 0 || name.length() > (unsigned int)mqttPrinterNameMaxLength)
+    {
+        LOG_ERROR("MQTT", "Printer name must be 1-%d characters (is %d): not subscribing to a print topic",
+                  mqttPrinterNameMaxLength, name.length());
+        return "";
+    }
+    for (unsigned int i = 0; i < name.length(); i++)
+    {
+        char c = name.charAt(i);
+        if (c == '/' || c == '+' || c == '#' || c == ' ' || c < 32)
+        {
+            LOG_ERROR("MQTT", "Printer name '%s' contains '/', '+', '#', a space or a control character: not subscribing to a print topic",
+                      name.c_str());
+            return "";
+        }
     }
 
-    // Subscribe to printer discovery topics
+    String topic = MqttTopics::buildPrintTopic(name);
+    if (topic.length() > (unsigned int)maxMqttTopicLength)
+    {
+        LOG_ERROR("MQTT", "Print topic would be %d characters (max %d): not subscribing",
+                  topic.length(), maxMqttTopicLength);
+        return "";
+    }
+    return topic;
+}
+
+// ============================================================================
+// CLIENT LIFECYCLE (mutex held by caller)
+// ============================================================================
+
+bool MQTTManager::loadCaCertificateInternal()
+{
+    if (caCertificate.length() > 0)
+    {
+        return true; // Loaded once and kept: esp-mqtt holds a pointer to it
+    }
+
+    File certFile = LittleFS.open("/resources/isrg-root-x1.pem", "r");
+    if (!certFile)
+    {
+        LOG_ERROR("MQTT", "Failed to open CA certificate file");
+        return false;
+    }
+    String certContent = certFile.readString();
+    certFile.close();
+
+    bool validCert = certContent.indexOf("-----BEGIN CERTIFICATE-----") != -1 &&
+                     certContent.indexOf("-----END CERTIFICATE-----") != -1 &&
+                     certContent.length() > 100;
+    if (!validCert)
+    {
+        LOG_ERROR("MQTT", "CA certificate file is missing or invalid");
+        return false;
+    }
+
+    caCertificate = certContent;
+    LOG_VERBOSE("MQTT", "CA certificate loaded (%d bytes)", caCertificate.length());
+    return true;
+}
+
+bool MQTTManager::startClientInternal()
+{
+    if (client.load() != nullptr)
+    {
+        return true; // Already have the one client
+    }
+
+    const RuntimeConfig &config = getRuntimeConfig();
+
+    if (!isValidServerName(config.mqttServer))
+    {
+        LOG_ERROR("MQTT", "MQTT server name is not a valid host name (1-%d characters of letters, digits, '.', '-'): not connecting",
+                  mqttMaxServerLength);
+        return false;
+    }
+    if (config.mqttPort < 1 || config.mqttPort > 65535)
+    {
+        LOG_ERROR("MQTT", "MQTT port %d is out of range: not connecting", config.mqttPort);
+        return false;
+    }
+
+    size_t largestBlock = ESP.getMaxAllocHeap();
+    if (largestBlock < mqttMinFreeBlockForTls)
+    {
+        LOG_WARNING("MQTT", "Largest free heap block %u bytes is below %u needed for TLS: will retry",
+                    (unsigned)largestBlock, (unsigned)mqttMinFreeBlockForTls);
+        return false;
+    }
+
+    if (!loadCaCertificateInternal())
+    {
+        return false;
+    }
+
+    // Always TLS: credentials never go out in clear text, whatever the port.
+    brokerUri = "mqtts://" + config.mqttServer + ":" + String(config.mqttPort);
+    brokerUsername = config.mqttUsername;
+    brokerPassword = config.mqttPassword;
+
+    String printerId = getPrinterId();
+    clientId = "ScribePrinter-" + printerId;
+    lwtTopic = MqttTopics::buildStatusTopic(printerId);
+    lwtPayload = createOfflinePayload();
+
+    esp_mqtt_client_config_t cfg = {};
+    cfg.event_handle = eventHandler;
+    cfg.user_context = this;
+    cfg.uri = brokerUri.c_str();
+    cfg.client_id = clientId.c_str();
+    cfg.username = brokerUsername.c_str();
+    cfg.password = brokerPassword.c_str();
+    cfg.lwt_topic = lwtTopic.c_str();
+    cfg.lwt_msg = lwtPayload.c_str();
+    cfg.lwt_msg_len = lwtPayload.length();
+    cfg.lwt_qos = 0;
+    cfg.lwt_retain = 1;
+    cfg.keepalive = mqttKeepAliveSeconds;
+    cfg.cert_pem = caCertificate.c_str();
+    cfg.buffer_size = mqttBufferSize;
+    cfg.out_buffer_size = mqttBufferSize;
+    cfg.reconnect_timeout_ms = mqttAutoReconnectDelayMs;
+    cfg.network_timeout_ms = mqttNetworkTimeoutMs;
+    cfg.disable_auto_reconnect = false; // esp-mqtt reconnects this same client
+
+    esp_mqtt_client_handle_t handle = esp_mqtt_client_init(&cfg);
+    if (handle == nullptr)
+    {
+        LOG_ERROR("MQTT", "esp_mqtt_client_init failed");
+        return false;
+    }
+
+    // Publish the handle before start so the first events are recognised
+    connected = false;
+    client = handle;
+
+    esp_err_t err = esp_mqtt_client_start(handle);
+    if (err != ESP_OK)
+    {
+        LOG_ERROR("MQTT", "esp_mqtt_client_start failed: %s", esp_err_to_name(err));
+        client = nullptr;
+        destroyClientAsync(handle, nullptr);
+        return false;
+    }
+
+    LOG_NOTICE("MQTT", "MQTT client started: %s:%d (TLS) as %s",
+               config.mqttServer.c_str(), config.mqttPort, clientId.c_str());
+    return true;
+}
+
+void MQTTManager::detachClientInternal()
+{
+    esp_mqtt_client_handle_t handle = client.exchange(nullptr);
+    connected = false;
+    needSubscribe = false;
+    needPublishStatus = false;
+    subscribedPrintTopic = "";
+
+    if (handle != nullptr)
+    {
+        // Events from this handle are ignored from now on (it is no longer
+        // `client`); stop + destroy run on their own task.
+        destroyClientAsync(handle, nullptr);
+    }
+}
+
+void MQTTManager::subscribeInternal(esp_mqtt_client_handle_t handle)
+{
+    String printTopic = buildLocalPrintTopic();
+    bool printTopicOk = false;
+    if (printTopic.length() > 0)
+    {
+        printTopicOk = esp_mqtt_client_subscribe(handle, printTopic.c_str(), 0) != -1;
+        if (printTopicOk)
+        {
+            subscribedPrintTopic = printTopic;
+        }
+        else
+        {
+            LOG_ERROR("MQTT", "Failed to subscribe to %s", printTopic.c_str());
+        }
+    }
+
     String statusSubscription = MqttTopics::buildStatusSubscription();
-    std::string statusSubscriptionStd = statusSubscription.c_str();
-    bool statusTopicOk = mqttClient.subscribe(statusSubscriptionStd, onMqttMessageCallback, 0);
-
-    if (!statusTopicOk)
+    bool statusOk = esp_mqtt_client_subscribe(handle, statusSubscription.c_str(), 0) != -1;
+    if (!statusOk)
     {
         LOG_WARNING("MQTT", "Failed to subscribe to printer status topics");
     }
 
-    // Log success summary for both subscriptions
-    if (printTopicOk && statusTopicOk)
+    if (printTopicOk && statusOk)
     {
-        LOG_VERBOSE("MQTT", "Subscribed to MQTT topics: %s, discovery", currentSubscribedTopic.c_str());
+        LOG_NOTICE("MQTT", "Subscribed to %s and printer discovery", subscribedPrintTopic.c_str());
     }
-
-    // Set flag to publish initial online status after mutex is released
-    needPublishStatus = true;
 }
 
-// Event callback: Message received
-void MQTTManager::onMessageReceived(String topic, String message) {
-    // Note: This is called from ESP-MQTT task via onMqttMessageCallback
-    // We need thread-safe access
+// ----------------------------------------------------------------------------
+// Teardown on its own task: esp_mqtt_client_stop() waits for the esp-mqtt
+// task to finish (up to the network timeout, or the length of a callback),
+// so it must not run on loop(), async_tcp, or the esp-mqtt task itself.
+// ----------------------------------------------------------------------------
 
-    ManagerLock lock(mutex, "MQTT-Message");
-    if (!lock.isLocked()) {
-        LOG_ERROR("MQTT", "Failed to acquire mutex in onMessageReceived");
+struct DestroyJob
+{
+    esp_mqtt_client_handle_t handle;
+    MQTTTestContext *testContext;
+};
+
+void MQTTManager::destroyTask(void* arg)
+{
+    DestroyJob *job = static_cast<DestroyJob*>(arg);
+    esp_mqtt_client_stop(job->handle);    // Returns an error if it never started; harmless
+    esp_mqtt_client_destroy(job->handle); // Frees the task, buffers and TLS context
+    delete job->testContext;
+    delete job;
+    teardownsInFlight--;
+    vTaskDelete(nullptr);
+}
+
+std::atomic<int> MQTTManager::teardownsInFlight{0};
+
+void MQTTManager::destroyClientAsync(esp_mqtt_client_handle_t handle, MQTTTestContext* testContext)
+{
+    DestroyJob *job = new DestroyJob{handle, testContext};
+    teardownsInFlight++;
+    if (xTaskCreate(destroyTask, "mqtt_destroy", 3072, job, 1, nullptr) != pdPASS)
+    {
+        // Leaking a whole client is worse than blocking once
+        LOG_ERROR("MQTT", "Could not create teardown task; stopping MQTT client inline");
+        esp_mqtt_client_stop(handle);
+        esp_mqtt_client_destroy(handle);
+        delete testContext;
+        delete job;
+        teardownsInFlight--;
+    }
+}
+
+// ============================================================================
+// ESP-MQTT TASK SIDE (never takes our mutex, never prints)
+// ============================================================================
+
+esp_err_t MQTTManager::eventHandler(esp_mqtt_event_handle_t event)
+{
+    static_cast<MQTTManager*>(event->user_context)->onEvent(event);
+    return ESP_OK;
+}
+
+void MQTTManager::onEvent(esp_mqtt_event_handle_t event)
+{
+    if (event->client != client.load())
+    {
+        return; // A detached client that is being torn down
+    }
+
+    switch (event->event_id)
+    {
+    case MQTT_EVENT_CONNECTED:
+        LOG_NOTICE("MQTT", "Connected to MQTT broker");
+        connected = true;
+        needSubscribe = true;      // loop() subscribes (clean session: every connect)
+        needPublishStatus = true;  // ...then publishes our online status
+        break;
+
+    case MQTT_EVENT_DISCONNECTED:
+        if (connected.exchange(false))
+        {
+            LOG_WARNING("MQTT", "Disconnected from MQTT broker; esp-mqtt will reconnect");
+        }
+        break;
+
+    case MQTT_EVENT_ERROR:
+        if (event->error_handle != nullptr)
+        {
+            if (event->error_handle->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED)
+            {
+                LOG_ERROR("MQTT", "Broker refused the connection (code %d: check username and password)",
+                          (int)event->error_handle->connect_return_code);
+            }
+            else
+            {
+                LOG_WARNING("MQTT", "MQTT transport error (esp-tls 0x%x, socket errno %d)",
+                            event->error_handle->esp_tls_last_esp_err,
+                            event->error_handle->esp_transport_sock_errno);
+            }
+        }
+        break;
+
+    case MQTT_EVENT_DATA:
+    {
+        // Large messages arrive as several DATA events; the topic is only on
+        // the first. Reassemble up to the limit, drop anything bigger.
+        if (event->current_data_offset == 0)
+        {
+            rxTopic = String(event->topic, event->topic_len);
+            rxPayload = "";
+            rxDiscard = event->total_data_len > mqttMaxInboundPayloadBytes;
+            if (rxDiscard)
+            {
+                LOG_WARNING("MQTT", "Dropping %d-byte message on %s (limit %d bytes)",
+                            event->total_data_len, rxTopic.c_str(), mqttMaxInboundPayloadBytes);
+            }
+            else if (!rxPayload.reserve(event->total_data_len))
+            {
+                LOG_ERROR("MQTT", "No memory for %d-byte message; dropping", event->total_data_len);
+                rxDiscard = true;
+            }
+        }
+
+        if (!rxDiscard)
+        {
+            rxPayload.concat(event->data, event->data_len);
+        }
+
+        bool complete = event->current_data_offset + event->data_len >= event->total_data_len;
+        if (complete)
+        {
+            if (!rxDiscard)
+            {
+                onMessageComplete(rxTopic, rxPayload);
+            }
+            rxTopic = "";
+            rxPayload = "";
+            rxDiscard = false;
+        }
+        break;
+    }
+
+    default:
+        break;
+    }
+}
+
+bool MQTTManager::acceptInboundPrint()
+{
+    unsigned long now = millis();
+    if (now - rateWindowStart >= ScribeTime::Minutes(1))
+    {
+        rateWindowStart = now;
+        rateWindowCount = 0;
+    }
+    if (rateWindowCount >= mqttMaxInboundPrintsPerMinute)
+    {
+        return false;
+    }
+    rateWindowCount++;
+    return true;
+}
+
+void MQTTManager::onMessageComplete(const String& topic, const String& payload)
+{
+    // Lengths only: payloads can hold private messages
+    LOG_VERBOSE("MQTT", "Message on %s (%d bytes)", topic.c_str(), payload.length());
+
+    if (MqttTopics::isStatusTopic(topic))
+    {
+        onPrinterStatusMessage(topic, payload); // Own lock; quick, no printing
         return;
     }
 
-    LOG_VERBOSE("MQTT", "MQTT message received: topic=%s, payload=%s", topic.c_str(), message.c_str());
-
-    // Check if this is a printer status message
-    if (MqttTopics::isStatusTopic(topic))
+    if (!acceptInboundPrint())
     {
-        onPrinterStatusMessage(topic, message);
+        LOG_WARNING("MQTT", "Inbound print limit (%d per minute) reached; message dropped",
+                    mqttMaxInboundPrintsPerMinute);
+        return;
     }
-    else
+
+    String *copy = new String(payload);
+    if (xQueueSend(inbox, &copy, 0) != pdTRUE)
     {
-        // Handle regular print messages - pass topic to extract sender
-        handleMQTTMessageInternal(topic, message);
+        delete copy;
+        LOG_WARNING("MQTT", "MQTT inbox full (%d waiting); message dropped", mqttInboxDepth);
     }
 }
 
-// Internal helper: handleMQTTMessageInternal (mutex already held)
-void MQTTManager::handleMQTTMessageInternal(String topic, String message)
-{
-    // Parse JSON message
-    JsonDocument doc;
-    DeserializationError error = deserializeJson(doc, message);
+// ============================================================================
+// PRINT TASK SIDE
+// ============================================================================
 
+void MQTTManager::printTask(void* arg)
+{
+    MQTTManager *self = static_cast<MQTTManager*>(arg);
+    for (;;)
+    {
+        String *payload = nullptr;
+        if (xQueueReceive(self->inbox, &payload, portMAX_DELAY) == pdTRUE && payload != nullptr)
+        {
+            self->handlePrintMessage(*payload);
+            delete payload;
+        }
+    }
+}
+
+void MQTTManager::handlePrintMessage(const String& payload)
+{
+    // A message queued just before MQTT was switched off is not printed
+    if (!isEnabled())
+    {
+        return;
+    }
+
+    JsonDocument doc;
+    DeserializationError error = deserializeJson(doc, payload);
     if (error)
     {
         LOG_ERROR("MQTT", "Failed to parse MQTT JSON: %s", error.c_str());
         return;
     }
 
-    String timestamp = getFormattedDateTime();
-
-    // Only handle structured messages (header + body + sender)
-    if (!doc["header"].is<JsonVariant>() || !doc["body"].is<JsonVariant>() || !doc["sender"].is<JsonVariant>())
+    if (!doc["header"].is<const char*>() || !doc["body"].is<const char*>())
     {
-        LOG_ERROR("MQTT", "MQTT JSON must contain 'header', 'body', and 'sender' fields");
+        LOG_ERROR("MQTT", "MQTT JSON must contain string 'header' and 'body' fields");
         return;
     }
 
     String header = doc["header"].as<String>();
     String body = doc["body"].as<String>();
-    String senderName = doc["sender"].as<String>();
+    // sender is optional (Home Assistant and scripts may leave it out)
+    String senderName = doc["sender"].is<const char*>() ? doc["sender"].as<String>() : String("");
 
-    // Expand memo placeholders at print time (if this is a memo)
+    ValidationResult headerCheck = validateMessage(header, maxRemoteParameterLength);
+    if (!headerCheck.isValid)
+    {
+        LOG_ERROR("MQTT", "Rejected MQTT message header: %s", headerCheck.errorMessage.c_str());
+        return;
+    }
+    if (body.length() > 0)
+    {
+        ValidationResult bodyCheck = validateMessage(body, maxCharacters);
+        if (!bodyCheck.isValid)
+        {
+            LOG_ERROR("MQTT", "Rejected MQTT message body: %s", bodyCheck.errorMessage.c_str());
+            return;
+        }
+    }
+    if (senderName.length() > (unsigned int)maxRemoteParameterLength)
+    {
+        LOG_ERROR("MQTT", "Rejected MQTT message: sender longer than %d characters", maxRemoteParameterLength);
+        return;
+    }
+
     if (header.startsWith("MEMO"))
     {
         body = processMemoPlaceholders(body);
-        LOG_VERBOSE("MQTT", "Expanded memo placeholders for: %s", header.c_str());
     }
 
-    // Construct header with sender information
     String finalHeader = header;
     if (senderName.length() > 0)
     {
         finalHeader += " from " + senderName;
     }
 
-    // Format final message: header + body
-    String printMessage = finalHeader + "\n\n" + body;
+    // Same shape as the local path: header alone when there is no body
+    String printMessage = body.length() > 0 ? finalHeader + "\n\n" + body : finalHeader;
 
-    // Print immediately using printerManager
-    printerManager.printWithHeader(timestamp, printMessage);
+    printerManager.printWithHeader(getFormattedDateTime(), printMessage);
 
-    LOG_VERBOSE("MQTT", "Processed structured message: %s (%d chars)",
-               finalHeader.c_str(), printMessage.length());
-}
-
-// Internal helper: setupMQTTInternal (mutex already held)
-void MQTTManager::setupMQTTInternal()
-{
-    // Prevent duplicate initialization
-    if (mqttSetupCompleted) {
-        LOG_VERBOSE("MQTT", "MQTT already configured, skipping setup");
-        return;
-    }
-
-    // Load CA certificate
-    File certFile = LittleFS.open("/resources/isrg-root-x1.pem", "r");
-    if (!certFile) {
-        LOG_ERROR("MQTT", "Failed to open CA certificate file");
-        return;
-    }
-
-    String certContent = certFile.readString();
-    certFile.close();
-
-    if (certContent.length() == 0) {
-        LOG_ERROR("MQTT", "CA certificate file is empty");
-        return;
-    }
-
-    // Validate certificate format
-    bool validCert = certContent.indexOf("-----BEGIN CERTIFICATE-----") != -1 &&
-                     certContent.indexOf("-----END CERTIFICATE-----") != -1 &&
-                     certContent.length() > 100;
-
-    if (!validCert) {
-        LOG_ERROR("MQTT", "CA certificate file format is invalid");
-        return;
-    }
-
-    LOG_VERBOSE("MQTT", "CA certificate loaded and validated (%d bytes)", certContent.length());
-
-    // Store in buffer to ensure lifetime during connection attempts
-    caCertificateBuffer = certContent;
-
-    // Configure ESP32MQTTClient with TLS
-    const RuntimeConfig &config = getRuntimeConfig();
-
-    // Set broker URL (port 8883 automatically uses mqtts://)
-    mqttClient.setURL(config.mqttServer.c_str(), config.mqttPort,
-                      config.mqttUsername.c_str(), config.mqttPassword.c_str());
-
-    // Set CA certificate for TLS
-    mqttClient.setCaCert(caCertificateBuffer.c_str());
-
-    // Set buffer size for large messages
-    mqttClient.setMaxPacketSize(mqttBufferSize);
-
-    // Set keepalive timeout (30 seconds default)
-    mqttClient.setKeepAlive(30);
-
-    LOG_VERBOSE("MQTT", "ESP32MQTTClient configured: %s:%d | Inbox topic: %s | TLS: Enabled | Buffer: %d bytes",
-                config.mqttServer.c_str(), config.mqttPort, getLocalPrinterTopic(), mqttBufferSize);
-
-    // Mark setup as completed
-    mqttSetupCompleted = true;
-}
-
-// Internal helper: setupMQTTInternalWithTestCreds (mutex already held)
-void MQTTManager::setupMQTTInternalWithTestCreds(const MQTTTestCredentials& testCreds)
-{
-    // Prevent duplicate initialization
-    if (mqttSetupCompleted) {
-        LOG_VERBOSE("MQTT", "MQTT already configured, skipping setup");
-        return;
-    }
-
-    // Load CA certificate
-    File certFile = LittleFS.open("/resources/isrg-root-x1.pem", "r");
-    if (!certFile) {
-        LOG_ERROR("MQTT", "TEST: Failed to open CA certificate file");
-        return;
-    }
-
-    String certContent = certFile.readString();
-    certFile.close();
-
-    if (certContent.length() == 0) {
-        LOG_ERROR("MQTT", "TEST: CA certificate file is empty");
-        return;
-    }
-
-    // Validate certificate format
-    bool validCert = certContent.indexOf("-----BEGIN CERTIFICATE-----") != -1 &&
-                     certContent.indexOf("-----END CERTIFICATE-----") != -1 &&
-                     certContent.length() > 100;
-
-    if (!validCert) {
-        LOG_ERROR("MQTT", "TEST: CA certificate file format is invalid");
-        return;
-    }
-
-    LOG_VERBOSE("MQTT", "TEST: CA certificate loaded and validated (%d bytes)", certContent.length());
-
-    // Store in buffer to ensure lifetime during connection attempts
-    caCertificateBuffer = certContent;
-
-    // Configure ESP32MQTTClient with test credentials
-    mqttClient.setURL(testCreds.server.c_str(), testCreds.port,
-                      testCreds.username.c_str(), testCreds.password.c_str());
-
-    // Set CA certificate for TLS
-    mqttClient.setCaCert(caCertificateBuffer.c_str());
-
-    // Set buffer size for large messages
-    mqttClient.setMaxPacketSize(mqttBufferSize);
-
-    // Set keepalive timeout (shorter for testing)
-    mqttClient.setKeepAlive(10);
-
-    LOG_VERBOSE("MQTT", "TEST: ESP32MQTTClient configured: %s:%d | TLS: Enabled",
-                testCreds.server.c_str(), testCreds.port);
-
-    // Mark setup as completed
-    mqttSetupCompleted = true;
-}
-
-// Internal helper: connectToMQTTInternal (mutex already held)
-void MQTTManager::connectToMQTTInternal()
-{
-    // State machine handles duplicate prevention
-    if (mqttState != MQTT_STATE_CONNECTING) {
-        LOG_ERROR("MQTT", "connectToMQTT called in wrong state: %d", mqttState);
-        return;
-    }
-
-    if (WiFi.status() != WL_CONNECTED)
-    {
-        LOG_WARNING("MQTT", "WiFi not connected, aborting MQTT connection");
-        mqttState = MQTT_STATE_ENABLED_DISCONNECTED;
-        return;
-    }
-
-    // Check if we should skip connection due to consecutive failures
-    if (consecutiveFailures >= mqttMaxConsecutiveFailures)
-    {
-        if (millis() - lastFailureTime < mqttFailureCooldownMs)
-        {
-            LOG_VERBOSE("MQTT", "Still in cooldown period, returning to disconnected state");
-            mqttState = MQTT_STATE_ENABLED_DISCONNECTED;
-            return;
-        }
-        else
-        {
-            LOG_NOTICE("MQTT", "Cooldown period expired, resetting failure count and attempting reconnection");
-            consecutiveFailures = 0;
-        }
-    }
-
-    // Get printer ID for client ID and LWT
-    String printerId = getPrinterId();
-    String clientId = "ScribePrinter-" + printerId;
-    mqttClient.setMqttClientName(clientId.c_str());
-
-    // Set up Last Will and Testament (LWT) for printer discovery
-    String statusTopic = MqttTopics::buildStatusTopic(printerId);
-    String lwtPayload = createOfflinePayload();
-    mqttClient.enableLastWillMessage(statusTopic.c_str(), lwtPayload.c_str(), true);
-
-    LOG_VERBOSE("MQTT", "MQTT client configured: ID=%s, LWT=%s", clientId.c_str(), statusTopic.c_str());
-
-    // Start MQTT client (non-blocking!)
-    // This creates a separate FreeRTOS task for MQTT operations
-    if (mqttLoopStarted) {
-        LOG_WARNING("MQTT", "loopStart already called, skipping duplicate call");
-        // Connection will be handled by onMqttConnect callback when ready
-        return;
-    }
-
-    LOG_VERBOSE("MQTT", "MQTT connecting asynchronously (loopStart)");
-    mqttClient.loopStart();
-    mqttLoopStarted = true;
-
-    // Note: State will be updated to MQTT_STATE_CONNECTED by onConnectionEstablished callback
-    // No need to handle connection success/failure here - it's all event-driven now
-}
-
-// Internal helper: handleMQTTConnectionInternal (mutex already held)
-void MQTTManager::handleMQTTConnectionInternal()
-{
-    switch(mqttState)
-    {
-        case MQTT_STATE_DISABLED:
-            // Nothing to do
-            return;
-
-        case MQTT_STATE_ENABLED_DISCONNECTED:
-            // Check if it's time to reconnect
-            if (millis() - lastMQTTReconnectAttempt > mqttReconnectIntervalMs)
-            {
-                mqttState = MQTT_STATE_CONNECTING;
-                stateChangeTime = millis();
-
-                // Setup MQTT if not already done, then connect
-                if (WiFi.status() == WL_CONNECTED)
-                {
-                    setupMQTTInternal();  // Load certs, configure client
-                    connectToMQTTInternal();  // Start non-blocking connection
-                }
-                else
-                {
-                    LOG_WARNING("MQTT", "WiFi not connected, returning to disconnected state");
-                    mqttState = MQTT_STATE_ENABLED_DISCONNECTED;
-                }
-
-                lastMQTTReconnectAttempt = millis();
-            }
-            break;
-
-        case MQTT_STATE_CONNECTING:
-            // With ESP32MQTTClient, connection happens asynchronously
-            // onMqttConnect callback will update state to CONNECTED when ready
-            // Just check for timeout here
-            if (millis() - stateChangeTime > mqttConnectionTimeoutMs)
-            {
-                LOG_ERROR("MQTT", "Connection timeout after %lums", mqttConnectionTimeoutMs);
-                mqttState = MQTT_STATE_ENABLED_DISCONNECTED;
-                consecutiveFailures++;
-                lastFailureTime = millis();
-
-                // Disable auto-reconnect to stop connection attempts
-                if (mqttLoopStarted) {
-                    mqttClient.disableAutoReconnect();
-                    mqttLoopStarted = false;
-                    LOG_VERBOSE("MQTT", "Disabled auto-reconnect after timeout");
-                }
-            }
-            break;
-
-        case MQTT_STATE_CONNECTED:
-            // ESP32MQTTClient handles message processing in its own task
-            // No need to call loop() - it's non-blocking!
-
-            // Check if still connected (ESP32MQTTClient provides isConnected())
-            if (!mqttClient.isConnected())
-            {
-                LOG_WARNING("MQTT", "Connection lost");
-                mqttState = MQTT_STATE_ENABLED_DISCONNECTED;
-                mqttLoopStarted = false; // Reset flag for next connection attempt
-            }
-            break;
-
-        case MQTT_STATE_DISCONNECTING:
-            // Transitional state - should be brief
-            break;
-    }
-}
-
-// Internal helper: updateMQTTSubscriptionInternal (mutex already held)
-void MQTTManager::updateMQTTSubscriptionInternal()
-{
-    if (!mqttClient.isConnected())
-    {
-        LOG_VERBOSE("MQTT", "MQTT not connected, subscription will be updated on next connection");
-        return;
-    }
-
-    String newTopic = String(getLocalPrinterTopic());
-
-    // Check if we need to update subscription
-    if (currentSubscribedTopic == newTopic)
-    {
-        LOG_VERBOSE("MQTT", "MQTT subscription already up to date: %s", newTopic.c_str());
-        return;
-    }
-
-    // Unsubscribe from old topic if we were subscribed to something
-    if (currentSubscribedTopic.length() > 0)
-    {
-        std::string oldTopicStd = currentSubscribedTopic.c_str();
-        if (mqttClient.unsubscribe(oldTopicStd))
-        {
-            LOG_NOTICE("MQTT", "Unsubscribed from old topic: %s", currentSubscribedTopic.c_str());
-        }
-        else
-        {
-            LOG_WARNING("MQTT", "Failed to unsubscribe from old topic: %s", currentSubscribedTopic.c_str());
-        }
-    }
-
-    // Subscribe to new topic with callback
-    std::string newTopicStd = newTopic.c_str();
-    if (mqttClient.subscribe(newTopicStd, onMqttMessageCallback, 0))
-    {
-        currentSubscribedTopic = newTopic;
-        LOG_NOTICE("MQTT", "Successfully subscribed to new topic: %s", newTopic.c_str());
-    }
-    else
-    {
-        LOG_ERROR("MQTT", "Failed to subscribe to new topic: %s", newTopic.c_str());
-        currentSubscribedTopic = ""; // Clear since subscription failed
-    }
+    LOG_VERBOSE("MQTT", "Printed MQTT message (%d chars)", printMessage.length());
 }
 
 // ============================================================================
-// PUBLIC METHODS (THREAD-SAFE WITH MUTEX)
+// PUBLIC METHODS
 // ============================================================================
 
-// Public method: handleConnection (thread-safe)
 void MQTTManager::handleConnection()
 {
-    if (!initialized) {
+    if (!initialized)
+    {
         LOG_ERROR("MQTT", "MQTTManager not initialized - call begin() first!");
         return;
     }
 
     bool shouldPublish = false;
-
-    // Nested scope to ensure mutex is released before publishPrinterStatus()
     {
-        // Acquire mutex using RAII
-        ManagerLock lock(mutex, "MQTT");
-        if (!lock.isLocked()) {
-            LOG_ERROR("MQTT", "Failed to acquire MQTT mutex!");
+        // Short wait: skip this pass rather than stall loop()
+        ManagerLock lock(mutex, "MQTT", mqttLoopLockTimeoutMs);
+        if (!lock.isLocked())
+        {
             return;
         }
 
-        handleMQTTConnectionInternal();
+        switch (mqttState)
+        {
+        case MQTT_STATE_DISABLED:
+            return;
 
-        // Check if we need to publish status (set by connectToMQTTInternal on successful connection)
-        shouldPublish = needPublishStatus;
-        if (shouldPublish) {
-            needPublishStatus = false;  // Clear flag before releasing mutex
+        case MQTT_STATE_ENABLED_DISCONNECTED:
+            if (WiFi.status() == WL_CONNECTED && teardownsInFlight == 0 &&
+                (lastStartAttempt == 0 || millis() - lastStartAttempt > mqttReconnectIntervalMs))
+            {
+                lastStartAttempt = millis();
+                if (startClientInternal())
+                {
+                    mqttState = MQTT_STATE_RUNNING;
+                }
+            }
+            break;
+
+        case MQTT_STATE_RUNNING:
+        {
+            esp_mqtt_client_handle_t handle = client.load();
+            if (handle != nullptr && connected && needSubscribe.exchange(false))
+            {
+                subscribeInternal(handle);
+            }
+            break;
+        }
         }
 
-        // Mutex released by ManagerLock destructor when this scope exits
+        shouldPublish = connected && needPublishStatus.exchange(false);
     }
 
-    // Publish status AFTER releasing mutex to avoid deadlock
-    if (shouldPublish) {
-        LOG_VERBOSE("MQTT", "Publishing initial online status after connection");
+    // Publish after releasing the mutex (publishPrinterStatus takes it again)
+    if (shouldPublish)
+    {
         publishPrinterStatus();
-
-        // Feed watchdog after potentially long MQTT connection and publish sequence
         esp_task_wdt_reset();
     }
 }
 
-// Public method: updateSubscription (thread-safe)
 void MQTTManager::updateSubscription()
 {
-    if (!initialized) {
+    if (!initialized)
+    {
         LOG_ERROR("MQTT", "MQTTManager not initialized - call begin() first!");
         return;
     }
 
-    // Acquire mutex using RAII
     ManagerLock lock(mutex, "MQTT");
-    if (!lock.isLocked()) {
+    if (!lock.isLocked())
+    {
         LOG_ERROR("MQTT", "Failed to acquire MQTT mutex!");
         return;
     }
 
-    updateMQTTSubscriptionInternal();
+    esp_mqtt_client_handle_t handle = client.load();
+    if (handle == nullptr || !connected)
+    {
+        LOG_VERBOSE("MQTT", "MQTT not connected, subscription will be updated on next connection");
+        return;
+    }
 
-    // Mutex automatically released by ManagerLock destructor
+    String newTopic = buildLocalPrintTopic();
+    if (newTopic == subscribedPrintTopic)
+    {
+        return;
+    }
+
+    if (subscribedPrintTopic.length() > 0)
+    {
+        if (esp_mqtt_client_unsubscribe(handle, subscribedPrintTopic.c_str()) != -1)
+        {
+            LOG_NOTICE("MQTT", "Unsubscribed from old topic: %s", subscribedPrintTopic.c_str());
+        }
+        else
+        {
+            LOG_WARNING("MQTT", "Failed to unsubscribe from old topic: %s", subscribedPrintTopic.c_str());
+        }
+        subscribedPrintTopic = "";
+    }
+
+    if (newTopic.length() == 0)
+    {
+        return; // buildLocalPrintTopic() already said why
+    }
+
+    if (esp_mqtt_client_subscribe(handle, newTopic.c_str(), 0) != -1)
+    {
+        subscribedPrintTopic = newTopic;
+        LOG_NOTICE("MQTT", "Subscribed to new topic: %s", newTopic.c_str());
+    }
+    else
+    {
+        LOG_ERROR("MQTT", "Failed to subscribe to new topic: %s", newTopic.c_str());
+    }
 }
 
-// Public method: publishMessage (thread-safe)
 bool MQTTManager::publishMessage(const String& topic, const String& header, const String& body)
 {
-    if (!initialized) {
+    if (!initialized)
+    {
         LOG_ERROR("MQTT", "MQTTManager not initialized - call begin() first!");
         return false;
     }
-
-    // Validate inputs
-    if (topic.length() == 0) {
-        LOG_ERROR("MQTT", "publishMQTTMessage: topic cannot be empty");
+    if (topic.length() == 0 || topic.length() > (unsigned int)maxMqttTopicLength)
+    {
+        LOG_ERROR("MQTT", "publishMQTTMessage: topic must be 1-%d characters", maxMqttTopicLength);
         return false;
     }
-
-    if (header.length() == 0) {
+    if (topic.indexOf('+') != -1 || topic.indexOf('#') != -1)
+    {
+        LOG_ERROR("MQTT", "publishMQTTMessage: topic must not contain wildcards");
+        return false;
+    }
+    if (header.length() == 0)
+    {
         LOG_ERROR("MQTT", "publishMQTTMessage: header cannot be empty");
         return false;
     }
 
-    // Acquire mutex using RAII
-    ManagerLock lock(mutex, "MQTT");
-    if (!lock.isLocked()) {
-        LOG_ERROR("MQTT", "Failed to acquire MQTT mutex!");
-        return false;
-    }
-
-    // Check if MQTT is enabled and connected
-    if (!isEnabled()) {
-        LOG_WARNING("MQTT", "MQTT is disabled, cannot publish to topic: %s", topic.c_str());
-        return false;
-    }
-
-    if (!mqttClient.isConnected()) {
-        LOG_WARNING("MQTT", "MQTT not connected, cannot publish to topic: %s", topic.c_str());
-        return false;
-    }
-
-    // Create standardized JSON payload
     JsonDocument payloadDoc;
     payloadDoc["header"] = header;
     payloadDoc["body"] = body;
     payloadDoc["timestamp"] = getFormattedDateTime();
-
-    // Add sender information (device owner)
     const RuntimeConfig &config = getRuntimeConfig();
-    if (config.deviceOwner.length() > 0) {
+    if (config.deviceOwner.length() > 0)
+    {
         payloadDoc["sender"] = config.deviceOwner;
     }
-
-    // Serialize payload
     String payload;
     serializeJson(payloadDoc, payload);
 
-    // Publish message (convert to std::string)
-    std::string topicStd = topic.c_str();
-    std::string payloadStd = payload.c_str();
-    bool success = mqttClient.publish(topicStd, payloadStd, 0, false);
-
-    if (success) {
-        LOG_VERBOSE("MQTT", "Published message to topic: %s (%d characters)",
-                   topic.c_str(), payload.length());
-    } else {
-        LOG_ERROR("MQTT", "Failed to publish message to topic: %s", topic.c_str());
+    if (payload.length() > (unsigned int)mqttMaxInboundPayloadBytes)
+    {
+        LOG_ERROR("MQTT", "Message is %d bytes; receivers accept at most %d", payload.length(), mqttMaxInboundPayloadBytes);
+        return false;
     }
 
-    // Mutex automatically released by ManagerLock destructor
-    return success;
+    return publishRawMessage(topic, payload, false);
 }
 
-// Internal method: publishRawMessageInternal (mutex already held)
-bool MQTTManager::publishRawMessageInternal(const String& topic, const String& payload, bool retained)
+bool MQTTManager::publishRawMessage(const String& topic, const String& payload, bool retained)
 {
-    // Validate inputs
-    if (topic.length() == 0) {
-        LOG_ERROR("MQTT", "publishRawMessageInternal: topic cannot be empty");
+    if (!initialized)
+    {
+        LOG_ERROR("MQTT", "MQTTManager not initialized - call begin() first!");
         return false;
     }
-
-    if (payload.length() == 0) {
-        LOG_ERROR("MQTT", "publishRawMessageInternal: payload cannot be empty");
+    if (topic.length() == 0 || payload.length() == 0)
+    {
+        LOG_ERROR("MQTT", "publish: topic and payload cannot be empty");
         return false;
     }
-
-    // Check if MQTT is enabled and connected
-    if (!isEnabled()) {
+    if (!isEnabled())
+    {
         LOG_WARNING("MQTT", "MQTT is disabled, cannot publish to topic: %s", topic.c_str());
         return false;
     }
 
-    if (!mqttClient.isConnected()) {
-        LOG_WARNING("MQTT", "MQTT not connected, cannot publish to topic: %s", topic.c_str());
-        return false;
-    }
-
-    // Publish raw message with optional retained flag
-    // ESP32MQTTClient publish signature: publish(topic, payload, qos, retain)
-    // Convert Arduino String to std::string
-    std::string topicStd = topic.c_str();
-    std::string payloadStd = payload.c_str();
-    int qos = 0; // QoS 0 = at most once
-    bool success = mqttClient.publish(topicStd, payloadStd, qos, retained);
-
-    // Note: Success is logged by the caller (e.g., publishPrinterStatus) for better context
-    if (!success) {
-        LOG_ERROR("MQTT", "Failed to publish raw message to topic: %s", topic.c_str());
-    }
-
-    return success;
-}
-
-// Public method: publishRawMessage (thread-safe)
-bool MQTTManager::publishRawMessage(const String& topic, const String& payload, bool retained)
-{
-    if (!initialized) {
-        LOG_ERROR("MQTT", "MQTTManager not initialized - call begin() first!");
-        return false;
-    }
-
-    // Acquire mutex using RAII
+    // Held across the publish so the handle cannot be detached and destroyed
+    // under us. The esp-mqtt task never takes this mutex, so this cannot deadlock.
     ManagerLock lock(mutex, "MQTT");
-    if (!lock.isLocked()) {
+    if (!lock.isLocked())
+    {
         LOG_ERROR("MQTT", "Failed to acquire MQTT mutex!");
         return false;
     }
 
-    // Call internal version (mutex already held)
-    bool success = publishRawMessageInternal(topic, payload, retained);
+    esp_mqtt_client_handle_t handle = client.load();
+    if (handle == nullptr || !connected)
+    {
+        LOG_WARNING("MQTT", "MQTT not connected, cannot publish to topic: %s", topic.c_str());
+        return false;
+    }
 
-    // Mutex automatically released by ManagerLock destructor
-    return success;
+    int msgId = esp_mqtt_client_publish(handle, topic.c_str(), payload.c_str(), payload.length(), 0, retained ? 1 : 0);
+    if (msgId == -1)
+    {
+        LOG_ERROR("MQTT", "Failed to publish to topic: %s", topic.c_str());
+        return false;
+    }
+
+    LOG_VERBOSE("MQTT", "Published to %s (%d bytes%s)", topic.c_str(), payload.length(), retained ? ", retained" : "");
+    return true;
 }
 
-// Public method: isEnabled
 bool MQTTManager::isEnabled()
 {
     const RuntimeConfig &config = getRuntimeConfig();
     return config.mqttEnabled;
 }
 
-// Public method: startClient (thread-safe)
 void MQTTManager::startClient(bool immediate)
 {
-    if (!initialized) {
+    if (!initialized)
+    {
         LOG_ERROR("MQTT", "MQTTManager not initialized - call begin() first!");
         return;
     }
-
     if (!isEnabled())
     {
         LOG_VERBOSE("MQTT", "MQTT is disabled in config, not starting client");
         return;
     }
 
-    // Acquire mutex using RAII
     ManagerLock lock(mutex, "MQTT");
-    if (!lock.isLocked()) {
+    if (!lock.isLocked())
+    {
         LOG_ERROR("MQTT", "Failed to acquire MQTT mutex!");
         return;
     }
@@ -722,213 +790,180 @@ void MQTTManager::startClient(bool immediate)
     {
         LOG_NOTICE("MQTT", "Enabling MQTT client (immediate=%s)", immediate ? "true" : "false");
         mqttState = MQTT_STATE_ENABLED_DISCONNECTED;
-
-        if (immediate)
-        {
-            // Force immediate connection on next loop iteration
-            lastMQTTReconnectAttempt = 0;
-        }
-        else
-        {
-            // Wait normal reconnect interval
-            lastMQTTReconnectAttempt = millis();
-        }
+        lastStartAttempt = immediate ? 0 : millis();
     }
-
-    // Mutex automatically released by ManagerLock destructor
 }
 
-// Public method: stopClient (thread-safe)
 void MQTTManager::stopClient()
 {
-    if (!initialized) {
+    if (!initialized)
+    {
         LOG_ERROR("MQTT", "MQTTManager not initialized - call begin() first!");
         return;
     }
 
     LOG_NOTICE("MQTT", "Stopping MQTT client");
 
-    // Acquire mutex using RAII
     ManagerLock lock(mutex, "MQTT");
-    if (!lock.isLocked()) {
+    if (!lock.isLocked())
+    {
         LOG_ERROR("MQTT", "Failed to acquire MQTT mutex!");
         return;
     }
 
-    mqttState = MQTT_STATE_DISCONNECTING;
-
-    // Disable auto-reconnect so client doesn't try to reconnect
-    if (mqttLoopStarted)
-    {
-        mqttClient.disableAutoReconnect();
-        mqttLoopStarted = false;
-        LOG_VERBOSE("MQTT", "MQTT auto-reconnect disabled, client will disconnect");
-    }
-
-    // Reset ALL state variables
+    detachClientInternal();
     mqttState = MQTT_STATE_DISABLED;
-    currentSubscribedTopic = "";
-    consecutiveFailures = 0;
-    lastMQTTReconnectAttempt = 0;
-    lastFailureTime = 0;
-    mqttSetupCompleted = false; // Allow reconfiguration on next start
+    lastStartAttempt = 0;
 
-    // Mutex automatically released by ManagerLock destructor
+    // Drop messages that arrived but have not printed yet
+    String *pending = nullptr;
+    while (xQueueReceive(inbox, &pending, 0) == pdTRUE)
+    {
+        delete pending;
+    }
 }
 
-// Public method: isConnected
 bool MQTTManager::isConnected()
 {
-    if (!initialized) {
-        return false;
-    }
-
-    // Acquire mutex for safe access using RAII
-    ManagerLock lock(mutex, "MQTT");
-    if (!lock.isLocked()) {
-        LOG_ERROR("MQTT", "Failed to acquire MQTT mutex!");
-        return false;
-    }
-
-    bool connected = mqttClient.isConnected();
-
-    // Mutex automatically released by ManagerLock destructor
-    return connected;
+    return initialized && client.load() != nullptr && connected;
 }
 
-// Test MQTT connection with provided credentials
+// ============================================================================
+// CONNECTION TEST (separate short-lived client; production untouched)
+// ============================================================================
+
+esp_err_t MQTTManager::testEventHandler(esp_mqtt_event_handle_t event)
+{
+    MQTTTestContext *ctx = static_cast<MQTTTestContext*>(event->user_context);
+    switch (event->event_id)
+    {
+    case MQTT_EVENT_CONNECTED:
+        ctx->result = MQTTTestContext::CONNECTED;
+        break;
+    case MQTT_EVENT_ERROR:
+        if (event->error_handle != nullptr &&
+            event->error_handle->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED)
+        {
+            ctx->refuseCode = (int)event->error_handle->connect_return_code;
+            ctx->result = MQTTTestContext::REFUSED;
+        }
+        else if (ctx->result == MQTTTestContext::PENDING)
+        {
+            ctx->result = MQTTTestContext::TRANSPORT_ERROR;
+        }
+        break;
+    default:
+        break;
+    }
+    return ESP_OK;
+}
+
 bool MQTTManager::testConnection(const MQTTTestCredentials& testCreds, String& errorMsg)
 {
-    if (!initialized) {
+    if (!initialized)
+    {
         errorMsg = "MQTTManager not initialized";
-        LOG_ERROR("MQTT", "TEST: MQTTManager not initialized - call begin() first!");
         return false;
     }
-
-    LOG_NOTICE("MQTT", "TEST: Testing MQTT connection to %s:%d", testCreds.server.c_str(), testCreds.port);
-
-    // Acquire mutex using RAII
-    ManagerLock lock(mutex, "MQTT-Test");
-    if (!lock.isLocked()) {
-        errorMsg = "Failed to acquire MQTT mutex";
-        LOG_ERROR("MQTT", "TEST: Failed to acquire MQTT mutex!");
-        return false;
-    }
-
-    // Save current state
-    MQTTState savedState = mqttState;
-    bool wasLoopStarted = mqttLoopStarted;
-    String savedTopic = currentSubscribedTopic;
-
-    LOG_VERBOSE("MQTT", "TEST: Saved state: state=%d, loopStarted=%d", savedState, wasLoopStarted);
-
-    // Stop MQTT if currently running
-    if (mqttLoopStarted)
+    if (!isValidServerName(testCreds.server))
     {
-        LOG_VERBOSE("MQTT", "TEST: Stopping production MQTT client");
-        mqttClient.disableAutoReconnect();
-        vTaskDelay(pdMS_TO_TICKS(500));  // Allow time to disconnect
-        mqttLoopStarted = false;
+        errorMsg = "Server must be a host name of 1-" + String(mqttMaxServerLength) +
+                   " letters, digits, dots or hyphens";
+        return false;
     }
-
-    // Reset setup flag to allow reconfiguration
-    mqttSetupCompleted = false;
-    mqttState = MQTT_STATE_DISABLED;
-
-    // Setup with test credentials
-    LOG_VERBOSE("MQTT", "TEST: Configuring test client");
-    setupMQTTInternalWithTestCreds(testCreds);
-
-    if (!mqttSetupCompleted) {
-        errorMsg = "Failed to configure MQTT test client (check logs for CA cert errors)";
-        LOG_ERROR("MQTT", "TEST: Setup failed, restoring state");
-
-        // Restore state
-        mqttSetupCompleted = false;
-        mqttState = savedState;
-
-        // Restore production client if it was running
-        if (wasLoopStarted) {
-            setupMQTTInternal();  // Re-setup with NVS config
-            if (savedState == MQTT_STATE_CONNECTED || savedState == MQTT_STATE_CONNECTING) {
-                mqttState = MQTT_STATE_CONNECTING;
-                connectToMQTTInternal();
-            }
-        }
-
+    if (testCreds.port < 1 || testCreds.port > 65535)
+    {
+        errorMsg = "Port must be between 1 and 65535";
+        return false;
+    }
+    if (ESP.getMaxAllocHeap() < mqttMinFreeBlockForTls)
+    {
+        errorMsg = "Not enough free memory to open a test connection; try again shortly";
         return false;
     }
 
-    // Generate unique test client ID
-    String testClientId = "ScribeTest_" + String(random(0xffff), HEX);
-    mqttClient.setMqttClientName(testClientId.c_str());
+    bool expected = false;
+    if (!testInProgress.compare_exchange_strong(expected, true))
+    {
+        errorMsg = "Another MQTT test is already running";
+        return false;
+    }
 
-    // Start test connection
-    LOG_VERBOSE("MQTT", "TEST: Starting test connection");
-    mqttClient.loopStart();
-    mqttLoopStarted = true;
+    {
+        // Only for the CA certificate load; released before any waiting
+        ManagerLock lock(mutex, "MQTT-Test");
+        if (!lock.isLocked() || !loadCaCertificateInternal())
+        {
+            testInProgress = false;
+            errorMsg = "Failed to load the CA certificate (check logs)";
+            return false;
+        }
+    }
 
-    // Wait up to 5 seconds for connection with watchdog feeding
+    LOG_NOTICE("MQTT", "TEST: Testing MQTT connection to %s:%d (TLS)", testCreds.server.c_str(), testCreds.port);
+
+    MQTTTestContext *ctx = new MQTTTestContext();
+    ctx->uri = "mqtts://" + testCreds.server + ":" + String(testCreds.port);
+    ctx->clientId = "ScribeTest_" + String(random(0xffff), HEX);
+
+    esp_mqtt_client_config_t cfg = {};
+    cfg.event_handle = testEventHandler;
+    cfg.user_context = ctx;
+    cfg.uri = ctx->uri.c_str();
+    cfg.client_id = ctx->clientId.c_str();
+    cfg.username = testCreds.username.c_str(); // Copied by esp_mqtt_client_init
+    cfg.password = testCreds.password.c_str();
+    cfg.keepalive = 10;
+    cfg.cert_pem = caCertificate.c_str(); // Never freed once loaded
+    cfg.buffer_size = mqttBufferSize;
+    cfg.network_timeout_ms = mqttNetworkTimeoutMs;
+    cfg.disable_auto_reconnect = true;
+
+    esp_mqtt_client_handle_t handle = esp_mqtt_client_init(&cfg);
+    if (handle == nullptr)
+    {
+        delete ctx;
+        testInProgress = false;
+        errorMsg = "Failed to create MQTT test client";
+        return false;
+    }
+    if (esp_mqtt_client_start(handle) != ESP_OK)
+    {
+        destroyClientAsync(handle, ctx);
+        testInProgress = false;
+        errorMsg = "Failed to start MQTT test client";
+        return false;
+    }
+
     unsigned long testStart = millis();
-    bool connected = false;
-    while (!connected && (millis() - testStart < 5000))
+    while (ctx->result == MQTTTestContext::PENDING && millis() - testStart < mqttTestTimeoutMs)
     {
-        connected = mqttClient.isConnected();
-        if (!connected)
-        {
-            esp_task_wdt_reset();  // Feed watchdog
-            vTaskDelay(pdMS_TO_TICKS(100));  // Yield to other tasks
-        }
+        esp_task_wdt_reset();
+        vTaskDelay(pdMS_TO_TICKS(100));
     }
 
-    // Stop test client
-    LOG_VERBOSE("MQTT", "TEST: Stopping test client (connected=%d)", connected);
-    mqttClient.disableAutoReconnect();
-    vTaskDelay(pdMS_TO_TICKS(500));  // Allow time to disconnect gracefully
-    mqttLoopStarted = false;
-    mqttSetupCompleted = false;
+    int result = ctx->result;
+    int refuseCode = ctx->refuseCode;
 
-    // Restore original state
-    LOG_VERBOSE("MQTT", "TEST: Restoring production MQTT state");
-    mqttState = MQTT_STATE_DISABLED;
-    currentSubscribedTopic = "";
+    // Disconnects and frees the test client (and ctx) without blocking us
+    destroyClientAsync(handle, ctx);
+    testInProgress = false;
 
-    if (savedState != MQTT_STATE_DISABLED)
+    switch (result)
     {
-        // Re-setup with NVS configuration
-        LOG_VERBOSE("MQTT", "TEST: Re-configuring production client");
-        setupMQTTInternal();
-
-        if (!mqttSetupCompleted) {
-            errorMsg = "Test successful, but failed to restore production MQTT";
-            LOG_ERROR("MQTT", "TEST: Failed to restore production MQTT configuration!");
-            mqttState = MQTT_STATE_DISABLED;
-            return connected;  // Return test result, but log error about restore
-        }
-
-        // Reconnect if it was connected before
-        if (savedState == MQTT_STATE_CONNECTED || savedState == MQTT_STATE_CONNECTING)
-        {
-            LOG_VERBOSE("MQTT", "TEST: Restarting production MQTT connection");
-            mqttState = MQTT_STATE_CONNECTING;
-            connectToMQTTInternal();
-        }
-        else
-        {
-            mqttState = MQTT_STATE_ENABLED_DISCONNECTED;
-        }
-    }
-
-    // Set result
-    if (connected)
-    {
+    case MQTTTestContext::CONNECTED:
         LOG_NOTICE("MQTT", "TEST: Connection successful");
+        return true;
+    case MQTTTestContext::REFUSED:
+        errorMsg = "Broker refused the connection (code " + String(refuseCode) + "): check username and password";
+        break;
+    case MQTTTestContext::TRANSPORT_ERROR:
+        errorMsg = "Could not reach the broker over TLS: check server and port";
+        break;
+    default:
+        errorMsg = "No answer from the broker within " + String(mqttTestTimeoutMs / 1000) + " seconds";
+        break;
     }
-    else
-    {
-        errorMsg = "Connection failed - check server address, port, and credentials";
-        LOG_WARNING("MQTT", "TEST: Connection failed after 5 second timeout");
-    }
-
-    return connected;
+    LOG_WARNING("MQTT", "TEST: %s", errorMsg.c_str());
+    return false;
 }

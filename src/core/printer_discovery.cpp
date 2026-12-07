@@ -1,15 +1,46 @@
 #include "printer_discovery.h"
 #include "mqtt_handler.h"
 #include "config_utils.h"
+#include "config_loader.h"
 #include "logging.h"
+#include "ManagerLock.h"
 #include <config/config.h>
 #include <utils/time_utils.h>
 #include <web/web_server.h>
 #include <WiFi.h>
 #include <esp_chip_info.h>
 #include <esp_task_wdt.h>
+#include <atomic>
 
-std::vector<DiscoveredPrinter> discoveredPrinters;
+// Written by the esp-mqtt task, read by async_tcp and loop(): always under
+// discoveryMutex(). Capped at maxOtherPrinters; stale entries expire.
+static std::vector<DiscoveredPrinter> discoveredPrinters;
+static std::atomic<bool> printerListChanged{false};
+
+static SemaphoreHandle_t discoveryMutex()
+{
+    // Function-local static: created on first use, after the scheduler runs
+    static SemaphoreHandle_t m = xSemaphoreCreateMutex();
+    return m;
+}
+
+static const unsigned long discoveredPrinterExpiryMs =
+    printerDiscoveryHeartbeatIntervalMs * discoveredPrinterExpiryHeartbeats;
+
+// Copy a string field from a status message, capped in length
+static String boundedField(JsonVariantConst value, const String &fallback)
+{
+    if (!value.is<const char *>())
+    {
+        return fallback;
+    }
+    String s = value.as<String>();
+    if (s.length() > (unsigned int)discoveredPrinterFieldMaxLength)
+    {
+        s = s.substring(0, discoveredPrinterFieldMaxLength);
+    }
+    return s;
+}
 
 String getPrinterId()
 {
@@ -60,7 +91,7 @@ void publishPrinterStatus()
     doc["ipAddress"] = WiFi.localIP().toString();
     doc["status"] = "online";
     doc["lastPowerOn"] = getDeviceBootTime();
-    doc["timezone"] = getTimezone();
+    doc["timezone"] = getRuntimeConfig().timezone; // The zone the owner set, not the build default
 
     String payload;
     serializeJson(doc, payload);
@@ -83,24 +114,22 @@ void publishPrinterStatus()
 void onPrinterStatusMessage(const String &topic, const String &payload)
 {
     String printerId = topic.substring(topic.lastIndexOf('/') + 1);
-    String ourPrinterId = getPrinterId();
 
-    // Allow our own printer to appear in the discovered list for testing
-    // if (printerId == ourPrinterId)
-    // {
-    //     return; // Ignore our own status messages
-    // }
+    if (printerId.length() == 0 || printerId.length() > (unsigned int)discoveredPrinterFieldMaxLength)
+    {
+        LOG_WARNING("MQTT", "Ignoring status message with an empty or over-long printer id");
+        return;
+    }
 
-    // Check for empty payload
     if (payload.length() == 0)
     {
-        LOG_WARNING("MQTT", "Received empty status payload from printer %s - ignoring", printerId.c_str());
+        // Empty retained payload: someone cleared that printer's status
+        LOG_VERBOSE("MQTT", "Empty status payload for printer %s - ignoring", printerId.c_str());
         return;
     }
 
     JsonDocument doc;
     DeserializationError error = deserializeJson(doc, payload);
-
     if (error)
     {
         LOG_WARNING("MQTT", "Failed to parse printer status JSON: %s", error.c_str());
@@ -108,65 +137,104 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     }
 
     String status = doc["status"] | "unknown";
-    unsigned long currentTime = millis();
+    unsigned long now = millis();
 
-    // Find existing printer or create new entry
-    bool found = false;
+    ManagerLock lock(discoveryMutex(), "DISCOVERY");
+    if (!lock.isLocked())
+    {
+        LOG_ERROR("MQTT", "Failed to acquire discovery mutex");
+        return;
+    }
+
     for (auto &printer : discoveredPrinters)
     {
         if (printer.printerId == printerId)
         {
-            // Update existing printer
             if (status == "offline")
             {
                 printer.status = "offline";
-                LOG_VERBOSE("MQTT", "Printer %s went offline (payload: %s)", printer.name.c_str(), payload.c_str());
-
-                // Notify web clients via SSE
-                sendPrinterUpdate();
             }
             else
             {
-                printer.name = doc["name"] | printer.name;
-                printer.firmwareVersion = doc["firmwareVersion"] | printer.firmwareVersion;
-                printer.chipModel = doc["chipModel"] | printer.chipModel;
-                printer.mdns = doc["mdns"] | printer.mdns;
-                printer.ipAddress = doc["ipAddress"] | printer.ipAddress;
+                printer.name = boundedField(doc["name"], printer.name);
+                printer.firmwareVersion = boundedField(doc["firmwareVersion"], printer.firmwareVersion);
+                printer.chipModel = boundedField(doc["chipModel"], printer.chipModel);
+                printer.mdns = boundedField(doc["mdns"], printer.mdns);
+                printer.ipAddress = boundedField(doc["ipAddress"], printer.ipAddress);
                 printer.status = "online";
-                printer.lastPowerOn = doc["lastPowerOn"] | printer.lastPowerOn;
-                printer.timezone = doc["timezone"] | printer.timezone;
-                printer.lastSeen = currentTime;
-
-                LOG_VERBOSE("MQTT", "Updated printer %s (%s)", printer.name.c_str(), printer.ipAddress.c_str());
-
-                // Notify web clients via SSE
-                sendPrinterUpdate();
+                printer.lastPowerOn = boundedField(doc["lastPowerOn"], printer.lastPowerOn);
+                printer.timezone = boundedField(doc["timezone"], printer.timezone);
             }
-            found = true;
-            break;
+            printer.lastSeen = now;
+            printerListChanged = true;
+            return;
         }
     }
 
-    if (!found && status != "offline")
+    if (status == "offline")
     {
-        // Add new printer
-        DiscoveredPrinter newPrinter;
-        newPrinter.printerId = printerId;
-        newPrinter.name = doc["name"] | "Unknown";
-        newPrinter.firmwareVersion = doc["firmwareVersion"] | "Unknown";
-        newPrinter.chipModel = doc["chipModel"] | "Unknown";
-        newPrinter.mdns = doc["mdns"] | "";
-        newPrinter.ipAddress = doc["ipAddress"] | "";
-        newPrinter.status = "online";
-        newPrinter.lastPowerOn = doc["lastPowerOn"] | "";
-        newPrinter.timezone = doc["timezone"] | "";
-        newPrinter.lastSeen = currentTime;
+        return; // Never add a printer we have only heard is offline
+    }
 
-        discoveredPrinters.push_back(newPrinter);
-        LOG_VERBOSE("MQTT", "Discovered new printer %s (%s)", newPrinter.name.c_str(), newPrinter.ipAddress.c_str());
+    if (discoveredPrinters.size() >= (size_t)maxOtherPrinters)
+    {
+        // Full: make room by dropping the longest-unheard entry if it is offline or stale
+        auto oldest = discoveredPrinters.begin();
+        for (auto it = discoveredPrinters.begin(); it != discoveredPrinters.end(); ++it)
+        {
+            if (now - it->lastSeen > now - oldest->lastSeen)
+            {
+                oldest = it;
+            }
+        }
+        bool evictable = oldest->status == "offline" || now - oldest->lastSeen > discoveredPrinterExpiryMs;
+        if (!evictable)
+        {
+            LOG_WARNING("MQTT", "Discovered-printer list full (%d); ignoring printer %s",
+                        maxOtherPrinters, printerId.c_str());
+            return;
+        }
+        discoveredPrinters.erase(oldest);
+    }
 
-        // Notify web clients via SSE
-        sendPrinterUpdate();
+    DiscoveredPrinter newPrinter;
+    newPrinter.printerId = printerId;
+    newPrinter.name = boundedField(doc["name"], "Unknown");
+    newPrinter.firmwareVersion = boundedField(doc["firmwareVersion"], "Unknown");
+    newPrinter.chipModel = boundedField(doc["chipModel"], "Unknown");
+    newPrinter.mdns = boundedField(doc["mdns"], "");
+    newPrinter.ipAddress = boundedField(doc["ipAddress"], "");
+    newPrinter.status = "online";
+    newPrinter.lastPowerOn = boundedField(doc["lastPowerOn"], "");
+    newPrinter.timezone = boundedField(doc["timezone"], "");
+    newPrinter.lastSeen = now;
+    discoveredPrinters.push_back(newPrinter);
+    printerListChanged = true;
+
+    LOG_VERBOSE("MQTT", "Discovered new printer %s", printerId.c_str());
+}
+
+// Forget printers not heard from for discoveredPrinterExpiryHeartbeats heartbeats
+static void expireStalePrinters()
+{
+    unsigned long now = millis();
+    ManagerLock lock(discoveryMutex(), "DISCOVERY");
+    if (!lock.isLocked())
+    {
+        return;
+    }
+    for (auto it = discoveredPrinters.begin(); it != discoveredPrinters.end();)
+    {
+        if (now - it->lastSeen > discoveredPrinterExpiryMs)
+        {
+            LOG_VERBOSE("MQTT", "Forgetting printer %s (not heard from)", it->printerId.c_str());
+            it = discoveredPrinters.erase(it);
+            printerListChanged = true;
+        }
+        else
+        {
+            ++it;
+        }
     }
 }
 
@@ -175,16 +243,29 @@ void handlePrinterDiscovery()
     // Periodic heartbeat publishing - keeps printer visible to others
     unsigned long currentTime = millis();
     static unsigned long lastStatusPublish = 0;
-    const unsigned long STATUS_PUBLISH_INTERVAL = printerDiscoveryHeartbeatIntervalMs;
 
-    if (currentTime - lastStatusPublish > STATUS_PUBLISH_INTERVAL)
+    if (currentTime - lastStatusPublish > printerDiscoveryHeartbeatIntervalMs)
     {
         publishPrinterStatus();
+        expireStalePrinters();
         lastStatusPublish = currentTime;
+    }
+
+    // Tell web clients from loop(), not from the esp-mqtt task, and outside
+    // the discovery lock (sendPrinterUpdate() reads the list again)
+    if (printerListChanged.exchange(false))
+    {
+        sendPrinterUpdate();
     }
 }
 
 std::vector<DiscoveredPrinter> getDiscoveredPrinters()
 {
-    return discoveredPrinters;
+    ManagerLock lock(discoveryMutex(), "DISCOVERY");
+    if (!lock.isLocked())
+    {
+        LOG_ERROR("MQTT", "Failed to acquire discovery mutex");
+        return {};
+    }
+    return discoveredPrinters; // Copy made under the lock
 }

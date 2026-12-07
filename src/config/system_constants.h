@@ -36,7 +36,6 @@ static const int smallDelayMs = 50;                               // Small delay
 static const int mediumJsonBuffer = 1024;                         // Medium JSON buffer size divisor
 static const int maxRetries = 3;                                  // Max retries for API calls (runtime-only, not NVS)
 static const int baseDelayMs = 1000;                              // Base delay for backoff (1s) (runtime-only, not NVS)
-static const int mqttTestCleanupDelayMs = ScribeTime::Seconds(1); // MQTT test cleanup delay (1s)
 
 // Session management constants
 static const int maxConcurrentSessions = 3;                                           // Maximum concurrent user sessions (reduced for C3 heap)
@@ -47,12 +46,21 @@ static const char *sessionCookieName = "ScribeSession";                         
 static const char *sessionCookieOptions = "HttpOnly; Secure; SameSite=Strict";        // Cookie security options
 
 // MQTT connection and retry settings
-static const int mqttMaxConsecutiveFailures = 3;                               // Max failures before cooldown
-static const unsigned long mqttReconnectIntervalMs = ScribeTime::Seconds(5);   // Normal reconnect interval (5s)
-static const unsigned long mqttFailureCooldownMs = ScribeTime::Minutes(1);     // Cooldown after max failures (60s)
-static const unsigned long mqttConnectionTimeoutMs = ScribeTime::Seconds(7);   // Connection timeout (7s)
-static const unsigned long mqttTlsHandshakeTimeoutMs = ScribeTime::Seconds(6); // TLS handshake timeout (< watchdog)
-static const int mqttBufferSize = 512;                                         // MQTT message buffer size
+// One esp-mqtt client is created per enable and reconnects by itself; it is
+// only torn down (stop + destroy) when MQTT is switched off or reconfigured.
+static const unsigned long mqttReconnectIntervalMs = ScribeTime::Seconds(5);    // Wait before (re)creating the client after a stop or failed start
+static const int mqttAutoReconnectDelayMs = ScribeTime::Seconds(15);           // esp-mqtt's own delay between reconnect attempts
+static const int mqttNetworkTimeoutMs = ScribeTime::Seconds(5);                // Bound on a TLS connect/read (< 8s watchdog)
+static const int mqttKeepAliveSeconds = 30;                                    // MQTT keepalive
+static const unsigned long mqttTestTimeoutMs = ScribeTime::Seconds(5);         // "Test MQTT" waits this long for CONNACK
+static const int mqttBufferSize = 1024;                                        // esp-mqtt in/out buffer (larger messages arrive or leave in fragments)
+static const int mqttMaxInboundPayloadBytes = 4096;                            // Reassembled inbound message limit (1000 UTF-8 chars as JSON fits)
+static const int mqttMaxServerLength = 128;                                    // Broker host name limit (letters, digits, '.', '-')
+static const size_t mqttMinFreeBlockForTls = 32 * 1024;                        // Largest free heap block needed before starting a TLS client
+static const int mqttInboxDepth = 4;                                           // Inbound print messages waiting to print
+static const int mqttMaxInboundPrintsPerMinute = 10;                           // Inbound prints accepted per minute, the rest are dropped
+static const uint32_t mqttLoopLockTimeoutMs = 50;                              // loop() skips an MQTT pass rather than wait longer for the lock
+static const int mqttPrinterNameMaxLength = 32;                                // Longest printer name used in a print topic
 
 // Unbidden Ink prompt presets (autoprompts) - optimized for thermal printer output
 static const char *unbiddenInkPromptCreative =
@@ -192,10 +200,16 @@ static const int heatingInterval = 250;    // Heating interval (200-250ms)
 
 // System Performance Settings
 static const unsigned long memCheckIntervalMs = ScribeTime::Minutes(1);    // 60 seconds (memory check frequency)
-static const unsigned long reconnectIntervalMs = ScribeTime::Seconds(5);   // 5 seconds (WiFi reconnection interval)
+static const unsigned long reconnectIntervalMs = ScribeTime::Seconds(15);  // Gap between WiFi.begin() retries while disconnected (DHCP can take several seconds)
 static const unsigned long wifiConnectTimeoutMs = ScribeTime::Seconds(15); // 15 seconds timeout for WiFi connection
 static const char *fallbackAPSSID = "Scribe-setup";
-static const char *fallbackAPPassword = "scribe123";
+// Fallback AP password: random per device, made on first use and kept in NVS
+// (namespace "scribe-ap"), printed on the setup slip. Filled by network.cpp
+// at the start of connectToWiFi(), before anything reads it.
+static const int fallbackAPPasswordLength = 10;
+extern char fallbackAPPassword[fallbackAPPasswordLength + 1];
+static const unsigned long apStaRetryIntervalMs = ScribeTime::Minutes(2);  // In fallback AP mode, try the saved WiFi again this often
+static const unsigned long apStaRetryTimeoutMs = ScribeTime::Seconds(20);  // How long each of those tries may take
 static const int statusLEDPin = BOARD_STATUS_LED_PIN; // Board-specific status LED pin
 static const int webServerPort = 80;                  // HTTP port for web server
 const int watchdogTimeoutSeconds = 8; // Watchdog timeout in seconds
@@ -216,7 +230,9 @@ static const int maxUriDisplayLength = 200;                            // Max UR
 static const int jsonDocumentSize = 1024;                              // Standard JSON document buffer size
 static const int largeJsonDocumentSize = 6144;                         // Large JSON document buffer size (6KB for config with GPIO info and memos)
 static const int maxValidationErrors = 10;                             // Max validation errors to store
-static const int maxOtherPrinters = 10;                                // Max other printers to track
+static const int maxOtherPrinters = 10;                                // Max other printers to track (discovery list cap)
+static const int discoveredPrinterFieldMaxLength = 64;                 // Longest string kept from a discovery status message
+static const int discoveredPrinterExpiryHeartbeats = 5;                // Forget a printer not heard from for this many heartbeats
 static const int stringBufferSize = 64;                                // Standard string buffer size
 static const int topicBufferSize = 64;                                 // MQTT topic buffer size
 static const int maxWifiPasswordLength = 64;                           // Max WiFi password length

@@ -4,16 +4,15 @@
 #include <Arduino.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
-#include <ESP32MQTTClient.h>
+#include <freertos/queue.h>
+#include <mqtt_client.h>
+#include <esp_idf_version.h>
+#include <atomic>
 #include <ArduinoJson.h>
 #include <config/config.h>
 
-// Forward declare global event handlers required by ESP32MQTTClient
-void onMqttConnect(esp_mqtt_client_handle_t client);
-#if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(5, 0, 0)
-esp_err_t handleMQTT(esp_mqtt_event_handle_t event);
-#else
-void handleMQTT(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data);
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+#error "mqtt_handler uses the IDF 4.4 esp-mqtt config layout (Arduino core 2.0.x)"
 #endif
 
 /**
@@ -27,156 +26,145 @@ struct MQTTTestCredentials {
     String password;
 };
 
+struct MQTTTestContext; // Private to mqtt_handler.cpp
+
 /**
  * @class MQTTManager
- * @brief Thread-safe singleton for MQTT operations
+ * @brief Thread-safe singleton that owns the one esp-mqtt client
  *
- * Provides mutex-protected access to ESP32MQTTClient for non-blocking
- * MQTT operations. Uses event-driven architecture via ESP-IDF's esp-mqtt.
+ * Lifecycle:
+ * - startClient() marks MQTT wanted; loop() (handleConnection) creates ONE
+ *   esp-mqtt client when WiFi is up. esp-mqtt then reconnects by itself after
+ *   broker or WiFi drops, so no client is ever created per reconnect.
+ * - stopClient() detaches the client at once (its events are ignored from
+ *   then on) and hands it to a short-lived task that calls
+ *   esp_mqtt_client_stop() + esp_mqtt_client_destroy(), so no caller blocks.
+ * - testConnection() uses its own short-lived client and never touches the
+ *   production one.
  *
- * Thread Safety:
- * - All operations (publish, connect, disconnect, state machine) use mutex protection
- * - Safe for concurrent access from AsyncWebServer, buttons, and main loop
- *
- * Non-Blocking Architecture:
- * - loopStart() runs MQTT in separate FreeRTOS task - no watchdog timeouts
- * - Event callbacks handle connection/message events asynchronously
- *
- * Usage:
- *   MQTTManager::instance().begin();  // Call once in setup()
- *   MQTTManager::instance().publishMessage(topic, header, body);  // Thread-safe publish
- *   MQTTManager::instance().handleConnection();  // Call from loop()
+ * Threads:
+ * - The esp-mqtt task runs the event handler. It never takes this manager's
+ *   mutex while it could block, and never prints: inbound print messages go
+ *   to a small inbox queue drained by a dedicated print task.
+ * - The mutex guards the handle, state and owned strings; it is never held
+ *   across a print or a wait.
  */
 class MQTTManager
 {
 public:
     static MQTTManager& instance();
 
-    /**
-     * @brief Initialize MQTTManager (creates mutex and MQTT clients)
-     * Must be called once in setup() before any MQTT operations
-     */
+    /** Create the mutex, inbox queue and print task. Call once in setup(). */
     void begin();
 
-    /**
-     * @brief Handle MQTT connection state machine (thread-safe)
-     * Call from main loop() to process MQTT messages and handle reconnection
-     */
+    /** Drive the state machine (create the client when due). Call from loop(). */
     void handleConnection();
 
-    /**
-     * @brief Update MQTT subscription to new topic (thread-safe)
-     */
+    /** Re-subscribe if the printer name (and so the print topic) changed. */
     void updateSubscription();
 
-    /**
-     * @brief Publish MQTT message (thread-safe)
-     * @param topic MQTT topic to publish to
-     * @param header Message header
-     * @param body Message body
-     * @return true if message was published successfully
-     */
+    /** Publish a print message {header, body, sender, timestamp} to topic. */
     bool publishMessage(const String& topic, const String& header, const String& body);
 
-    /**
-     * @brief Publish raw MQTT message (thread-safe)
-     * For non-print messages like discovery/status that need custom payload format
-     * @param topic MQTT topic to publish to
-     * @param payload Raw payload (already serialized JSON or plain text)
-     * @param retained If true, message is retained by broker for new subscribers
-     * @return true if message was published successfully
-     */
+    /** Publish a raw payload (discovery/status). */
     bool publishRawMessage(const String& topic, const String& payload, bool retained = false);
 
-    /**
-     * @brief Check if MQTT is enabled in config
-     * @return true if MQTT is enabled
-     */
     bool isEnabled();
 
-    /**
-     * @brief Start MQTT client (thread-safe)
-     * @param immediate If true, connect immediately; if false, wait normal interval
-     */
+    /** Mark MQTT wanted. @param immediate connect on next loop pass */
     void startClient(bool immediate = true);
 
-    /**
-     * @brief Stop MQTT client and disconnect (thread-safe)
-     */
+    /** Stop and free the client; no more messages are printed after this returns. */
     void stopClient();
 
-    /**
-     * @brief Check if MQTT client is connected
-     * @return true if connected to broker
-     */
     bool isConnected();
 
     /**
-     * @brief Test MQTT connection with provided credentials (thread-safe)
-     * Temporarily stops production MQTT (if running), tests credentials, then restores state.
-     * Blocks for up to 5 seconds while testing connection.
-     * @param testCreds Test credentials (server, port, username, password)
-     * @param errorMsg Output parameter for error message if test fails
-     * @return true if connection successful, false otherwise
+     * Try the given credentials on a separate, short-lived client.
+     * Blocks the caller for up to mqttTestTimeoutMs. Production MQTT is untouched.
      */
     bool testConnection(const MQTTTestCredentials& testCreds, String& errorMsg);
 
+    /**
+     * Check a broker host name: 1..mqttMaxServerLength chars of [A-Za-z0-9.-].
+     * Fail fast: nothing longer or stranger ever reaches esp-mqtt.
+     */
+    static bool isValidServerName(const String& server);
+
+    /**
+     * Build this printer's inbox topic from its name. Returns "" (and logs) if
+     * the name is empty, too long, or holds '/', '+', '#' or a space, so the
+     * printer never subscribes to a wildcard or a truncated topic.
+     */
+    static String buildLocalPrintTopic();
+
 private:
-    MQTTManager();
+    MQTTManager() = default;
     ~MQTTManager() = default;
     MQTTManager(const MQTTManager&) = delete;
     MQTTManager& operator=(const MQTTManager&) = delete;
 
-    // Internal helpers (mutex already held by caller)
-    void setupMQTTInternal();
-    void setupMQTTInternalWithTestCreds(const MQTTTestCredentials& testCreds);
-    void connectToMQTTInternal();
-    void handleMQTTMessageInternal(String topic, String message);
-    void updateMQTTSubscriptionInternal();
-    void handleMQTTConnectionInternal();
-    bool publishRawMessageInternal(const String& topic, const String& payload, bool retained = false);
-
-public:
-    // Event callbacks (called by global handlers - must be public)
-    void onConnectionEstablished();
-    void onMessageReceived(String topic, String message);
-
-private:
-
-    // MQTT state machine
     enum MQTTState {
-        MQTT_STATE_DISABLED,
-        MQTT_STATE_ENABLED_DISCONNECTED,
-        MQTT_STATE_CONNECTING,
-        MQTT_STATE_CONNECTED,
-        MQTT_STATE_DISCONNECTING
+        MQTT_STATE_DISABLED,             // Not wanted; no client
+        MQTT_STATE_ENABLED_DISCONNECTED, // Wanted; no client yet (created by loop when due)
+        MQTT_STATE_RUNNING               // Client exists; esp-mqtt connects/reconnects itself
     };
 
+    // Internal helpers (mutex held by caller)
+    bool loadCaCertificateInternal();
+    bool startClientInternal();
+    void detachClientInternal();
+    void subscribeInternal(esp_mqtt_client_handle_t handle);
+
+    // esp-mqtt task side
+    static esp_err_t eventHandler(esp_mqtt_event_handle_t event);
+    void onEvent(esp_mqtt_event_handle_t event);
+    void onMessageComplete(const String& topic, const String& payload);
+    bool acceptInboundPrint();
+
+    // Print task side
+    static void printTask(void* arg);
+    void handlePrintMessage(const String& payload);
+
+    // Teardown of any client handle on its own task (never blocks the caller)
+    static void destroyClientAsync(esp_mqtt_client_handle_t handle, MQTTTestContext* testContext);
+    static esp_err_t testEventHandler(esp_mqtt_event_handle_t event);
+    static void destroyTask(void* arg);
+    static std::atomic<int> teardownsInFlight; // A new production client waits until old ones are gone
+
     SemaphoreHandle_t mutex = nullptr;
+    QueueHandle_t inbox = nullptr;
     bool initialized = false;
 
-    // MQTT client (encapsulated in singleton)
-    ESP32MQTTClient mqttClient;
+    // The one production client (nullptr when none)
+    std::atomic<esp_mqtt_client_handle_t> client{nullptr};
+    std::atomic<bool> connected{false};
+    std::atomic<bool> needPublishStatus{false};
+    std::atomic<bool> needSubscribe{false};
 
-    // MQTT state
     MQTTState mqttState = MQTT_STATE_DISABLED;
-    unsigned long stateChangeTime = 0;
-    unsigned long lastMQTTReconnectAttempt = 0;
-    int consecutiveFailures = 0;
-    unsigned long lastFailureTime = 0;
-    String currentSubscribedTopic = "";
-    String caCertificateBuffer = "";
-    bool mqttSetupCompleted = false;
-    bool needPublishStatus = false; // Flag to publish status after mutex release
-    bool mqttLoopStarted = false; // Track if loopStart() has been called
+    unsigned long lastStartAttempt = 0;
 
-    // Friend declarations for global event handlers
-    friend void ::onMqttConnect(esp_mqtt_client_handle_t client);
-    #if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(5, 0, 0)
-    friend esp_err_t ::handleMQTT(esp_mqtt_event_handle_t event);
-    #else
-    friend void ::handleMQTT(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data);
-    #endif
+    // Owned copies of everything esp-mqtt is given (no pointers to temporaries)
+    String caCertificate;   // Loaded once, never freed: esp-mqtt keeps a pointer to it
+    String brokerUri;
+    String clientId;
+    String brokerUsername;
+    String brokerPassword;
+    String lwtTopic;
+    String lwtPayload;
+    String subscribedPrintTopic;  // Only touched with mutex held (never by the esp-mqtt task)
+
+    // Inbound fragment reassembly (esp-mqtt task only)
+    String rxTopic;
+    String rxPayload;
+    bool rxDiscard = false;
+
+    // Inbound print rate limit (esp-mqtt task only)
+    unsigned long rateWindowStart = 0;
+    int rateWindowCount = 0;
+
+    std::atomic<bool> testInProgress{false};
 };
 
 // ============================================================================

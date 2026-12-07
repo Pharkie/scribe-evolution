@@ -6,6 +6,8 @@
 #include <utils/content_actions.h>
 #include <esp_task_wdt.h>
 #include <ESP32Ping.h>
+#include <Preferences.h>
+#include <esp_random.h>
 
 #if defined(BOARD_ESP32S3_CUSTOM_PCB) && ENABLE_LEDS
 #include "leds/StatusLed.h"
@@ -15,6 +17,54 @@
 unsigned long lastReconnectAttempt = 0;
 WiFiConnectionMode currentWiFiMode = WIFI_MODE_DISCONNECTED;
 DNSServer dnsServer;
+
+// Per-device fallback AP password (declared in system_constants.h)
+char fallbackAPPassword[fallbackAPPasswordLength + 1] = "";
+
+// Fallback-AP STA retry state (loop() only)
+static unsigned long lastApStaRetry = 0;
+static unsigned long apStaRetryStarted = 0;
+static bool apStaRetryActive = false;
+
+// === Fallback AP password ===
+// Random, made once per device and kept in its own NVS namespace, so it is
+// not the same on every unit or in the public repo. The owner learns it from
+// the setup slip the printer prints in AP mode (and the serial log).
+static void initFallbackAPPassword()
+{
+    if (fallbackAPPassword[0] != '\0')
+    {
+        return;
+    }
+
+    Preferences prefs;
+    if (!prefs.begin("scribe-ap", false))
+    {
+        // Fail fast: never fall back to a shared password
+        Serial.println("[BOOT] Network: ERROR could not open NVS for the setup AP password");
+        return;
+    }
+
+    String stored = prefs.getString("ap_pass", "");
+    if (stored.length() == (unsigned int)fallbackAPPasswordLength)
+    {
+        strncpy(fallbackAPPassword, stored.c_str(), sizeof(fallbackAPPassword));
+        fallbackAPPassword[fallbackAPPasswordLength] = '\0';
+    }
+    else
+    {
+        // No look-alike characters (0/O, 1/l/I): it is read off paper
+        static const char alphabet[] = "abcdefghjkmnpqrstuvwxyz23456789";
+        const uint32_t alphabetSize = sizeof(alphabet) - 1;
+        for (int i = 0; i < fallbackAPPasswordLength; i++)
+        {
+            fallbackAPPassword[i] = alphabet[esp_random() % alphabetSize];
+        }
+        fallbackAPPassword[fallbackAPPasswordLength] = '\0';
+        prefs.putString("ap_pass", fallbackAPPassword);
+    }
+    prefs.end();
+}
 
 // mDNS status - stores actual registered hostname (may differ from desired if conflict)
 static char g_registeredMdnsHostname[64] = "";
@@ -117,6 +167,8 @@ WiFiConnectionMode connectToWiFi()
     String password = config.wifiPassword;
     unsigned long timeout = config.wifiConnectTimeoutMs;
 
+    initFallbackAPPassword();
+
     Serial.printf("[BOOT] Network: Connecting to '%s' (timeout: %lus)\n", ssid.c_str(), timeout/1000);
 
     if (ssid.length() == 0)
@@ -188,12 +240,22 @@ WiFiConnectionMode connectToWiFi()
 // === Fallback AP Mode Setup ===
 void startFallbackAP()
 {
+    if (strlen(fallbackAPPassword) != (size_t)fallbackAPPasswordLength)
+    {
+        // initFallbackAPPassword() failed: no open or shared-password AP
+        currentWiFiMode = WIFI_MODE_DISCONNECTED;
+        Serial.println("Setup AP not started: no per-device password available");
+        return;
+    }
+
     WiFi.mode(WIFI_AP_STA);
     bool apStarted = WiFi.softAP(fallbackAPSSID, fallbackAPPassword);
 
     if (apStarted)
     {
         currentWiFiMode = WIFI_MODE_AP_FALLBACK;
+        lastApStaRetry = millis();
+        apStaRetryActive = false;
         IPAddress apIP = WiFi.softAPIP();
         Serial.println();
         Serial.println("======================================");
@@ -304,43 +366,96 @@ const char* getRegisteredMdnsHostname()
     return g_registeredMdnsHostname;
 }
 
+// === Fallback AP: retry the saved WiFi ===
+// After a power cut the printer often boots before the router. Instead of
+// staying in setup mode until someone power-cycles it, try the saved network
+// again every apStaRetryIntervalMs while nobody is on the setup network, and
+// restart into normal mode once it connects (the credentials are then proven
+// good, so this cannot become a restart loop).
+static void handleFallbackAPRetry()
+{
+    const RuntimeConfig &config = getRuntimeConfig();
+    if (config.wifiSSID.length() == 0)
+    {
+        return; // Never configured: setup mode is the right place
+    }
+
+    unsigned long now = millis();
+
+    if (!apStaRetryActive)
+    {
+        if (now - lastApStaRetry < apStaRetryIntervalMs)
+        {
+            return;
+        }
+        lastApStaRetry = now;
+
+        if (WiFi.softAPgetStationNum() > 0)
+        {
+            // Someone is on the setup network: a STA scan would drop them
+            LOG_VERBOSE("NETWORK", "Setup AP in use, not retrying saved WiFi yet");
+            return;
+        }
+
+        LOG_NOTICE("NETWORK", "Setup mode: trying saved WiFi '%s' again", config.wifiSSID.c_str());
+        WiFi.begin(config.wifiSSID.c_str(), config.wifiPassword.c_str()); // Non-blocking
+        apStaRetryActive = true;
+        apStaRetryStarted = now;
+        return;
+    }
+
+    if (WiFi.status() == WL_CONNECTED)
+    {
+        LOG_NOTICE("NETWORK", "Saved WiFi is back: restarting to leave setup mode");
+        delay(200); // Let the log line out
+        ESP.restart();
+    }
+
+    if (now - apStaRetryStarted > apStaRetryTimeoutMs)
+    {
+        LOG_VERBOSE("NETWORK", "Saved WiFi still not reachable; staying in setup mode");
+        WiFi.disconnect(false, false); // Stop STA retries so the AP stays steady; AP stays up
+        apStaRetryActive = false;
+        lastApStaRetry = now;
+    }
+}
+
 // === WiFi Reconnection Handler ===
+// Non-blocking. The mode follows WiFi.status() on every pass, so it returns
+// to STA_CONNECTED as soon as the link is back, however long DHCP took.
 void handleWiFiReconnection()
 {
-    // Only attempt reconnection if we're supposed to be in STA mode
-    // but not currently connected, and we're not in AP fallback mode
-    if (currentWiFiMode != WIFI_MODE_AP_FALLBACK && WiFi.status() != WL_CONNECTED)
+    if (currentWiFiMode == WIFI_MODE_AP_FALLBACK)
     {
-        if (millis() - lastReconnectAttempt > reconnectIntervalMs)
+        handleFallbackAPRetry();
+        updateStatusLED();
+        return;
+    }
+
+    if (WiFi.status() == WL_CONNECTED)
+    {
+        if (currentWiFiMode != WIFI_MODE_STA_CONNECTED)
         {
-            const RuntimeConfig &config = getRuntimeConfig();
+            currentWiFiMode = WIFI_MODE_STA_CONNECTED;
+            LOG_NOTICE("NETWORK", "WiFi connected again (IP %s)", WiFi.localIP().toString().c_str());
+        }
+    }
+    else
+    {
+        if (currentWiFiMode == WIFI_MODE_STA_CONNECTED)
+        {
+            LOG_WARNING("NETWORK", "WiFi connection lost");
+            // Give the driver's own auto-reconnect a full interval first
+            lastReconnectAttempt = millis();
+        }
+        currentWiFiMode = WIFI_MODE_CONNECTING;
 
-            // Only try to reconnect if we have WiFi credentials
-            if (config.wifiSSID.length() > 0)
-            {
-                LOG_VERBOSE("NETWORK", "WiFi disconnected, attempting reconnection...");
-                currentWiFiMode = WIFI_MODE_CONNECTING;
-
-                // Feed watchdog before potentially blocking WiFi operation
-                esp_task_wdt_reset();
-
-                WiFi.begin(config.wifiSSID.c_str(), config.wifiPassword.c_str());
-                lastReconnectAttempt = millis();
-
-                // Give it a moment to start connecting
-                delay(1000);
-
-                // Check if connection was successful
-                if (WiFi.status() == WL_CONNECTED)
-                {
-                    currentWiFiMode = WIFI_MODE_STA_CONNECTED;
-                    LOG_VERBOSE("NETWORK", "WiFi reconnected successfully");
-                }
-                else
-                {
-                    currentWiFiMode = WIFI_MODE_DISCONNECTED;
-                }
-            }
+        const RuntimeConfig &config = getRuntimeConfig();
+        if (config.wifiSSID.length() > 0 && millis() - lastReconnectAttempt > reconnectIntervalMs)
+        {
+            LOG_VERBOSE("NETWORK", "WiFi still down, calling WiFi.begin()");
+            WiFi.begin(config.wifiSSID.c_str(), config.wifiPassword.c_str()); // Non-blocking
+            lastReconnectAttempt = millis();
         }
     }
 
