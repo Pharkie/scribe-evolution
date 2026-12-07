@@ -45,9 +45,12 @@ inline const char *getDeviceOwnerKey()
         return defaultDeviceOwner;
     }
 
-    // Use runtime config if available, otherwise fallback to default
+    // Copy the name out of the settings slot: a caller may keep the pointer
+    // past a save, after which that slot can be reused
+    static thread_local char owner[cfgMaxOwnerLength + 1];
     const RuntimeConfig &config = getRuntimeConfig();
-    return config.deviceOwner.isEmpty() ? defaultDeviceOwner : config.deviceOwner.c_str();
+    strlcpy(owner, config.deviceOwner.isEmpty() ? defaultDeviceOwner : config.deviceOwner.c_str(), sizeof(owner));
+    return owner;
 }
 
 // Main configuration validation function (includes GPIO validation)
