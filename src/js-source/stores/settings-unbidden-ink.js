@@ -31,32 +31,34 @@ export function createSettingsUnbiddenInkStore() {
     },
 
     // ================== AI PROVIDER MODELS ==================
+    // Same IDs and order as the firmware lists (src/content/*_provider.cpp)
     providerModels: {
-      openai: [
-        "gpt-4o-mini",
-        "gpt-4o",
-        "o1",
-        "o1-mini",
-        "gpt-4-turbo",
-        "gpt-3.5-turbo",
-      ],
+      openai: ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra"],
       anthropic: [
-        "claude-sonnet-4-5-20250929",
-        "claude-sonnet-4-20250514",
-        "claude-3-5-sonnet-20241022",
-        "claude-3-5-haiku-20241022",
-        "claude-3-opus-20240229",
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5",
+        "claude-fable-5-2",
       ],
-      google: ["gemini-2.0-flash-exp", "gemini-1.5-flash", "gemini-1.5-pro"],
+      google: [
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.8-flash",
+      ],
     },
 
     get availableModels() {
-      const provider = this.config.unbiddenInk?.aiProvider || "openai";
-      return this.providerModels[provider] || [];
+      return this.providerModels[this.config.unbiddenInk.aiProvider];
+    },
+
+    // True when the saved model is not in the provider's list: the user must choose
+    get modelNeedsChoice() {
+      return !this.availableModels.includes(this.config.unbiddenInk.aiModel);
     },
 
     get selectedProviderRequiresKey() {
-      const provider = this.config.unbiddenInk?.aiProvider || "openai";
+      const provider = this.config.unbiddenInk.aiProvider;
       return provider === "anthropic" || provider === "google";
     },
 
@@ -85,8 +87,8 @@ export function createSettingsUnbiddenInkStore() {
           chatgptApiTokenSet: config.unbiddenInk?.chatgptApiTokenSet ?? false,
           anthropicApiKeySet: config.unbiddenInk?.anthropicApiKeySet ?? false,
           googleApiKeySet: config.unbiddenInk?.googleApiKeySet ?? false,
-          aiProvider: config.unbiddenInk?.aiProvider ?? "openai",
-          aiModel: config.unbiddenInk?.aiModel ?? "gpt-4o-mini",
+          aiProvider: config.unbiddenInk.aiProvider,
+          aiModel: config.unbiddenInk.aiModel,
           aiTemperature: config.unbiddenInk?.aiTemperature ?? 0.7,
           aiMaxTokens: config.unbiddenInk?.aiMaxTokens ?? 150,
           startHour: config.unbiddenInk?.startHour ?? 8,
@@ -254,7 +256,12 @@ export function createSettingsUnbiddenInkStore() {
 
       const hasAnyChange = otherChanges || tokenChanged;
 
-      return hasAnyChange && !hasValidationErrors && !blockedByTokenTest;
+      return (
+        hasAnyChange &&
+        !hasValidationErrors &&
+        !blockedByTokenTest &&
+        !this.modelNeedsChoice
+      );
     },
 
     // ================== TOKEN HANDLING ==================
@@ -346,8 +353,8 @@ export function createSettingsUnbiddenInkStore() {
 
     // ================== TIME RANGE MANAGEMENT - DUAL HANDLE SLIDER LOGIC ==================
     get timeRangeDisplay() {
-      const start = this.config.unbiddenInk.startHour || 0;
-      const end = this.config.unbiddenInk.endHour || 24;
+      const start = this.config.unbiddenInk.startHour ?? 0;
+      const end = this.config.unbiddenInk.endHour ?? 24;
 
       if (start === 0 && (end === 0 || end === 24)) {
         return "All Day";
@@ -356,8 +363,8 @@ export function createSettingsUnbiddenInkStore() {
     },
 
     get timeRangeStyle() {
-      const start = this.config.unbiddenInk.startHour || 0;
-      const end = this.config.unbiddenInk.endHour || 24;
+      const start = this.config.unbiddenInk.startHour ?? 0;
+      const end = this.config.unbiddenInk.endHour ?? 24;
 
       if (start === 0 && (end === 0 || end === 24)) {
         return { left: "0%", width: "100%" };
@@ -374,7 +381,7 @@ export function createSettingsUnbiddenInkStore() {
 
     // Safe getters/setters for slider values (with collision detection)
     get startHourSafe() {
-      return this.config.unbiddenInk.startHour || 8;
+      return this.config.unbiddenInk.startHour ?? 8;
     },
 
     set startHourSafe(value) {
@@ -385,7 +392,7 @@ export function createSettingsUnbiddenInkStore() {
     },
 
     get endHourSafe() {
-      return this.config.unbiddenInk.endHour || 22;
+      return this.config.unbiddenInk.endHour ?? 22;
     },
 
     set endHourSafe(value) {
@@ -457,7 +464,7 @@ export function createSettingsUnbiddenInkStore() {
 
     get frequencySliderValue() {
       const options = this.frequencyOptions;
-      const current = this.config.unbiddenInk.frequencyMinutes || 120;
+      const current = this.config.unbiddenInk.frequencyMinutes ?? 120;
       const index = options.indexOf(current);
       return index >= 0 ? index : 3; // Default to 120min (index 3)
     },
@@ -468,11 +475,11 @@ export function createSettingsUnbiddenInkStore() {
     },
 
     get frequencyDisplay() {
-      const minutes = this.config.unbiddenInk.frequencyMinutes || 120;
+      const minutes = this.config.unbiddenInk.frequencyMinutes ?? 120;
       const hours = Math.floor(minutes / 60);
       const mins = minutes % 60;
-      const start = this.config.unbiddenInk.startHour || 0;
-      const end = this.config.unbiddenInk.endHour || 24;
+      const start = this.config.unbiddenInk.startHour ?? 0;
+      const end = this.config.unbiddenInk.endHour ?? 24;
 
       let timeText = "";
       if (start === 0 && (end === 0 || end === 24)) {
@@ -530,8 +537,8 @@ export function createSettingsUnbiddenInkStore() {
         return "";
       }
 
-      const startHour = this.config.unbiddenInk?.startHour || 8;
-      const endHour = this.config.unbiddenInk?.endHour || 22;
+      const startHour = this.config.unbiddenInk?.startHour ?? 8;
+      const endHour = this.config.unbiddenInk?.endHour ?? 22;
 
       // Check if settings differ from saved (unsaved changes)
       const hasUnsavedChanges =
@@ -585,8 +592,8 @@ export function createSettingsUnbiddenInkStore() {
             "bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-800 dark:text-green-200",
         };
       } else if (status === "Waiting for working hours") {
-        const start = this.config.unbiddenInk?.startHour || 8;
-        const end = this.config.unbiddenInk?.endHour || 22;
+        const start = this.config.unbiddenInk?.startHour ?? 8;
+        const end = this.config.unbiddenInk?.endHour ?? 22;
         return {
           icon: "🟡",
           text: `Waiting for working hours (${this.formatHour(start)}-${this.formatHour(end)})`,
