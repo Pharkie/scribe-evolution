@@ -37,4 +37,7 @@ def check_no_thread_local(target, source, env):  # pylint: disable=unused-argume
     print("no_thread_local.py: thread-local segment is 0 bytes")
 
 
-env.AddPostAction("$BUILD_DIR/${PROGNAME}.elf", check_no_thread_local)  # type: ignore # pylint: disable=undefined-variable
+env.AddPostAction(
+    "$BUILD_DIR/${PROGNAME}.elf",
+    env.VerboseAction(check_no_thread_local, "Checking the thread-local segment"),  # type: ignore # pylint: disable=undefined-variable
+)
