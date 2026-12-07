@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "printer_discovery.h"
 #include "mqtt_handler.h"
 #include "config_utils.h"
@@ -66,11 +67,6 @@ String createOfflinePayload()
     return payload;
 }
 
-void setupPrinterDiscovery()
-{
-    LOG_VERBOSE("MQTT", "Printer discovery system initialized");
-}
-
 void publishPrinterStatus()
 {
     if (!MQTTManager::instance().isConnected())
@@ -101,11 +97,7 @@ void publishPrinterStatus()
     // Feed watchdog after potentially blocking MQTT publish operation
     esp_task_wdt_reset();
 
-    if (published)
-    {
-        LOG_VERBOSE("MQTT", "Published printer status to %s (%d chars, retained)", statusTopic.c_str(), payload.length());
-    }
-    else
+    if (!published)
     {
         LOG_ERROR("MQTT", "Failed to publish status to %s", statusTopic.c_str());
     }
@@ -124,7 +116,6 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     if (payload.length() == 0)
     {
         // Empty retained payload: someone cleared that printer's status
-        LOG_VERBOSE("MQTT", "Empty status payload for printer %s - ignoring", printerId.c_str());
         return;
     }
 
@@ -211,7 +202,7 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     discoveredPrinters.push_back(newPrinter);
     printerListChanged = true;
 
-    LOG_VERBOSE("MQTT", "Discovered new printer %s", printerId.c_str());
+    LOG_NOTICE("MQTT", "Found printer %s (%s)", newPrinter.name.c_str(), printerId.c_str());
 }
 
 // Forget printers not heard from for discoveredPrinterExpiryHeartbeats heartbeats
@@ -227,7 +218,8 @@ static void expireStalePrinters()
     {
         if (now - it->lastSeen > discoveredPrinterExpiryMs)
         {
-            LOG_VERBOSE("MQTT", "Forgetting printer %s (not heard from)", it->printerId.c_str());
+            LOG_NOTICE("MQTT", "Lost printer %s (%s): no status for %lu s", it->name.c_str(),
+                       it->printerId.c_str(), discoveredPrinterExpiryMs / 1000);
             it = discoveredPrinters.erase(it);
             printerListChanged = true;
         }

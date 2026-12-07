@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef CHARACTER_MAPPING_H
 #define CHARACTER_MAPPING_H
 

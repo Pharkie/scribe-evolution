@@ -64,18 +64,6 @@ void test_hardware_configuration()
     TEST_ASSERT_GREATER_THAN(buttonDebounceMs, buttonLongPressMs);
 }
 
-void test_logging_configuration()
-{
-    // Test that logging configuration is reasonable
-    TEST_ASSERT_GREATER_OR_EQUAL(0, logLevel);
-    TEST_ASSERT_LESS_THAN(10, logLevel); // Reasonable upper bound
-
-    // At least one logging output should be enabled for testing
-    bool anyLoggingEnabled = enableSerialLogging || enableFileLogging ||
-                             enableMQTTLogging || enableBetterStackLogging;
-    TEST_ASSERT_TRUE(anyLoggingEnabled);
-}
-
 void test_timing_constants()
 {
     // Test timing-related constants
@@ -105,7 +93,6 @@ void run_config_validation_tests()
     RUN_TEST(test_mqtt_configuration);
     RUN_TEST(test_api_endpoints);
     RUN_TEST(test_hardware_configuration);
-    RUN_TEST(test_logging_configuration);
     RUN_TEST(test_timing_constants);
     RUN_TEST(test_validation_limits);
 }

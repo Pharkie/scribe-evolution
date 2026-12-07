@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef TIME_UTILS_H
 #define TIME_UTILS_H
 
@@ -7,7 +8,6 @@
 
 // Local timezone object for proper timezone handling
 extern Timezone localTZ;
-
 
 // Function declarations
 String getFormattedDateTime();

@@ -1,23 +1,4 @@
-/**
- * @file config_utils.h
- * @brief Configuration validation and utilities for Scribe ESP32-C3 Thermal Printer
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file is part of the Scribe ESP32-C3 Thermal Printer project.
- *
- * This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
- * International License. To view a copy of this license, visit
- * http://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to
- * Creative Commons, PO Box 1866, Mountain View, CA 94042, USA.
- *
- * Commercial use is prohibited without explicit written permission from the author.
- * For commercial licensing inquiries, please contact Adam Knowles.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef CONFIG_UTILS_H
 #define CONFIG_UTILS_H
 
@@ -29,19 +10,11 @@
 #include <Arduino.h>
 #include <web/validation.h>
 
-// ========================================
-// STRING BUILDING UTILITIES
-// ========================================
-
 inline String buildMqttTopic(const char *key)
 {
     // Returned by value: no fixed buffer, so a long name cannot be cut short
     return MqttTopics::buildPrintTopic(key);
 }
-
-// ========================================
-// SIMPLIFIED CONFIGURATION VALIDATION
-// ========================================
 
 // Unified string validation helper
 inline bool isValidString(const char *str, int maxLen, const char *fieldName, String &error)
@@ -58,10 +31,6 @@ inline bool isValidString(const char *str, int maxLen, const char *fieldName, St
     }
     return true;
 }
-
-// ========================================
-// CONFIGURATION ACCESS FUNCTIONS
-// ========================================
 
 // Function declarations - defined first so they can be used by validation
 inline const char *getDeviceOwnerKey()
@@ -80,10 +49,6 @@ inline const char *getDeviceOwnerKey()
     const RuntimeConfig &config = getRuntimeConfig();
     return config.deviceOwner.isEmpty() ? defaultDeviceOwner : config.deviceOwner.c_str();
 }
-
-// ========================================
-// CONFIGURATION VALIDATION
-// ========================================
 
 // Main configuration validation function (includes GPIO validation)
 void validateConfig();
@@ -109,10 +74,6 @@ inline ValidationResult validateDeviceConfig()
 
     return ValidationResult(true);
 }
-
-// ========================================
-// MORE CONFIGURATION ACCESS FUNCTIONS
-// ========================================
 
 inline const char *getLocalPrinterName()
 {

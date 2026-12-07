@@ -1,23 +1,4 @@
-/**
- * @file api_client.h
- * @brief Thread-safe HTTP client singleton for external API communication
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file is part of the Scribe ESP32-C3 Thermal Printer project.
- *
- * This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
- * International License. To view a copy of this license, visit
- * http://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to
- * Creative Commons, PO Box 1866, Mountain View, CA 94042, USA.
- *
- * Commercial use is prohibited without explicit written permission from the author.
- * For commercial licensing inquiries, please contact Adam Knowles.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef API_CLIENT_H
 #define API_CLIENT_H
 
@@ -135,15 +116,6 @@ inline String fetchFromAPIWithBearer(const String &url, const String &bearerToke
 inline String postToAPIWithBearer(const String &url, const String &bearerToken, const String &jsonPayload, const String &userAgent, int timeoutMs = 5000) {
     return APIClient::instance().postToAPIWithBearer(url, bearerToken, jsonPayload, userAgent, timeoutMs);
 }
-
-/**
- * @brief Simple template replacement function
- * @param templateStr The template string with {{PLACEHOLDER}} markers
- * @param placeholder The placeholder name (without braces)
- * @param value The value to replace the placeholder with
- * @return String with placeholder replaced
- */
-String replaceTemplate(String templateStr, const String &placeholder, const String &value);
 
 /**
  * @brief Reverse a string (utility function for answer obfuscation)

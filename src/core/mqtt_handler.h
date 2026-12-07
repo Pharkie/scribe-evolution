@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef MQTT_HANDLER_H
 #define MQTT_HANDLER_H
 
@@ -59,9 +60,6 @@ public:
 
     /** Drive the state machine (create the client when due). Call from loop(). */
     void handleConnection();
-
-    /** Re-subscribe if the printer name (and so the print topic) changed. */
-    void updateSubscription();
 
     /** Publish a print message {header, body, sender, timestamp} to topic. */
     bool publishMessage(const String& topic, const String& header, const String& body);
@@ -165,9 +163,7 @@ private:
     std::atomic<bool> testInProgress{false};
 };
 
-// ============================================================================
-// BACKWARD-COMPATIBLE WRAPPER FUNCTIONS
-// ============================================================================
+// Free-function wrappers for the singleton
 
 /**
  * @brief Handle MQTT connection state machine
@@ -175,14 +171,6 @@ private:
  */
 inline void handleMQTTConnection() {
     MQTTManager::instance().handleConnection();
-}
-
-/**
- * @brief Update MQTT subscription to new topic
- * Wrapper for MQTTManager::instance().updateSubscription()
- */
-inline void updateMQTTSubscription() {
-    MQTTManager::instance().updateSubscription();
 }
 
 /**

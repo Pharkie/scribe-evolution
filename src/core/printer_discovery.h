@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef PRINTER_DISCOVERY_H
 #define PRINTER_DISCOVERY_H
 
@@ -6,7 +7,6 @@
 #include <vector>
 #include "shared_types.h"
 
-void setupPrinterDiscovery();
 void handlePrinterDiscovery();
 void publishPrinterStatus();
 void onPrinterStatusMessage(const String &topic, const String &payload);

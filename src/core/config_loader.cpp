@@ -1,12 +1,4 @@
-/**
- * @file config_loader.cpp
- * @brief Implementation of NVS-based configuration loader
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "config_loader.h"
 #include <content/ai_provider_factory.h>
 #include <config/config.h>
@@ -29,10 +21,6 @@ static const char *NVS_NAMESPACE = "scribe-app";
 static RuntimeConfig g_runtimeConfig;
 bool g_configLoaded = false;
 
-// ============================================================================
-// CONFIGMANAGER SINGLETON IMPLEMENTATION
-// ============================================================================
-
 // Singleton instance (Meyer's singleton - thread-safe in C++11+)
 ConfigManager& ConfigManager::instance() {
     static ConfigManager instance;
@@ -47,7 +35,6 @@ ConfigManager::ConfigManager() {
 // Initialize (must be called in setup)
 void ConfigManager::begin() {
     if (initialized) {
-        LOG_VERBOSE("CONFIG", "ConfigManager already initialized");
         return;
     }
 
@@ -58,7 +45,6 @@ void ConfigManager::begin() {
     }
 
     initialized = true;
-    LOG_NOTICE("CONFIG", "ConfigManager initialized (thread-safe singleton)");
 }
 
 // Helper function to validate and get string from NVS with fallback - saves default if missing
@@ -76,7 +62,7 @@ String getNVSString(Preferences &prefs, const char *key, const String &defaultVa
     // was stored by other means; keep it as the owner set it (never swap in a default)
     if (result.length() > maxLength)
     {
-        LOG_WARNING("CONFIG", "NVS key '%s' value is longer than the usual limit (%d > %d) - keeping it", key, result.length(), maxLength);
+        LOG_WARNING("CONFIG", "NVS key '%s' value is longer than the usual limit (%u > %d) - keeping it", key, result.length(), maxLength);
     }
 
     // An empty stored value is a valid choice (the owner cleared the setting)
@@ -132,12 +118,6 @@ float getNVSFloat(Preferences &prefs, const char *key, float defaultValue, float
     return value;
 }
 
-// Helper function to validate and get port from NVS with fallback - ensures valid port range
-int getNVSPort(Preferences &prefs, const char *key, int defaultValue)
-{
-    return getNVSInt(prefs, key, defaultValue, 1, 65535);
-}
-
 // Public method: loadRuntimeConfig (thread-safe)
 bool ConfigManager::loadRuntimeConfig()
 {
@@ -152,8 +132,6 @@ bool ConfigManager::loadRuntimeConfig()
         LOG_ERROR("CONFIG", "Failed to acquire ConfigManager mutex!");
         return false;
     }
-
-    LOG_NOTICE("CONFIG", "Loading runtime configuration from NVS");
 
     // Load configuration from NVS (with auto-initialization of missing keys)
     bool success = true;
@@ -188,9 +166,7 @@ bool ConfigManager::loadNVSConfigInternal()
     }
 
     // Board type detection and mismatch handling
-    // const BoardPinDefaults &boardDefaults = getBoardDefaults();
     String currentBoardType = String(BOARD_NAME);
-    // const BoardPinDefaults &boardDefaults = getBoardDefaults();
 
     // Check if board_type exists - we need to know this BEFORE getNVSString changes it
     bool boardTypeWasMissing = !prefs.isKey(NVS_BOARD_TYPE);
@@ -205,14 +181,8 @@ bool ConfigManager::loadNVSConfigInternal()
     {
         if (!boardTypeWasMissing)
         {
-            // Board mismatch - show warning
-            LOG_WARNING("CONFIG", "╔═══════════════════════════════════════════════════════════╗");
-            LOG_WARNING("CONFIG", "║  ⚠️  BOARD MISMATCH DETECTED - RESETTING GPIO CONFIGS  ⚠️  ║");
-            LOG_WARNING("CONFIG", "╠═══════════════════════════════════════════════════════════╣");
-            LOG_WARNING("CONFIG", "║  Saved Board:   %-41s ║", savedBoardType.c_str());
-            LOG_WARNING("CONFIG", "║  Current Board: %-41s ║", currentBoardType.c_str());
-            LOG_WARNING("CONFIG", "║  Resetting all GPIO pins to new board defaults...        ║");
-            LOG_WARNING("CONFIG", "╚═══════════════════════════════════════════════════════════╝");
+            LOG_WARNING("CONFIG", "Board changed from %s to %s: GPIO pins reset to the new board's defaults",
+                        savedBoardType.c_str(), currentBoardType.c_str());
 
             // Update board type in NVS (getNVSString already did this if it was missing)
             prefs.putString(NVS_BOARD_TYPE, currentBoardType);
@@ -298,7 +268,7 @@ bool ConfigManager::loadNVSConfigInternal()
         g_runtimeConfig.buttonShortMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "short_mq").c_str(), defaultButtonActions[i].shortMqttTopic, 128);
         g_runtimeConfig.buttonLongMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "long_mq").c_str(), defaultButtonActions[i].longMqttTopic, 128);
 
-        // Load LED effect configuration with defaults from ButtonConfig struct
+        // LED effects, with defaults from defaultButtonActions
         g_runtimeConfig.buttonShortLedEffects[i] = getNVSString(prefs, (buttonPrefix + "short_led").c_str(), defaultButtonActions[i].shortLedEffect, 20);
         g_runtimeConfig.buttonLongLedEffects[i] = getNVSString(prefs, (buttonPrefix + "long_led").c_str(), defaultButtonActions[i].longLedEffect, 20);
     }
@@ -327,8 +297,6 @@ bool ConfigManager::loadNVSConfigInternal()
 // Internal helper: loadDefaultConfigInternal (mutex already held)
 void ConfigManager::loadDefaultConfigInternal()
 {
-    // const BoardPinDefaults &boardDefaults = getBoardDefaults();
-
     // Load device defaults
     g_runtimeConfig.deviceOwner = defaultDeviceOwner;
     g_runtimeConfig.timezone = defaultTimezone;
@@ -385,7 +353,7 @@ void ConfigManager::loadDefaultConfigInternal()
         g_runtimeConfig.buttonLongActions[i] = defaultButtonActions[i].longAction;
         g_runtimeConfig.buttonLongMqttTopics[i] = defaultButtonActions[i].longMqttTopic;
 
-        // Load default LED effect configuration from ButtonConfig struct
+        // LED effects from defaultButtonActions
         g_runtimeConfig.buttonShortLedEffects[i] = defaultButtonActions[i].shortLedEffect;
         g_runtimeConfig.buttonLongLedEffects[i] = defaultButtonActions[i].longLedEffect;
     }
@@ -579,9 +547,7 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
         return false;
     }
 
-    if (keysWritten == 0) {
-        LOG_VERBOSE("CONFIG", "Configuration unchanged - no NVS writes needed");
-    } else {
+    if (keysWritten > 0) {
         LOG_NOTICE("CONFIG", "Configuration saved to NVS (%d keys updated)", keysWritten);
     }
 
@@ -663,27 +629,6 @@ bool ConfigManager::applyConfigChanges(JsonObject jsonObj, String& errorMsg)
     return true;
 }
 
-// Public method: factoryResetNVS (thread-safe)
-bool ConfigManager::factoryResetNVS()
-{
-    if (!initialized) {
-        LOG_ERROR("CONFIG", "ConfigManager not initialized - call begin() first!");
-        return false;
-    }
-
-    // Acquire mutex using RAII
-    ManagerLock lock(mutex, "CONFIG");
-    if (!lock.isLocked()) {
-        LOG_ERROR("CONFIG", "Failed to acquire ConfigManager mutex!");
-        return false;
-    }
-
-    bool result = factoryResetNVSInternal();
-
-    // Mutex automatically released by ManagerLock destructor
-    return result;
-}
-
 // Public method: initializeConfigSystem
 bool ConfigManager::initializeConfigSystem()
 {
@@ -713,18 +658,7 @@ bool ConfigManager::initializeNVSConfig()
     return true;
 }
 
-// Public method: checkAndMigrateNVSSchema
-bool ConfigManager::checkAndMigrateNVSSchema()
-{
-    // For now, just return true - migration logic would go here if needed
-    // This could check version numbers, migrate old key names, etc.
-    LOG_NOTICE("CONFIG", "NVS schema check complete (no migration needed)");
-    return true;
-}
-
-// ============================================================================
-// DIRECT ACCESS FUNCTIONS (NO MUTEX - READ-ONLY)
-// ============================================================================
+// Direct read access, no mutex
 
 const RuntimeConfig &getRuntimeConfig()
 {
@@ -741,36 +675,4 @@ void loadDefaultConfig()
 {
     // Call internal version directly (this is only called during initialization before mutex exists)
     ConfigManager::instance().loadDefaultConfigInternal();
-}
-
-// Internal helper: factoryResetNVSInternal (mutex already held)
-bool ConfigManager::factoryResetNVSInternal()
-{
-    LOG_NOTICE("CONFIG", "Performing factory reset - erasing all NVS data");
-
-    // Erase entire NVS partition
-    esp_err_t err = nvs_flash_erase();
-    if (err != ESP_OK)
-    {
-        LOG_ERROR("CONFIG", "Failed to erase NVS: %s", esp_err_to_name(err));
-        return false;
-    }
-
-    // Reinitialize NVS
-    err = nvs_flash_init();
-    if (err != ESP_OK)
-    {
-        LOG_ERROR("CONFIG", "Failed to reinitialize NVS after erase: %s", esp_err_to_name(err));
-        return false;
-    }
-
-    // Load defaults from config.h
-    if (!loadNVSConfigInternal())
-    {
-        LOG_ERROR("CONFIG", "Failed to load default configuration after factory reset");
-        return false;
-    }
-
-    LOG_NOTICE("CONFIG", "Factory reset completed - using defaults from config.h");
-    return true;
 }

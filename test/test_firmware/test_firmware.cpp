@@ -19,6 +19,7 @@
 #include "../../src/core/network.h"
 #include "../../src/web/web_server.h"
 #include "../../src/core/logging.h"
+#include "../../src/core/LogManager.h"
 
 // Include all test headers - external function declarations
 extern void run_character_mapping_tests();
@@ -51,6 +52,9 @@ void initializeGlobalTestEnvironment()
 
     Serial.println("=== Initializing Global Test Environment ===");
 
+    // As in main.cpp: logging starts first, before anything logs
+    LogManager::instance().begin();
+
     // Initialize configuration
     validateConfig();
     initializePrinterConfig();
@@ -58,13 +62,8 @@ void initializeGlobalTestEnvironment()
 #ifndef TEST_SKIP_NETWORK_TESTS
     // Connect to WiFi
     connectToWiFi();
-
-    // Initialize logging
-    setupLogging();
     LOG_NOTICE("TEST", "Global test environment WiFi connected");
 #else
-    // Initialize logging without network emphasis
-    setupLogging();
     LOG_NOTICE("TEST", "Global test environment (no network)");
 #endif
 
@@ -73,10 +72,6 @@ void initializeGlobalTestEnvironment()
     {
         LOG_ERROR("TEST", "LittleFS Mount Failed");
         Serial.println("Warning: LittleFS mount failed - content tests may fail");
-    }
-    else
-    {
-        LOG_VERBOSE("TEST", "LittleFS mounted successfully for all tests");
     }
 
     // Setup web server routes (skip for no-network mode)

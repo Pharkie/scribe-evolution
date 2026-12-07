@@ -1,15 +1,4 @@
-/**
- * @file content_actions.h
- * @brief Shared business logic for content generation actions
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file provides unified content generation functionality following the DRY principle.
- * Both web API handlers and hardware button handlers use these shared utilities.
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #ifndef CONTENT_ACTIONS_H
 #define CONTENT_ACTIONS_H
 
@@ -89,13 +78,6 @@ bool queueContentForPrinting(const ContentActionResult &result);
  * @return true if content was generated and queued successfully
  */
 bool executeAndQueueContent(ContentActionType actionType, const String &customData = "");
-
-/**
- * @brief Convert endpoint path to content action type
- * @param endpoint The API endpoint path (e.g., "/api/joke")
- * @return ContentActionType or nullopt if endpoint not recognized
- */
-ContentActionType endpointToActionType(const String &endpoint);
 
 /**
  * @brief Convert content action type to action name string

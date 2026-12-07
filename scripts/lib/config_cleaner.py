@@ -53,9 +53,17 @@ _KNOWN_PLACEHOLDERS = {
     "defaultChatgptApiToken": "",
     "defaultAnthropicApiKey": "",
     "defaultGoogleApiKey": "",
-    "betterStackToken": "",
-    "betterStackEndpoint": "YOUR_BETTERSTACK_ENDPOINT",
 }
+
+# The example file's header, word for word: an SPDX line and what the file is for
+EXAMPLE_HEADER = (
+    "// SPDX-License-Identifier: CC-BY-NC-SA-4.0\n"
+    "//\n"
+    "// Template for device_config.h: copy it there and fill in your own values.\n"
+    "// device_config.h is gitignored because it holds your WiFi, MQTT and API\n"
+    "// secrets. These are first-boot defaults: once saved, the device keeps its\n"
+    "// settings in NVS.\n"
+)
 
 
 def placeholder_for(name):
@@ -197,45 +205,13 @@ def validate_no_secrets_remain(content):
 
 def add_example_file_metadata(content):
     """
-    Update file metadata and add instructions for .example files.
-
-    Args:
-        content (str): Configuration content
-
-    Returns:
-        str: Content with example file metadata and instructions
+    Put the example file's header in place of the config's leading comment
+    (the owner's copy may still have the old licence block).
     """
-    # Update file metadata
-    content = content.replace(
-        "@file device_config.h", "@file device_config.h.example"
+    body = re.sub(
+        r"\A\s*(?:/\*.*?\*/|(?://[^\n]*\n)+)\s*", "", content, count=1, flags=re.DOTALL
     )
-    content = content.replace(
-        "@brief Configuration settings for",
-        "@brief Configuration settings template for",
-    )
-
-    # Add instructions after the license section
-    instructions = (
-        " * INSTRUCTIONS: Copy this file to device_config.h and fill in "
-        "your actual credentials.\n"
-        " * The device_config.h file is gitignored to keep your secrets safe."
-    )
-
-    # Find the license section ending and add instructions
-    # Remove any trailing empty comment lines before the closing */
-    if " */\n" in content:
-        parts = content.split(" */\n", 1)
-        if len(parts) == 2:
-            # Remove trailing empty comment lines from the first part
-            first_part = parts[0].rstrip()
-            if first_part.endswith(" *"):
-                first_part = first_part[:-2].rstrip()
-            content = (
-                first_part + "\n *\n" + instructions + "\n */\n" + parts[1]
-            )
-
-    return content
-
+    return EXAMPLE_HEADER + "\n" + body
 
 
 def main(argv):

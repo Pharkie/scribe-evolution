@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "character_mapping.h"
 
 String cleanString(String input)
@@ -262,7 +263,7 @@ String cleanString(String input)
     input.replace("ž", "z");
     input.replace("ƶ", "z");
 
-    // === Nordic/Scandinavian ===
+    // Nordic/Scandinavian
     input.replace("Æ", "AE");
     input.replace("æ", "ae");
     input.replace("Þ", "Th");
@@ -270,7 +271,7 @@ String cleanString(String input)
     input.replace("Ð", "D");
     input.replace("ð", "d");
 
-    // === Currency Symbols ===
+    // Currency Symbols
     input.replace("€", "EUR");
     input.replace("£", "GBP");
     input.replace("¥", "YEN");
@@ -287,7 +288,7 @@ String cleanString(String input)
     input.replace("₴", "G");
     input.replace("₵", "C");
 
-    // === Mathematical Symbols ===
+    // Mathematical Symbols
     input.replace("±", "+/-");
     input.replace("×", "x");
     input.replace("÷", "/");
@@ -316,7 +317,7 @@ String cleanString(String input)
     input.replace("ψ", "psi");
     input.replace("ω", "omega");
 
-    // === Fractions ===
+    // Fractions
     input.replace("½", "1/2");
     input.replace("⅓", "1/3");
     input.replace("⅔", "2/3");
@@ -336,7 +337,7 @@ String cleanString(String input)
     input.replace("⅑", "1/9");
     input.replace("⅒", "1/10");
 
-    // === Superscripts & Subscripts ===
+    // Superscripts & Subscripts
     input.replace("¹", "1");
     input.replace("²", "2");
     input.replace("³", "3");
@@ -349,7 +350,7 @@ String cleanString(String input)
     input.replace("⁰", "0");
     input.replace("ⁿ", "n");
 
-    // === Punctuation & Typography ===
+    // Punctuation & Typography
     input.replace("–", "-");
     input.replace("—", "-");
     input.replace("―", "-");
@@ -378,7 +379,7 @@ String cleanString(String input)
     input.replace("‡", "++");
     input.replace("‖", "||");
 
-    // === Arrows ===
+    // Arrows
     input.replace("←", "<-");
     input.replace("→", "->");
     input.replace("↑", "^");
@@ -389,7 +390,7 @@ String cleanString(String input)
     input.replace("⇒", "=>");
     input.replace("⇔", "<=>");
 
-    // === Common Emojis (most popular ones) ===
+    // Common Emojis (most popular ones)
     input.replace("😀", ":)");
     input.replace("😁", ":D");
     input.replace("😂", "LOL");

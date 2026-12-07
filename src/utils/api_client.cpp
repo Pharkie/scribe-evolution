@@ -1,23 +1,4 @@
-/**
- * @file api_client.cpp
- * @brief Implementation of thread-safe HTTP client singleton
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- *
- * This file is part of the Scribe ESP32-C3 Thermal Printer project.
- *
- * This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
- * International License. To view a copy of this license, visit
- * http://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to
- * Creative Commons, PO Box 1866, Mountain View, CA 94042, USA.
- *
- * Commercial use is prohibited without explicit written permission from the author.
- * For commercial licensing inquiries, please contact Adam Knowles.
- *
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_client.h"
 #include "retry_utils.h"
 #include "heap_utils.h"
@@ -52,7 +33,6 @@ APIClient::APIClient() {
 // Initialize (must be called in setup)
 void APIClient::begin() {
     if (initialized) {
-        LOG_VERBOSE("API", "APIClient already initialized");
         return;
     }
 
@@ -78,7 +58,6 @@ void APIClient::begin() {
     }
 
     initialized = true;
-    LOG_NOTICE("API", "APIClient initialized (thread-safe singleton)");
 }
 
 // Public method: fetchFromAPI
@@ -99,8 +78,6 @@ String APIClient::fetchFromAPI(const String &url, const String &userAgent, int t
         LOG_ERROR("API", "Failed to acquire HTTP mutex!");
         return "";
     }
-
-    LOG_VERBOSE("API", "Fetching from API: %s", urlForLog(url).c_str());
 
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
@@ -130,9 +107,6 @@ String APIClient::fetchFromAPIWithBearer(const String &url, const String &bearer
         return "";
     }
 
-    LOG_VERBOSE("API", "Fetching from API (using Bearer token): %s", urlForLog(url).c_str());
-    LOG_VERBOSE("API", "Bearer token length: %d characters", bearerToken.length());
-
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
         return performSingleBearerAPIRequest(url, bearerToken, userAgent, timeoutMs, result);
@@ -160,10 +134,6 @@ String APIClient::postToAPIWithBearer(const String &url, const String &bearerTok
         LOG_ERROR("API", "Failed to acquire HTTP mutex!");
         return "";
     }
-
-    LOG_VERBOSE("API", "POSTing to API (using Bearer token): %s", urlForLog(url).c_str());
-    LOG_VERBOSE("API", "Bearer token length: %d characters", bearerToken.length());
-    LOG_VERBOSE("API", "JSON payload: %s", jsonPayload.c_str());
 
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
@@ -193,9 +163,6 @@ String APIClient::postToAPIWithCustomHeaders(const String &url, const String &js
         return "";
     }
 
-    LOG_VERBOSE("API", "POSTing to API (with %d custom headers): %s", headerCount, urlForLog(url).c_str());
-    LOG_VERBOSE("API", "JSON payload: %s", jsonPayload.c_str());
-
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
         return performSingleCustomHeadersPostRequest(url, jsonPayload, userAgent, headers, headerCount, timeoutMs, result);
@@ -222,8 +189,6 @@ String APIClient::fetchFromAPIWithCustomHeaders(const String &url, const String 
         LOG_ERROR("API", "Failed to acquire HTTP mutex!");
         return "";
     }
-
-    LOG_VERBOSE("API", "Fetching from API (with %d custom headers): %s", headerCount, urlForLog(url).c_str());
 
     String result = "";
     bool success = retryWithBackoff([&]() -> bool {
@@ -316,8 +281,8 @@ bool APIClient::performSingleAPIRequest(const String &url, const String &userAge
         return true;
     } else if (httpResponseCode == 301 || httpResponseCode == 302) {
         String location = httpClient->getLocation();
-        LOG_WARNING("API", "Unexpected redirect to: %s", urlForLog(location).c_str());
-        LOG_WARNING("API", "Original URL: %s", urlForLog(url).c_str());
+        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(url).c_str(),
+                    urlForLog(location).c_str());
     } else {
         LOG_WARNING("API", "API request failed with code: %d", httpResponseCode);
     }
@@ -353,8 +318,6 @@ bool APIClient::performSingleBearerAPIRequest(const String &url, const String &b
     httpClient->addHeader("User-Agent", userAgent);
     httpClient->setTimeout(timeoutMs);
 
-    LOG_VERBOSE("API", "Sending GET request with Bearer token headers set");
-
     esp_task_wdt_reset();
 
     int httpResponseCode = httpClient->GET();
@@ -369,8 +332,8 @@ bool APIClient::performSingleBearerAPIRequest(const String &url, const String &b
         return true;
     } else if (httpResponseCode == 301 || httpResponseCode == 302) {
         String location = httpClient->getLocation();
-        LOG_WARNING("API", "Unexpected redirect to: %s", urlForLog(location).c_str());
-        LOG_WARNING("API", "Original URL: %s", urlForLog(url).c_str());
+        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(url).c_str(),
+                    urlForLog(location).c_str());
     } else if (httpResponseCode == 401) {
         LOG_ERROR("API", "Bearer API request failed - Unauthorized (401). Check Bearer token.");
     } else if (httpResponseCode == 403) {
@@ -427,8 +390,8 @@ bool APIClient::performSinglePostAPIRequest(const String &url, const String &bea
         return true;
     } else if (httpResponseCode == 301 || httpResponseCode == 302) {
         String location = httpClient->getLocation();
-        LOG_WARNING("API", "Unexpected redirect to: %s", urlForLog(location).c_str());
-        LOG_WARNING("API", "Original URL: %s", urlForLog(url).c_str());
+        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(url).c_str(),
+                    urlForLog(location).c_str());
     } else if (httpResponseCode == 401) {
         LOG_ERROR("API", "Bearer POST API request failed - Unauthorized (401). Check Bearer token.");
     } else if (httpResponseCode == 403) {
@@ -476,7 +439,6 @@ bool APIClient::performSingleCustomHeadersPostRequest(const String &url, const S
         const char *value = headers[i][1];
         if (key != nullptr && value != nullptr) {
             httpClient->addHeader(key, value);
-            LOG_VERBOSE("API", "Adding custom header: %s", key);
         }
     }
 
@@ -496,8 +458,8 @@ bool APIClient::performSingleCustomHeadersPostRequest(const String &url, const S
         return true;
     } else if (httpResponseCode == 301 || httpResponseCode == 302) {
         String location = httpClient->getLocation();
-        LOG_WARNING("API", "Unexpected redirect to: %s", urlForLog(location).c_str());
-        LOG_WARNING("API", "Original URL: %s", urlForLog(url).c_str());
+        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(url).c_str(),
+                    urlForLog(location).c_str());
     } else if (httpResponseCode == 401) {
         LOG_ERROR("API", "Custom headers POST API request failed - Unauthorized (401). Check API key.");
     } else if (httpResponseCode == 403) {
@@ -513,13 +475,6 @@ bool APIClient::performSingleCustomHeadersPostRequest(const String &url, const S
     esp_task_wdt_reset();
 
     return false;
-}
-
-// Utility functions (not part of singleton)
-String replaceTemplate(String templateStr, const String &placeholder, const String &value) {
-    String marker = "{{" + placeholder + "}}";
-    templateStr.replace(marker, value);
-    return templateStr;
 }
 
 // Reverses by UTF-8 code point, so multi-byte letters (e, with acute accent etc.)

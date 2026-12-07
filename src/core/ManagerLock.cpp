@@ -1,12 +1,4 @@
-/**
- * @file ManagerLock.cpp
- * @brief Implementation of RAII lock guard for thread-safe managers
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "ManagerLock.h"
 #include "LogManager.h"
 

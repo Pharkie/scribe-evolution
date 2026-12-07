@@ -1,12 +1,4 @@
-/**
- * @file content_actions.cpp
- * @brief Implementation of shared business logic for content generation actions
- * @author Adam Knowles
- * @date 2025
- * @copyright Copyright (c) 2025 Adam Knowles. All rights reserved.
- * @license Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
- */
-
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "content_actions.h"
 #include <content/content_generators.h>
 #include <content/content_handlers.h>
@@ -35,8 +27,6 @@ ContentActionResult executeContentActionWithTimeout(ContentActionType actionType
                                                     const String &sender,
                                                     int timeoutMs)
 {
-    LOG_VERBOSE("CONTENT_ACTION", "Executing content action: %s (timeout: %dms)",
-                actionTypeToString(actionType).c_str(), timeoutMs);
 
     String content;
     String actionName = actionTypeToString(actionType);
@@ -63,7 +53,6 @@ ContentActionResult executeContentActionWithTimeout(ContentActionType actionType
     case ContentActionType::NEWS:
         content = generateNewsContent(timeoutMs);
         break;
-
 
     case ContentActionType::POKE:
         content = generatePokeContent();
@@ -120,9 +109,6 @@ ContentActionResult executeContentActionWithTimeout(ContentActionType actionType
         return ContentActionResult(false, "", "", "Failed to generate " + actionName + " content");
     }
 
-    LOG_VERBOSE("CONTENT_ACTION", "Successfully generated %s content (%d chars)",
-                actionName.c_str(), content.length());
-
     return ContentActionResult(true, actionName, content, "");
 }
 
@@ -139,7 +125,6 @@ bool queueContentForPrinting(const ContentActionResult &result)
     if (result.header.startsWith("MEMO"))
     {
         finalBody = processMemoPlaceholders(result.body);
-        LOG_VERBOSE("CONTENT_ACTION", "Expanded memo placeholders for: %s", result.header.c_str());
     }
 
     // Format content for local printing (header + optional body)
@@ -160,8 +145,6 @@ bool queueContentForPrinting(const ContentActionResult &result)
         currentMessage.shouldPrintLocally = true;
         xSemaphoreGive(currentMessageMutex);
 
-        LOG_VERBOSE("CONTENT_ACTION", "Content queued for local printing (%d chars)",
-                    formattedContent.length());
         return true;
     }
     else
@@ -182,28 +165,6 @@ bool executeAndQueueContent(ContentActionType actionType, const String &customDa
     }
 
     return queueContentForPrinting(result);
-}
-
-ContentActionType endpointToActionType(const String &endpoint)
-{
-    if (endpoint == "/api/joke")
-        return ContentActionType::JOKE;
-    if (endpoint == "/api/riddle")
-        return ContentActionType::RIDDLE;
-    if (endpoint == "/api/quote")
-        return ContentActionType::QUOTE;
-    if (endpoint == "/api/quiz")
-        return ContentActionType::QUIZ;
-    if (endpoint == "/api/news")
-        return ContentActionType::NEWS;
-    if (endpoint == "/api/poke")
-        return ContentActionType::POKE;
-    if (endpoint == "/api/user-message")
-        return ContentActionType::USER_MESSAGE;
-    if (endpoint == "/api/unbidden-ink")
-        return ContentActionType::UNBIDDEN_INK;
-
-    return ContentActionType::UNKNOWN;
 }
 
 String actionTypeToString(ContentActionType actionType)
