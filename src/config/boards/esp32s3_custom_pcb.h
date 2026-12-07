@@ -1,8 +1,12 @@
 /**
  * @file esp32s3_custom_pcb.h
- * @brief Pin definitions for ESP32-S3 custom PCB board
+ * @brief Pin definitions for the Scribe Evolution custom PCB, RevA
  * @author Adam Knowles
  * @date 2025
+ *
+ * Revision: RevA, the only revision made. Module ESP32-S3-MINI-1-N8:
+ * 8 MB flash, NO PSRAM. (A RevB with an ESP32-S3-WROOM-1-N8R8 was planned and
+ * never built.)
  *
  * ESP32-S3 Custom PCB Characteristics:
  * - Dual core Xtensa LX7 @ 240MHz
@@ -14,7 +18,10 @@
  * - eFuse support for printer and LED power control
  *
  * GPIO Safety Guide:
- * - SAFE: Most GPIOs 1-46 except strapping pins and USB
+ * - SAFE: the GPIOs the MINI-1 module breaks out (0-21 and 35-48), except the
+ *         pins below. GPIO 22-25 do not exist on the S3, and 26-34 are wired to
+ *         the module's flash, so they are not usable on RevA even though the
+ *         range check below (0-48) accepts them.
  * - AVOID: 0 (strapping), 3 (strapping), 19 (USB D-), 20 (USB D+),
  *          45 (strapping), 46 (strapping)
  */
