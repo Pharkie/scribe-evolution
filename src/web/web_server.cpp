@@ -268,6 +268,9 @@ void setupAPIRoutes()
     server.on("/api/leds/off", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleLedOff);
     }, NULL, handleChunkedUpload);
+    server.on("/api/leds/power-cycle", HTTP_POST, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handleLedPowerCycle);
+    }, NULL, handleChunkedUpload);
 }
 
 // Content generation with the checks the content handler leaves out:

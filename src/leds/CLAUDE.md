@@ -35,7 +35,8 @@ shows the WiFi state). LEDs are always built.
   the 3 A buck's spare. The reasoning is in `system_constants.h`.
 - **eFuse.** `begin()` keeps EN low until the strip is registered, and leaves
   it low if that fails. The TPS259230 latches off after an overload;
-  `powerCycle()` re-arms it (EN low 100 ms).
+  `powerCycle()` re-arms it (EN low 100 ms). The web runs it through
+  `POST /api/leds/power-cycle`, a worker job, never on async_tcp.
 - **Locking:** LED state locks (`LedEffects`, `StatusLed`) come before the
   output lock, never the other way. `LedEffects` creates its mutex in
   `begin()`, not the constructor. Public methods take it through

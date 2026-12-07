@@ -512,6 +512,20 @@
                 >
                   <span x-text="stopButtonLabel"></span>
                 </button>
+                <button
+                  type="button"
+                  @click="powerCycleLeds()"
+                  :class="powerCyclePressed
+                  ? (powerCycleStatus === 'error'
+                      ? 'bg-red-600 text-white border border-red-600'
+                      : 'bg-gray-600 text-white border border-gray-600')
+                  : (powerCycleFading
+                      ? 'transition-colors duration-[2000ms] text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600'
+                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-600')"
+                  class="sm:flex-initial sm:w-44 py-3 px-4 rounded-xl font-medium cursor-pointer"
+                >
+                  <span x-text="powerCycleButtonLabel"></span>
+                </button>
               </div>
             </div>
           </form>

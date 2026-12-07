@@ -1,4 +1,4 @@
-import { apiFetch, pollJob } from "./http.js";
+import { apiFetch } from "./http.js";
 
 /**
  * Load configuration from server API
@@ -51,27 +51,6 @@ export async function saveConfiguration(configData) {
     return null;
   } catch (error) {
     console.error("API: Failed to save configuration:", error);
-    throw error;
-  }
-}
-
-/**
- * Test Unbidden Ink generation via API
- * @param {string} prompt - Prompt text to use for generation
- * @returns {Promise<Object>} Generated content response
- */
-export async function testUnbiddenInkGeneration(prompt) {
-  try {
-    // Build query parameter for custom prompt
-    const url = prompt
-      ? `/api/content/unbidden-ink?prompt=${encodeURIComponent(prompt)}`
-      : "/api/content/unbidden-ink";
-
-    // A worker job on the device (POST: it can spend AI credit); resolves
-    // with {header, body} when the content is ready
-    return await pollJob(url);
-  } catch (error) {
-    console.error("API: Failed to test Unbidden Ink:", error);
     throw error;
   }
 }
@@ -167,6 +146,24 @@ export async function turnOffLeds() {
   } catch (error) {
     console.error("API: Failed to turn off LEDs:", error);
     throw error;
+  }
+}
+
+/**
+ * Power-cycle the LED strip (its eFuse off for ~100 ms, which re-arms it
+ * after an overload). The device queues it: 200 means queued.
+ */
+export async function powerCycleLeds() {
+  const response = await apiFetch("/api/leds/power-cycle", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json();
+    throw new Error(errorData.error);
   }
 }
 

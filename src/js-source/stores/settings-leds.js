@@ -3,6 +3,7 @@ import {
   saveConfiguration,
   triggerLedEffect,
   turnOffLeds,
+  powerCycleLeds,
 } from "../api/settings.js";
 
 export function createSettingsLedsStore() {
@@ -34,6 +35,10 @@ export function createSettingsLedsStore() {
     stopStatus: null, // 'stopped' | 'error' | null
     stopPressed: false,
     stopFading: false,
+    // Power-cycle button state
+    powerCycleStatus: null, // 'queued' | 'error' | null
+    powerCyclePressed: false,
+    powerCycleFading: false,
 
     // Color presets for swatch selection
     colorPresets: [
@@ -174,6 +179,12 @@ export function createSettingsLedsStore() {
       return "Stop Test";
     },
 
+    get powerCycleButtonLabel() {
+      if (this.powerCycleStatus === "queued") return "Power-cycling";
+      if (this.powerCycleStatus === "error") return "Error";
+      return "Power-cycle LEDs";
+    },
+
     async testLedEffect() {
       if (this.testingEffect) return;
 
@@ -274,6 +285,30 @@ export function createSettingsLedsStore() {
           if (this.stopStatus === "error") this.stopStatus = null;
         }, fadeMs);
       }
+    },
+
+    async powerCycleLeds() {
+      try {
+        await powerCycleLeds();
+        this.powerCycleStatus = "queued";
+      } catch (error) {
+        console.error("Failed to power-cycle LEDs:", error);
+        this.showErrorMessage("Failed to power-cycle LEDs: " + error.message);
+        this.powerCycleStatus = "error";
+      }
+      // Pressed state now, then fade back to the default label
+      const fadeMs = 2000;
+      const status = this.powerCycleStatus;
+      this.powerCycleFading = false;
+      this.powerCyclePressed = true;
+      setTimeout(() => {
+        this.powerCyclePressed = false;
+        this.powerCycleFading = true;
+      }, 0);
+      setTimeout(() => {
+        this.powerCycleFading = false;
+        if (this.powerCycleStatus === status) this.powerCycleStatus = null;
+      }, fadeMs);
     },
 
     showErrorMessage(message) {

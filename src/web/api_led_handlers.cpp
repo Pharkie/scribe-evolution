@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_led_handlers.h"
+#include <core/worker.h>
+#include <core/system_health.h>
 
 #include "api_handlers.h" // For sendErrorResponse
 #include "web_server.h"   // For getRequestBody function
@@ -420,6 +422,23 @@ void handleLedOff(AsyncWebServerRequest *request)
     ledEffects().stopEffect();
 
     LOG_NOTICE("LEDS", "LEDs turned off");
+    request->send(200);
+}
+
+void handleLedPowerCycle(AsyncWebServerRequest *request)
+{
+    if (isSafeMode())
+    {
+        sendErrorResponse(request, 409, "Safe mode: the LED strip is not started");
+        return;
+    }
+    // The power-cycle waits with the eFuse off: the worker runs it, not async_tcp
+    if (!submitLedPowerCycleJob())
+    {
+        sendErrorResponse(request, 503, "Busy: too many jobs waiting, try again shortly");
+        return;
+    }
+    LOG_NOTICE("LEDS", "strip power-cycle queued for the worker");
     request->send(200);
 }
 

@@ -12,4 +12,9 @@ void handleLedEffect(AsyncWebServerRequest *request);
 // POST /api/leds/off: stops the running effect
 void handleLedOff(AsyncWebServerRequest *request);
 
+// POST /api/leds/power-cycle: queues a strip power-cycle (eFuse off ~100 ms,
+// re-arms a latched eFuse) on the worker. 200 queued, 503 work queue full,
+// 409 in safe mode (the strip is not started)
+void handleLedPowerCycle(AsyncWebServerRequest *request);
+
 #endif // API_LED_HANDLERS_H
