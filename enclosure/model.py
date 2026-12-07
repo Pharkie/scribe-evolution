@@ -27,7 +27,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, Location, Part, Plane,
+from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, Location, Part, Plane, Vector,
                        Polyline, Pos, Rot, Spline, Line, Wire, export_gltf, export_stl,
                        fillet, import_step, import_stl, loft, make_face, revolve, Mesher, extrude,
                        Cone)
@@ -222,19 +222,85 @@ def corbel_xy(ang):
 
 
 def wall_cuts():
-    """USB-C, barrel jack and rocker through the back wall (-y)."""
+    """USB-C and the barrel jack through the back wall (-y). The rocker has its
+    own pad and opening (rocker_pad(), rocker_cuts())."""
     uw, uh, ur = P.USB_CUT
     usb = fillet(Box(uw, 20, uh).edges().filter_by(Axis.Y), ur).moved(
         Pos(pcb_xy(5.3, 0)[0], -50, BOARD_TOP + 3.4 / 2))
     bw, bh = P.BARREL_CUT
     barrel = Box(bw, 20, bh).moved(Pos(pcb_xy(-8.9, 0)[0], -50, BOARD_TOP + 6.5))
-    rw, rh = P.ROCKER_CUT
-    rocker = Box(rw, 20, rh).moved(Pos(P.ROCKER_X, -50, rocker_z()))
-    return usb + barrel + rocker
+    return usb + barrel
 
 
+# ---------------------------------------------------------------- the rocker
+# Stage 5. Stage 4's opening was a box pushed along y through a wall that faces
+# about 28 degrees off the back at x 22 and leans out towards the foot, so it
+# was skewed, its rim followed the curve and the bezel had nothing flat to sit
+# on. Now: a frame on the wall at ROCKER_X, x along the wall, y up, z out along
+# the wall's level normal there. The rocker is level (square to the normal in
+# plan, not to the lean: tilted with the lean, its 18 mm body would drop 5 mm
+# at the back, onto the board). The pad's face is vertical and flush with the
+# flank at the rocker's centre, so it stands out above and is let into the
+# flank below, by the lean (about 1.8 at its edges).
 def rocker_z():
-    return (BOARD_TOP + 0.5 + PLATE_BOT - 0.5) / 2
+    """The rocker's centre: its body ROCKER_CLEAR above the board's top."""
+    return BOARD_TOP + P.ROCKER_CLEAR + P.ROCKER_BODY[1] / 2
+
+
+def rocker_frame():
+    z = rocker_z()
+    a, b = ell_ab(z)
+    x = P.ROCKER_X
+    y = -b * math.sqrt(1 - (x / a) ** 2)
+    nx, ny = x / a ** 2, y / b ** 2
+    k = math.hypot(nx, ny)
+    nx, ny = nx / k, ny / k
+    return Location(Plane(origin=(x, y, z), x_dir=(-ny, nx, 0), z_dir=(nx, ny, 0)))
+
+
+def rocker_box(w, h, z0, z1):
+    """A box in the rocker's frame: w along the wall, h tall, from z0 to z1 out."""
+    return Box(w, h, z1 - z0).moved(Pos(0, 0, (z0 + z1) / 2)).moved(rocker_frame())
+
+
+def rocker_prism(pts, w):
+    """A prism in the rocker's frame: the (y, z) outline pts, w along the wall."""
+    face = make_face(Polyline(*[(-w / 2, y, z) for y, z in pts], close=True))
+    return extrude(face, w, dir=(1, 0, 0)).moved(rocker_frame())
+
+
+def rocker_pad_wh():
+    m = 2 * P.ROCKER_PAD_MARGIN
+    return P.ROCKER_BEZEL[0] + m, P.ROCKER_BEZEL[1] + m
+
+
+def rocker_pad(inner):
+    """What the pad adds to the wall: the flat block from its face to the wall's
+    inside (inner is the base's cavity), and a ROCKER_PANEL slab behind the
+    face, whose 45 degree underside prints where the leaning wall is thinner
+    than the panel (the pad's lower edge)."""
+    pw, ph = rocker_pad_wh()
+    t = P.ROCKER_PANEL
+    block = rocker_box(pw, ph, -8.0, 0.0) - inner
+    slab = rocker_prism([(-ph / 2, 0.0), (ph / 2, 0.0), (ph / 2, -t), (-ph / 2 + t, -t)], pw)
+    return block + slab
+
+
+def rocker_cuts():
+    """The flank outside the pad's face (let in below the centre), the wall
+    behind the panel round the opening (thinned from inside to ROCKER_PANEL for
+    the clips, a 45 degree roof so it prints), and the opening, square to the
+    pad: the body plus ROCKER_FIT. Its top is a bridge ROCKER_PANEL deep."""
+    pw, ph = rocker_pad_wh()
+    t = P.ROCKER_PANEL
+    bw, bh = P.ROCKER_BODY
+    fw, fh = P.ROCKER_FIT
+    rw, rh = bw + fw + 2 * P.ROCKER_CLIP_ROOM, bh + fh + 2 * P.ROCKER_CLIP_ROOM
+    outside = rocker_box(pw, ph, 0.0, 10.0)
+    d = 12.0
+    thin = rocker_prism([(-rh / 2, -t), (rh / 2, -t), (rh / 2 + d, -t - d), (-rh / 2, -t - d)], rw)
+    hole = rocker_box(bw + fw, bh + fh, -t - 1.0, 5.0)
+    return outside + thin + hole
 
 
 def collar_rs():
@@ -280,23 +346,27 @@ def base_shell():
     shell += led_band()
     shell += corbels()
     shell += collar()
+    shell += rocker_pad(inner)
     shell -= wall_cuts()
+    shell -= rocker_cuts()
     return shell
 
 
 def base():
     shell = cached("base", base_shell, (ell_ab, ell_loft, led_band, port_sector, corbels, corbel_xy,
-                                        wall_cuts, rocker_z, pcb_xy, collar, collar_rs))
+                                        wall_cuts, rocker_z, pcb_xy, collar, collar_rs, rocker_frame,
+                                        rocker_box, rocker_prism, rocker_pad_wh, rocker_pad, rocker_cuts))
     return [named(shell, "Base shell", "white")]
 
 
-def rocker_dummy():
-    rw, rh = P.ROCKER_CUT
-    a, b = ell_ab(rocker_z() + rh / 2)
-    xe = P.ROCKER_X + rw / 2
-    y_wall = -math.sqrt(max(b * b * (1 - (xe / a) ** 2), 0)) + WALL + 0.3
-    return named(Box(rw - 1, P.ROCKER_DEPTH, rh - 1).moved(Pos(P.ROCKER_X, y_wall + P.ROCKER_DEPTH / 2, rocker_z())),
-                 "Rocker switch J2 (dummy)", "stab")
+def rocker_dummy(body_only=False):
+    """The rocker from Adam's calipers: the bezel on the pad (ROCKER_BEZEL_T
+    proud, a guess) and the body through the panel and ROCKER_DEPTH behind it,
+    pins and all, as one block."""
+    body = rocker_box(*P.ROCKER_BODY, -P.ROCKER_PANEL - P.ROCKER_DEPTH, 0.0)
+    if body_only:
+        return body
+    return named(body + rocker_box(*P.ROCKER_BEZEL, 0.0, P.ROCKER_BEZEL_T), "Rocker switch on J2 (dummy)", "stab")
 
 
 # ---------------------------------------------------------------- the switch plate
@@ -722,6 +792,17 @@ def checks(fast=False):
     for p_ in pcb:
         if vol(p_ & pl) > 0.01:
             fails.append(f"{p_.label} hits the switch plate")
+    # the rocker's body (pins included) clears the board, its parts, every
+    # key's switch (pins included) and stabiliser, and the plate (stage 5: stage
+    # 4's dummy sat 424 mm3 inside key 4's switch and nothing looked)
+    body = rocker_dummy(body_only=True)
+    gaps = sorted((body.distance_to(o), o.label.replace("PCB RevA ", ""))
+                  for o in switch_dummies(stems=False) + pcb + [pl])
+    notes.append("rocker body (" + " x ".join(f"{v:g}" for v in P.ROCKER_BODY) + f", {P.ROCKER_DEPTH:g} deep) "
+                 f"at x {P.ROCKER_X:g}, z {rocker_z():.2f}: " + ", ".join(f"{w} {g:.2f}" for g, w in gaps[:6]))
+    for g, w in gaps:
+        if g < P.ROCKER_CLEAR - 1e-6:
+            fails.append(f"rocker clash: its body comes {g:.2f} from {w} (need {P.ROCKER_CLEAR})")
     return fails, notes
 
 
@@ -867,9 +948,19 @@ def write_prints(folder=OUT):
     return r.stdout.strip()
 
 
+# Checks that fail today and wait for the owner (stage 5): each is printed as
+# OPEN with its reason instead of stopping the build. Take a key out once he
+# has chosen, so the check gates again.
+OPEN = {
+    "rocker clash": "no place on the back wall fits the measured rocker under the keys: the board's top "
+                    "to the switches' undersides is 8.18, the body 8.3. Adam to choose",
+}
+
+
 NOT_GATED = {
     "base.stl": "needs support at the tops of its three back-wall openings (USB-C, barrel jack, "
-                "rocker): flat ceilings held on two sides only. Their shape is the owner's call",
+                "rocker): flat ceilings held on two sides only, which Bambu bridges with support off. "
+                "Their shape is the owner's call",
     "stem.stl": "needs support under its top spigot's two snap arms: each arm's underside is a flat "
                 "ceiling over its slit for most of its length (14 mm of arm on a 10 mm spigot leaves no "
                 "room for a 45 degree underside). Its mesh is also open (91 edges) where the neck meets the "
@@ -951,6 +1042,9 @@ def main():
     fails, notes = checks(fast=a.fast or bool(a.only))
     for n in notes:
         print("  ", n)
+    for f in [f for f in fails if f.split(":")[0] in OPEN]:
+        print(f"OPEN ({OPEN[f.split(':')[0]]}): {f}")
+    fails = [f for f in fails if f.split(":")[0] not in OPEN]
     for f in fails:
         print("CHECK FAILED:", f)
     print("still a guess:", ", ".join(guesses()))

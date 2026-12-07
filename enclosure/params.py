@@ -277,9 +277,27 @@ HEAD_BOX = (107.6, 73.8, 88.8)    # [3MF] Urban Circles head bbox: W x D x H. As
 HEAD_R = 14.0                     # [3MF, read off the front view] its corner radius
 PRN_PANEL_T = 2.0                 # [guess] the panel the printer latches into: Adam to
                                   # caliper the latch's free gap
-ROCKER_CUT = (15.0, 10.0)         # [guess] a KCD11-size mini rocker's cutout, wide x tall
-ROCKER_DEPTH = 12.0               # [guess] its body behind the wall
-ROCKER_X = 22.0                   # [decision] on the back wall, beside the barrel jack
+# The power rocker (on J2, in series with the barrel jack's DC), Adam's calipers
+# 7 Dec 2026 (~/.claude/parts-stock.md). Stage 5: it sits on a flat pad on the
+# back wall, its opening cut square to the pad, and the wall thinned from inside
+# round the opening to the panel its clips grip. Wide x tall as mounted.
+ROCKER_BODY = (13.0, 8.3)         # [measured] the body that goes through the panel
+ROCKER_BEZEL = (15.0, 10.5)       # [measured] the bezel that sits on the pad outside
+ROCKER_DEPTH = 18.0               # [measured, "about"] behind the panel's back face, pins included
+ROCKER_PANEL = 2.0                # [decision, 1-3: the clips take a 1 to 3 mm panel,
+                                  # measured] the wall round the opening, thinned to this
+ROCKER_FIT = (0.1, 0.3)           # [decision] the opening over the body, wide and tall:
+                                  # wide the sofa's MX_HOLE_FIT (printed and fitted, a
+                                  # snap part through vertical walls); tall the same plus
+                                  # 0.2 for the sag of the opening's bridged top
+ROCKER_PAD_MARGIN = 1.5           # [decision, 1-2] the flat pad past the bezel, each side
+ROCKER_CLIP_ROOM = 1.5            # [guess, 1-2.5] the thinned panel past the body, each
+                                  # side, for the clips that stand out beyond it
+ROCKER_BEZEL_T = 3.0              # [guess, 2-4] the bezel and paddle, proud of the pad
+ROCKER_X = 22.0                   # [decision] on the back wall, beside the USB-C
+ROCKER_CLEAR = 0.5                # [decision, 0.3-1.0] least gap from the rocker's body to
+                                  # the board, its parts, the keys' switches and stabilisers
+                                  # and the plate; also its height over the board
 USB_CUT = (14.0, 9.0, 3.0)        # [Fusion] "DC USB holes": USB-C opening w, h, r
 BARREL_CUT = (11.0, 11.0)         # [guess] the barrel jack's opening
 HEAD_WALL = BASE_WALL             # same LED rule in the head
