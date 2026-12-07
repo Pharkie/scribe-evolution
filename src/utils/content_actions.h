@@ -57,19 +57,6 @@ ContentActionResult executeContentAction(ContentActionType actionType,
                                          const String &sender = "");
 
 /**
- * @brief Execute a content action with custom timeout
- * @param actionType The type of content to generate
- * @param customData Optional custom data (e.g., for user messages)
- * @param sender Optional sender name (for MQTT formatting)
- * @param timeoutMs Custom timeout in milliseconds for HTTP operations
- * @return ContentActionResult with success status and formatted content
- */
-ContentActionResult executeContentActionWithTimeout(ContentActionType actionType,
-                                                    const String &customData = "",
-                                                    const String &sender = "",
-                                                    int timeoutMs = 5000);
-
-/**
  * @brief Queue content for local printing: "header\n\nbody" on the print queue,
  * memo placeholders expanded
  * @param result The content action result to queue

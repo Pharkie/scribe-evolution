@@ -113,10 +113,10 @@ String generateCharacterTestContent()
     return content;
 }
 
-String generateJokeContent(int timeoutMs)
+String generateJokeContent()
 {
     // Try to fetch from API
-    String response = fetchFromAPI(jokeAPI, apiUserAgent, timeoutMs);
+    String response = fetchFromAPI(jokeAPI, apiUserAgent, ApiProfile::ORDINARY);
 
     if (response.length() > 0)
     {
@@ -135,14 +135,14 @@ String generateJokeContent(int timeoutMs)
         }
     }
 
-    LOG_ERROR("JOKE", "Failed to fetch joke from API (timeout: %dms)", timeoutMs);
+    LOG_ERROR("JOKE", "Failed to fetch joke from API");
     return ""; // Return empty string to indicate failure
 }
 
-String generateQuoteContent(int timeoutMs)
+String generateQuoteContent()
 {
     // Try to fetch from API
-    String response = fetchFromAPI(quoteAPI, apiUserAgent, timeoutMs);
+    String response = fetchFromAPI(quoteAPI, apiUserAgent, ApiProfile::ORDINARY);
 
     if (response.length() > 0)
     {
@@ -171,14 +171,14 @@ String generateQuoteContent(int timeoutMs)
         }
     }
 
-    LOG_ERROR("QUOTE", "Failed to fetch quote from API (timeout: %dms)", timeoutMs);
+    LOG_ERROR("QUOTE", "Failed to fetch quote from API");
     return ""; // Return empty string to indicate failure
 }
 
-String generateQuizContent(int timeoutMs)
+String generateQuizContent()
 {
     // Try to fetch from API
-    String response = fetchFromAPI(triviaAPI, apiUserAgent, timeoutMs);
+    String response = fetchFromAPI(triviaAPI, apiUserAgent, ApiProfile::ORDINARY);
 
     if (response.length() > 0)
     {
@@ -234,7 +234,7 @@ String generateQuizContent(int timeoutMs)
         }
     }
 
-    LOG_ERROR("QUIZ", "Failed to fetch quiz from API (timeout: %dms)", timeoutMs);
+    LOG_ERROR("QUIZ", "Failed to fetch quiz from API");
     return ""; // Return empty string to indicate failure
 }
 
@@ -275,7 +275,6 @@ String generateUnbiddenInkContent(const String &customPrompt)
     AIProviderConfig providerConfig;
     providerConfig.temperature = config.aiTemperature;
     providerConfig.maxTokens = config.aiMaxTokens;
-    providerConfig.timeoutMs = 10000; // 10 second timeout for Unbidden Ink
 
     // Set API key and endpoint based on provider type
     switch (providerType)
@@ -347,13 +346,15 @@ static void decodeXmlEntities(String &text)
     text.replace("&amp;", "&"); // last, so "&amp;lt;" is not decoded twice
 }
 
-String generateNewsContent(int timeoutMs)
+String generateNewsContent()
 {
     // BBC RSS feed URL from config
     const String url = newsAPI;
 
     // Fetch the RSS XML content
-    String response = fetchFromAPI(url, apiUserAgent, timeoutMs);
+    // Only the first newsMaxItems items are read; the rest of the feed is not
+    String response = APIClient::instance().fetchFromAPIUntil(url, apiUserAgent, ApiProfile::ORDINARY, "</item>",
+                                                              newsMaxItems);
 
     if (response.length() == 0)
     {
@@ -364,11 +365,10 @@ String generateNewsContent(int timeoutMs)
     // Parse the RSS XML response
     String newsContent = "";
     int itemCount = 0;
-    const int maxItems = 5; // Limit to 5 news items to avoid overwhelming the display
 
     // Simple XML parsing - find <item> blocks
     int itemStart = 0;
-    while (itemCount < maxItems)
+    while (itemCount < newsMaxItems)
     {
         // Find next <item> tag
         itemStart = response.indexOf("<item>", itemStart);

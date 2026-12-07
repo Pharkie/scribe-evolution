@@ -52,6 +52,12 @@ enum class Delivery : uint8_t
 bool workerBegin();
 
 /**
+ * @brief The worker task, or nullptr before workerBegin(). APIClient refuses
+ * any call made from another task.
+ */
+TaskHandle_t workerTaskHandle();
+
+/**
  * @brief Queue content to be generated and printed. Never blocks.
  * @return false (logged) when the work queue is full or was never created
  */

@@ -37,6 +37,7 @@ static const int mqttMaxServerLength = 128;                                    /
 static const size_t mqttMinFreeBlockForTls = 32 * 1024;                        // Largest free heap block needed before starting a TLS client
 static const int mqttMaxInboundPrintsPerMinute = 10;                           // Inbound prints accepted per minute, the rest are dropped
 static const uint32_t mqttLoopLockTimeoutMs = 50;                              // loop() skips an MQTT pass rather than wait longer for the lock
+static const uint32_t mqttCallerLockTimeoutMs = 100;                           // start/stop (setup, settings save) give up on the lock after this
 static const int mqttPrinterNameMaxLength = 32;                                // Longest printer name used in a print topic
 
 // Unbidden Ink prompt presets (autoprompts) - optimized for thermal printer output
@@ -169,6 +170,20 @@ static const int webJobSlots = 4;                     // Web jobs a page can pol
 static const unsigned long webJobResultTtlMs = ScribeTime::Seconds(60);    // A finished web job is forgotten this long after it ends
 static const unsigned long workerJobHardLimitMs = ScribeTime::Seconds(150); // A job running longer is a hang: restart, culprit "worker:<kind>"
 static const unsigned long workerCheckIntervalMs = ScribeTime::Seconds(5);  // How often the supervision timer looks at the running job
+
+// APIClient bounds (src/utils/api_client.*). One attempt takes at most DNS +
+// connect + handshake + read: 35 s ordinary, 45 s AI. No attempt starts that
+// could end past apiRequestDeadlineMs, so a job ends well inside the
+// worker's hard limit: worst AI job 45 + 1 (backoff) + 45 = 91 s.
+static const int32_t apiConnectTimeoutMs = 5000;            // TCP connect
+static const unsigned long apiHandshakeTimeoutSeconds = 10; // TLS handshake (the core's own default is 120 s)
+static const uint16_t apiReadTimeoutMs = 5000;              // Wait for the reply: joke, quote, quiz, news
+static const uint16_t aiReadTimeoutMs = 15000;              // Wait for the reply: AI providers and the key test
+static const int aiMaxAttempts = 2;                         // AI calls are billed and slow; others get maxRetries
+static const uint32_t apiDnsWorstMs = 15000;                // Not ours to set: WiFi.hostByName() waits up to 15 s
+static const uint32_t apiRequestDeadlineMs = ScribeTime::Seconds(100);
+static_assert(apiRequestDeadlineMs < workerJobHardLimitMs, "an API call must end before the worker's hard limit");
+static const int newsMaxItems = 5;                          // News reads the feed up to its 5th item, then stops
 
 // System Performance Settings
 static const unsigned long memCheckIntervalMs = ScribeTime::Minutes(5);    // Gap between HEAP lines on serial

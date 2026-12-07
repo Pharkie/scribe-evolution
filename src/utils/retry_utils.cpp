@@ -5,15 +5,37 @@
 #include <esp_task_wdt.h>
 #include <Arduino.h>
 
-bool retryWithBackoff(std::function<bool()> operation, int maxRetriesParam, int baseDelayMsParam)
+bool retryWithBackoff(std::function<bool()> operation, int maxAttemptsParam, int baseDelayMsParam,
+                      uint32_t deadlineMs, uint32_t attemptBoundMs)
 {
     // Use system constants if not specified (-1 sentinel value)
-    int effectiveMaxRetries = (maxRetriesParam == -1) ? ::maxRetries : maxRetriesParam;
+    int effectiveMaxAttempts = (maxAttemptsParam == -1) ? ::maxRetries : maxAttemptsParam;
     int effectiveBaseDelayMs = (baseDelayMsParam == -1) ? ::baseDelayMs : baseDelayMsParam;
 
+    // loop and async_tcp are on the watchdog; the worker is not
+    bool onWatchdog = esp_task_wdt_status(nullptr) == ESP_OK;
+
+    unsigned long start = millis();
     int delayMs = effectiveBaseDelayMs;
-    for (int attempt = 0; attempt < effectiveMaxRetries; attempt++)
+    for (int attempt = 0; attempt < effectiveMaxAttempts; attempt++)
     {
+        if (attempt > 0)
+        {
+            uint32_t elapsed = millis() - start;
+            if (deadlineMs > 0 && elapsed + (uint32_t)delayMs + attemptBoundMs > deadlineMs)
+            {
+                LOG_WARNING("RETRY", "Stopped after %d attempts in %u ms: another could end past the %u ms deadline",
+                            attempt, (unsigned)elapsed, (unsigned)deadlineMs);
+                return false;
+            }
+            if (onWatchdog)
+            {
+                esp_task_wdt_reset();
+            }
+            delay(delayMs);
+            delayMs *= 2; // Exponential backoff
+        }
+
         if (operation())
         {
             if (attempt > 0)
@@ -22,15 +44,8 @@ bool retryWithBackoff(std::function<bool()> operation, int maxRetriesParam, int 
             }
             return true;
         }
-
-        if (attempt < effectiveMaxRetries - 1) // Don't delay after the last attempt
-        {
-            esp_task_wdt_reset(); // Keep watchdog happy during delays
-            delay(delayMs);
-            delayMs *= 2; // Exponential backoff
-        }
     }
 
-    LOG_WARNING("RETRY", "Operation failed after %d retries", effectiveMaxRetries);
+    LOG_WARNING("RETRY", "Operation failed after %d attempts in %lu ms", effectiveMaxAttempts, millis() - start);
     return false;
 }

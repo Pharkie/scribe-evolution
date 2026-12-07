@@ -10,93 +10,80 @@
 class WiFiClientSecure;
 class HTTPClient;
 
+// How long one call may take. ORDINARY (joke, quote, quiz, news): a
+// apiReadTimeoutMs read timeout and maxRetries attempts. AI (the providers and
+// the key test): aiReadTimeoutMs and aiMaxAttempts. Every attempt is also
+// bounded by apiConnectTimeoutMs and apiHandshakeTimeoutSeconds, and no
+// attempt starts that could end past apiRequestDeadlineMs.
+enum class ApiProfile : uint8_t
+{
+    ORDINARY,
+    AI
+};
+
 /**
- * @brief Thread-safe HTTP client singleton for external API communication
+ * @brief The one HTTPS client for external APIs (CA-bundle verified)
  *
- * Provides mutex-protected HTTPS requests to prevent concurrent access
- * from multiple tasks (AsyncWebServer, button tasks, Unbidden Ink).
+ * Runs only on the worker task (src/core/worker.h): every public call made
+ * from any other task is refused with a LOG_ERROR naming that task, and
+ * returns "". A TLS handshake or an AI reply can take longer than the 8 s
+ * watchdog that loop and async_tcp are on. The mutex stays as a second guard.
  *
- * Thread-safe on the dual-core ESP32-S3:
- * - Public methods acquire mutex before HTTP operations
- * - Single WiFiClientSecure/HTTPClient instance prevents resource conflicts
- * - Prevents concurrent SSL/TCP operations
- *
- * Pattern follows LedEffects singleton for consistency.
+ * Every call returns the response body, or "" on failure (logged).
  */
 class APIClient
 {
 public:
-    /**
-     * @brief Get singleton instance
-     * @return Reference to the singleton APIClient instance
-     */
     static APIClient& instance();
 
-    /**
-     * @brief Initialize HTTP client (must be called in setup)
-     */
+    /** Create the mutex and the clients. Call once in setup(). */
     void begin();
 
-    /**
-     * @brief Make HTTPS API calls with JSON response
-     * @param url The API endpoint URL
-     * @param userAgent User agent string for the request
-     * @param timeoutMs Request timeout in milliseconds (default: 5000)
-     * @return String containing the API response, or empty string on failure
-     */
-    String fetchFromAPI(const String &url, const String &userAgent, int timeoutMs = 5000);
+    /** GET url */
+    String fetchFromAPI(const String &url, const String &userAgent, ApiProfile profile);
 
     /**
-     * @brief Make HTTPS API calls with Bearer token authorization
-     * @param url The API endpoint URL
-     * @param bearerToken The Bearer token (including "Bearer " prefix)
-     * @param userAgent User agent string for the request
-     * @param timeoutMs Request timeout in milliseconds (default: 5000)
-     * @return String containing the API response, or empty string on failure
+     * @brief GET url, keeping the body only up to the end of the maxMarkers-th
+     * endMarker; the rest is never read (the news feed: its first items only)
      */
-    String fetchFromAPIWithBearer(const String &url, const String &bearerToken, const String &userAgent, int timeoutMs = 5000);
+    String fetchFromAPIUntil(const String &url, const String &userAgent, ApiProfile profile,
+                             const char *endMarker, int maxMarkers);
 
-    /**
-     * @brief Make HTTPS POST API calls with Bearer token authorization and JSON payload
-     * @param url The API endpoint URL
-     * @param bearerToken The Bearer token (including "Bearer " prefix)
-     * @param jsonPayload The JSON payload to send in the POST body
-     * @param userAgent User agent string for the request
-     * @param timeoutMs Request timeout in milliseconds (default: 5000)
-     * @return String containing the API response, or empty string on failure
-     */
-    String postToAPIWithBearer(const String &url, const String &bearerToken, const String &jsonPayload, const String &userAgent, int timeoutMs = 5000);
+    /** GET url with "Authorization: <bearerToken>" (the "Bearer " prefix included) */
+    String fetchFromAPIWithBearer(const String &url, const String &bearerToken, const String &userAgent, ApiProfile profile);
 
-    /**
-     * @brief Make HTTPS POST API calls with custom headers and JSON payload
-     * @param url The API endpoint URL
-     * @param jsonPayload The JSON payload to send in the POST body
-     * @param userAgent User agent string for the request
-     * @param headers Array of header key-value pairs (terminated by nullptr key)
-     * @param headerCount Number of header pairs in the array
-     * @param timeoutMs Request timeout in milliseconds (default: 5000)
-     * @return String containing the API response, or empty string on failure
-     */
-    String postToAPIWithCustomHeaders(const String &url, const String &jsonPayload, const String &userAgent, const char *headers[][2], int headerCount, int timeoutMs = 5000);
+    /** POST a JSON payload with "Authorization: <bearerToken>" */
+    String postToAPIWithBearer(const String &url, const String &bearerToken, const String &jsonPayload, const String &userAgent, ApiProfile profile);
 
-    /**
-     * @brief Make an HTTPS GET call with custom headers (for key-in-header APIs)
-     * @return String containing the API response, or empty string on failure
-     */
-    String fetchFromAPIWithCustomHeaders(const String &url, const String &userAgent, const char *headers[][2], int headerCount, int timeoutMs = 5000);
+    /** POST a JSON payload with extra headers (name, value pairs) */
+    String postToAPIWithCustomHeaders(const String &url, const String &jsonPayload, const String &userAgent, const char *headers[][2], int headerCount, ApiProfile profile);
+
+    /** GET url with extra headers (name, value pairs), for key-in-header APIs */
+    String fetchFromAPIWithCustomHeaders(const String &url, const String &userAgent, const char *headers[][2], int headerCount, ApiProfile profile);
 
 private:
-    APIClient();
+    APIClient() = default;
     ~APIClient() = default;
     APIClient(const APIClient&) = delete;
     APIClient& operator=(const APIClient&) = delete;
 
-    // Internal helper methods (assume mutex already held)
-    bool performSingleAPIRequest(const String &url, const String &userAgent, int timeoutMs, String &result);
-    bool performSingleBearerAPIRequest(const String &url, const String &bearerToken, const String &userAgent, int timeoutMs, String &result);
-    bool performSinglePostAPIRequest(const String &url, const String &bearerToken, const String &jsonPayload, const String &userAgent, int timeoutMs, String &result);
-    bool performSingleCustomHeadersGetRequest(const String &url, const String &userAgent, const char *headers[][2], int headerCount, int timeoutMs, String &result);
-    bool performSingleCustomHeadersPostRequest(const String &url, const String &jsonPayload, const String &userAgent, const char *headers[][2], int headerCount, int timeoutMs, String &result);
+    // One request: what every public call sends
+    struct Request
+    {
+        const String &url;
+        const String &userAgent;
+        const String *jsonPayload; // nullptr: GET; else POST with this body
+        const char *(*headers)[2];
+        int headerCount;
+        ApiProfile profile;
+        const char *endMarker; // nullptr: read the whole body
+        int maxMarkers;
+    };
+
+    // Checks (worker, begun, WiFi), lock, attempts within the deadline
+    String request(const char *call, const Request &req);
+    // One attempt (mutex held)
+    bool performSingleRequest(const Request &req, String &result);
 
     SemaphoreHandle_t mutex = nullptr;
     WiFiClientSecure* wifiClient = nullptr;
@@ -104,17 +91,16 @@ private:
     bool initialized = false;
 };
 
-// Backward-compatible wrapper functions (delegate to singleton)
-inline String fetchFromAPI(const String &url, const String &userAgent, int timeoutMs = 5000) {
-    return APIClient::instance().fetchFromAPI(url, userAgent, timeoutMs);
+inline String fetchFromAPI(const String &url, const String &userAgent, ApiProfile profile) {
+    return APIClient::instance().fetchFromAPI(url, userAgent, profile);
 }
 
-inline String fetchFromAPIWithBearer(const String &url, const String &bearerToken, const String &userAgent, int timeoutMs = 5000) {
-    return APIClient::instance().fetchFromAPIWithBearer(url, bearerToken, userAgent, timeoutMs);
+inline String fetchFromAPIWithBearer(const String &url, const String &bearerToken, const String &userAgent, ApiProfile profile) {
+    return APIClient::instance().fetchFromAPIWithBearer(url, bearerToken, userAgent, profile);
 }
 
-inline String postToAPIWithBearer(const String &url, const String &bearerToken, const String &jsonPayload, const String &userAgent, int timeoutMs = 5000) {
-    return APIClient::instance().postToAPIWithBearer(url, bearerToken, jsonPayload, userAgent, timeoutMs);
+inline String postToAPIWithBearer(const String &url, const String &bearerToken, const String &jsonPayload, const String &userAgent, ApiProfile profile) {
+    return APIClient::instance().postToAPIWithBearer(url, bearerToken, jsonPayload, userAgent, profile);
 }
 
 /**

@@ -26,7 +26,6 @@ struct AIProviderConfig
     String endpoint;      // API endpoint URL (provider-specific)
     float temperature;    // Sampling temperature (0.0 - 2.0)
     int maxTokens;        // Maximum tokens to generate
-    int timeoutMs;        // Request timeout in milliseconds
 };
 
 /**
@@ -48,14 +47,6 @@ public:
      * @return String containing generated content, or empty string on failure
      */
     virtual String generateContent(const String &prompt, const AIProviderConfig &config) = 0;
-
-    /**
-     * @brief Test connection to the AI provider API
-     * @param apiKey API key to test
-     * @param endpoint Optional custom endpoint to test
-     * @return true if connection successful, false otherwise
-     */
-    virtual bool testConnection(const String &apiKey, const String &endpoint = "") = 0;
 
     /**
      * @brief Get the provider name

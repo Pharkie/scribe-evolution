@@ -24,7 +24,6 @@ static volatile bool buttonActionRunning = false;
 static SemaphoreHandle_t buttonActionMutex = nullptr;
 
 // Action timeout configuration
-static const int BUTTON_ACTION_TIMEOUT_MS = 3000; // 3s timeout for content generation
 
 // Forward declarations
 static bool buildButtonContent(const String &actionType, const String &sender, ContentActionResult &out);
@@ -512,7 +511,7 @@ static bool buildButtonContent(const String &actionType, const String &sender, C
         return false;
     }
 
-    out = executeContentActionWithTimeout(contentAction, "", sender, BUTTON_ACTION_TIMEOUT_MS);
+    out = executeContentAction(contentAction, "", sender);
     if (!out.success)
     {
         LOG_ERROR("BUTTONS", "%s: no content generated: %s", actionType.c_str(), out.errorMessage.c_str());

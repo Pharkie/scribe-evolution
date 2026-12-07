@@ -117,7 +117,7 @@ static JobResult runJob(const WorkJob &job)
     if (job.kind == WorkKind::AI_TEST)
     {
         String bearer = String("Bearer ") + job.customData;
-        String response = fetchFromAPIWithBearer(chatgptApiTestEndpoint, bearer, apiUserAgent, 6000);
+        String response = fetchFromAPIWithBearer(chatgptApiTestEndpoint, bearer, apiUserAgent, ApiProfile::AI);
         if (response.length() == 0)
         {
             return {false, String(), String(), "Invalid API key or network error"};
@@ -291,6 +291,11 @@ bool workerBegin()
         return false;
     }
     return true;
+}
+
+TaskHandle_t workerTaskHandle()
+{
+    return workerTask;
 }
 
 static bool enqueueWork(WorkJob *job)

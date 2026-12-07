@@ -30,9 +30,10 @@ static std::atomic<uint32_t> g_unscopedReads{0};
 // table keyed by task handle, not thread_local: ESP-IDF copies the whole
 // thread-local segment onto every task's stack, the 1 KB IPC tasks' included
 // (see the thread_local rule in the root CLAUDE.md). An entry is free while
-// depth is 0. Tasks that open a ConfigScope today: the async web server task
-// (guardedHandler). Round 2 adds loop, the MQTT print task and the button
-// task; the rest is margin. A full table is a programming error: abort.
+// depth is 0. Tasks that open a ConfigScope: the async web server task
+// (guardedHandler), loopTask (setup, then each loop pass), the worker (each
+// job), the printer task (each job) and the esp-mqtt task (each event); the
+// rest is margin. A full table is a programming error: abort.
 struct ConfigPin
 {
     TaskHandle_t task;

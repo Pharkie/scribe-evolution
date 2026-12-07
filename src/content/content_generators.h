@@ -26,24 +26,21 @@ String generateCharacterTestContent();
 
 /**
  * @brief Generate joke content from external API with fallback
- * @param timeoutMs Custom timeout in milliseconds (default: 5000)
  * @return String containing raw joke (no header)
  */
-String generateJokeContent(int timeoutMs = 5000);
+String generateJokeContent();
 
 /**
  * @brief Generate quote content from external API with fallback
- * @param timeoutMs Custom timeout in milliseconds (default: 5000)
  * @return String containing raw quote with attribution (no header)
  */
-String generateQuoteContent(int timeoutMs = 5000);
+String generateQuoteContent();
 
 /**
  * @brief Generate quiz content from external API with fallback
- * @param timeoutMs Custom timeout in milliseconds (default: 5000)
  * @return String containing raw multiple choice question with answer (no header)
  */
-String generateQuizContent(int timeoutMs = 5000);
+String generateQuizContent();
 
 /**
  * @brief Generate AI content from Unbidden Ink API
@@ -59,10 +56,9 @@ String generatePokeContent();
 
 /**
  * @brief Generate news content from BBC RSS feed
- * @param timeoutMs Custom timeout in milliseconds (default: 10000)
  * @return String containing raw news headlines with dates (no header)
  */
-String generateNewsContent(int timeoutMs = 10000);
+String generateNewsContent();
 
 /**
  * @brief Generate AP (Access Point) connection details for startup printing

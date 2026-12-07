@@ -15,23 +15,15 @@ ContentActionResult executeContentAction(ContentActionType actionType,
                                          const String &customData,
                                          const String &sender)
 {
-    return executeContentActionWithTimeout(actionType, customData, sender, 5000);
-}
-
-ContentActionResult executeContentActionWithTimeout(ContentActionType actionType,
-                                                    const String &customData,
-                                                    const String &sender,
-                                                    int timeoutMs)
-{
 
     String content;
     String actionName = actionTypeToString(actionType);
 
-    // Generate raw content based on action type with timeout
+    // Generate raw content based on action type
     switch (actionType)
     {
     case ContentActionType::JOKE:
-        content = generateJokeContent(timeoutMs);
+        content = generateJokeContent();
         break;
 
     case ContentActionType::RIDDLE:
@@ -39,15 +31,15 @@ ContentActionResult executeContentActionWithTimeout(ContentActionType actionType
         break;
 
     case ContentActionType::QUOTE:
-        content = generateQuoteContent(timeoutMs);
+        content = generateQuoteContent();
         break;
 
     case ContentActionType::QUIZ:
-        content = generateQuizContent(timeoutMs);
+        content = generateQuizContent();
         break;
 
     case ContentActionType::NEWS:
-        content = generateNewsContent(timeoutMs);
+        content = generateNewsContent();
         break;
 
     case ContentActionType::POKE:

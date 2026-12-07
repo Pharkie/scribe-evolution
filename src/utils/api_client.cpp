@@ -8,7 +8,7 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
-#include <esp_task_wdt.h>
+#include <core/worker.h>
 
 // CA bundle embedded by board_build.embed_files (built by src/certs/make_ca_bundle.py)
 extern const uint8_t caBundleStart[] asm("_binary_src_certs_x509_crt_bundle_bin_start");
@@ -19,18 +19,82 @@ static String urlForLog(const String &url) {
     return q < 0 ? url : url.substring(0, q);
 }
 
-// Singleton instance
+// Keeps a response body up to the end of the maxMarkers-th endMarker, then
+// refuses more bytes: HTTPClient::writeToStream() stops at a refused write,
+// so the rest of the body is never read or held
+class CappedBodySink : public Stream
+{
+public:
+    CappedBodySink(String &out, const char *marker, int maxMarkers)
+        : out(out), marker(marker), markerLen(strlen(marker)), maxMarkers(maxMarkers) {}
+
+    size_t write(uint8_t c) override { return write(&c, 1); }
+
+    size_t write(const uint8_t *buffer, size_t size) override
+    {
+        if (capped)
+        {
+            return 0;
+        }
+        out.concat(reinterpret_cast<const char *>(buffer), size);
+        int found;
+        while ((found = out.indexOf(marker, scanFrom)) >= 0)
+        {
+            scanFrom = found + markerLen;
+            if (++markers >= maxMarkers)
+            {
+                out.remove(scanFrom);
+                capped = true;
+                return size;
+            }
+        }
+        // A marker may straddle two writes: look again from just before the end
+        if (out.length() >= markerLen)
+        {
+            scanFrom = max(scanFrom, (int)(out.length() - markerLen + 1));
+        }
+        return size;
+    }
+
+    int available() override { return 0; }
+    int read() override { return -1; }
+    int peek() override { return -1; }
+    void flush() override {}
+
+    bool reachedCap() const { return capped; }
+
+private:
+    String &out;
+    const char *marker;
+    unsigned int markerLen;
+    int maxMarkers;
+    int markers = 0;
+    int scanFrom = 0;
+    bool capped = false;
+};
+
+static uint16_t readTimeoutMs(ApiProfile profile)
+{
+    return profile == ApiProfile::AI ? aiReadTimeoutMs : apiReadTimeoutMs;
+}
+
+static int maxAttempts(ApiProfile profile)
+{
+    return profile == ApiProfile::AI ? aiMaxAttempts : maxRetries;
+}
+
+// The longest one attempt can take: DNS, TCP connect, TLS handshake, then
+// waiting for the reply
+static uint32_t attemptBoundMs(ApiProfile profile)
+{
+    return apiDnsWorstMs + (uint32_t)apiConnectTimeoutMs + apiHandshakeTimeoutSeconds * 1000UL + readTimeoutMs(profile);
+}
+
 APIClient& APIClient::instance() {
     static APIClient instance;
     return instance;
 }
 
-// Constructor
-APIClient::APIClient() {
-    // Mutex and clients created in begin()
-}
-
-// Initialize (must be called in setup)
 void APIClient::begin() {
     if (initialized) {
         return;
@@ -50,431 +114,145 @@ void APIClient::begin() {
     // Verify every server certificate against the embedded CA bundle.
     // This needs the clock to be set (certificates have validity dates).
     wifiClient->setCACertBundle(caBundleStart);
+    // Seconds (the core multiplies by 1000); kept across stop()
+    wifiClient->setHandshakeTimeout(apiHandshakeTimeoutSeconds);
 
     httpClient = new HTTPClient();
     if (httpClient == nullptr) {
         LOG_ERROR("API", "Failed to allocate HTTPClient!");
         return;
     }
+    httpClient->setConnectTimeout(apiConnectTimeoutMs);
 
     initialized = true;
 }
 
-// Public method: fetchFromAPI
-String APIClient::fetchFromAPI(const String &url, const String &userAgent, int timeoutMs) {
+String APIClient::fetchFromAPI(const String &url, const String &userAgent, ApiProfile profile) {
+    return request("GET", {url, userAgent, nullptr, nullptr, 0, profile, nullptr, 0});
+}
+
+String APIClient::fetchFromAPIUntil(const String &url, const String &userAgent, ApiProfile profile,
+                                    const char *endMarker, int maxMarkers) {
+    return request("GET", {url, userAgent, nullptr, nullptr, 0, profile, endMarker, maxMarkers});
+}
+
+String APIClient::fetchFromAPIWithBearer(const String &url, const String &bearerToken, const String &userAgent, ApiProfile profile) {
+    const char *headers[][2] = {{"Authorization", bearerToken.c_str()}};
+    return request("GET", {url, userAgent, nullptr, headers, 1, profile, nullptr, 0});
+}
+
+String APIClient::postToAPIWithBearer(const String &url, const String &bearerToken, const String &jsonPayload, const String &userAgent, ApiProfile profile) {
+    const char *headers[][2] = {{"Authorization", bearerToken.c_str()}};
+    return request("POST", {url, userAgent, &jsonPayload, headers, 1, profile, nullptr, 0});
+}
+
+String APIClient::postToAPIWithCustomHeaders(const String &url, const String &jsonPayload, const String &userAgent, const char *headers[][2], int headerCount, ApiProfile profile) {
+    return request("POST", {url, userAgent, &jsonPayload, headers, headerCount, profile, nullptr, 0});
+}
+
+String APIClient::fetchFromAPIWithCustomHeaders(const String &url, const String &userAgent, const char *headers[][2], int headerCount, ApiProfile profile) {
+    return request("GET", {url, userAgent, nullptr, headers, headerCount, profile, nullptr, 0});
+}
+
+String APIClient::request(const char *method, const Request &req) {
+    // Only the worker: loop and async_tcp are on the 8 s watchdog, and one
+    // attempt can take attemptBoundMs
+    if (xTaskGetCurrentTaskHandle() != workerTaskHandle()) {
+        LOG_ERROR("API", "%s %s refused: called from task '%s', not the worker", method,
+                  urlForLog(req.url).c_str(), pcTaskGetName(nullptr));
+        return String();
+    }
+
     if (!initialized) {
         LOG_ERROR("API", "APIClient not initialized - call begin() first!");
-        return "";
+        return String();
     }
 
     if (WiFi.status() != WL_CONNECTED) {
-        LOG_WARNING("API", "API fetch failed - WiFi not connected");
-        return "";
+        LOG_WARNING("API", "%s %s skipped: WiFi not connected", method, urlForLog(req.url).c_str());
+        return String();
     }
 
-    // Acquire mutex using RAII
+    // Only the worker calls, so this never waits in practice
     ManagerLock lock(mutex, "API");
     if (!lock.isLocked()) {
         LOG_ERROR("API", "Failed to acquire HTTP mutex!");
-        return "";
+        return String();
     }
 
-    String result = "";
+    String result;
     bool success = retryWithBackoff([&]() -> bool {
-        return performSingleAPIRequest(url, userAgent, timeoutMs, result);
-    });
+        result = String();
+        return performSingleRequest(req, result);
+    }, maxAttempts(req.profile), -1, apiRequestDeadlineMs, attemptBoundMs(req.profile));
 
-    // Mutex automatically released by ManagerLock destructor
-    return success ? result : "";
+    if (!success) {
+        return String();
+    }
+    return result; // Moved, not copied: the body can be tens of KB
 }
 
-// Public method: fetchFromAPIWithBearer
-String APIClient::fetchFromAPIWithBearer(const String &url, const String &bearerToken, const String &userAgent, int timeoutMs) {
-    if (!initialized) {
-        LOG_ERROR("API", "APIClient not initialized - call begin() first!");
-        return "";
-    }
-
-    if (WiFi.status() != WL_CONNECTED) {
-        LOG_WARNING("API", "API fetch failed - WiFi not connected");
-        return "";
-    }
-
-    // Acquire mutex using RAII
-    ManagerLock lock(mutex, "API");
-    if (!lock.isLocked()) {
-        LOG_ERROR("API", "Failed to acquire HTTP mutex!");
-        return "";
-    }
-
-    String result = "";
-    bool success = retryWithBackoff([&]() -> bool {
-        return performSingleBearerAPIRequest(url, bearerToken, userAgent, timeoutMs, result);
-    });
-
-    // Mutex automatically released by ManagerLock destructor
-    return success ? result : "";
-}
-
-// Public method: postToAPIWithBearer
-String APIClient::postToAPIWithBearer(const String &url, const String &bearerToken, const String &jsonPayload, const String &userAgent, int timeoutMs) {
-    if (!initialized) {
-        LOG_ERROR("API", "APIClient not initialized - call begin() first!");
-        return "";
-    }
-
-    if (WiFi.status() != WL_CONNECTED) {
-        LOG_WARNING("API", "API POST failed - WiFi not connected");
-        return "";
-    }
-
-    // Acquire mutex using RAII
-    ManagerLock lock(mutex, "API");
-    if (!lock.isLocked()) {
-        LOG_ERROR("API", "Failed to acquire HTTP mutex!");
-        return "";
-    }
-
-    String result = "";
-    bool success = retryWithBackoff([&]() -> bool {
-        return performSinglePostAPIRequest(url, bearerToken, jsonPayload, userAgent, timeoutMs, result);
-    });
-
-    // Mutex automatically released by ManagerLock destructor
-    return success ? result : "";
-}
-
-// Public method: postToAPIWithCustomHeaders
-String APIClient::postToAPIWithCustomHeaders(const String &url, const String &jsonPayload, const String &userAgent, const char *headers[][2], int headerCount, int timeoutMs) {
-    if (!initialized) {
-        LOG_ERROR("API", "APIClient not initialized - call begin() first!");
-        return "";
-    }
-
-    if (WiFi.status() != WL_CONNECTED) {
-        LOG_WARNING("API", "API POST failed - WiFi not connected");
-        return "";
-    }
-
-    // Acquire mutex using RAII
-    ManagerLock lock(mutex, "API");
-    if (!lock.isLocked()) {
-        LOG_ERROR("API", "Failed to acquire HTTP mutex!");
-        return "";
-    }
-
-    String result = "";
-    bool success = retryWithBackoff([&]() -> bool {
-        return performSingleCustomHeadersPostRequest(url, jsonPayload, userAgent, headers, headerCount, timeoutMs, result);
-    });
-
-    // Mutex automatically released by ManagerLock destructor
-    return success ? result : "";
-}
-
-// Public method: fetchFromAPIWithCustomHeaders
-String APIClient::fetchFromAPIWithCustomHeaders(const String &url, const String &userAgent, const char *headers[][2], int headerCount, int timeoutMs) {
-    if (!initialized) {
-        LOG_ERROR("API", "APIClient not initialized - call begin() first!");
-        return "";
-    }
-
-    if (WiFi.status() != WL_CONNECTED) {
-        LOG_WARNING("API", "API fetch failed - WiFi not connected");
-        return "";
-    }
-
-    ManagerLock lock(mutex, "API");
-    if (!lock.isLocked()) {
-        LOG_ERROR("API", "Failed to acquire HTTP mutex!");
-        return "";
-    }
-
-    String result = "";
-    bool success = retryWithBackoff([&]() -> bool {
-        return performSingleCustomHeadersGetRequest(url, userAgent, headers, headerCount, timeoutMs, result);
-    });
-
-    return success ? result : "";
-}
-
-// Internal helper: performSingleCustomHeadersGetRequest (mutex already held)
-bool APIClient::performSingleCustomHeadersGetRequest(const String &url, const String &userAgent, const char *headers[][2], int headerCount, int timeoutMs, String &result) {
-    esp_task_wdt_reset();
-
+// One attempt (mutex held)
+bool APIClient::performSingleRequest(const Request &req, String &result) {
+    // mbedTLS needs 16-32 KB contiguous for the handshake, plus buffers
     const size_t sslHandshakeMemory = 32768;
     const size_t safetyMargin = 8192;
-
-    if (!checkContiguousHeap(sslHandshakeMemory, safetyMargin, "API", "SSL connection (GET with custom headers)")) {
-        return false;
-    }
-
-    if (!httpClient->begin(*wifiClient, url)) {
-        LOG_ERROR("API", "Failed to begin HTTPS connection for GET with custom headers");
-        return false;
-    }
-
-    httpClient->addHeader("Accept", "application/json");
-    httpClient->addHeader("User-Agent", userAgent);
-    for (int i = 0; i < headerCount; i++) {
-        if (headers[i][0] != nullptr && headers[i][1] != nullptr) {
-            httpClient->addHeader(headers[i][0], headers[i][1]);
-        }
-    }
-    httpClient->setTimeout(timeoutMs);
-
-    esp_task_wdt_reset();
-    int httpResponseCode = httpClient->GET();
-    esp_task_wdt_reset();
-
-    bool ok = (httpResponseCode == 200);
-    if (ok) {
-        result = httpClient->getString();
-    } else if (httpResponseCode == 401 || httpResponseCode == 403) {
-        LOG_ERROR("API", "Custom headers GET refused (%d). Check API key.", httpResponseCode);
-    } else {
-        LOG_WARNING("API", "Custom headers GET failed with code: %d", httpResponseCode);
-    }
-
-    httpClient->end();
-    wifiClient->stop();
-    esp_task_wdt_reset();
-    return ok;
-}
-
-// Internal helper: performSingleAPIRequest (mutex already held)
-bool APIClient::performSingleAPIRequest(const String &url, const String &userAgent, int timeoutMs, String &result) {
-    esp_task_wdt_reset();
-
-    // Check heap availability BEFORE SSL connection
-    // mbedTLS handshake requires 16-32KB contiguous memory
-    const size_t sslHandshakeMemory = 32768; // 32KB for mbedTLS
-    const size_t safetyMargin = 8192;        // 8KB for request/response buffers
-
     if (!checkContiguousHeap(sslHandshakeMemory, safetyMargin, "API", "SSL connection")) {
         return false;
     }
 
-    // Use singleton's WiFiClientSecure and HTTPClient
-    if (!httpClient->begin(*wifiClient, url)) {
-        LOG_ERROR("API", "Failed to begin HTTPS connection");
+    const char *method = req.jsonPayload != nullptr ? "POST" : "GET";
+    if (!httpClient->begin(*wifiClient, req.url)) {
+        LOG_ERROR("API", "%s %s: could not begin the HTTPS connection", method, urlForLog(req.url).c_str());
         return false;
     }
-
-    esp_task_wdt_reset();
 
     httpClient->addHeader("Accept", "application/json");
-    httpClient->addHeader("User-Agent", userAgent);
-    httpClient->setTimeout(timeoutMs);
-
-    esp_task_wdt_reset();
-
-    int httpResponseCode = httpClient->GET();
-
-    esp_task_wdt_reset();
-
-    if (httpResponseCode == 200) {
-        result = httpClient->getString();
-        httpClient->end();
-        wifiClient->stop();  // Close SSL socket and free mbedtls memory
-        esp_task_wdt_reset();
-        return true;
-    } else if (httpResponseCode == 301 || httpResponseCode == 302) {
-        String location = httpClient->getLocation();
-        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(url).c_str(),
-                    urlForLog(location).c_str());
-    } else {
-        LOG_WARNING("API", "API request failed with code: %d", httpResponseCode);
+    if (req.jsonPayload != nullptr) {
+        httpClient->addHeader("Content-Type", "application/json");
     }
-
-    httpClient->end();
-    wifiClient->stop();  // Close SSL socket and free mbedtls memory
-    esp_task_wdt_reset();
-
-    return false;
-}
-
-// Internal helper: performSingleBearerAPIRequest (mutex already held)
-bool APIClient::performSingleBearerAPIRequest(const String &url, const String &bearerToken, const String &userAgent, int timeoutMs, String &result) {
-    esp_task_wdt_reset();
-
-    // Check heap availability BEFORE SSL connection
-    const size_t sslHandshakeMemory = 32768; // 32KB for mbedTLS
-    const size_t safetyMargin = 8192;        // 8KB for buffers
-
-    if (!checkContiguousHeap(sslHandshakeMemory, safetyMargin, "API", "SSL connection (Bearer)")) {
-        return false;
-    }
-
-    if (!httpClient->begin(*wifiClient, url)) {
-        LOG_ERROR("API", "Failed to begin HTTPS connection for Bearer request");
-        return false;
-    }
-
-    esp_task_wdt_reset();
-
-    httpClient->addHeader("Accept", "application/json");
-    httpClient->addHeader("Authorization", bearerToken);
-    httpClient->addHeader("User-Agent", userAgent);
-    httpClient->setTimeout(timeoutMs);
-
-    esp_task_wdt_reset();
-
-    int httpResponseCode = httpClient->GET();
-
-    esp_task_wdt_reset();
-
-    if (httpResponseCode == 200) {
-        result = httpClient->getString();
-        httpClient->end();
-        wifiClient->stop();  // Close SSL socket and free mbedtls memory
-        esp_task_wdt_reset();
-        return true;
-    } else if (httpResponseCode == 301 || httpResponseCode == 302) {
-        String location = httpClient->getLocation();
-        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(url).c_str(),
-                    urlForLog(location).c_str());
-    } else if (httpResponseCode == 401) {
-        LOG_ERROR("API", "Bearer API request failed - Unauthorized (401). Check Bearer token.");
-    } else if (httpResponseCode == 403) {
-        LOG_ERROR("API", "Bearer API request failed - Forbidden (403). Check API permissions.");
-    } else if (httpResponseCode == 404) {
-        LOG_ERROR("API", "Bearer API request failed - Not Found (404). Check URL: %s", urlForLog(url).c_str());
-    } else {
-        LOG_WARNING("API", "Bearer API request failed with code: %d", httpResponseCode);
-    }
-
-    httpClient->end();
-    wifiClient->stop();  // Close SSL socket and free mbedtls memory
-    esp_task_wdt_reset();
-
-    return false;
-}
-
-// Internal helper: performSinglePostAPIRequest (mutex already held)
-bool APIClient::performSinglePostAPIRequest(const String &url, const String &bearerToken, const String &jsonPayload, const String &userAgent, int timeoutMs, String &result) {
-    esp_task_wdt_reset();
-
-    // Check heap availability BEFORE SSL connection
-    const size_t sslHandshakeMemory = 32768; // 32KB for mbedTLS
-    const size_t safetyMargin = 8192;        // 8KB for buffers
-
-    if (!checkContiguousHeap(sslHandshakeMemory, safetyMargin, "API", "SSL connection (POST)")) {
-        return false;
-    }
-
-    if (!httpClient->begin(*wifiClient, url)) {
-        LOG_ERROR("API", "Failed to begin HTTPS connection for POST");
-        return false;
-    }
-
-    esp_task_wdt_reset();
-
-    httpClient->addHeader("Accept", "application/json");
-    httpClient->addHeader("Content-Type", "application/json");
-    httpClient->addHeader("Authorization", bearerToken);
-    httpClient->addHeader("User-Agent", userAgent);
-    httpClient->setTimeout(timeoutMs);
-
-    esp_task_wdt_reset();
-
-    int httpResponseCode = httpClient->POST(jsonPayload);
-
-    esp_task_wdt_reset();
-
-    if (httpResponseCode == 200) {
-        result = httpClient->getString();
-        httpClient->end();
-        wifiClient->stop();  // Close SSL socket and free mbedtls memory
-        esp_task_wdt_reset();
-        return true;
-    } else if (httpResponseCode == 301 || httpResponseCode == 302) {
-        String location = httpClient->getLocation();
-        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(url).c_str(),
-                    urlForLog(location).c_str());
-    } else if (httpResponseCode == 401) {
-        LOG_ERROR("API", "Bearer POST API request failed - Unauthorized (401). Check Bearer token.");
-    } else if (httpResponseCode == 403) {
-        LOG_ERROR("API", "Bearer POST API request failed - Forbidden (403). Check API permissions.");
-    } else if (httpResponseCode == 404) {
-        LOG_ERROR("API", "Bearer POST API request failed - Not Found (404). Check URL: %s", urlForLog(url).c_str());
-    } else {
-        LOG_WARNING("API", "Bearer POST API request failed with code: %d", httpResponseCode);
-    }
-
-    httpClient->end();
-    wifiClient->stop();  // Close SSL socket and free mbedtls memory
-    esp_task_wdt_reset();
-
-    return false;
-}
-
-// Internal helper: performSingleCustomHeadersPostRequest (mutex already held)
-bool APIClient::performSingleCustomHeadersPostRequest(const String &url, const String &jsonPayload, const String &userAgent, const char *headers[][2], int headerCount, int timeoutMs, String &result) {
-    esp_task_wdt_reset();
-
-    // Check heap availability BEFORE SSL connection
-    const size_t sslHandshakeMemory = 32768; // 32KB for mbedTLS
-    const size_t safetyMargin = 8192;        // 8KB for buffers
-
-    if (!checkContiguousHeap(sslHandshakeMemory, safetyMargin, "API", "SSL connection (POST with custom headers)")) {
-        return false;
-    }
-
-    if (!httpClient->begin(*wifiClient, url)) {
-        LOG_ERROR("API", "Failed to begin HTTPS connection for POST with custom headers");
-        return false;
-    }
-
-    esp_task_wdt_reset();
-
-    // Add standard headers
-    httpClient->addHeader("Accept", "application/json");
-    httpClient->addHeader("Content-Type", "application/json");
-    httpClient->addHeader("User-Agent", userAgent);
-
-    // Add custom headers
-    for (int i = 0; i < headerCount; i++) {
-        const char *key = headers[i][0];
-        const char *value = headers[i][1];
-        if (key != nullptr && value != nullptr) {
-            httpClient->addHeader(key, value);
+    httpClient->addHeader("User-Agent", req.userAgent);
+    for (int i = 0; i < req.headerCount; i++) {
+        if (req.headers[i][0] != nullptr && req.headers[i][1] != nullptr) {
+            httpClient->addHeader(req.headers[i][0], req.headers[i][1]);
         }
     }
+    httpClient->setConnectTimeout(apiConnectTimeoutMs);
+    httpClient->setTimeout(readTimeoutMs(req.profile));
 
-    httpClient->setTimeout(timeoutMs);
+    unsigned long start = millis();
+    int code = req.jsonPayload != nullptr ? httpClient->POST(*req.jsonPayload) : httpClient->GET();
 
-    esp_task_wdt_reset();
-
-    int httpResponseCode = httpClient->POST(jsonPayload);
-
-    esp_task_wdt_reset();
-
-    if (httpResponseCode == 200) {
-        result = httpClient->getString();
-        httpClient->end();
-        wifiClient->stop();  // Close SSL socket and free mbedtls memory
-        esp_task_wdt_reset();
-        return true;
-    } else if (httpResponseCode == 301 || httpResponseCode == 302) {
+    bool ok = (code == 200);
+    if (ok) {
+        if (req.endMarker != nullptr) {
+            CappedBodySink sink(result, req.endMarker, req.maxMarkers);
+            int written = httpClient->writeToStream(&sink);
+            // A refused write is how the sink stops the read: not an error
+            if (!sink.reachedCap() && written < 0) {
+                LOG_WARNING("API", "%s %s: body read failed: %s", method, urlForLog(req.url).c_str(),
+                            HTTPClient::errorToString(written).c_str());
+                ok = false;
+            }
+        } else {
+            result = httpClient->getString();
+        }
+    } else if (code == 301 || code == 302) {
         String location = httpClient->getLocation();
-        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(url).c_str(),
+        LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(req.url).c_str(),
                     urlForLog(location).c_str());
-    } else if (httpResponseCode == 401) {
-        LOG_ERROR("API", "Custom headers POST API request failed - Unauthorized (401). Check API key.");
-    } else if (httpResponseCode == 403) {
-        LOG_ERROR("API", "Custom headers POST API request failed - Forbidden (403). Check API permissions.");
-    } else if (httpResponseCode == 404) {
-        LOG_ERROR("API", "Custom headers POST API request failed - Not Found (404). Check URL: %s", urlForLog(url).c_str());
+    } else if (code == 401 || code == 403) {
+        LOG_ERROR("API", "%s %s refused (HTTP %d): check the API key", method, urlForLog(req.url).c_str(), code);
+    } else if (code < 0) {
+        LOG_WARNING("API", "%s %s failed after %lu ms: %s", method, urlForLog(req.url).c_str(),
+                    millis() - start, HTTPClient::errorToString(code).c_str());
     } else {
-        LOG_WARNING("API", "Custom headers POST API request failed with code: %d", httpResponseCode);
+        LOG_WARNING("API", "%s %s failed: HTTP %d", method, urlForLog(req.url).c_str(), code);
     }
 
     httpClient->end();
-    wifiClient->stop();  // Close SSL socket and free mbedtls memory
-    esp_task_wdt_reset();
-
-    return false;
+    wifiClient->stop(); // Close the socket and free mbedTLS memory
+    return ok;
 }
 
 // Reverses by UTF-8 code point, so multi-byte letters (e, with acute accent etc.)

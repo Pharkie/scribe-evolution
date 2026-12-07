@@ -3,26 +3,28 @@
 #define RETRY_UTILS_H
 
 #include <functional>
+#include <stdint.h>
 
 /**
- * @brief Execute an operation with exponential backoff retry logic
- * 
- * This function attempts to execute a given operation up to maxRetries times,
- * with exponentially increasing delays between attempts (1s, 2s, 4s, etc.).
- * It handles watchdog resets during delays to prevent system resets.
- * 
- * @param operation Lambda or function that returns true on success, false on failure
- * @param maxRetries Maximum number of retry attempts (defaults to system constant)
- * @param baseDelayMs Base delay in milliseconds before first retry (defaults to system constant)
- * @return true if operation succeeded within retry limit, false otherwise
- * 
- * @example
- * bool success = retryWithBackoff([&]() {
- *     return someNetworkOperation();
- * }, 3, 1000); // 3 retries with 1s base delay
+ * @brief Run an operation until it succeeds, with exponential backoff
+ *
+ * Up to maxAttempts tries, waiting baseDelayMs, then twice that, between
+ * them. With a deadline, a further try starts only if it would end (backoff
+ * plus attemptBoundMs, the longest one try can take) within deadlineMs of the
+ * first try's start, so the whole call stays under the deadline. The waits
+ * feed the watchdog only on a task subscribed to it.
+ *
+ * @param operation returns true on success
+ * @param maxAttempts tries in all (-1: maxRetries)
+ * @param baseDelayMs first wait (-1: baseDelayMs)
+ * @param deadlineMs whole-call limit in ms (0: none)
+ * @param attemptBoundMs longest one try can take (used with deadlineMs)
+ * @return true if a try succeeded
  */
-bool retryWithBackoff(std::function<bool()> operation, 
-                     int maxRetries = -1,    // Use system default
-                     int baseDelayMs = -1);  // Use system default
+bool retryWithBackoff(std::function<bool()> operation,
+                      int maxAttempts = -1,
+                      int baseDelayMs = -1,
+                      uint32_t deadlineMs = 0,
+                      uint32_t attemptBoundMs = 0);
 
 #endif // RETRY_UTILS_H

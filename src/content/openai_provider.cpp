@@ -15,7 +15,6 @@ static const int OPENAI_MODEL_COUNT = sizeof(OPENAI_MODELS) / sizeof(OPENAI_MODE
 
 // Default API endpoints
 static const char *OPENAI_API_ENDPOINT = "https://api.openai.com/v1/chat/completions";
-static const char *OPENAI_TEST_ENDPOINT = "https://api.openai.com/v1/models";
 
 String OpenAIProvider::generateContent(const String &prompt, const AIProviderConfig &config)
 {
@@ -61,7 +60,7 @@ String OpenAIProvider::generateContent(const String &prompt, const AIProviderCon
         bearerToken,
         jsonPayload,
         "ScribeEvolution/1.0",
-        config.timeoutMs
+        ApiProfile::AI
     );
 
     if (response.length() == 0)
@@ -72,56 +71,6 @@ String OpenAIProvider::generateContent(const String &prompt, const AIProviderCon
 
     // Parse response and return content
     return parseResponse(response);
-}
-
-bool OpenAIProvider::testConnection(const String &apiKey, const String &endpoint)
-{
-    if (apiKey.length() == 0)
-    {
-        LOG_ERROR("OPENAI", "Cannot test connection: API key not provided");
-        return false;
-    }
-
-    // Use test endpoint (GET /v1/models) for connection verification
-    String testEndpoint = endpoint.length() > 0 ? endpoint : OPENAI_TEST_ENDPOINT;
-
-    String bearerToken = apiKey;
-    if (!bearerToken.startsWith("Bearer "))
-    {
-        bearerToken = "Bearer " + bearerToken;
-    }
-
-    String response = fetchFromAPIWithBearer(
-        testEndpoint,
-        bearerToken,
-        "ScribeEvolution/1.0",
-        5000 // 5 second timeout
-    );
-
-    if (response.length() == 0)
-    {
-        LOG_ERROR("OPENAI", "Connection test failed: no response");
-        return false;
-    }
-
-    // Parse response to verify it's valid JSON with expected structure
-    JsonDocument doc;
-    DeserializationError error = deserializeJson(doc, response);
-
-    if (error)
-    {
-        LOG_ERROR("OPENAI", "Connection test failed: invalid JSON response");
-        return false;
-    }
-
-    // Check if response contains "data" array (models list)
-    if (!doc["data"].is<JsonArray>())
-    {
-        LOG_ERROR("OPENAI", "Connection test failed: unexpected response format");
-        return false;
-    }
-
-    return true;
 }
 
 const char **OpenAIProvider::getSupportedModels(int &count) const

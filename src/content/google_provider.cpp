@@ -59,7 +59,7 @@ String GoogleProvider::generateContent(const String &prompt, const AIProviderCon
         "ScribeEvolution/1.0",
         headers,
         1,
-        config.timeoutMs
+        ApiProfile::AI
     );
 
     if (response.length() == 0)
@@ -70,58 +70,6 @@ String GoogleProvider::generateContent(const String &prompt, const AIProviderCon
 
     // Parse response and return content
     return parseResponse(response);
-}
-
-bool GoogleProvider::testConnection(const String &apiKey, const String &endpoint)
-{
-    if (apiKey.length() == 0)
-    {
-        LOG_ERROR("GOOGLE", "Cannot test connection: API key not provided");
-        return false;
-    }
-
-    // Test with the free models-list call, not a billed generation
-    String testEndpoint = endpoint.length() > 0 ? endpoint : GOOGLE_API_BASE;
-    if (testEndpoint.endsWith("/"))
-    {
-        testEndpoint = testEndpoint.substring(0, testEndpoint.length() - 1);
-    }
-
-    const char *headers[][2] = {
-        {"x-goog-api-key", apiKey.c_str()}
-    };
-    String response = APIClient::instance().fetchFromAPIWithCustomHeaders(
-        testEndpoint,
-        "ScribeEvolution/1.0",
-        headers,
-        1,
-        5000 // 5 second timeout
-    );
-
-    if (response.length() == 0)
-    {
-        LOG_ERROR("GOOGLE", "Connection test failed: no response");
-        return false;
-    }
-
-    // Parse response to verify it's valid JSON with expected structure
-    JsonDocument doc;
-    DeserializationError error = deserializeJson(doc, response);
-
-    if (error)
-    {
-        LOG_ERROR("GOOGLE", "Connection test failed: invalid JSON response");
-        return false;
-    }
-
-    // Models list response has a "models" array
-    if (!doc["models"].is<JsonArray>())
-    {
-        LOG_ERROR("GOOGLE", "Connection test failed: unexpected response format");
-        return false;
-    }
-
-    return true;
 }
 
 const char **GoogleProvider::getSupportedModels(int &count) const

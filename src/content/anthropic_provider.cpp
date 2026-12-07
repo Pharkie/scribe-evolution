@@ -15,7 +15,6 @@ static const int ANTHROPIC_MODEL_COUNT = sizeof(ANTHROPIC_MODELS) / sizeof(ANTHR
 
 // Default API endpoints
 static const char *ANTHROPIC_API_ENDPOINT = "https://api.anthropic.com/v1/messages";
-static const char *ANTHROPIC_MODELS_ENDPOINT = "https://api.anthropic.com/v1/models";
 static const char *ANTHROPIC_API_VERSION = "2023-06-01";
 
 String AnthropicProvider::generateContent(const String &prompt, const AIProviderConfig &config)
@@ -63,7 +62,7 @@ String AnthropicProvider::generateContent(const String &prompt, const AIProvider
         "ScribeEvolution/1.0",
         headers,
         headerCount,
-        config.timeoutMs
+        ApiProfile::AI
     );
 
     if (response.length() == 0)
@@ -74,63 +73,6 @@ String AnthropicProvider::generateContent(const String &prompt, const AIProvider
 
     // Parse response and return content
     return parseResponse(response);
-}
-
-bool AnthropicProvider::testConnection(const String &apiKey, const String &endpoint)
-{
-    if (apiKey.length() == 0)
-    {
-        LOG_ERROR("ANTHROPIC", "Cannot test connection: API key not provided");
-        return false;
-    }
-
-    // Test with the free models-list call, not a billed generation, so a retired
-    // default model cannot make a valid key look broken.
-    String testEndpoint = ANTHROPIC_MODELS_ENDPOINT;
-    if (endpoint.length() > 0 && endpoint.endsWith("/messages"))
-    {
-        testEndpoint = endpoint.substring(0, endpoint.length() - 9) + "/models";
-    }
-
-    // Prepare custom headers
-    const char *headers[][2] = {
-        {"x-api-key", apiKey.c_str()},
-        {"anthropic-version", ANTHROPIC_API_VERSION}
-    };
-    int headerCount = 2;
-
-    String response = APIClient::instance().fetchFromAPIWithCustomHeaders(
-        testEndpoint,
-        "ScribeEvolution/1.0",
-        headers,
-        headerCount,
-        5000 // 5 second timeout
-    );
-
-    if (response.length() == 0)
-    {
-        LOG_ERROR("ANTHROPIC", "Connection test failed: no response");
-        return false;
-    }
-
-    // Parse response to verify it's valid JSON with expected structure
-    JsonDocument doc;
-    DeserializationError error = deserializeJson(doc, response);
-
-    if (error)
-    {
-        LOG_ERROR("ANTHROPIC", "Connection test failed: invalid JSON response");
-        return false;
-    }
-
-    // Models list response has a "data" array
-    if (!doc["data"].is<JsonArray>())
-    {
-        LOG_ERROR("ANTHROPIC", "Connection test failed: unexpected response format");
-        return false;
-    }
-
-    return true;
 }
 
 const char **AnthropicProvider::getSupportedModels(int &count) const

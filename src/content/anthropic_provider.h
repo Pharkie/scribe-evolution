@@ -17,7 +17,6 @@ public:
     virtual ~AnthropicProvider() = default;
 
     String generateContent(const String &prompt, const AIProviderConfig &config) override;
-    bool testConnection(const String &apiKey, const String &endpoint = "") override;
     const char *getName() const override { return "Anthropic"; }
     AIProviderType getType() const override { return AIProviderType::ANTHROPIC; }
     const char **getSupportedModels(int &count) const override;

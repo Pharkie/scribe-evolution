@@ -17,7 +17,6 @@ public:
     virtual ~GoogleProvider() = default;
 
     String generateContent(const String &prompt, const AIProviderConfig &config) override;
-    bool testConnection(const String &apiKey, const String &endpoint = "") override;
     const char *getName() const override { return "Google"; }
     AIProviderType getType() const override { return AIProviderType::GOOGLE; }
     const char **getSupportedModels(int &count) const override;
