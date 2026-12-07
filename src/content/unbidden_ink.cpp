@@ -8,7 +8,7 @@
 #include "content_handlers.h"
 #include <LittleFS.h>
 #include <ArduinoJson.h>
-#include <esp_task_wdt.h>
+#include <core/worker.h>
 
 // Unbidden Ink timing variables
 static unsigned long nextUnbiddenInkTime = 0;
@@ -117,19 +117,14 @@ void checkUnbiddenInk()
             return;
         }
 
-        // Feed watchdog before potentially long API call
-        esp_task_wdt_reset();
-
-        // On failure the content action logs why
-        if (generateAndQueueUnbiddenInk())
+        // The worker writes and prints it; loop never waits on the AI. A full
+        // work queue (logged by submitPrintJob) skips this one: the next is
+        // scheduled either way.
+        if (submitPrintJob(ContentActionType::UNBIDDEN_INK, PrintSource::CONTENT))
         {
-            LOG_NOTICE("UNBIDDENINK", "message queued to print");
+            LOG_NOTICE("UNBIDDENINK", "message queued for the worker");
         }
 
-        // Feed watchdog after API call
-        esp_task_wdt_reset();
-
-        // Schedule the next Unbidden Ink message
         scheduleNextUnbiddenInk();
     }
 }

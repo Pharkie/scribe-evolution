@@ -43,12 +43,6 @@ void handleNews(AsyncWebServerRequest* request);
 void handleUnbiddenInk(AsyncWebServerRequest* request);
 
 /**
- * @brief Generate and queue Unbidden Ink content for internal calls (no request)
- * @return true if content was generated and queued successfully
- */
-bool generateAndQueueUnbiddenInk();
-
-/**
  * @brief Generate memo content without queuing
  * @param memoId The memo ID (1-4) to generate content for
  * @return The expanded memo content or empty string if failed

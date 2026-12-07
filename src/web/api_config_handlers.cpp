@@ -21,7 +21,7 @@
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <Preferences.h>
-#include <utils/api_client.h>
+#include <core/worker.h>
 #include <config/system_constants.h>
 #include <memory>
 
@@ -993,16 +993,12 @@ void handleTestChatGPT(AsyncWebServerRequest *request)
         return;
     }
 
-    // Build bearer and call models endpoint
-    String bearer = String("Bearer ") + token;
-    String response = fetchFromAPIWithBearer(chatgptApiTestEndpoint, bearer, apiUserAgent, 6000);
-
-    if (response.length() > 0)
+    // The worker calls the models endpoint; the page polls GET /api/jobs/{id}
+    uint32_t jobId = submitWebJob(WorkKind::AI_TEST, ContentActionType::UNKNOWN, token);
+    if (jobId == 0)
     {
-        request->send(200);
+        sendErrorResponse(request, 503, "Busy: too many requests waiting, try again shortly");
+        return;
     }
-    else
-    {
-        sendErrorResponse(request, 502, "Invalid API key or network error");
-    }
+    request->send(202, "application/json", String("{\"job\":") + String(jobId) + "}");
 }

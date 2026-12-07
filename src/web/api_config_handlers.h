@@ -28,7 +28,8 @@ void handleMemosPost(AsyncWebServerRequest *request);
 // nothing saved. No password uses the stored one, for the stored broker only.
 void handleTestMQTT(AsyncWebServerRequest *request);
 
-// POST /api/test-chatgpt {token}: calls the OpenAI models endpoint
+// POST /api/test-chatgpt {token}: 202 {"job": id}; the worker calls the
+// OpenAI models endpoint (done = the key works, failed = it does not)
 void handleTestChatGPT(AsyncWebServerRequest *request);
 
 #endif // API_CONFIG_HANDLERS_H

@@ -52,7 +52,7 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     // Stack high-water marks: the least free stack, in bytes, each task has
     // ever had (a small number is a task close to overflowing)
     JsonObject stacks = microcontroller["stackHighWater"].to<JsonObject>();
-    const char *taskNames[] = {"loopTask", "async_tcp", "printer", "LogWriter"};
+    const char *taskNames[] = {"loopTask", "async_tcp", "printer", "worker", "LogWriter"};
     for (const char *name : taskNames)
     {
         TaskHandle_t task = xTaskGetHandle(name);

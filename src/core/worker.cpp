@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include "worker.h"
+#include <config/config.h>
+#include <core/config_loader.h>
+#include <core/logging.h>
+#include <core/ManagerLock.h>
+#include <core/system_health.h>
+#include <utils/api_client.h>
+#include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
+#include <atomic>
+
+struct WorkJob
+{
+    WorkKind kind;
+    ContentActionType action;
+    String customData;
+    Delivery delivery;
+    PrintSource printSource; // PRINT
+    uint32_t webJobId;       // WEB_RESULT
+};
+
+// A web job slot. FREE, or a job from POST until webJobResultTtlMs after it ends.
+enum class SlotState : uint8_t
+{
+    FREE,
+    PENDING,
+    RUNNING,
+    DONE,
+    FAILED
+};
+
+struct WebJobSlot
+{
+    uint32_t id;
+    SlotState state;
+    String header;
+    String body;
+    String error;
+    unsigned long doneAt;
+};
+
+static QueueHandle_t workQueue = nullptr;
+static TaskHandle_t workerTask = nullptr;
+static esp_timer_handle_t supervisionTimer = nullptr;
+
+// Web job slots, under jobsMutex. The mutex is held only to read or copy a
+// slot, never across work. Lock order: after the settings writer mutex,
+// before the print queue.
+static SemaphoreHandle_t jobsMutex = nullptr;
+static WebJobSlot slots[webJobSlots];
+static uint32_t nextWebJobId = 1;
+static const uint32_t jobsLockTimeoutMs = 100; // loop and async_tcp never wait longer
+
+// Supervision: when the running job started (0 = idle) and what it is
+static std::atomic<uint32_t> jobStartedMs{0};
+static std::atomic<uint8_t> jobKind{0};
+static std::atomic<uint8_t> jobAction{0};
+
+static bool isTerminal(SlotState s) { return s == SlotState::DONE || s == SlotState::FAILED; }
+
+// A finished slot past its time is as good as free. Call under jobsMutex.
+static bool isExpired(const WebJobSlot &slot, unsigned long now)
+{
+    return isTerminal(slot.state) && (now - slot.doneAt) >= webJobResultTtlMs;
+}
+
+static void freeSlot(WebJobSlot &slot)
+{
+    slot.id = 0;
+    slot.state = SlotState::FREE;
+    slot.header = String();
+    slot.body = String();
+    slot.error = String();
+    slot.doneAt = 0;
+}
+
+// The slot holding id, or nullptr. Call under jobsMutex.
+static WebJobSlot *findSlot(uint32_t id)
+{
+    for (WebJobSlot &slot : slots)
+    {
+        if (slot.state != SlotState::FREE && slot.id == id)
+        {
+            return &slot;
+        }
+    }
+    return nullptr;
+}
+
+static String kindName(WorkKind kind, ContentActionType action)
+{
+    if (kind == WorkKind::AI_TEST)
+    {
+        return "ai-test";
+    }
+    String name = actionTypeToString(action);
+    name.toLowerCase();
+    name.replace(' ', '-');
+    return name;
+}
+
+// The result of one job, before delivery
+struct JobResult
+{
+    bool success;
+    String header;
+    String body;
+    String error;
+};
+
+static JobResult runJob(const WorkJob &job)
+{
+    if (job.kind == WorkKind::AI_TEST)
+    {
+        String bearer = String("Bearer ") + job.customData;
+        String response = fetchFromAPIWithBearer(chatgptApiTestEndpoint, bearer, apiUserAgent, 6000);
+        if (response.length() == 0)
+        {
+            return {false, String(), String(), "Invalid API key or network error"};
+        }
+        return {true, String(), String(), String()};
+    }
+
+    ContentActionResult result = executeContentAction(job.action, job.customData, "");
+    if (!result.success)
+    {
+        return {false, String(), String(), result.errorMessage};
+    }
+    return {true, result.header, result.body, String()};
+}
+
+// Where the result goes. P2b-2 adds MQTT_TOPIC and STATUS here, P2c TIMEZONE.
+static void deliver(const WorkJob &job, JobResult &result)
+{
+    switch (job.delivery)
+    {
+    case Delivery::PRINT:
+    {
+        if (!result.success)
+        {
+            LOG_ERROR("WORKER", "%s for %s not printed: %s", kindName(job.kind, job.action).c_str(),
+                      printSourceName(job.printSource), result.error.c_str());
+            return;
+        }
+        ContentActionResult content(true, result.header, result.body);
+        // queueContentForPrinting logs why when the print queue is full
+        queueContentForPrinting(content, job.printSource);
+        return;
+    }
+    case Delivery::WEB_RESULT:
+    {
+        ManagerLock lock(jobsMutex, "JOBS", jobsLockTimeoutMs);
+        if (!lock.isLocked())
+        {
+            // Never seen in practice: the page's poll then ends in 404 after the TTL
+            LOG_ERROR("WORKER", "web job %u: result lost, jobs lock busy", (unsigned)job.webJobId);
+            return;
+        }
+        WebJobSlot *slot = findSlot(job.webJobId);
+        if (slot == nullptr)
+        {
+            return; // Evicted while it ran: nobody is polling for it
+        }
+        slot->state = result.success ? SlotState::DONE : SlotState::FAILED;
+        slot->header = std::move(result.header);
+        slot->body = std::move(result.body);
+        slot->error = std::move(result.error);
+        slot->doneAt = millis();
+        return;
+    }
+    }
+}
+
+static void markRunning(uint32_t webJobId)
+{
+    ManagerLock lock(jobsMutex, "JOBS", jobsLockTimeoutMs);
+    if (!lock.isLocked())
+    {
+        return; // Still reported as pending, which is what running looks like
+    }
+    WebJobSlot *slot = findSlot(webJobId);
+    if (slot != nullptr && slot->state == SlotState::PENDING)
+    {
+        slot->state = SlotState::RUNNING;
+    }
+}
+
+// Never on the watchdog: supervision covers it instead (a TLS handshake can
+// block longer than the 8 s TWDT)
+static void workerTaskMain(void *)
+{
+    for (;;)
+    {
+        WorkJob *job = nullptr;
+        if (xQueueReceive(workQueue, &job, portMAX_DELAY) != pdTRUE || job == nullptr)
+        {
+            continue;
+        }
+
+        {
+            // One settings snapshot for the whole job
+            ConfigScope configScope;
+
+            jobKind.store((uint8_t)job->kind);
+            jobAction.store((uint8_t)job->action);
+            jobStartedMs.store(millis() | 1); // never 0, which means idle
+
+            if (job->delivery == Delivery::WEB_RESULT)
+            {
+                markRunning(job->webJobId);
+            }
+
+            unsigned long start = millis();
+            JobResult result = runJob(*job);
+            LOG_NOTICE("WORKER", "%s %s in %lu ms, %u-char body, heap %uK free, %uK largest",
+                       kindName(job->kind, job->action).c_str(), result.success ? "done" : "failed",
+                       millis() - start, result.body.length(), (unsigned)(ESP.getFreeHeap() / 1024),
+                       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
+            deliver(*job, result);
+
+            jobStartedMs.store(0);
+        }
+        delete job;
+    }
+}
+
+// esp_timer task: a job older than workerJobHardLimitMs is a hang
+static void supervisionCheck(void *)
+{
+    uint32_t started = jobStartedMs.load();
+    if (started == 0)
+    {
+        return;
+    }
+    uint32_t age = (uint32_t)millis() - started;
+    if (age < workerJobHardLimitMs)
+    {
+        return;
+    }
+    static bool fired = false;
+    if (fired)
+    {
+        return;
+    }
+    fired = true;
+    char culprit[32];
+    snprintf(culprit, sizeof(culprit), "worker:%s",
+             kindName((WorkKind)jobKind.load(), (ContentActionType)jobAction.load()).c_str());
+    LOG_ERROR("WORKER", "%s job running %u ms, limit %lu ms: restarting", culprit, (unsigned)age,
+              workerJobHardLimitMs);
+    scheduleRestart(0, culprit);
+}
+
+bool workerBegin()
+{
+    if (workerTask != nullptr)
+    {
+        return true;
+    }
+    jobsMutex = xSemaphoreCreateMutex();
+    workQueue = xQueueCreate(workQueueDepth, sizeof(WorkJob *));
+    if (jobsMutex == nullptr || workQueue == nullptr)
+    {
+        LOG_ERROR("WORKER", "Failed to create the work queue (%d jobs) or the jobs lock", workQueueDepth);
+        return false;
+    }
+    for (WebJobSlot &slot : slots)
+    {
+        freeSlot(slot);
+    }
+
+    if (xTaskCreatePinnedToCore(workerTaskMain, "worker", workerStackBytes, nullptr, workerPriority,
+                                &workerTask, workerCore) != pdPASS)
+    {
+        LOG_ERROR("WORKER", "Failed to create the worker task (%u-byte stack)", (unsigned)workerStackBytes);
+        workerTask = nullptr;
+        return false;
+    }
+
+    esp_timer_create_args_t timerArgs = {};
+    timerArgs.callback = supervisionCheck;
+    timerArgs.name = "worker_watch";
+    if (esp_timer_create(&timerArgs, &supervisionTimer) != ESP_OK ||
+        esp_timer_start_periodic(supervisionTimer, (uint64_t)workerCheckIntervalMs * 1000ULL) != ESP_OK)
+    {
+        LOG_ERROR("WORKER", "Failed to start the worker supervision timer");
+        return false;
+    }
+    return true;
+}
+
+static bool enqueueWork(WorkJob *job)
+{
+    if (workQueue == nullptr)
+    {
+        LOG_ERROR("WORKER", "%s refused: worker not started", kindName(job->kind, job->action).c_str());
+        delete job;
+        return false;
+    }
+    if (xQueueSend(workQueue, &job, 0) != pdTRUE)
+    {
+        LOG_WARNING("WORKER", "%s refused: work queue full (%d jobs waiting)",
+                    kindName(job->kind, job->action).c_str(), workQueueDepth);
+        delete job;
+        return false;
+    }
+    return true;
+}
+
+bool submitPrintJob(ContentActionType action, PrintSource source, const String &customData)
+{
+    WorkJob *job = new WorkJob{WorkKind::CONTENT, action, customData, Delivery::PRINT, source, 0};
+    return enqueueWork(job);
+}
+
+uint32_t submitWebJob(WorkKind kind, ContentActionType action, const String &customData)
+{
+    if (jobsMutex == nullptr)
+    {
+        LOG_ERROR("WORKER", "web job refused: worker not started");
+        return 0;
+    }
+
+    uint32_t id = 0;
+    {
+        ManagerLock lock(jobsMutex, "JOBS", jobsLockTimeoutMs);
+        if (!lock.isLocked())
+        {
+            return 0;
+        }
+        unsigned long now = millis();
+
+        // A free or expired slot; else evict the oldest finished one. Never a
+        // pending or running one.
+        WebJobSlot *chosen = nullptr;
+        for (WebJobSlot &slot : slots)
+        {
+            if (slot.state == SlotState::FREE || isExpired(slot, now))
+            {
+                chosen = &slot;
+                break;
+            }
+            if (isTerminal(slot.state) && (chosen == nullptr || slot.doneAt < chosen->doneAt))
+            {
+                chosen = &slot;
+            }
+        }
+        if (chosen == nullptr)
+        {
+            LOG_WARNING("WORKER", "web job refused: all %d slots pending or running", webJobSlots);
+            return 0;
+        }
+        freeSlot(*chosen);
+        id = nextWebJobId++;
+        if (nextWebJobId == 0)
+        {
+            nextWebJobId = 1; // 0 means refused
+        }
+        chosen->id = id;
+        chosen->state = SlotState::PENDING;
+    }
+
+    WorkJob *job = new WorkJob{kind, action, customData, Delivery::WEB_RESULT, PrintSource::WEB, id};
+    if (!enqueueWork(job))
+    {
+        // Give the slot back
+        ManagerLock lock(jobsMutex, "JOBS", jobsLockTimeoutMs);
+        if (lock.isLocked())
+        {
+            WebJobSlot *slot = findSlot(id);
+            if (slot != nullptr)
+            {
+                freeSlot(*slot);
+            }
+        }
+        return 0;
+    }
+    return id;
+}
+
+bool getWebJob(uint32_t id, WebJobView &out)
+{
+    if (jobsMutex == nullptr || id == 0)
+    {
+        return false;
+    }
+    ManagerLock lock(jobsMutex, "JOBS", jobsLockTimeoutMs);
+    if (!lock.isLocked())
+    {
+        // The worker is writing a result: report pending, the page asks again
+        out.state = WebJobState::PENDING;
+        return true;
+    }
+    WebJobSlot *slot = findSlot(id);
+    if (slot == nullptr)
+    {
+        return false;
+    }
+    if (isExpired(*slot, millis()))
+    {
+        freeSlot(*slot);
+        return false;
+    }
+    switch (slot->state)
+    {
+    case SlotState::DONE:
+        out.state = WebJobState::DONE;
+        out.header = slot->header;
+        out.body = slot->body;
+        break;
+    case SlotState::FAILED:
+        out.state = WebJobState::FAILED;
+        out.error = slot->error;
+        break;
+    default:
+        out.state = WebJobState::PENDING;
+        break;
+    }
+    return true;
+}

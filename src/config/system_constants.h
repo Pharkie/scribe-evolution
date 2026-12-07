@@ -159,6 +159,17 @@ static const unsigned long printerSettleMs = 2000;    // After the eFuse switche
 static const unsigned long printerPowerCycleOffMs = 1500; // A power-cycle holds the printer eFuse LOW this long, so the rail falls and a tripped eFuse re-arms
 static const bool printerDtrFlowControl = false;      // DTR is only read and logged until the owner has read the probe lines (printer.cpp)
 
+// Worker task (src/core/worker.*): the only task that generates content and
+// calls APIClient. Web content runs as a job in a slot the page polls.
+static const uint32_t workerStackBytes = 10240;       // Worker task stack (TLS handshakes run on it)
+static const UBaseType_t workerPriority = 1;          // Same as loop; core 0, away from the LED animation on core 1
+static const BaseType_t workerCore = 0;
+static const int workQueueDepth = 4;                  // Jobs waiting for the worker; a full queue is refused, not waited on
+static const int webJobSlots = 4;                     // Web jobs a page can poll at once
+static const unsigned long webJobResultTtlMs = ScribeTime::Seconds(60);    // A finished web job is forgotten this long after it ends
+static const unsigned long workerJobHardLimitMs = ScribeTime::Seconds(150); // A job running longer is a hang: restart, culprit "worker:<kind>"
+static const unsigned long workerCheckIntervalMs = ScribeTime::Seconds(5);  // How often the supervision timer looks at the running job
+
 // System Performance Settings
 static const unsigned long memCheckIntervalMs = ScribeTime::Minutes(5);    // Gap between HEAP lines on serial
 static const unsigned long reconnectIntervalMs = ScribeTime::Seconds(15);  // Gap between WiFi.begin() retries while disconnected (DHCP can take several seconds)

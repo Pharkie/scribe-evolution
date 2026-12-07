@@ -12,11 +12,11 @@
 #include <utils/json_helpers.h>
 #include <utils/content_actions.h>
 #include <core/print_queue.h>
+#include <core/worker.h>
 #include "content_generators.h"
 #include <ESPAsyncWebServer.h>
 #include <LittleFS.h>
 #include <ArduinoJson.h>
-#include <esp_task_wdt.h>
 
 extern String getFormattedDateTime();
 
@@ -32,6 +32,21 @@ enum ContentType
     NEWS,
     MEMO
 };
+
+// Answers 202 {"job": id} for GET /api/jobs/{id}, or 503 when no job slot or
+// no room on the work queue
+static void startContentJob(AsyncWebServerRequest *request, ContentActionType actionType,
+                            const String &customData, const char *typeName)
+{
+    uint32_t jobId = submitWebJob(WorkKind::CONTENT, actionType, customData);
+    if (jobId == 0)
+    {
+        sendErrorResponse(request, 503, "Busy: too many requests waiting, try again shortly");
+        return;
+    }
+    request->send(202, "application/json", String("{\"job\":") + String(jobId) + "}");
+    LOG_NOTICE("WEB", "%s queued as job %u", typeName, (unsigned)jobId);
+}
 
 /**
  * @brief Unified content generation handler using shared business logic
@@ -100,36 +115,8 @@ void handleContentGeneration(AsyncWebServerRequest *request, ContentType content
         }
     }
 
-    // Execute content action using shared business logic
-    ContentActionResult result = executeContentAction(actionType, customData, "");
-
-    if (result.success)
-    {
-        // Return structured data (header + optional body)
-        JsonDocument doc;
-        doc["header"] = result.header;
-        // Only include body key if there's actual content
-        if (result.body.length() > 0) {
-            doc["body"] = result.body;
-        }
-
-        String response;
-        serializeJson(doc, response);
-
-        request->send(200, "application/json", response);
-        LOG_NOTICE("WEB", "%s generated, %u-char body", typeName, result.body.length());
-    }
-    else
-    {
-        JsonDocument errorResponse;
-        errorResponse["error"] = result.errorMessage.length() > 0 ? result.errorMessage :
-                                 String("Failed to generate ") + typeName + " content";
-
-        String errorString;
-        serializeJson(errorResponse, errorString);
-        request->send(500, "application/json", errorString);
-        LOG_ERROR("WEB", "Failed to generate %s content: %s", typeName, result.errorMessage.c_str());
-    }
+    // Generated on the worker, never here on async_tcp: the page polls the job
+    startContentJob(request, actionType, customData, typeName);
 }
 
 // Individual handler functions (simple wrappers)
@@ -151,32 +138,7 @@ void handleUnbiddenInk(AsyncWebServerRequest *request)
         customPrompt.trim();
     }
 
-    // Execute content action using shared business logic
-    ContentActionResult result = executeContentAction(ContentActionType::UNBIDDEN_INK, customPrompt, "");
-
-    if (result.success)
-    {
-        // Return JSON response in structured format (header + body separately)
-        JsonDocument responseDoc;
-        responseDoc["header"] = result.header;
-        responseDoc["body"] = result.body;
-
-        String response;
-        serializeJson(responseDoc, response);
-        request->send(200, "application/json", response);
-    }
-    else
-    {
-        // Return JSON error response in the same format as other content endpoints
-        JsonDocument errorDoc;
-        errorDoc["error"] = result.errorMessage.length() > 0 ? result.errorMessage :
-                           "Failed to generate Unbidden Ink content";
-
-        String errorResponse;
-        serializeJson(errorDoc, errorResponse);
-        request->send(500, "application/json", errorResponse);
-        LOG_ERROR("WEB", "Failed to generate Unbidden Ink content: %s", result.errorMessage.c_str());
-    }
+    startContentJob(request, ContentActionType::UNBIDDEN_INK, customPrompt, "unbidden ink");
 }
 
 // Unified content handler - extracts type from path parameter
@@ -232,11 +194,6 @@ void handleContent(AsyncWebServerRequest *request)
     {
         request->send(400, "application/json", "{\"error\":\"Unknown content type: " + contentType + "\"}");
     }
-}
-
-bool generateAndQueueUnbiddenInk()
-{
-    return executeAndQueueContent(ContentActionType::UNBIDDEN_INK);
 }
 
 void handlePrintLocal(AsyncWebServerRequest *request)

@@ -56,6 +56,9 @@ void handleChunkedUpload(AsyncWebServerRequest *request, uint8_t *data, size_t l
  */
 void handleContentGuarded(AsyncWebServerRequest *request);
 
+// GET /api/jobs/{id}: a web job's state and result (src/core/worker.h)
+void handleJobGet(AsyncWebServerRequest *request);
+
 /**
  * @brief /api/wifi-scan, refusing scans closer together than wifiScanMinIntervalMs
  */

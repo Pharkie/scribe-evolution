@@ -2,6 +2,8 @@
 #include "hardware_buttons.h"
 #include <content/content_handlers.h>
 #include <utils/content_actions.h>
+#include <core/worker.h>
+#include <core/system_health.h>
 #include <config/config.h>
 #include <core/config_loader.h>
 #include <core/shared_types.h>
@@ -26,6 +28,7 @@ static const int BUTTON_ACTION_TIMEOUT_MS = 3000; // 3s timeout for content gene
 
 // Forward declarations
 static bool buildButtonContent(const String &actionType, const String &sender, ContentActionResult &out);
+static void queueLocalButtonAction(int buttonIndex, const String &actionType);
 bool handleButtonActionSync(int buttonIndex, bool isLongPress);
 
 // Button state array - dynamically sized based on numHardwareButtons from config.h
@@ -401,17 +404,9 @@ bool handleButtonActionSync(int buttonIndex, bool isLongPress)
             }
             // On failure buildButtonContent logged why
         }
-        else if (buildButtonContent(actionType, "", result))
+        else
         {
-            // Local printing path: straight onto the print queue
-            if (queueContentForPrinting(result, PrintSource::BUTTON))
-            {
-                LOG_NOTICE("BUTTONS", "button %d: %s queued to print", buttonIndex + 1, actionType.c_str());
-            }
-            else
-            {
-                LOG_ERROR("BUTTONS", "button %d: %s not printed: print queue full", buttonIndex + 1, actionType.c_str());
-            }
+            queueLocalButtonAction(buttonIndex, actionType);
         }
     }
 
@@ -441,6 +436,60 @@ static bool isOfflineAction(ContentActionType action)
         return true;
     default:
         return false;
+    }
+}
+
+/**
+ * @brief A button that prints here. Offline actions (memos, riddle, poke,
+ * character test) are built on loop and go straight to the print queue, so
+ * they never wait behind the worker. Online actions are a worker job: loop
+ * never waits on the internet. A full work queue flashes the strip red.
+ */
+static void queueLocalButtonAction(int buttonIndex, const String &actionType)
+{
+    ContentActionType contentAction = stringToActionType(actionType);
+    if (contentAction == ContentActionType::UNKNOWN)
+    {
+        LOG_ERROR("BUTTONS", "Unknown action '%s'", actionType.c_str());
+        return;
+    }
+
+    if (isOfflineAction(contentAction))
+    {
+        ContentActionResult result = executeContentAction(contentAction);
+        if (!result.success)
+        {
+            LOG_ERROR("BUTTONS", "%s: no content generated: %s", actionType.c_str(), result.errorMessage.c_str());
+            return;
+        }
+        if (queueContentForPrinting(result, PrintSource::BUTTON))
+        {
+            LOG_NOTICE("BUTTONS", "button %d: %s queued to print", buttonIndex + 1, actionType.c_str());
+        }
+        else
+        {
+            LOG_ERROR("BUTTONS", "button %d: %s not printed: print queue full", buttonIndex + 1, actionType.c_str());
+        }
+        return;
+    }
+
+    if (isAPMode() || WiFi.status() != WL_CONNECTED)
+    {
+        LOG_WARNING("BUTTONS", "%s skipped: WiFi not connected (status %d)", actionType.c_str(), (int)WiFi.status());
+        return;
+    }
+
+    if (submitPrintJob(contentAction, PrintSource::BUTTON))
+    {
+        LOG_NOTICE("BUTTONS", "button %d: %s queued for the worker", buttonIndex + 1, actionType.c_str());
+        return;
+    }
+
+    // submitPrintJob logged why; show it on the strip (not started in safe mode)
+    LOG_WARNING("BUTTONS", "button %d: %s refused: work queue full", buttonIndex + 1, actionType.c_str());
+    if (!isSafeMode())
+    {
+        ledEffects().startEffectCycles("pulse", 1, CRGB::Red);
     }
 }
 

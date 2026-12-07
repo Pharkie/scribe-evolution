@@ -41,6 +41,10 @@ enum class ContentActionType
     UNKNOWN // returned by the string parsers for anything unrecognised
 };
 
+// Online actions (JOKE, QUOTE, QUIZ, NEWS, UNBIDDEN_INK) call APIClient: run
+// them only on the worker (src/core/worker.h). Offline ones (memos, RIDDLE,
+// POKE, CHARACTER_TEST) may also run on loop for a button.
+
 /**
  * @brief Execute a content action and return formatted result
  * @param actionType The type of content to generate
@@ -73,14 +77,6 @@ ContentActionResult executeContentActionWithTimeout(ContentActionType actionType
  * @return true if queued; false if the result is invalid or the queue is full
  */
 bool queueContentForPrinting(const ContentActionResult &result, PrintSource source);
-
-/**
- * @brief Execute content action and queue for immediate printing
- * @param actionType The type of content to generate
- * @param customData Optional custom data (e.g., for user messages)
- * @return true if content was generated and queued successfully
- */
-bool executeAndQueueContent(ContentActionType actionType, const String &customData = "");
 
 /**
  * @brief Convert content action type to action name string

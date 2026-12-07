@@ -137,19 +137,6 @@ bool queueContentForPrinting(const ContentActionResult &result, PrintSource sour
     return enqueuePrint(formattedContent, source);
 }
 
-bool executeAndQueueContent(ContentActionType actionType, const String &customData)
-{
-    ContentActionResult result = executeContentAction(actionType, customData);
-
-    if (!result.success)
-    {
-        LOG_ERROR("CONTENT_ACTION", "Content action failed: %s", result.errorMessage.c_str());
-        return false;
-    }
-
-    return queueContentForPrinting(result, PrintSource::CONTENT);
-}
-
 String actionTypeToString(ContentActionType actionType)
 {
     switch (actionType)

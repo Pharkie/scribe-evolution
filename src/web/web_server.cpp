@@ -14,6 +14,7 @@
 #include <core/logging.h>
 #include <core/network.h>
 #include <core/printer_discovery.h>
+#include <core/worker.h>
 #include <vector>
 #include <ESPAsyncWebServer.h>
 #include <LittleFS.h>
@@ -218,6 +219,10 @@ void setupAPIRoutes()
     server.on("^\\/api\\/content\\/(riddle|joke|quote|quiz|news|poke|unbidden-ink|user-message)$", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleContentGuarded);
     });
+    // A content or AI test job's state, polled by the page after the 202
+    server.on("^\\/api\\/jobs\\/([0-9]{1,10})$", HTTP_GET, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handleJobGet);
+    });
 
     // Memo endpoints (regex for path parameters)
     server.on("^\\/api\\/memo\\/([1-4])$", HTTP_GET, [](AsyncWebServerRequest *request) {
@@ -281,6 +286,38 @@ void handleContentGuarded(AsyncWebServerRequest *request)
         return;
     }
     handleContent(request);
+}
+
+// GET /api/jobs/{id}: 200 {"state":"pending"}, {"state":"done","header","body"}
+// or {"state":"failed","error"}; 404 when unknown or expired
+void handleJobGet(AsyncWebServerRequest *request)
+{
+    uint32_t id = (uint32_t)strtoul(request->pathArg(0).c_str(), nullptr, 10);
+    WebJobView job;
+    if (!getWebJob(id, job))
+    {
+        sendErrorResponse(request, 404, "Job not found or expired");
+        return;
+    }
+    JsonDocument doc;
+    switch (job.state)
+    {
+    case WebJobState::PENDING:
+        doc["state"] = "pending";
+        break;
+    case WebJobState::DONE:
+        doc["state"] = "done";
+        doc["header"] = job.header;
+        doc["body"] = job.body;
+        break;
+    case WebJobState::FAILED:
+        doc["state"] = "failed";
+        doc["error"] = job.error;
+        break;
+    }
+    String response;
+    serializeJson(doc, response);
+    request->send(200, "application/json", response);
 }
 
 // WiFi scans block the web server task for ~2s, so space them out

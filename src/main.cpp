@@ -22,6 +22,7 @@
 #include "core/logging.h"
 #include "core/LogManager.h"
 #include "core/print_queue.h"
+#include "core/worker.h"
 #include "hardware/hardware_buttons.h"
 #include "content/content_generators.h"
 #include "utils/api_client.h"
@@ -208,6 +209,14 @@ void setup()
   if (!isSafeMode() && !isAPMode() && isMQTTEnabled())
   {
     startMQTTClient(true); // true = immediate connection on boot (WiFi is already stable)
+  }
+
+  // The worker generates content and runs every APIClient call; web content
+  // jobs, online buttons and Unbidden Ink queue to it. Started in safe mode
+  // too, so web content still works.
+  if (!workerBegin())
+  {
+    LOG_ERROR("BOOT", "Worker not started: no online content");
   }
 
   setupWebServerRoutes(maxCharacters);
