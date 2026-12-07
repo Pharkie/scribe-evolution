@@ -1,4 +1,4 @@
-import { apiFetch } from "./http.js";
+import { apiFetch, pollJob } from "./http.js";
 
 /**
  * Load configuration from server API
@@ -67,29 +67,9 @@ export async function testUnbiddenInkGeneration(prompt) {
       ? `/api/content/unbidden-ink?prompt=${encodeURIComponent(prompt)}`
       : "/api/content/unbidden-ink";
 
-    // POST: generating content can spend AI credit
-    const response = await apiFetch(url, {
-      method: "POST",
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      let errorMessage =
-        errorData.error || `HTTP ${response.status}: ${response.statusText}`;
-
-      // Provide more helpful error messages
-      if (
-        response.status === 500 &&
-        errorMessage.includes("Failed to generate")
-      ) {
-        errorMessage =
-          "Failed to generate content. Please check that your ChatGPT API Token is valid and you have sufficient API credits. You can check your account at https://platform.openai.com/account";
-      }
-
-      throw new Error(errorMessage);
-    }
-
-    return await response.json();
+    // A worker job on the device (POST: it can spend AI credit); resolves
+    // with {header, body} when the content is ready
+    return await pollJob(url);
   } catch (error) {
     console.error("API: Failed to test Unbidden Ink:", error);
     throw error;

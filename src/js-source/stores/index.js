@@ -311,7 +311,7 @@ export function createIndexStore() {
         // Set active action - Alpine.js will reactively update the UI
         this.activeQuickAction = action;
 
-        // Get structured content from API
+        // A worker job on the device: the button shows "Scribing" until it is done
         const result = await executeQuickAction(action);
 
         if (!result.header) {
@@ -322,18 +322,14 @@ export function createIndexStore() {
         // Format content based on target printer
         if (this.selectedPrinter === "local-direct") {
           // For local printing, combine header + body into formatted string
-          // Handle missing/empty body case (e.g., POKE action has no body key)
+          // POKE's body is empty: print the header alone
           const formattedContent = result.body
             ? result.header + "\n\n" + result.body
             : result.header;
           await printLocalContent(formattedContent);
         } else {
-          // For MQTT printing, use structured data (body defaults to empty string if not present)
-          await printMQTT(
-            result.header,
-            result.body || "",
-            this.selectedPrinter,
-          );
+          // For MQTT printing, use structured data (POKE's body is "")
+          await printMQTT(result.header, result.body, this.selectedPrinter);
         }
 
         // 🎊 Trigger confetti celebration for successful quick action!

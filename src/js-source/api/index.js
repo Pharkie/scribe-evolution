@@ -1,4 +1,4 @@
-import { apiFetch } from "./http.js";
+import { apiFetch, pollJob } from "./http.js";
 
 /**
  * Load configuration from server API
@@ -80,17 +80,8 @@ export async function printMQTT(header, body, topic) {
  */
 export async function executeQuickAction(action) {
   try {
-    const response = await apiFetch(`/api/content/${action}`, {
-      method: "POST",
-    });
-
-    if (!response.ok) {
-      const errorData = await response.text();
-      throw new Error(`Quick action '${action}' failed: ${errorData}`);
-    }
-
-    const result = await response.json();
-    return result;
+    // A worker job on the device: resolves when the content is ready
+    return await pollJob(`/api/content/${action}`);
   } catch (error) {
     console.error(`API: Failed to execute quick action '${action}':`, error);
     throw error;
@@ -111,16 +102,8 @@ export async function generateUserMessage(message, target = "local-direct") {
       params.set("target", target);
     }
 
-    const response = await apiFetch(`/api/content/user-message?${params}`, {
-      method: "POST",
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    const result = await response.json();
-    return result;
+    // A worker job on the device: resolves when the content is ready
+    return await pollJob(`/api/content/user-message?${params}`);
   } catch (error) {
     console.error("API: Failed to generate user message content:", error);
     throw error;

@@ -1,5 +1,5 @@
 import { loadConfiguration, saveConfiguration } from "../api/settings.js";
-import { apiFetch } from "../api/http.js";
+import { pollJob } from "../api/http.js";
 
 export function createSettingsUnbiddenInkStore() {
   return {
@@ -285,31 +285,21 @@ export function createSettingsUnbiddenInkStore() {
 
       this.chatgptTesting = true;
       try {
-        const resp = await apiFetch("/api/test-chatgpt", {
-          method: "POST",
+        // A worker job on the device: the button shows "Testing…" until it
+        // is done (the key works) or failed (the device says why)
+        await pollJob("/api/test-chatgpt", {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token }),
         });
-        // Success is the status alone; only an error carries a body
-        if (resp.ok) {
-          // Success: clear any token errors and mark as not modified
-          if (this.validation.errors["unbiddenInk.chatgptApiToken"]) {
-            delete this.validation.errors["unbiddenInk.chatgptApiToken"];
-          }
-          this.apiTokenModified = false;
-          this.chatgptTested = true;
-          this.chatgptTestSuccess = true;
-        } else {
-          const data = await resp.json().catch(() => ({}));
-          const msg = data.error || "Connection test failed";
-          this.validation.errors["unbiddenInk.chatgptApiToken"] = msg;
-          this.apiTokenModified = false; // lock button until user edits again
-          this.chatgptTested = true;
-          this.chatgptTestSuccess = false;
+        if (this.validation.errors["unbiddenInk.chatgptApiToken"]) {
+          delete this.validation.errors["unbiddenInk.chatgptApiToken"];
         }
+        this.apiTokenModified = false;
+        this.chatgptTested = true;
+        this.chatgptTestSuccess = true;
       } catch (e) {
-        this.validation.errors["unbiddenInk.chatgptApiToken"] =
-          "Network error during connection test";
+        this.validation.errors["unbiddenInk.chatgptApiToken"] = e.message;
+        this.apiTokenModified = false; // lock button until user edits again
         this.chatgptTested = true;
         this.chatgptTestSuccess = false;
       } finally {

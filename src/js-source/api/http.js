@@ -14,3 +14,48 @@ export function apiFetch(url, options = {}) {
     headers: { ...(options.headers || {}), "X-Scribe-Request": "1" },
   });
 }
+
+const jobPollIntervalMs = 1000;
+
+/**
+ * The message of a JSON error body ({"error": "..."})
+ * @param {Response} response - a failed response
+ * @returns {Promise<string>}
+ */
+async function errorMessage(response) {
+  const data = await response.json();
+  return data.error;
+}
+
+/**
+ * Start a worker job (a POST answered 202 {"job": id}) and wait for it.
+ * The device generates content and tests AI keys on its worker task; this
+ * polls GET /api/jobs/{id} until the job is done or failed. The caller shows
+ * that it is generating while the promise is pending.
+ * @param {string} url - POST URL (/api/content/{type} or /api/test-chatgpt)
+ * @param {RequestInit} options - fetch options; the method is always POST
+ * @returns {Promise<{header: string, body: string}>} the finished job
+ * @throws {Error} with the device's message when the job is refused, fails or expires
+ */
+export async function pollJob(url, options = {}) {
+  const start = await apiFetch(url, { ...options, method: "POST" });
+  if (start.status !== 202) {
+    throw new Error(await errorMessage(start));
+  }
+  const { job } = await start.json();
+
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, jobPollIntervalMs));
+    const response = await apiFetch(`/api/jobs/${job}`);
+    if (!response.ok) {
+      throw new Error(await errorMessage(response));
+    }
+    const result = await response.json();
+    if (result.state === "done") {
+      return { header: result.header, body: result.body };
+    }
+    if (result.state === "failed") {
+      throw new Error(result.error);
+    }
+  }
+}
