@@ -1,6 +1,16 @@
 import { apiFetch } from "./http.js";
 
 /**
+ * The device's message for a failed call: the "error" of its JSON body
+ * @param {Response} response - a non-200 response
+ * @returns {Promise<string>}
+ */
+async function errorMessage(response) {
+  const data = await response.json();
+  return data.error;
+}
+
+/**
  * Load configuration from server API
  * @returns {Promise<Object>} Configuration object from server
  */
@@ -8,9 +18,7 @@ export async function loadConfiguration() {
   try {
     const response = await apiFetch("/api/config");
     if (!response.ok) {
-      throw new Error(
-        `Config API returned ${response.status}: ${response.statusText}`,
-      );
+      throw new Error(await errorMessage(response));
     }
 
     const config = await response.json();
@@ -39,9 +47,7 @@ export async function saveConfiguration(configData) {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error("API: Server error response:", errorText);
-      throw new Error(`Server error: ${response.status} - ${errorText}`);
+      throw new Error(await errorMessage(response));
     }
 
     const contentType = response.headers.get("content-type");
@@ -71,10 +77,7 @@ export async function printLocalContent(content) {
     });
 
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(
-        errorData.error || `Print failed: HTTP ${response.status}`,
-      );
+      throw new Error(await errorMessage(response));
     }
   } catch (error) {
     console.error("API: Failed to print content:", error);
@@ -113,7 +116,7 @@ export async function triggerLedEffect(params) {
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      throw new Error(await errorMessage(response));
     }
 
     // LED effect triggered successfully (no response body expected)
@@ -138,7 +141,7 @@ export async function turnOffLeds() {
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      throw new Error(await errorMessage(response));
     }
 
     // LEDs turned off successfully (no response body expected)
@@ -162,8 +165,7 @@ export async function powerCycleLeds() {
   });
 
   if (!response.ok) {
-    const errorData = await response.json();
-    throw new Error(errorData.error);
+    throw new Error(await errorMessage(response));
   }
 }
 
@@ -175,7 +177,10 @@ export async function scanWiFiNetworks() {
   try {
     // Use AbortController for longer timeout (WiFi scan can take 5-10 seconds)
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 20000); // 20 second timeout
+    const timeoutId = setTimeout(
+      () => controller.abort(new Error("WiFi scan timed out")),
+      20000,
+    );
 
     const response = await apiFetch("/api/wifi-scan", {
       signal: controller.signal,
@@ -183,9 +188,7 @@ export async function scanWiFiNetworks() {
 
     clearTimeout(timeoutId);
     if (!response.ok) {
-      throw new Error(
-        `WiFi scan failed: ${response.status} - ${response.statusText}`,
-      );
+      throw new Error(await errorMessage(response));
     }
 
     const result = await response.json();
@@ -210,9 +213,7 @@ export async function loadMemos() {
   try {
     const response = await apiFetch("/api/memos");
     if (!response.ok) {
-      throw new Error(
-        `Memos API returned ${response.status}: ${response.statusText}`,
-      );
+      throw new Error(await errorMessage(response));
     }
 
     const memos = await response.json();
@@ -239,8 +240,7 @@ export async function saveMemos(memosData) {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Server error: ${response.status} - ${errorText}`);
+      throw new Error(await errorMessage(response));
     }
   } catch (error) {
     console.error("API: Failed to save memos:", error);
@@ -256,7 +256,6 @@ export async function saveMemos(memosData) {
 export async function printFallbackAPDetails() {
   const response = await apiFetch("/api/print-ap-details", { method: "POST" });
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.error || `Print failed: HTTP ${response.status}`);
+    throw new Error(await errorMessage(response));
   }
 }
