@@ -72,6 +72,11 @@ Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
   after its eFuse trips. Rotation also reverses the line
   order, so `printWrappedInternal()` prints lines last to first and the
   header after the body.
+- Heating (`ESC 7`, `heatingDots`, `heatingTime`, `heatingInterval` in
+  `system_constants.h`) is 7 80 250: the printer's default dots and heat
+  time, with a long rest between heats. The old 10 150 (88 dots for 1.5 ms)
+  burnt out the first printer when a jam held the paper still for six jobs
+  (8 Dec 2026). Don't raise them to darken prints without testing on paper.
 - The printer's power rail has an eFuse, switched on (GPIO 9 HIGH) in
   `initialize()` just before the UART starts, which stops boot gibberish.
   If the mutex or the UART fails, it goes back LOW and `isReady()` stays
