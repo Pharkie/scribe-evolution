@@ -78,6 +78,7 @@
       <!-- Error State -->
       <template x-if="loaded && error">
         <div
+          role="alert"
           class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6"
         >
           <div class="text-center">
@@ -101,7 +102,7 @@
             </h2>
             <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
             <button
-              @click="loadConfiguration()"
+              @click="window.location.reload()"
               class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200 cursor-pointer"
             >
               Retry
@@ -193,6 +194,15 @@
                 <p class="text-xs text-gray-500 dark:text-gray-400">
                   Lower values save power and reduce heat
                 </p>
+              </div>
+
+              <!-- Save failed: the form and edits stay -->
+              <div aria-live="polite" class="pt-4 text-center">
+                <p
+                  x-show="actionError"
+                  class="text-sm text-red-600 dark:text-red-300"
+                  x-text="actionError"
+                ></p>
               </div>
 
               <!-- Action Buttons -->
@@ -394,6 +404,7 @@
                         <div class="text-center">
                           <input
                             type="color"
+                            aria-label="Custom colour"
                             class="w-10 h-10 rounded-lg border-2 cursor-pointer transition-all duration-200 hover:scale-110 mb-1"
                             :class="!colorPresets.includes(colors[0]) ? 'border-gray-900 dark:border-gray-100 shadow-lg scale-110' : 'border-gray-300 dark:border-gray-600 hover:border-gray-400'"
                             :value="colors[0]"
@@ -442,6 +453,7 @@
                             <div class="text-center">
                               <input
                                 type="color"
+                                :aria-label="'Custom colour ' + (colorIndex + 1)"
                                 class="w-10 h-10 rounded-lg border-2 cursor-pointer transition-all duration-200 hover:scale-110 mb-1"
                                 :class="!colorPresets.includes(colors[colorIndex]) ? 'border-gray-900 dark:border-gray-100 shadow-lg scale-110' : 'border-gray-300 dark:border-gray-600 hover:border-gray-400'"
                                 :value="colors[colorIndex]"
@@ -526,6 +538,13 @@
                 >
                   <span x-text="powerCycleButtonLabel"></span>
                 </button>
+              </div>
+              <div aria-live="polite" class="pt-4 text-center">
+                <p
+                  x-show="testError"
+                  class="text-sm text-red-600 dark:text-red-300"
+                  x-text="testError"
+                ></p>
               </div>
             </div>
           </form>

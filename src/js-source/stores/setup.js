@@ -41,13 +41,14 @@ function fireConfetti2D(options = {}) {
 export function createSetupStore() {
   return {
     // Basic state
-    loaded: false, // Simple loading flag (starts false)
-    error: null,
+    loaded: false, // true after the first load, success or failure
+    error: null, // the load failed: replaces the page
+    actionError: null, // a save failed: shown beside the Save button
     saving: false,
     initialized: false,
 
-    // CRITICAL: Empty object (NO pre-initialized nulls)
-    config: {},
+    // null until loaded
+    config: null,
 
     // WiFi scanning state using shared utilities
     wifiScan: createWiFiState(),
@@ -84,18 +85,18 @@ export function createSetupStore() {
 
     // Load configuration from server
     async loadConfiguration() {
-      this.loaded = false;
-      this.error = null;
       try {
         const response = await loadConfiguration();
 
-        // ✅ CRITICAL: Direct assignment to config object
-        this.config.device = {
-          owner: response.device?.owner || "",
-          timezone: response.device?.timezone || "",
-          wifi: {
-            ssid: response.device?.wifi?.ssid || "",
-            password: response.device?.wifi?.password || "",
+        // The firmware always sends these four fields
+        this.config = {
+          device: {
+            owner: response.device.owner,
+            timezone: response.device.timezone,
+            wifi: {
+              ssid: response.device.wifi.ssid,
+              password: response.device.wifi.password,
+            },
           },
         };
 
@@ -110,21 +111,13 @@ export function createSetupStore() {
     // WiFi scanning using shared utility
     async scanWiFi() {
       if (this.wifiTesting) return;
-      await performWiFiScan(
-        this.wifiScan,
-        (message) => {
-          // Fail-fast: set reactive error state for inline banners
-          this.wifiScan.error = message;
-          this.error = message;
-        },
-        scanWiFiNetworks,
-      );
+      await performWiFiScan(this.wifiScan, scanWiFiNetworks);
       this.onWiFiCredentialsChanged();
     },
 
     // Validation for setup form
     get canSave() {
-      if (!this.loaded || !this.config.device) return false;
+      if (!this.loaded || this.error) return false;
       const owner = this.config.device.owner;
       const tz = this.config.device.timezone;
       const ssid = getEffectiveSSID(this.wifiScan);
@@ -187,16 +180,13 @@ export function createSetupStore() {
     // Save configuration and restart (setup-specific behavior)
     async saveAndRestart() {
       if (!this.canSave) {
-        this.error = "Please fill in all required fields";
+        this.actionError = "Please fill in all required fields";
         return;
       }
 
       this.saving = true;
+      this.actionError = null;
       try {
-        if (!this.config.device) {
-          throw new Error("Configuration not loaded");
-        }
-
         // Prepare config with effective SSID using shared utility
         const configToSave = {
           device: {
@@ -217,7 +207,7 @@ export function createSetupStore() {
         // Keep overlay showing for a few seconds, then device will restart anyway
       } catch (error) {
         console.error("Setup: Save failed:", error.message);
-        this.error = "Failed to save configuration: " + error.message;
+        this.actionError = error.message;
         this.saving = false;
       }
     },
@@ -250,11 +240,14 @@ export function createSetupStore() {
       if (this.wifiTesting) return;
 
       const ssid = getEffectiveSSID(this.wifiScan);
-      const password = this.config.device.wifi.password || "";
+      const password = this.config.device.wifi.password;
 
       // Basic base form check
       if (!ssid || !password) {
-        this.error = "Please fill in SSID and password first";
+        this.wifiTestResult = {
+          success: false,
+          message: "Please fill in SSID and password first",
+        };
         return;
       }
 

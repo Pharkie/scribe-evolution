@@ -7,6 +7,16 @@
 import { apiFetch } from "./http.js";
 
 /**
+ * The device's message for a failed call: the "error" of its JSON body
+ * @param {Response} response - a non-200 response
+ * @returns {Promise<string>}
+ */
+async function errorMessage(response) {
+  const data = await response.json();
+  return data.error;
+}
+
+/**
  * Load initial setup configuration from server
  * Uses the dedicated /api/setup endpoint that returns minimal config for AP mode
  * @returns {Promise<Object>} Minimal configuration for setup
@@ -17,11 +27,7 @@ export async function loadConfiguration() {
   });
 
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(
-      errorData.error ||
-        `Failed to load setup configuration: ${response.status} - ${response.statusText}`,
-    );
+    throw new Error(await errorMessage(response));
   }
 
   const config = await response.json();
@@ -43,11 +49,7 @@ export async function saveConfiguration(config) {
   });
 
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(
-      errorData.error ||
-        `Failed to save setup configuration: ${response.status} - ${response.statusText}`,
-    );
+    throw new Error(await errorMessage(response));
   }
 }
 
@@ -58,7 +60,10 @@ export async function saveConfiguration(config) {
 export async function scanWiFiNetworks() {
   // Use AbortController for longer timeout (WiFi scan can take 5-10 seconds)
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20000); // 20 second timeout
+  const timeoutId = setTimeout(
+    () => controller.abort(new Error("WiFi scan timed out")),
+    20000,
+  );
 
   const response = await apiFetch("/api/wifi-scan", {
     method: "GET",
@@ -68,15 +73,11 @@ export async function scanWiFiNetworks() {
   clearTimeout(timeoutId);
 
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(
-      errorData.error ||
-        `WiFi scan failed: ${response.status} - ${response.statusText}`,
-    );
+    throw new Error(await errorMessage(response));
   }
 
   const result = await response.json();
-  return result.networks || [];
+  return result.networks;
 }
 
 /**
@@ -88,7 +89,10 @@ export async function scanWiFiNetworks() {
  */
 export async function testWiFiConnection(ssid, password) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  const timeoutId = setTimeout(
+    () => controller.abort(new Error("WiFi test timed out")),
+    20000,
+  );
 
   const response = await apiFetch("/api/test-wifi", {
     method: "POST",
@@ -100,9 +104,7 @@ export async function testWiFiConnection(ssid, password) {
   clearTimeout(timeoutId);
 
   if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    const message = data.error || `WiFi test failed: ${response.status}`;
-    return { success: false, message };
+    return { success: false, message: await errorMessage(response) };
   }
 
   return { success: true };

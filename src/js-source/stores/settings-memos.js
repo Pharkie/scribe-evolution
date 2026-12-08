@@ -2,14 +2,15 @@ import { loadMemos, saveMemos } from "../api/settings.js";
 
 export function createSettingsMemosStore() {
   return {
-    loaded: false, // Simple loading flag (starts false)
+    loaded: false, // true after the first load, success or failure
     saving: false,
-    error: null,
+    error: null, // the load failed: replaces the page
+    actionError: null, // a save failed: shown beside the button
     initialized: false,
     hasUnsavedChanges: false,
 
-    // Configuration data (empty object populated on load)
-    memos: {},
+    // null until loaded
+    memos: null,
 
     async loadConfiguration() {
       // Duplicate initialization guard (failsafe)
@@ -18,26 +19,23 @@ export function createSettingsMemosStore() {
       }
       this.initialized = true;
 
-      this.loaded = false;
-      this.error = null;
-
       try {
         const memosData = await loadMemos();
 
-        // ✅ CRITICAL: Direct assignment to memos object
+        // The firmware always sends all four memos
         this.memos = {
-          memo1: memosData?.memo1 || "",
-          memo2: memosData?.memo2 || "",
-          memo3: memosData?.memo3 || "",
-          memo4: memosData?.memo4 || "",
+          memo1: memosData.memo1,
+          memo2: memosData.memo2,
+          memo3: memosData.memo3,
+          memo4: memosData.memo4,
         };
 
         this.hasUnsavedChanges = false;
-        this.loaded = true; // Mark as loaded AFTER data assignment
       } catch (error) {
         console.error("Error loading memos:", error);
         this.error = `Failed to load memo settings: ${error.message}`;
-        this.showErrorMessage(this.error);
+      } finally {
+        this.loaded = true;
       }
     },
 
@@ -47,7 +45,7 @@ export function createSettingsMemosStore() {
       }
 
       this.saving = true;
-      this.error = null;
+      this.actionError = null;
 
       try {
         const cleanMemos = {
@@ -64,15 +62,14 @@ export function createSettingsMemosStore() {
         window.location.href = "/settings/?saved=memos";
       } catch (error) {
         console.error("Error saving memos:", error);
-        this.error = `Failed to save memo settings: ${error.message}`;
-        this.showErrorMessage(this.error);
+        this.actionError = error.message;
         this.saving = false;
       }
     },
 
     // Character count getters for each memo (500 character limit)
     get memo1CharacterCount() {
-      return this.memos.memo1?.length || 0;
+      return this.memos.memo1.length;
     },
 
     get memo1CharacterText() {
@@ -100,7 +97,7 @@ export function createSettingsMemosStore() {
     },
 
     get memo2CharacterCount() {
-      return this.memos.memo2?.length || 0;
+      return this.memos.memo2.length;
     },
 
     get memo2CharacterText() {
@@ -128,7 +125,7 @@ export function createSettingsMemosStore() {
     },
 
     get memo3CharacterCount() {
-      return this.memos.memo3?.length || 0;
+      return this.memos.memo3.length;
     },
 
     get memo3CharacterText() {
@@ -156,7 +153,7 @@ export function createSettingsMemosStore() {
     },
 
     get memo4CharacterCount() {
-      return this.memos.memo4?.length || 0;
+      return this.memos.memo4.length;
     },
 
     get memo4CharacterText() {
@@ -209,13 +206,6 @@ export function createSettingsMemosStore() {
     cancelConfiguration() {
       // Navigate back to settings
       window.location.href = "/settings/";
-    },
-
-    /**
-     * Show error message inline via reactive state
-     */
-    showErrorMessage(message) {
-      this.error = message;
     },
   };
 }

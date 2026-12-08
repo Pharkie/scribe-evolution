@@ -86,6 +86,7 @@
       <!-- Error State -->
       <template x-if="loaded && error">
         <div
+          role="alert"
           class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6"
         >
           <div class="text-center">
@@ -279,7 +280,7 @@
                   >
                     Test Connection
                   </button>
-                  <p class="text-xs">
+                  <p class="text-xs" aria-live="polite">
                     <!-- State 1: No changes made yet -->
                     <span
                       x-show="!hasChanges() && !mqttTestResult"
@@ -308,7 +309,7 @@
                     <span
                       x-show="mqttTestResult && !mqttTestResult.success"
                       class="text-yellow-600 dark:text-yellow-400"
-                      x-text="mqttTestResult?.message || 'Connection failed - check settings and retry'"
+                      x-text="mqttTestResult.message"
                     >
                     </span>
                   </p>
@@ -316,6 +317,15 @@
               </div>
               <!-- End MQTT Configuration -->
             </div>
+          </div>
+
+          <!-- Save failed: the form and edits stay -->
+          <div aria-live="polite" class="pt-4 text-center">
+            <p
+              x-show="actionError"
+              class="text-sm text-red-600 dark:text-red-300"
+              x-text="actionError"
+            ></p>
           </div>
 
           <!-- Action Buttons -->
@@ -326,7 +336,7 @@
               :disabled="saving || !canSave"
               class="flex-1 bg-yellow-600 hover:bg-yellow-700 text-white font-bold text-lg py-4 px-6 rounded-xl transition-all duration-200 hover:scale-[1.02] hover:shadow-xl transform active:scale-95 shadow-lg cursor-pointer"
               :class="{ 'opacity-50 cursor-not-allowed': saving || !canSave }"
-              :title="!canSave ? (config.mqtt?.enabled && !mqttTestPassed ? 'Please test MQTT connection before saving' : 'Please fill in all required fields to save') : ''"
+              :title="!canSave ? (config.mqtt.enabled && !mqttTestPassed ? 'Please test MQTT connection before saving' : 'Please fill in all required fields to save') : ''"
             >
               <span x-show="!saving" class="flex items-center justify-center">
                 <svg

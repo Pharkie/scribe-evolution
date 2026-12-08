@@ -98,15 +98,10 @@ export function createWiFiState(currentSSID = null) {
 /**
  * Perform WiFi network scan and update state
  * @param {Object} wifiState - WiFi state object to update
- * @param {Function} showErrorMessage - Error message handler
  * @param {Function} scanFunction - WiFi scanning function to use
  * @returns {Promise<void>}
  */
-export async function performWiFiScan(
-  wifiState,
-  showErrorMessage,
-  scanFunction,
-) {
+export async function performWiFiScan(wifiState, scanFunction) {
   wifiState.isScanning = true;
   wifiState.error = null;
 
@@ -131,9 +126,6 @@ export async function performWiFiScan(
   } catch (error) {
     console.error("WiFi Utils: Scan failed:", error);
     wifiState.error = error.message;
-    if (showErrorMessage) {
-      showErrorMessage(`WiFi scan failed: ${error.message}`);
-    }
   } finally {
     wifiState.isScanning = false;
   }

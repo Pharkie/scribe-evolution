@@ -2,12 +2,13 @@ import { loadConfiguration, saveConfiguration } from "../api/settings.js";
 
 export function createSettingsButtonsStore() {
   return {
-    loaded: false, // Simple loading flag (starts false)
-    error: null,
+    loaded: false, // true after the first load, success or failure
+    error: null, // the load failed: replaces the page
+    actionError: null, // a save failed: shown beside the button
     saving: false,
     initialized: false,
-    config: {}, // Empty object (populated on load)
-    originalConfig: {},
+    config: null, // null until loaded
+    originalConfig: null,
     validationErrors: {},
 
     get canSave() {
@@ -46,15 +47,15 @@ export function createSettingsButtonsStore() {
         const data = await loadConfiguration();
 
         // The firmware sends every button field: taken as sent, no fallbacks
-        this.config.buttons = JSON.parse(JSON.stringify(data.buttons));
+        this.config = { buttons: JSON.parse(JSON.stringify(data.buttons)) };
 
         this.originalConfig = {
           buttons: JSON.parse(JSON.stringify(this.config.buttons)),
         };
-
-        this.loaded = true; // Mark as loaded AFTER data assignment
       } catch (error) {
         this.error = `Failed to load configuration: ${error.message}`;
+      } finally {
+        this.loaded = true;
       }
     },
 
@@ -64,7 +65,7 @@ export function createSettingsButtonsStore() {
       }
 
       this.saving = true;
-      this.error = null;
+      this.actionError = null;
 
       try {
         // What each button does; never its GPIO, which is fixed on the board
@@ -94,17 +95,11 @@ export function createSettingsButtonsStore() {
 
         await saveConfiguration(partialConfig);
 
-        // Success - update original config for buttons section only
-        this.originalConfig.buttons = JSON.parse(
-          JSON.stringify(this.config.buttons),
-        );
-
         // Redirect immediately to settings overview with success parameter
         window.location.href = "/settings/?saved=buttons";
       } catch (error) {
         console.error("Error saving configuration:", error);
-        this.error = error.message || "Failed to save configuration";
-        this.showErrorMessage(this.error);
+        this.actionError = error.message;
         this.saving = false;
       }
     },
@@ -137,10 +132,6 @@ export function createSettingsButtonsStore() {
         }
         return true;
       }
-    },
-
-    showErrorMessage(message) {
-      this.error = message;
     },
   };
 }

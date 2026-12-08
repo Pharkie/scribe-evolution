@@ -13,15 +13,10 @@ import {
 
 export function createSettingsWifiStore() {
   return {
-    // Error helper: set inline reactive error state
-    showErrorMessage(message) {
-      this.error = message;
-      if (this.wifiScan) this.wifiScan.error = message;
-    },
-
-    // Simple Loading Flag Pattern
-    loaded: false, // Simple loading flag (starts false)
-    error: null,
+    loaded: false, // true after the first load, success or failure
+    error: null, // the load failed: replaces the page
+    actionError: null, // a save failed: shown beside the Save button
+    printError: null, // printing the fallback AP details failed
     saving: false,
     initialized: false, // Failsafe guard to prevent multiple inits
     apPrintStatus: "normal", // 'normal', 'scribing'
@@ -61,8 +56,8 @@ export function createSettingsWifiStore() {
       return this.hasChanges();
     },
 
-    // Configuration data (empty object populated on load)
-    config: {},
+    // Configuration data: null until loaded
+    config: null,
 
     // Join an open network: sends openNetwork and never a password
     openNetwork: false,
@@ -102,8 +97,6 @@ export function createSettingsWifiStore() {
       }
       this.initialized = true;
 
-      this.loaded = false;
-      this.error = null;
       try {
         // Load configuration from API
         const serverConfig = await loadConfiguration();
@@ -116,19 +109,18 @@ export function createSettingsWifiStore() {
 
         // Initialize password tracking
         this.initializePasswordTracking();
-
-        this.loaded = true;
       } catch (error) {
         console.error("WiFi: Failed to load configuration:", error);
         this.error = error.message;
+      } finally {
+        this.loaded = true;
       }
     },
 
     // Initialize password tracking
     initializePasswordTracking() {
       // Store original masked values for comparison
-      this.originalMaskedValues.wifiPassword =
-        this.config.device.wifi.password || "";
+      this.originalMaskedValues.wifiPassword = "";
     },
 
     // Clear password field on focus (standard UX pattern)
@@ -147,18 +139,14 @@ export function createSettingsWifiStore() {
 
     // Initialize WiFi state - simplified
     initializeWiFiState() {
-      const currentSSID = this.config?.device?.wifi?.ssid || null;
+      const currentSSID = this.config.device.wifi.ssid;
       // Replace existing state with fresh state initialized with current SSID
       this.wifiScan = createWiFiState(currentSSID);
     },
 
     // WiFi scanning using shared utility
     async scanWiFiNetworks() {
-      await performWiFiScan(
-        this.wifiScan,
-        this.showErrorMessage,
-        scanWiFiNetworks,
-      );
+      await performWiFiScan(this.wifiScan, scanWiFiNetworks);
     },
 
     // Update SSID based on current mode and selection using shared utility
@@ -167,7 +155,7 @@ export function createSettingsWifiStore() {
       if (!this.config?.device?.wifi) return;
 
       const selectedSSID = getEffectiveSSID(this.wifiScan);
-      this.config.device.wifi.ssid = selectedSSID || "";
+      this.config.device.wifi.ssid = selectedSSID;
 
       // Clear validation errors when SSID changes
       if (this.validation.errors["wifi.ssid"] && selectedSSID) {
@@ -246,9 +234,11 @@ export function createSettingsWifiStore() {
       // Ensure SSID is up to date
       this.updateSSID();
 
+      this.actionError = null;
+
       // Validate before saving
       if (!this.validateConfiguration()) {
-        this.showErrorMessage("Please fix the errors before saving");
+        this.actionError = "Please fix the errors before saving";
         return;
       }
 
@@ -282,7 +272,7 @@ export function createSettingsWifiStore() {
         window.location.href = "/settings/?saved=wifi";
       } catch (error) {
         console.error("WiFi: Failed to save configuration:", error);
-        this.showErrorMessage("Failed to save WiFi settings: " + error.message);
+        this.actionError = error.message;
         this.saving = false; // Only reset on error
       }
     },
@@ -295,6 +285,7 @@ export function createSettingsWifiStore() {
 
     // Print AP details to thermal printer
     async printAPDetails() {
+      this.printError = null;
       try {
         // Set scribing state
         this.apPrintStatus = "scribing";
@@ -309,10 +300,8 @@ export function createSettingsWifiStore() {
         }, 2000);
       } catch (error) {
         console.error("WiFi: Failed to print AP details:", error);
-        // Reset to normal state and show error to user
         this.apPrintStatus = "normal";
-
-        this.error = `Failed to print AP details: ${error.message}`;
+        this.printError = error.message;
       }
     },
   };

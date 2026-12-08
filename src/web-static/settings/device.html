@@ -86,6 +86,7 @@
       <!-- Error State -->
       <template x-if="loaded && error">
         <div
+          role="alert"
           class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6"
         >
           <div class="text-center">
@@ -169,9 +170,8 @@
                   >
                     Letters, digits and hyphens only, 1 to 32 characters: the
                     name becomes part of the MQTT topic. If you change the
-                    device owner, the mDNS hostname will
-                    change on restart and you'll need to connect to the new
-                    address
+                    device owner, the mDNS hostname will change on restart and
+                    you'll need to connect to the new address
                   </p>
                 </div>
 
@@ -357,6 +357,15 @@
                   </div>
                 </template>
               </dl>
+            </div>
+
+            <!-- Save failed: the form and edits stay -->
+            <div aria-live="polite" class="pt-4 text-center">
+              <p
+                x-show="actionError"
+                class="text-sm text-red-600 dark:text-red-300"
+                x-text="actionError"
+              ></p>
             </div>
 
             <!-- Action Buttons -->

@@ -8,8 +8,10 @@ import {
 
 export function createSettingsLedsStore() {
   return {
-    loaded: false,
-    error: null,
+    loaded: false, // true after the first load, success or failure
+    error: null, // the load failed: replaces the page
+    actionError: null, // a save failed: shown beside the Save button
+    testError: null, // a test, stop or power-cycle failed: shown beside those buttons
     saving: false,
     initialized: false,
     // null until loaded; the page renders only after load (x-if)
@@ -77,8 +79,6 @@ export function createSettingsLedsStore() {
       }
       this.initialized = true;
 
-      this.loaded = false;
-      this.error = null;
       try {
         const data = await loadConfiguration();
 
@@ -98,10 +98,10 @@ export function createSettingsLedsStore() {
         };
 
         this.updateEffectParams();
-
-        this.loaded = true; // Mark as loaded AFTER data assignment
       } catch (error) {
         this.error = `Failed to load configuration: ${error.message}`;
+      } finally {
+        this.loaded = true;
       }
     },
 
@@ -111,7 +111,7 @@ export function createSettingsLedsStore() {
       }
 
       this.saving = true;
-      this.error = null;
+      this.actionError = null;
 
       try {
         // Create partial config with ONLY LED system settings (exclude effect playground params)
@@ -124,16 +124,11 @@ export function createSettingsLedsStore() {
 
         await saveConfiguration(partialConfig);
 
-        // Success - update original config for system settings only (not playground effects)
-        this.originalConfig.leds.count = this.config.leds.count;
-        this.originalConfig.leds.brightness = this.config.leds.brightness;
-
         // Redirect to settings overview with success parameter (no timeout)
         window.location.href = "/settings/?saved=leds";
       } catch (error) {
         console.error("Error saving configuration:", error);
-        this.error = error.message;
-        this.showErrorMessage(this.error);
+        this.actionError = error.message;
         this.saving = false;
       }
     },
@@ -189,6 +184,7 @@ export function createSettingsLedsStore() {
       if (this.testingEffect) return;
 
       this.testingEffect = true;
+      this.testError = null;
       try {
         // Create effect parameters object (exclude system settings like brightness)
         let colors = this.colors;
@@ -235,7 +231,7 @@ export function createSettingsLedsStore() {
         }, fadeMs);
       } catch (error) {
         console.error("Failed to test LED effect:", error);
-        this.showErrorMessage("Failed to test LED effect: " + error.message);
+        this.testError = error.message;
         // Error: show pressed error state immediately, then fade back
         const fadeMs = 2000;
         this.testStatus = "error";
@@ -255,6 +251,7 @@ export function createSettingsLedsStore() {
     },
 
     async turnOffLeds() {
+      this.testError = null;
       try {
         await turnOffLeds();
         const fadeMs = 2000;
@@ -271,7 +268,7 @@ export function createSettingsLedsStore() {
         }, fadeMs);
       } catch (error) {
         console.error("Failed to turn off LEDs:", error);
-        this.showErrorMessage("Failed to turn off LEDs: " + error.message);
+        this.testError = error.message;
         const fadeMs = 2000;
         this.stopStatus = "error";
         this.stopFading = false;
@@ -288,12 +285,13 @@ export function createSettingsLedsStore() {
     },
 
     async powerCycleLeds() {
+      this.testError = null;
       try {
         await powerCycleLeds();
         this.powerCycleStatus = "queued";
       } catch (error) {
         console.error("Failed to power-cycle LEDs:", error);
-        this.showErrorMessage("Failed to power-cycle LEDs: " + error.message);
+        this.testError = error.message;
         this.powerCycleStatus = "error";
       }
       // Pressed state now, then fade back to the default label
@@ -309,10 +307,6 @@ export function createSettingsLedsStore() {
         this.powerCycleFading = false;
         if (this.powerCycleStatus === status) this.powerCycleStatus = null;
       }, fadeMs);
-    },
-
-    showErrorMessage(message) {
-      this.error = message;
     },
   };
 }

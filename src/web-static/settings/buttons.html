@@ -86,6 +86,7 @@
       <!-- Error State -->
       <template x-if="loaded && error">
         <div
+          role="alert"
           class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6"
         >
           <div class="text-center">
@@ -406,7 +407,7 @@
                         >
                         <span
                           class="text-gray-800 dark:text-gray-200"
-                          x-text="config.buttons?.count || '-'"
+                          x-text="config.buttons.count"
                         ></span>
                       </div>
                       <div>
@@ -416,7 +417,7 @@
                         >
                         <span
                           class="text-gray-800 dark:text-gray-200"
-                          x-text="(config.buttons?.debounceTime || '-') + (config.buttons?.debounceTime ? ' ms' : '')"
+                          x-text="config.buttons.debounceTime + ' ms'"
                         ></span>
                       </div>
                     </div>
@@ -428,7 +429,7 @@
                         >
                         <span
                           class="text-gray-800 dark:text-gray-200"
-                          x-text="(config.buttons?.longPressTime || '-') + (config.buttons?.longPressTime ? ' ms' : '')"
+                          x-text="config.buttons.longPressTime + ' ms'"
                         ></span>
                       </div>
                       <div>
@@ -438,7 +439,7 @@
                         >
                         <span
                           class="text-gray-800 dark:text-gray-200"
-                          x-text="config.buttons?.activeLow ? 'Yes' : (config.buttons?.activeLow === false ? 'No' : '-')"
+                          x-text="config.buttons.activeLow ? 'Yes' : 'No'"
                         ></span>
                       </div>
                     </div>
@@ -450,7 +451,7 @@
                         >
                         <span
                           class="text-gray-800 dark:text-gray-200"
-                          x-text="(config.buttons?.minInterval || '-') + (config.buttons?.minInterval ? ' ms' : '')"
+                          x-text="config.buttons.minInterval + ' ms'"
                         ></span>
                       </div>
                       <div>
@@ -460,13 +461,22 @@
                         >
                         <span
                           class="text-gray-800 dark:text-gray-200"
-                          x-text="config.buttons?.maxPerMinute || '-'"
+                          x-text="config.buttons.maxPerMinute"
                         ></span>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
+            </div>
+
+            <!-- Save failed: the form and edits stay -->
+            <div aria-live="polite" class="pt-4 text-center">
+              <p
+                x-show="actionError"
+                class="text-sm text-red-600 dark:text-red-300"
+                x-text="actionError"
+              ></p>
             </div>
 
             <!-- Action Buttons -->
