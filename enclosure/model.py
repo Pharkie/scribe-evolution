@@ -101,15 +101,16 @@ def ell_ab(z, rows=None):
     return a0, b0
 
 
-def ell_loft(zs, w=0.0):
+def ell_loft(zs, w=0.0, ruled=False):
     """A solid lofted through the original base's ellipses at heights zs, each
-    shrunk by w (a number, or a function of z)."""
+    shrunk by w (a number, or a function of z). ruled: straight between the
+    sections, where a smooth loft would bulge past them (the LED shelf)."""
     wf = w if callable(w) else (lambda z: w)
     secs = []
     for z in zs:
         a, b = ell_ab(z)
         secs.append(Plane.XY.offset(z) * Ellipse(a - wf(z), b - wf(z)))
-    return loft(secs, ruled=False)
+    return loft(secs, ruled=ruled)
 
 
 def dome_h(r):
@@ -239,7 +240,12 @@ def led_band():
         return WALL if z <= z_a else min(LED_W_THICK, WALL + (z - z_a))
     zs = [z_a + i * (z_top - z_a) / 8 for i in range(9)]
     outer = ell_loft(zs, WALL - 0.5)            # 0.5 into the wall (0.05 left slivers in the mesh)
-    inner = ell_loft([z_a - 1] + zs[1:] + [z_top + 1], w_in)
+    # ruled, through z_a itself (scb-bni.2): the smooth loft through z_a - 1
+    # and zs[1] bulged in past the 45 degree line, so the band started at z_a
+    # as a flat ledge 2.6 wide held on its outer side only, which printed onto
+    # nothing in the 8 Dec LED channel test. Ruled, the shelf rises straight
+    # from the wall at 45 degrees; above it (the lip, the channel) nothing moves
+    inner = ell_loft([z_a - 1] + zs + [z_top + 1], w_in, ruled=True)
     band = outer - inner
     groove = ell_loft([lo, z_top + 1], WALL) - ell_loft([lo - 1, z_top + 2], WALL + P.LED_STRIP_T + P.LED_CHANNEL_FIT)
     band -= groove
@@ -1202,9 +1208,7 @@ NOT_GATED = {
     "base.stl": "needs support at the tops of two back-wall openings (USB-C, barrel jack): flat "
                 "ceilings held on two sides only, which Bambu bridges with support off. Their shape is "
                 "the owner's call. The rocker's opening, through its 2.0 panel, passes since stage 5. "
-                "Since scb-bni.3 also the LED channel's shelf at z 3.4, a large overhang (401 mm2 in one "
-                "piece), the same ledge that printed onto nothing in test_led_channel on 8 Dec: it is "
-                "fixed with the test piece, and the base is gated once both are done",
+                "The LED shelf's ledge is fixed (scb-bni.2) and gated: any large overhang in the base fails",
     "stem.stl": "needs support under its top spigot's two snap arms: each arm's underside is a flat "
                 "ceiling over its slit for most of its length (14 mm of arm on a 10 mm spigot leaves no "
                 "room for a 45 degree underside). Its mesh is also open (91 edges) where the neck meets the "
@@ -1355,6 +1359,14 @@ def main():
     # Two parts are not gated yet (stage 4), because neither is ready to print
     # and each fix waits for the owner. The test prints are gated.
     bad = [ln.split()[1] for ln in sc.splitlines() if ln.startswith("BAD ")]
+    # NOT_GATED covers a file's known findings only: a large overhang (scb-bni.3)
+    # in any file, gated or not, fails the build (scb-bni.2 re-gated the base)
+    cur = None
+    for ln in sc.splitlines():
+        if ln.startswith(("BAD ", "ok ")):
+            cur = ln.split()[1]
+        elif "large overhang" in ln and cur in NOT_GATED:
+            sys.exit(f"slicecheck: {cur} has a large overhang, which NOT_GATED does not cover: {ln.strip()}")
     for f in bad:
         if f in NOT_GATED:
             print(f"NOT GATED: {f} {NOT_GATED[f]}")
