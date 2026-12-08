@@ -118,6 +118,13 @@ void checkUnbiddenInk()
             return;
         }
 
+        if (printerLeftOff())
+        {
+            LOG_NOTICE("UNBIDDENINK", "skipped: printer left off, no AI call");
+            scheduleNextUnbiddenInk();
+            return;
+        }
+
         // Out of paper or in error: no AI call, so no credit is spent and no
         // job joins the ones waiting for the printer
         PaperState paper = printerManager.paperState();

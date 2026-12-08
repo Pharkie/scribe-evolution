@@ -203,6 +203,11 @@ void setup()
   {
     LOG_WARNING("BOOT", "Safe mode: printer stays off until the first print job");
   }
+  else if (printerLeftOff())
+  {
+    // systemHealthReport() logged why: the last boot restarted at switch-on
+    LOG_NOTICE("BOOT", "Printer stays off: left off after a restart at switch-on");
+  }
   else
   {
     printerManager.initialize();
@@ -254,7 +259,7 @@ void setup()
   // Now updateStatusLED() in loop() will take over with WiFi status
 
   // No startup slip in safe mode: the printer is off until something asks for a print
-  if (!isSafeMode())
+  if (!isSafeMode() && !printerLeftOff())
   {
     enqueueStartupSlip();
   }

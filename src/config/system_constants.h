@@ -154,6 +154,7 @@ static const int printQueueDepth = 6;                 // Jobs waiting to print; 
 static const unsigned long printerSettleMs = 2000;    // After the eFuse switches the printer on, wait this long before its first byte
 static const unsigned long printerPowerCycleOffMs = 1500; // A power-cycle holds the printer eFuse LOW this long, so the rail falls and a tripped eFuse re-arms
 static const unsigned long printerStatusReplyMs = 200; // Status queries (DLE EOT 1-4, printer.cpp): no reply byte within this counts as fine (the printer answers in 1-2 ms)
+static const unsigned long printerPowerGuardMs = 3000; // A restart this soon after the printer eFuse went HIGH leaves the printer off for the next boot (system_health.h)
 static const unsigned long printerIdleCheckMs = 2000; // With no job waiting, the printer task wakes this often and asks the printer if it has been quiet long enough
 static const unsigned long printerLineMs = 400;       // Pacing: a printed line (text, header or feed) is taken to print in this long, about 10 mm/s at 4 mm a line against the manual's 90 mm/s maximum. Double the first estimate until a print is timed on the board (two printers lost, 8 Dec 2026)
 static const unsigned long printerJobGapMs = 4000;    // Pacing: the least time a job is given to print before the next job's first byte

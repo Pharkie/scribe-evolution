@@ -539,6 +539,12 @@ static bool enqueueWork(WorkJob *job)
 
 bool submitPrintJob(ContentActionType action, PrintSource source, const String &customData)
 {
+    if (printerLeftOff())
+    {
+        // Nothing is generated for a printer that is off
+        LOG_ERROR("WORKER", "%s job dropped: printer left off after a restart at switch-on", printSourceName(source));
+        return false;
+    }
     WorkJob *job = new WorkJob{WorkKind::CONTENT, action, customData, Delivery::PRINT, source, 0, String(), String()};
     return enqueueWork(job);
 }

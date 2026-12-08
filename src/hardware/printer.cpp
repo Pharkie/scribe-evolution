@@ -2,6 +2,7 @@
 #include "printer.h"
 #include <core/logging.h>
 #include <core/config_loader.h>
+#include <core/system_health.h>
 #include <esp_task_wdt.h>
 #include <atomic>
 
@@ -41,6 +42,12 @@ void PrinterManager::initialize()
 {
     ready = false; // Ensure flag is false during init
 
+    if (printerLeftOff())
+    {
+        LOG_WARNING("PRINTER", "Not switched on: left off after a restart at switch-on");
+        return;
+    }
+
     // Create printer mutex for multi-core protection (ESP32-S3)
     if (mutex == nullptr)
     {
@@ -74,6 +81,13 @@ void PrinterManager::initialize()
 
     // Enable the printer eFuse
     // MUST happen immediately before UART init to prevent printer boot gibberish
+    // The mark goes to NVS first: a board that resets the moment the rail
+    // comes on leaves the printer off for the next boot
+    if (!markPrinterPowerOn())
+    {
+        powerOffInternal();
+        return;
+    }
     pinMode(BOARD_EFUSE_PRINTER_PIN, OUTPUT);
     digitalWrite(BOARD_EFUSE_PRINTER_PIN, HIGH);
     powerOnMs.store(millis(), std::memory_order_release);
@@ -301,6 +315,12 @@ void PrinterManager::powerCycle()
     powerOffInternal();
     delay(printerPowerCycleOffMs);
     esp_task_wdt_reset();
+    if (!markPrinterPowerOn())
+    {
+        // The rail stays off; the mark's own error line says why
+        ready.store(false, std::memory_order_release);
+        return;
+    }
     digitalWrite(BOARD_EFUSE_PRINTER_PIN, HIGH);
     powerOnMs.store(millis(), std::memory_order_release);
 }

@@ -63,6 +63,11 @@ bool printQueueBegin()
 
 bool enqueuePrint(const String &text, PrintSource source)
 {
+    if (printerLeftOff())
+    {
+        LOG_ERROR("PRINTQ", "%s job dropped: printer left off after a restart at switch-on", printSourceName(source));
+        return false;
+    }
     if (printQueue == nullptr)
     {
         LOG_ERROR("PRINTQ", "%s job refused: print queue not created", printSourceName(source));
@@ -84,6 +89,11 @@ bool enqueuePrint(const String &text, PrintSource source)
 
 bool enqueuePowerCycle()
 {
+    if (printerLeftOff())
+    {
+        LOG_ERROR("PRINTQ", "Power-cycle refused: printer left off after a restart at switch-on");
+        return false;
+    }
     if (printQueue == nullptr)
     {
         LOG_ERROR("PRINTQ", "Power-cycle refused: print queue not created");
@@ -217,13 +227,20 @@ static void printerTaskMain(void *)
 
     for (;;)
     {
+        // The power mark clears once the rail has been on printerPowerGuardMs
+        // (a restart before then leaves the printer off next boot). Wake in
+        // time for it rather than a whole idle check later.
+        unsigned long guardLeftMs = clearPrinterPowerMarkIfDue(printerManager.getPowerOnMs());
+
         if (paperStateHolds(printerManager.paperState()))
         {
             waitWhileHeld();
         }
 
         PrintJob *job = nullptr;
-        if (xQueueReceive(printQueue, &job, pdMS_TO_TICKS(printerIdleCheckMs)) != pdTRUE)
+        unsigned long waitMs = (guardLeftMs > 0 && guardLeftMs + 50 < printerIdleCheckMs) ? guardLeftMs + 50
+                                                                                      : printerIdleCheckMs;
+        if (xQueueReceive(printQueue, &job, pdMS_TO_TICKS(waitMs)) != pdTRUE)
         {
             // No job for printerIdleCheckMs: ask the printer, so the paper
             // going out is seen within a few seconds, but only once it has

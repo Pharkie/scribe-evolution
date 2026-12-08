@@ -6,6 +6,7 @@
 #include <esp_system.h>
 #include <esp_timer.h>
 #include <atomic>
+#include <Preferences.h>
 
 // Kept in RTC memory through every reset but a power cut. Garbage after
 // power-on, so it is trusted only when the magic and checksum agree.
@@ -142,6 +143,62 @@ static void startOneShotTimer(esp_timer_cb_t callback, const char *name, uint64_
 
 static uint32_t bootQuickCrashes = 0;
 
+// The printer power guard: one NVS flag, kept through a power-on reset
+// (which clears the RTC record above)
+static const char *const guardNamespace = "scribe-health";
+static const char *const guardKey = "pwrOn";
+static std::atomic<bool> printerMarkPending{false}; // The flag is set in NVS and not yet cleared
+static bool leftOff = false;
+static bool staleMarkCleared = false; // Flag found set after another kind of reset
+static bool guardNvsFailed = false;
+
+static bool writeGuardFlag(bool value)
+{
+    Preferences prefs;
+    if (!prefs.begin(guardNamespace, false))
+    {
+        return false;
+    }
+    size_t written = prefs.putUChar(guardKey, value ? 1 : 0); // Commits
+    prefs.end();
+    return written == sizeof(uint8_t);
+}
+
+bool printerLeftOff()
+{
+    return leftOff;
+}
+
+bool markPrinterPowerOn()
+{
+    if (!writeGuardFlag(true))
+    {
+        LOG_ERROR("HEALTH", "Printer power mark not written to NVS: printer left off");
+        return false;
+    }
+    printerMarkPending.store(true, std::memory_order_release);
+    return true;
+}
+
+unsigned long clearPrinterPowerMarkIfDue(unsigned long powerOnMs)
+{
+    if (!printerMarkPending.load(std::memory_order_acquire))
+    {
+        return 0;
+    }
+    unsigned long onFor = millis() - powerOnMs;
+    if (onFor < printerPowerGuardMs)
+    {
+        return printerPowerGuardMs - onFor;
+    }
+    if (!writeGuardFlag(false))
+    {
+        LOG_ERROR("HEALTH", "Printer power mark not cleared in NVS: the next restart will leave the printer off");
+    }
+    printerMarkPending.store(false, std::memory_order_release);
+    return 0;
+}
+
 void systemHealthBegin()
 {
     // Logs nothing: this runs in the first lines of setup(), before the log
@@ -174,6 +231,21 @@ void systemHealthBegin()
     portEXIT_CRITICAL(&rtcHealthMux);
 
     safeMode = bootQuickCrashes >= (uint32_t)bootLoopResetLimit;
+
+    // Did the last boot restart within printerPowerGuardMs of switching the printer on?
+    Preferences prefs;
+    if (!prefs.begin(guardNamespace, false))
+    {
+        guardNvsFailed = true;
+        return;
+    }
+    if (prefs.getUChar(guardKey, 0) != 0)
+    {
+        leftOff = bootResetReason == ESP_RST_POWERON || bootResetReason == ESP_RST_BROWNOUT;
+        staleMarkCleared = !leftOff;
+        prefs.putUChar(guardKey, 0); // Clear at once: the next restart tries the printer again
+    }
+    prefs.end();
 }
 
 void systemHealthReport()
@@ -186,6 +258,21 @@ void systemHealthReport()
     {
         LOG_WARNING("HEALTH", "%s, crash %u of %d in a row within %lu s of boot", getResetReasonName(),
                     (unsigned)bootQuickCrashes, bootLoopResetLimit, bootLoopWindowMs / 1000);
+    }
+    if (guardNvsFailed)
+    {
+        LOG_ERROR("HEALTH", "Printer power guard: NVS namespace %s not opened, no restart check made", guardNamespace);
+    }
+    if (leftOff)
+    {
+        LOG_ERROR("PRINTER", "left off: the board restarted within %lu ms of switching it on (reset: %s); "
+                  "check its wiring, then restart",
+                  printerPowerGuardMs, getResetReasonName());
+    }
+    if (staleMarkCleared)
+    {
+        LOG_NOTICE("PRINTER", "Power mark found set after a %s: cleared, printer starts normally",
+                   getResetReasonName());
     }
     if (safeMode)
     {

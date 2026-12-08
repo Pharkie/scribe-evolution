@@ -64,4 +64,31 @@ void scheduleRestart(uint32_t delayMs, const char *reason);
  */
 void prepareForRestart();
 
+/**
+ * @brief Printer power guard. The printer's eFuse going HIGH can reset the
+ * board (a printer whose data lines are RS232 does). markPrinterPowerOn()
+ * writes a flag to NVS (namespace "scribe-health", not a setting) and commits
+ * it BEFORE the pin goes HIGH; clearPrinterPowerMarkIfDue() clears it once
+ * the rail has been on printerPowerGuardMs. If the board restarts in
+ * between (power-on or brownout reset) with the flag set, the next boot
+ * leaves the printer off (printerLeftOff()) and clears the flag, so the boot
+ * after that tries again.
+ * Returns false when NVS refused the write: the caller must not switch the
+ * printer on.
+ */
+bool markPrinterPowerOn();
+
+/**
+ * @brief Printer task only. Clears the flag once powerOnMs (millis() when the
+ * eFuse went HIGH) is printerPowerGuardMs old. Returns the ms still to wait,
+ * 0 when nothing is pending. Not for a critical section or an ISR.
+ */
+unsigned long clearPrinterPowerMarkIfDue(unsigned long powerOnMs);
+
+/**
+ * @brief True when this boot leaves the printer off because the last boot
+ * restarted within printerPowerGuardMs of switching it on
+ */
+bool printerLeftOff();
+
 #endif // SYSTEM_HEALTH_H
