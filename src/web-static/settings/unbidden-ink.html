@@ -179,7 +179,10 @@
                     x-model="config.unbiddenInk.aiProvider"
                   >
                     <template x-for="provider in providers" :key="provider.id">
-                      <option :value="provider.id" x-text="provider.name"></option>
+                      <option
+                        :value="provider.id"
+                        x-text="provider.name"
+                      ></option>
                     </template>
                   </select>
                   <p class="text-sm text-gray-600 dark:text-gray-400">
@@ -217,8 +220,8 @@
                     class="text-sm text-red-700 dark:text-red-300"
                     aria-live="polite"
                   >
-                    <span x-text="config.unbiddenInk.aiModel"></span> is not one of
-                    this provider's models. Select one to save.
+                    <span x-text="config.unbiddenInk.aiModel"></span> is not one
+                    of this provider's models. Select one to save.
                   </p>
                   <p
                     x-show="!modelNeedsChoice"
