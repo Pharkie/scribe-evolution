@@ -783,7 +783,7 @@
 
           <div class="space-y-3 mb-6">
             <!-- Loading state -->
-            <template x-if="memosLoading">
+            <template x-if="memos === null && !memoError">
               <div class="text-center py-8">
                 <div
                   class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-pink-600"
@@ -794,28 +794,28 @@
               </div>
             </template>
 
-            <!-- Memo buttons (only show when loaded) -->
-            <template x-if="memosLoaded && !memosLoading">
+            <!-- Memo buttons (only show when loaded); an empty memo can't be printed -->
+            <template x-if="memos !== null">
               <div class="space-y-3">
-                <template x-for="memoNum in [1, 2, 3, 4]" :key="memoNum">
+                <template x-for="memo in memos" :key="memo.id">
                   <button
-                    @click="printMemo(memoNum)"
-                    class="w-full p-3 text-left bg-pink-50 dark:bg-pink-900/20 hover:bg-pink-100 dark:hover:bg-pink-900/40 rounded-lg border border-pink-200 dark:border-pink-700 transition-colors"
-                    :disabled="printing"
+                    @click="printMemo(memo.id)"
+                    class="w-full p-3 text-left bg-pink-50 dark:bg-pink-900/20 hover:bg-pink-100 dark:hover:bg-pink-900/40 rounded-lg border border-pink-200 dark:border-pink-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    :disabled="printing || memo.content === ''"
                   >
                     <div class="flex items-center justify-between">
                       <span
                         class="font-medium text-pink-800 dark:text-pink-200"
                       >
-                        Memo <span x-text="memoNum"></span>
+                        Memo <span x-text="memo.id"></span>
                       </span>
                       <span class="text-xs text-pink-600 dark:text-pink-400">
-                        <template x-if="memos && memos[memoNum - 1]">
+                        <template x-if="memo.content !== ''">
                           <span
-                            x-text="memos[memoNum - 1].content.substring(0, 30) + (memos[memoNum - 1].content.length > 30 ? '...' : '')"
+                            x-text="memo.content.substring(0, 30) + (memo.content.length > 30 ? '...' : '')"
                           ></span>
                         </template>
-                        <template x-if="!memos || !memos[memoNum - 1]">
+                        <template x-if="memo.content === ''">
                           <span class="text-gray-400">Empty</span>
                         </template>
                       </span>
@@ -825,6 +825,14 @@
               </div>
             </template>
           </div>
+
+          <!-- A memo that failed to load or print -->
+          <p
+            role="alert"
+            x-show="memoError"
+            x-text="memoError"
+            class="text-sm text-red-600 dark:text-red-400"
+          ></p>
         </div>
       </div>
     </div>

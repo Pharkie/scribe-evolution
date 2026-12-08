@@ -7,7 +7,7 @@ import {
   printMQTT,
   executeQuickAction,
 } from "../api/index.js";
-import { apiFetch } from "../api/http.js";
+import { apiFetch, errorMessage } from "../api/http.js";
 
 // How often the printer list is fetched. Equals printerPollIntervalMs in
 // src/config/system_constants.h: change both together.
@@ -87,10 +87,12 @@ export function createIndexStore() {
     activeQuickAction: null,
 
     // Memo state
+    // memos: [{id, content}] for the four memos, null until GET /api/memos
+    // answers (each time the modal opens). memoError: that load or a memo
+    // print failed, shown in the modal.
     memoModalVisible: false,
-    memos: [],
-    memosLoading: false,
-    memosLoaded: false,
+    memos: null,
+    memoError: null,
     printing: false,
 
     // Character limits - updated path for new structure
@@ -233,9 +235,6 @@ export function createIndexStore() {
       }
 
       this.localPrinterName = this.data.config.device.printerName;
-
-      // Load memos from separate API endpoint
-      await this.loadMemosFromAPI();
     },
 
     // Initialize local printer (always available)
@@ -895,42 +894,27 @@ export function createIndexStore() {
       window.location.href = "/settings/"; // New modular settings overview page
     },
 
+    // Fetch the four memos; a failure shows in the modal, not as empty memos
     async loadMemosFromAPI() {
-      // Don't reload if already loaded
-      if (this.memosLoaded) return;
-
       try {
         const memosData = await loadMemos();
-
-        // Convert API format to modal format
         this.memos = [
-          { id: 1, content: memosData.memo1 || "" },
-          { id: 2, content: memosData.memo2 || "" },
-          { id: 3, content: memosData.memo3 || "" },
-          { id: 4, content: memosData.memo4 || "" },
+          { id: 1, content: memosData.memo1 },
+          { id: 2, content: memosData.memo2 },
+          { id: 3, content: memosData.memo3 },
+          { id: 4, content: memosData.memo4 },
         ];
-
-        this.memosLoaded = true;
       } catch (error) {
         console.error("Failed to load memos:", error);
-        // Fallback to empty memos
-        this.memos = [
-          { id: 1, content: "" },
-          { id: 2, content: "" },
-          { id: 3, content: "" },
-          { id: 4, content: "" },
-        ];
-        this.memosLoaded = true;
+        this.memoError = error.message;
       }
     },
 
     async showMemoModal() {
       this.memoModalVisible = true;
-
-      // Ensure memos are loaded
-      if (!this.memosLoaded) {
-        await this.loadMemosFromAPI();
-      }
+      this.memos = null;
+      this.memoError = null;
+      await this.loadMemosFromAPI();
     },
 
     closeMemoModal() {
@@ -939,6 +923,7 @@ export function createIndexStore() {
 
     async printMemo(memoId) {
       if (this.printing) return;
+      this.memoError = null;
 
       try {
         this.printing = true;
@@ -947,7 +932,7 @@ export function createIndexStore() {
         const response = await apiFetch(`/api/memo/${memoId}`);
 
         if (!response.ok) {
-          throw new Error(`Failed to get memo: ${response.status}`);
+          throw new Error(await errorMessage(response));
         }
 
         const memoData = await response.json();
@@ -989,7 +974,7 @@ export function createIndexStore() {
         }, 2000);
       } catch (error) {
         console.error("Failed to print memo:", error);
-        this.error = `Failed to print memo: ${error.message}`;
+        this.memoError = error.message;
       } finally {
         this.printing = false;
       }
