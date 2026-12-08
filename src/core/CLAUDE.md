@@ -29,8 +29,8 @@ Settings and NVS, WiFi and the setup AP, MQTT, locks, logging.
   (another save, or no free slot), 500 NVS failed (old values written
   back). Never write a slot any other way.
 - `ConfigManager::applyJsonToConfig()` validates a JSON change on any copy
-  without side effects: handlers try it first, then save. A slow step (the
-  time zone lookup) is queued on the worker after the save.
+  without side effects: handlers try it first, then save. A slow step
+  is queued on the worker after the save.
 - String limits are the `cfgMax*` block in `system_constants.h`; the
   registry and the loader use only those names.
 - NVS namespaces: `scribe-app` for settings; `scribe-ap` for the setup AP
@@ -74,7 +74,7 @@ most one STATUS job waits at a time). Producers never wait: `submitPrintJob()` (
 Ink) and `submitWebJob()` (web, see `src/web/CLAUDE.md`) return false or 0
 on a full queue. Each job runs in its own `ConfigScope`. Its result is
 delivered to the print queue or a web job slot (`jobsMutex`, held only to
-copy Strings); a new delivery (MQTT publish, time zone) is a `Delivery`
+copy Strings); a new delivery (such as an MQTT publish) is a `Delivery`
 value and a case in `deliver()`. The worker is not on the watchdog: a timer
 restarts the device when a job passes `workerJobHardLimitMs`, culprit
 `worker:<kind>`.
@@ -88,25 +88,32 @@ with `grep -n "localTZ\." src`: only the helpers match. Loop, async_tcp, the
 printer task, the esp-mqtt task and the worker read the time through
 `getFormattedDateTime()`, `getMemoTime()`, `getLocalHour()` and the others.
 
-The lookup (`setLocation`, a UDP query that waits up to 2 s, three tries)
-runs only on the worker: `updateTimezone()` validates the name and queues a
-TIMEZONE job, and never waits (UTC and GMT are applied at once, with no
-lookup). The job uses a scratch `Timezone` with `setCache(0)` set first, so
-the lookup writes the ezTime cache the next boot reads, and hands back
-`{olson, posix}`. The worker applies it with `setPosix()` under `tzMutex`
-(it is quick, so no hand-off to loop is needed) and stores the Olson name in
-our own `appliedOlson`, because `setPosix()` clears ezTime's. "The configured
-zone is applied" means `appliedOlson` equals the setting (compared without
-case: the cache restores case on a best effort only). No lookup or NTP query
-needs a network lock: each makes its own `WiFiUDP`.
+Every zone's rule is built into the firmware, with no online lookup:
+`src/config/tz_rules.h` holds the name of each zone the page offers (every
+`id` and alias in `src/web-static/resources/timezones.json`) and its POSIX
+rule, such as `GMT0BST,M3.5.0/1,M10.5.0`, which gives every year's clock
+changes offline. `updateTimezone(name)` binary-searches the table (exact
+match) and applies the rule with `setPosix()` under `tzMutex`; an empty or
+unknown name returns false and changes nothing. `isKnownTimezone()` is what
+the settings field validator calls, so a save with an unknown zone is a 400
+before anything is stored. There is no fallback: boot applies the configured
+zone in `setup()` (`applyConfiguredTimezone()`, before WiFi and NTP) and, if
+it is empty or unknown, logs an error and runs on UTC.
 
-Boot never looks a zone up. `setupTime()` reads the cache before the clock is
-set (ezTime refreshes a stale cache with a blocking lookup, but only when the
-clock says it is old) and applies it when its zone is the configured one;
-otherwise the device runs on UTC and `maintainTimezone()` queues the lookup
-(once after the worker starts, then every minute from loop, at most every 10
-minutes per try, only with a synced clock). A failed lookup is logged and
-leaves the old zone applied.
+`tz_rules.h` is generated, never edited: when the tz database changes (a
+new tzdata release, or a changed `timezones.json`), run
+`python3 src/config/make_tz_rules.py` (`--zoneinfo DIR`, default
+`/usr/share/zoneinfo`) and commit the output. The script reads each name's
+TZif footer, stops on a name with no file or footer, rewrites rules into
+ezTime's dialect (it reads a DST offset field as the shift from standard
+time, has no negative transition hours, no `Jn` dates) and checks every rule
+against Python's zoneinfo with a port of ezTime's parser. One rule it cannot
+express is approximated, and listed in the header and the script's output:
+America/Nuuk starts DST at Sunday 00:00 instead of Saturday 23:00, so clocks
+are one hour late for one hour a year. The tz version is `tzDatabaseVersion`.
+
+NTP is ezTime's own (`setupTime()`); it needs no network lock: it makes its
+own `WiFiUDP`.
 
 ## Adding a setting
 

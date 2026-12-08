@@ -499,13 +499,11 @@ void handleConfigPost(AsyncWebServerRequest *request)
     }
     const RuntimeConfig &newConfig = getRuntimeConfig();
 
-    // A changed time zone is looked up on the worker, after the save: the
-    // answer does not wait for the internet, and a failed lookup leaves the old
-    // zone applied (maintainTimezone() tries again). In AP mode there is no
-    // internet: it is applied later, once the device is on the network.
-    if (currentTimezone != newConfig.timezone && !isAPMode())
+    // A changed time zone is applied after the save. The registry already
+    // refused an unknown name, so this finds its rule; it needs no network.
+    if (currentTimezone != newConfig.timezone)
     {
-        LOG_NOTICE("WEB", "Time zone changed from %s to %s, queueing the lookup",
+        LOG_NOTICE("WEB", "Time zone changed from %s to %s",
                    currentTimezone.c_str(), newConfig.timezone.c_str());
         updateTimezone(newConfig.timezone);
     }
@@ -835,9 +833,9 @@ void handleSetupPost(AsyncWebServerRequest *request)
 
     LOG_NOTICE("WEB", "Setup saved");
 
-    // Setup normally runs in AP mode, where there is no internet to look the
-    // zone up: then maintainTimezone() applies it later
-    if (currentTimezone != getRuntimeConfig().timezone && !isAPMode())
+    // The registry refused an unknown name above; the rule is built in, so
+    // this works in AP mode too
+    if (currentTimezone != getRuntimeConfig().timezone)
     {
         updateTimezone(getRuntimeConfig().timezone);
     }

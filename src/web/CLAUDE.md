@@ -125,8 +125,8 @@ and the three AI API keys, which must be printable ASCII with no spaces).
 and `unbiddenInk.aiProvider` / `aiModel` must be a provider and one of that
 provider's models (checked in `ConfigManager::applyJsonToConfig()` against
 `AIProviderFactory::isModelSupported()`). The handler validates the whole
-change on a copy first, so a 400 changes nothing. A changed time zone is
-queued as a lookup on the worker with `updateTimezone()`, after the save: the
-answer does not wait for the internet, and a failed lookup is logged and leaves
-the old zone applied (`maintainTimezone()` tries again, at most every 10
-minutes). In AP setup mode, where there is no internet, it is applied later.
+change on a copy first, so a 400 changes nothing. The time zone is one of
+the names built into the firmware (`src/config/tz_rules.h`): the field
+validator refuses an empty or unknown one with 400 `{"error": "Unknown time
+zone: <name>"}` and nothing is saved. A changed zone is applied right after the
+save (`updateTimezone()`), in setup mode too: it needs no network.
