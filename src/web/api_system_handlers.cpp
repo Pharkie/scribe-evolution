@@ -73,6 +73,25 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     microcontroller["unscopedConfigReads"] = getUnscopedConfigReads();
     microcontroller["printQueueWaiting"] = printQueueWaiting();
 
+    // The worker's content stock: each type's age in ms, null when empty
+    JsonObject contentStock = microcontroller["contentStockAgeMs"].to<JsonObject>();
+    for (int i = 0; i < contentStockTypes; i++)
+    {
+        ContentActionType action;
+        uint32_t ageMs = 0;
+        bool full = contentStockAge(i, action, ageMs);
+        String name = actionTypeToString(action);
+        name.toLowerCase();
+        if (full)
+        {
+            contentStock[name] = ageMs;
+        }
+        else
+        {
+            contentStock[name] = nullptr;
+        }
+    }
+
     // Stack high-water marks: the least free stack, in bytes, each task has
     // ever had (a small number is a task close to overflowing)
     JsonObject stacks = microcontroller["stackHighWater"].to<JsonObject>();

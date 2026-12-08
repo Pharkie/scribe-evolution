@@ -169,6 +169,10 @@ static const int webJobSlots = 4;                     // Web jobs a page can pol
 static const unsigned long webJobResultTtlMs = ScribeTime::Seconds(60);    // A finished web job is forgotten this long after it ends
 static const unsigned long workerJobHardLimitMs = ScribeTime::Seconds(150); // A job running longer is a hang: restart, culprit "worker:<kind>"
 static const unsigned long workerCheckIntervalMs = ScribeTime::Seconds(5);  // How often the supervision timer looks at the running job
+// Content stock (worker.cpp): one finished joke, quote, quiz and news, fetched while idle
+static const unsigned long newsStockMaxAgeMs = ScribeTime::Minutes(15);   // Stocked news older than this is dropped and fetched fresh
+static const unsigned long contentStockRetryMs = ScribeTime::Minutes(5);  // After a failed refill, wait this long before trying that type again
+static const unsigned long workerIdleCheckMs = ScribeTime::Seconds(10);   // With nothing to refill, the idle worker looks again this often (WiFi, clock, news age)
 
 // APIClient bounds (src/utils/api_client.*). One attempt takes at most DNS +
 // connect + handshake + read: 35 s ordinary, 45 s AI. No attempt starts that

@@ -6,11 +6,13 @@
 #include <core/ManagerLock.h>
 #include <core/system_health.h>
 #include <core/mqtt_handler.h>
+#include <core/network.h>
 #include <core/printer_discovery.h>
 #include <core/system_health.h>
 #include <leds/LedEffects.h>
 #include <utils/api_client.h>
 #include <utils/time_utils.h>
+#include <WiFi.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -69,6 +71,29 @@ static std::atomic<uint8_t> jobAction{0};
 
 // True while a STATUS job waits or runs: at most one at a time
 static std::atomic<bool> statusJobQueued{false};
+
+// The content stock: one finished result for each online type that costs
+// nothing to fetch (no AI: Unbidden Ink spends the owner's API credit).
+// Owned by the worker task alone: only workerTaskMain and what it calls read
+// or write these entries, so they need no lock. Other tasks see only
+// stockPublishedAt, an atomic copy of each fetchedAt for /api/diagnostics.
+struct StockEntry
+{
+    ContentActionType action;
+    bool full;
+    String header;
+    String body;
+    unsigned long fetchedAt; // when full
+    unsigned long failedAt;  // last failed refill; 0 = none since the last success
+};
+
+static StockEntry stock[contentStockTypes] = {
+    {ContentActionType::JOKE, false, String(), String(), 0, 0},
+    {ContentActionType::QUOTE, false, String(), String(), 0, 0},
+    {ContentActionType::QUIZ, false, String(), String(), 0, 0},
+    {ContentActionType::NEWS, false, String(), String(), 0, 0},
+};
+static std::atomic<uint32_t> stockPublishedAt[contentStockTypes]; // 0 = empty, else fetchedAt | 1
 
 static bool isTerminal(SlotState s) { return s == SlotState::DONE || s == SlotState::FAILED; }
 
@@ -129,7 +154,34 @@ struct JobResult
     String header;
     String body;
     String error;
+    long stockAgeMs; // -1 = fetched for this job, else served from stock fetched this long ago
 };
+
+static StockEntry *findStock(ContentActionType action)
+{
+    for (StockEntry &entry : stock)
+    {
+        if (entry.action == action)
+        {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+static void emptyStock(StockEntry &entry)
+{
+    entry.full = false;
+    entry.header = String();
+    entry.body = String();
+    stockPublishedAt[&entry - stock].store(0);
+}
+
+// Stocked news older than newsStockMaxAgeMs is no longer news
+static bool isStale(const StockEntry &entry, unsigned long now)
+{
+    return entry.action == ContentActionType::NEWS && (now - entry.fetchedAt) >= newsStockMaxAgeMs;
+}
 
 static JobResult runJob(const WorkJob &job)
 {
@@ -139,34 +191,52 @@ static JobResult runJob(const WorkJob &job)
         String response = fetchFromAPIWithBearer(chatgptApiTestEndpoint, bearer, apiUserAgent, ApiProfile::AI);
         if (response.length() == 0)
         {
-            return {false, String(), String(), "Invalid API key or network error"};
+            return {false, String(), String(), "Invalid API key or network error", -1};
         }
-        return {true, String(), String(), String()};
+        return {true, String(), String(), String(), -1};
     }
     if (job.kind == WorkKind::PUBLISH)
     {
-        return {true, job.header, job.customData, String()};
+        return {true, job.header, job.customData, String(), -1};
     }
     if (job.kind == WorkKind::STATUS)
     {
-        return {true, String(), String(), String()};
+        return {true, String(), String(), String(), -1};
     }
     if (job.kind == WorkKind::LED_POWER_CYCLE)
     {
         // Logs why on failure; the strip is not started in safe mode
         if (!ledEffects().powerCycle())
         {
-            return {false, String(), String(), "LED strip power-cycle failed"};
+            return {false, String(), String(), "LED strip power-cycle failed", -1};
         }
-        return {true, String(), String(), String()};
+        return {true, String(), String(), String(), -1};
+    }
+
+    // A stocked result is delivered at once, with no fetch
+    StockEntry *entry = findStock(job.action);
+    if (entry != nullptr && entry->full)
+    {
+        unsigned long now = millis();
+        if (isStale(*entry, now))
+        {
+            emptyStock(*entry); // Fetched fresh below; the next idle refill restocks it
+        }
+        else
+        {
+            JobResult taken{true, std::move(entry->header), std::move(entry->body), String(),
+                            (long)(now - entry->fetchedAt)};
+            emptyStock(*entry);
+            return taken;
+        }
     }
 
     ContentActionResult result = executeContentAction(job.action, job.customData);
     if (!result.success)
     {
-        return {false, String(), String(), result.errorMessage};
+        return {false, String(), String(), result.errorMessage, -1};
     }
-    return {true, result.header, result.body, String()};
+    return {true, result.header, result.body, String(), -1};
 }
 
 // Where the result goes
@@ -257,42 +327,125 @@ static void markRunning(uint32_t webJobId)
     }
 }
 
+static void superviseStart(WorkKind kind, ContentActionType action)
+{
+    jobKind.store((uint8_t)kind);
+    jobAction.store((uint8_t)action);
+    jobStartedMs.store(millis() | 1); // never 0, which means idle
+}
+
+static void runAndDeliver(WorkJob *job)
+{
+    {
+        // One settings snapshot for the whole job
+        ConfigScope configScope;
+        superviseStart(job->kind, job->action);
+
+        if (job->delivery == Delivery::WEB_RESULT)
+        {
+            markRunning(job->webJobId);
+        }
+
+        unsigned long start = millis();
+        JobResult result = runJob(*job);
+        char from[40] = "";
+        if (result.stockAgeMs >= 0)
+        {
+            snprintf(from, sizeof(from), " from stock (fetched %ld s ago)", result.stockAgeMs / 1000);
+        }
+        LOG_NOTICE("WORKER", "%s %s%s in %lu ms, %u-char body, heap %uK free, %uK largest",
+                   kindName(job->kind, job->action).c_str(), result.success ? "done" : "failed", from,
+                   millis() - start, result.body.length(), (unsigned)(ESP.getFreeHeap() / 1024),
+                   (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
+        deliver(*job, result);
+
+        jobStartedMs.store(0);
+    }
+    delete job;
+}
+
+// The stock entry the idle worker should fetch next, or nullptr: none is
+// empty or stale, or a refill cannot work now (no WiFi, no clock for TLS,
+// safe mode), or each empty one failed less than contentStockRetryMs ago
+static StockEntry *nextRefill()
+{
+    if (isSafeMode() || isAPMode() || WiFi.status() != WL_CONNECTED || !isTimeSynced())
+    {
+        return nullptr;
+    }
+    unsigned long now = millis();
+    for (StockEntry &entry : stock)
+    {
+        if (entry.full && !isStale(entry, now))
+        {
+            continue;
+        }
+        if (entry.failedAt != 0 && (now - entry.failedAt) < contentStockRetryMs)
+        {
+            continue;
+        }
+        return &entry;
+    }
+    return nullptr;
+}
+
+// Fetch one type into the stock, through the same path and bounds as a job
+static void refill(StockEntry &entry)
+{
+    ConfigScope configScope;
+    emptyStock(entry); // Stale news goes before its replacement is fetched
+    superviseStart(WorkKind::CONTENT, entry.action);
+    String name = kindName(WorkKind::CONTENT, entry.action);
+
+    unsigned long start = millis();
+    ContentActionResult result = executeContentAction(entry.action);
+    unsigned long now = millis();
+    if (result.success)
+    {
+        entry.full = true;
+        entry.header = std::move(result.header);
+        entry.body = std::move(result.body);
+        entry.fetchedAt = now;
+        entry.failedAt = 0;
+        stockPublishedAt[&entry - stock].store(now | 1);
+        LOG_NOTICE("WORKER", "stocked %s in %lu ms, %u-char body, heap %uK free, %uK largest", name.c_str(),
+                   now - start, entry.body.length(), (unsigned)(ESP.getFreeHeap() / 1024),
+                   (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
+    }
+    else
+    {
+        entry.failedAt = now | 1;
+        LOG_WARNING("WORKER", "stocking %s failed in %lu ms: %s; next try in %lu s", name.c_str(), now - start,
+                    result.errorMessage.c_str(), contentStockRetryMs / 1000);
+    }
+    jobStartedMs.store(0);
+}
+
 // Never on the watchdog: supervision covers it instead (a TLS handshake can
-// block longer than the 8 s TWDT)
+// block longer than the 8 s TWDT).
+// Three states: a job from the queue (always first); a refill, only when the
+// queue was empty, one type at a time with the queue checked again before the
+// next, so a job waits behind at most one refill; idle, waiting on the queue
+// for up to workerIdleCheckMs before looking for a refill again.
 static void workerTaskMain(void *)
 {
     for (;;)
     {
+        StockEntry *due = nextRefill();
+        TickType_t wait = due != nullptr ? 0 : pdMS_TO_TICKS(workerIdleCheckMs);
         WorkJob *job = nullptr;
-        if (xQueueReceive(workQueue, &job, portMAX_DELAY) != pdTRUE || job == nullptr)
+        if (xQueueReceive(workQueue, &job, wait) == pdTRUE)
         {
+            if (job != nullptr)
+            {
+                runAndDeliver(job);
+            }
             continue;
         }
-
+        if (due != nullptr)
         {
-            // One settings snapshot for the whole job
-            ConfigScope configScope;
-
-            jobKind.store((uint8_t)job->kind);
-            jobAction.store((uint8_t)job->action);
-            jobStartedMs.store(millis() | 1); // never 0, which means idle
-
-            if (job->delivery == Delivery::WEB_RESULT)
-            {
-                markRunning(job->webJobId);
-            }
-
-            unsigned long start = millis();
-            JobResult result = runJob(*job);
-            LOG_NOTICE("WORKER", "%s %s in %lu ms, %u-char body, heap %uK free, %uK largest",
-                       kindName(job->kind, job->action).c_str(), result.success ? "done" : "failed",
-                       millis() - start, result.body.length(), (unsigned)(ESP.getFreeHeap() / 1024),
-                       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
-            deliver(*job, result);
-
-            jobStartedMs.store(0);
+            refill(*due);
         }
-        delete job;
     }
 }
 
@@ -530,5 +683,18 @@ bool getWebJob(uint32_t id, WebJobView &out)
         out.state = WebJobState::PENDING;
         break;
     }
+    return true;
+}
+
+bool contentStockAge(int i, ContentActionType &action, uint32_t &ageMs)
+{
+    action = stock[i].action; // Fixed at build time: safe to read from any task
+    uint32_t at = stockPublishedAt[i].load();
+    if (at == 0)
+    {
+        return false;
+    }
+    int32_t age = (int32_t)((uint32_t)millis() - at); // at is fetchedAt | 1: can be 1 ms ahead
+    ageMs = age < 0 ? 0 : (uint32_t)age;
     return true;
 }

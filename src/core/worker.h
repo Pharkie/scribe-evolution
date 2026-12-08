@@ -19,6 +19,16 @@
 // - NONE: nothing to deliver (the LED strip power-cycle)
 // The worker is the only task that publishes over MQTT.
 //
+// The content stock: the worker keeps one finished result of each online
+// type that costs nothing to fetch (joke, quote, quiz, news; never Unbidden
+// Ink, which spends the owner's AI credit). A CONTENT job of a stocked type
+// takes it and is delivered at once with no fetch; news only if fetched less
+// than newsStockMaxAgeMs ago. When the work queue is empty, with WiFi up, the
+// clock synced and not in safe mode, the worker refills one empty type at a
+// time, checking the queue between refills, so a job waits behind at most
+// the one refill already running. A failed refill is tried again after
+// contentStockRetryMs.
+//
 // Supervision: the worker publishes when its job started and what it is. An
 // esp_timer looks every workerCheckIntervalMs; a job older than
 // workerJobHardLimitMs is a hang, and the device restarts with the culprit
@@ -127,5 +137,16 @@ struct WebJobView
  * webJobResultTtlMs ago (404)
  */
 bool getWebJob(uint32_t id, WebJobView &out);
+
+// The types the worker keeps in stock
+static const int contentStockTypes = 4;
+
+/**
+ * @brief For /api/diagnostics: the i-th stocked type (0 to contentStockTypes - 1)
+ * and how long ago its stocked result was fetched. Any task may call it: it
+ * reads only a published timestamp, never the stock itself.
+ * @return false when that type's stock is empty (action is still set)
+ */
+bool contentStockAge(int i, ContentActionType &action, uint32_t &ageMs);
 
 #endif // WORKER_H
