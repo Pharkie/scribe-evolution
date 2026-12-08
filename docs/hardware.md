@@ -54,7 +54,8 @@ measured −6 V on TX and +6 V on DTR. With its data cable on the board, the
 board restarted every 6 s, the moment it switched the printer on, and the
 printer stalled. Its self-test page said "RS232" and was right. An RS232
 printer needs a TTL-to-RS232 converter (a MAX3232 module) between it and the
-board.
+board. Since then the board leaves the printer off for one boot after such a
+restart, and the home page says why.
 
 ### Thermal Paper
 

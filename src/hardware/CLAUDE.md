@@ -101,6 +101,26 @@ Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
   button on the diagnostics page), run by the printer task, never on
   async_tcp. `setup()` drives GPIO 9, 10, 14 and 16 LOW first of all. In safe
   mode the eFuse stays LOW until the first print job switches it on.
+- **Power guard.** If the board restarts within `printerPowerGuardMs` (3 s)
+  of switching the printer on, the next boot leaves the printer off. Just
+  before every place the eFuse goes HIGH (`initialize()`, `powerCycle()`;
+  the safe-mode first job runs `initialize()`) `markPrinterPowerOn()` writes
+  and commits a flag to NVS (namespace `scribe-health`, key `pwrOn`: not a
+  setting, so not in `nvs_keys.h` or the registry; NVS because the RTC
+  health record does not survive a power-on reset). The printer task clears
+  it once the rail has been on 3 s (`clearPrinterPowerMarkIfDue()`, never in
+  a critical section). At boot `systemHealthBegin()` reads it: set after a
+  power-on or brownout reset means `printerLeftOff()` is true for this boot
+  (no eFuse, no UART, no startup slip, one ERROR line `PRINTER: left off:
+  ...`); set after any other reset is only cleared (NOTICE). The flag is
+  cleared at once, so the next restart tries again. While left off,
+  `enqueuePrint`, `enqueuePowerCycle` and `submitPrintJob` refuse with a log
+  line naming the source (MQTT, buttons, Unbidden Ink, which also skips
+  before its AI call), the web print routes answer 503, `/api/printer` and
+  `/api/diagnostics` carry `"leftOff": true`, and the status LED blinks red.
+  Two NVS writes per normal boot (mark, clear), two more per power-cycle.
+  Edge case: a power cut (rocker, USB unplugged) within 3 s of switch-on
+  also leaves the printer off for one boot; a restart fixes it.
 - DTR (GPIO 15) is an input with pull-up and no flow control
   (`printerDtrFlowControl = false`). On CSN printers it is probably the
   printer's busy output. At boot `setup()` reads it with pull-up and

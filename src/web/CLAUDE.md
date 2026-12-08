@@ -90,6 +90,16 @@ anyone in range of the setup network can reach it.
   once when it changes; `/api/printers` passes each discovered printer's
   `paper` on (null from older firmware; older firmware may send
   `lidOpen`, which the page does not show).
+- `GET /api/printer` and `/api/diagnostics` also carry `"leftOff": bool`: true
+  when the last boot restarted within `printerPowerGuardMs` of switching the
+  printer on, so this boot left it off (`src/hardware/CLAUDE.md`). Then
+  `POST /api/print-local`, `/api/print-ap-details` and
+  `/api/printer/power-cycle` answer 503 `{"error": "Printer left off: the
+  board restarted when it switched it on. Check its wiring, then restart
+  Scribe Evolution."}` before any job starts. The home page shows "Printer
+  left off. The board restarted the moment it switched the printer on. Check
+  the printer's wiring, then restart Scribe Evolution." and disables the
+  Scribe button while this printer is selected.
 - `GET /api/printers` answers 200 `{"discoveredPrinters": [...], "count",
   "ourPrinterId"}`: the online printers heard over MQTT, empty when MQTT is
   off. The home page store (`pollPrinters()`) calls it once at start and then
