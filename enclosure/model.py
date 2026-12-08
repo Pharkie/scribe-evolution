@@ -1153,6 +1153,11 @@ def write_test_print(folder=OUT):
     pieces = test_print()
     folder.mkdir(parents=True, exist_ok=True)
     for name, part in pieces:
+        if name in TEST_HELD:
+            print(f"HELD: {name} is not written as a print file: {TEST_HELD[name]}")
+            for old in folder.glob(f"{name}.*"):
+                old.unlink()
+            continue
         stl = folder / f"{name}.stl"
         export_stl(part, str(stl), tolerance=0.01, angular_tolerance=0.1)
         m = Mesher()
@@ -1225,26 +1230,31 @@ PART_PRINTS = [
 ]
 
 
+# Test pieces modelled but not printable yet: no print file, no plate, not in
+# the slicecheck. Take the key out once the owner has decided.
+TEST_HELD = {
+    "test_cap": "its flat pocket ceiling is a large overhang that no shape inside the cap can "
+                "remove without a measurement or support; the owner decides how it prints (scb-06o)",
+}
+
+
 TEST_PRINTS = [
     {"name": "test_switch_plate", "label": "Button test: switch plate piece", "file": "test_switch_plate.3mf",
-     "test": True, "plate": "All test prints", "filament": {"material": "PLA", "colour": "white"},
-     "note": "Top face down. Fit one Baby Kangaroo and one 2U Gateron stabiliser"},
-    {"name": "test_cap", "label": "Button test: cap 1", "file": "test_cap.3mf", "test": True,
-     "plate": "All test prints", "filament": {"material": "PLA", "colour": "white"},
-     "note": "Flat underside down, dome up"},
+     "test": True, "plate": "Test prints 2", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Top face down. Switch hole 14.30 (was 14.10). Fit one Baby Kangaroo and one 2U Gateron stabiliser"},
     {"name": "test_led_channel", "label": "LED channel test: an arc of the base wall", "file": "test_led_channel.3mf",
-     "test": True, "plate": "All test prints", "filament": {"material": "PLA", "colour": "white"},
+     "test": True, "plate": "Test prints 2", "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down, as the base. Push the 5.0 x 2.6 strip into the channel and light it"},
     {"name": "test_rocker_panel", "label": "Rocker panel test: the pad, opening and panel", "file": "test_rocker_panel.3mf",
-     "test": True, "plate": "All test prints", "filament": {"material": "PLA", "colour": "white"},
+     "test": True, "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down on its foot, as the base. Push the rocker in from outside"},
 ]
 
 
-TEST_PLATES = [{"name": "All test prints", "filament": {"material": "PLA", "colour": "white"},
-                "note": "Button test (fit a Baby Kangaroo and a 2U Gateron stabiliser), LED channel test "
-                        "(does the strip slide in and light the cover evenly) and rocker panel test "
-                        "(does the rocker go in and its clips hold)"}]
+TEST_PLATES = [{"name": "Test prints 2", "filament": {"material": "PLA", "colour": "white"},
+                "note": "Button test, switch plate only (the switch hole now 14.30: does the switch's action "
+                        "feel free?) and the LED channel test with its shelf at 45 degrees (does the strip "
+                        "still slide in). The cap waits for scb-06o; the rocker panel is printed already"}]
 
 
 def test_group(pieces):
