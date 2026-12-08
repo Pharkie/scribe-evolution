@@ -82,8 +82,28 @@ void handleChunkedUpload(AsyncWebServerRequest *request, uint8_t *data, size_t l
     bodyPtr->concat(reinterpret_cast<const char *>(data), len);
 }
 
+// Images that are never gzipped. The library counts how many of the last
+// eight files it served were .gz and, on a mostly-gz site, tries "<file>.gz"
+// first. For these files that open fails and the Arduino core logs it as
+// "E ... favicon.ico.gz does not exist". A handler of its own never sees a
+// .gz, so it opens the real file at once. A page that is really missing
+// still goes through the general handler below.
+static void setupUncompressedFileServing(const char *cacheControl)
+{
+    static const char *const uncompressedFiles[] = {
+        "/favicon.ico", "/favicon-96x96.png", "/apple-touch-icon.png",
+        "/web-app-manifest-192x192.png", "/web-app-manifest-512x512.png"};
+    for (const char *file : uncompressedFiles)
+    {
+        server.serveStatic(file, LittleFS, file)
+            .setCacheControl(cacheControl)
+            .setFilter(isAllowedHost);
+    }
+}
+
 static void setupStaticFileServing(bool isAP)
 {
+    setupUncompressedFileServing(isAP ? "no-cache" : "no-store");
     if (isAP)
     {
         // AP mode - serve files for captive portal, only on the AP's own
