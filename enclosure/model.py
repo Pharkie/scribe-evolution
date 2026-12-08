@@ -1219,26 +1219,24 @@ PART_PRINTS = [
 
 TEST_PRINTS = [
     {"name": "test_switch_plate", "label": "Button test: switch plate piece", "file": "test_switch_plate.3mf",
-     "test": True, "plate": "Button test", "filament": {"material": "PLA", "colour": "white"},
+     "test": True, "plate": "All test prints", "filament": {"material": "PLA", "colour": "white"},
      "note": "Top face down. Fit one Baby Kangaroo and one 2U Gateron stabiliser"},
     {"name": "test_cap", "label": "Button test: cap 1", "file": "test_cap.3mf", "test": True,
-     "plate": "Button test", "filament": {"material": "PLA", "colour": "white"},
+     "plate": "All test prints", "filament": {"material": "PLA", "colour": "white"},
      "note": "Flat underside down, dome up"},
     {"name": "test_led_channel", "label": "LED channel test: an arc of the base wall", "file": "test_led_channel.3mf",
-     "test": True, "plate": "LED channel test", "filament": {"material": "PLA", "colour": "white"},
+     "test": True, "plate": "All test prints", "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down, as the base. Push the 5.0 x 2.6 strip into the channel and light it"},
     {"name": "test_rocker_panel", "label": "Rocker panel test: the pad, opening and panel", "file": "test_rocker_panel.3mf",
-     "test": True, "plate": "Rocker panel test", "filament": {"material": "PLA", "colour": "white"},
+     "test": True, "plate": "All test prints", "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down on its foot, as the base. Push the rocker in from outside"},
 ]
 
 
-TEST_PLATES = [{"name": "Button test", "filament": {"material": "PLA", "colour": "white"},
-                "note": "One key: fit a Baby Kangaroo and a 2U Gateron stabiliser"},
-               {"name": "LED channel test", "filament": {"material": "PLA", "colour": "white"},
-                "note": "Does the strip slide in, and how evenly does the cover spread its light"},
-               {"name": "Rocker panel test", "filament": {"material": "PLA", "colour": "white"},
-                "note": "Does the rocker go in and its clips hold on the 2.0 panel"}]
+TEST_PLATES = [{"name": "All test prints", "filament": {"material": "PLA", "colour": "white"},
+                "note": "Button test (fit a Baby Kangaroo and a 2U Gateron stabiliser), LED channel test "
+                        "(does the strip slide in and light the cover evenly) and rocker panel test "
+                        "(does the rocker go in and its clips hold)"}]
 
 
 def test_group(pieces):
