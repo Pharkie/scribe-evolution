@@ -134,7 +134,7 @@
           <form @submit.prevent="saveConfiguration" class="space-y-8">
             <!-- Device Identity Section -->
             <div
-              class="bg-white dark:bg-gray-800 shadow-lg hover:shadow-xl rounded-2xl p-6 border-t-3 border-blue-600 transition-shadow duration-200"
+              class="bg-white dark:bg-gray-800 shadow-lg hover:shadow-xl rounded-2xl p-6 transition-shadow duration-200"
             >
               <h2
                 class="text-2xl font-bold mb-6 flex items-center space-x-2 text-blue-600 dark:text-blue-400"
@@ -166,7 +166,7 @@
                   ></p>
                   <p
                     x-show="!validation.errors['device.owner']"
-                    class="text-xs text-gray-500 dark:text-gray-400 mt-2"
+                    class="text-xs text-gray-500 dark:text-gray-400 mt-2 text-pretty"
                   >
                     Letters, digits and hyphens only, 1 to 32 characters: the
                     name becomes part of the MQTT topic. If you change the
@@ -326,7 +326,7 @@
 
             <!-- GPIO Pins Section: fixed by the board, shown as text -->
             <div
-              class="bg-white dark:bg-gray-800 shadow-lg hover:shadow-xl rounded-2xl p-6 border-t-3 border-blue-600 transition-shadow duration-200"
+              class="bg-white dark:bg-gray-800 shadow-lg hover:shadow-xl rounded-2xl p-6 transition-shadow duration-200"
             >
               <h2
                 class="text-2xl font-bold mb-4 flex items-center space-x-2 text-blue-600 dark:text-blue-400"

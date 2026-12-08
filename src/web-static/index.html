@@ -162,59 +162,65 @@
                   <!-- Printer Selection -->
                   <div class="space-y-4">
                     <div
+                      role="radiogroup"
+                      aria-label="Printer"
                       class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
                     >
                       <template
                         x-for="printer in printers"
                         :key="printer.printerId"
                       >
+                        <!-- The option is a button; the info button sits over
+                             its right end as a sibling, not inside it -->
                         <div
-                          @click="selectPrinter(printer.value)"
-                          class="cursor-pointer p-4 rounded-xl border-2 transition-all duration-200 hover:scale-105 hover:shadow-md"
-                          :class="{
+                          class="relative transition-transform duration-200 hover:scale-105"
+                        >
+                          <button
+                            type="button"
+                            role="radio"
+                            :aria-checked="printer.value === selectedPrinter ? 'true' : 'false'"
+                            @click="selectPrinter(printer.value)"
+                            class="w-full text-left cursor-pointer p-4 pr-20 rounded-xl border-2 transition-all duration-200 hover:shadow-md"
+                            :class="{
                                             'border-orange-400 bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-300 dark:border-orange-600': printer.value === selectedPrinter,
                                             'border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-500': printer.value !== selectedPrinter
                                         }"
-                        >
-                          <div class="flex items-center justify-between w-full">
-                            <!-- Left side with icon and name -->
-                            <div
-                              class="flex items-center space-x-4 flex-1 min-w-0"
+                          >
+                            <!-- Icon and name -->
+                            <span
+                              class="flex items-center space-x-4 min-w-0 min-h-14"
                             >
                               <span
                                 class="text-3xl"
                                 x-html="window.getIcon ? window.getIcon(printer.icon, 'scribe-icon w-8 h-8') : printer.icon"
                               ></span>
-                              <div class="flex-1 min-w-0">
-                                <div
-                                  class="font-medium text-base truncate"
+                              <span class="block flex-1 min-w-0">
+                                <span
+                                  class="block font-medium text-base truncate"
                                   x-text="printer.name"
-                                ></div>
-                                <div
+                                ></span>
+                                <span
                                   x-show="holdText(printer.isLocal ? printerState?.paper : printer.data.paper) !== null"
                                   x-text="holdText(printer.isLocal ? printerState?.paper : printer.data.paper)"
-                                  class="text-sm text-red-600 dark:text-red-400"
-                                ></div>
-                              </div>
-                            </div>
+                                  class="block text-sm text-red-600 dark:text-red-400"
+                                ></span>
+                              </span>
+                            </span>
+                          </button>
 
-                            <!-- Info icon -->
-                            <div
-                              @click.stop="printer.isLocal ? showLocalPrinterInfo() : showPrinterOverlay(printer.data, printer.name, 'mqtt')"
-                              @keydown.enter.stop="printer.isLocal ? showLocalPrinterInfo() : showPrinterOverlay(printer.data, printer.name, 'mqtt')"
-                              role="button"
-                              tabindex="0"
-                              :aria-label="'View details of ' + printer.name"
-                              class="ml-3 flex-shrink-0 w-14 h-14 flex items-center justify-center rounded-full transition-colors duration-200 cursor-pointer"
-                              style="min-width: 56px; min-height: 56px"
-                              title="View printer details"
+                          <!-- Info icon -->
+                          <button
+                            type="button"
+                            @click="printer.isLocal ? showLocalPrinterInfo() : showPrinterOverlay(printer.data, printer.name, 'mqtt')"
+                            :aria-label="'View details of ' + printer.name"
+                            class="absolute right-4 top-1/2 -translate-y-1/2 w-14 h-14 flex items-center justify-center rounded-full transition-colors duration-200 cursor-pointer"
+                            title="View printer details"
+                          >
+                            <span
+                              class="text-2xl text-gray-600 dark:text-gray-300"
+                              >ⓘ</span
                             >
-                              <span
-                                class="text-2xl text-gray-600 dark:text-gray-300"
-                                >ⓘ</span
-                              >
-                            </div>
-                          </div>
+                          </button>
                         </div>
                       </template>
                     </div>
@@ -227,7 +233,9 @@
                       role="status"
                     >
                       <p class="font-semibold">
-                        Printer left off. The board restarted the moment it switched the printer on. Check the printer's wiring, then restart Scribe Evolution.
+                        Printer left off. The board restarted the moment it
+                        switched the printer on. Check the printer's wiring,
+                        then restart Scribe Evolution.
                       </p>
                     </div>
                   </template>
@@ -248,7 +256,9 @@
                         x-show="printerState.waiting > 0"
                         class="text-sm text-red-600 dark:text-red-300 mt-1"
                       >
-                        <span x-show="printWaiting">Your print is waiting.</span>
+                        <span x-show="printWaiting"
+                          >Your print is waiting.</span
+                        >
                         <span x-text="paperWaitingText"></span>
                       </p>
                     </div>
