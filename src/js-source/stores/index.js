@@ -164,8 +164,10 @@ export function createIndexStore() {
       return this.paperOut || this.printerError;
     },
 
-    // The Scribe button queues rather than prints while this printer waits
+    // The Scribe button queues rather than prints while this printer waits,
+    // and names the reason it is disabled while the printer is left off
     get submitLabel() {
+      if (this.localPrinterLeftOff) return "Printer left off";
       return this.selectedPrinter === "local-direct" && this.printsHeld
         ? "Queue"
         : "Scribe";
