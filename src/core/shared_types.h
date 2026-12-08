@@ -19,6 +19,7 @@ struct DiscoveredPrinter
     String status;
     String lastPowerOn;
     String timezone;
+    String paper; // "in", "out", "unknown"; empty when its status has no paper field
     unsigned long lastSeen;
 };
 

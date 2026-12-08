@@ -207,6 +207,11 @@ void setupAPIRoutes()
         guardedHandler(request, handleJobGet);
     });
 
+    // This printer's paper state, polled by the home page every paperPollIntervalMs
+    server.on("/api/printer", HTTP_GET, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handlePrinterGet);
+    });
+
     // The discovered printers, polled by the home page every printerPollIntervalMs
     server.on("/api/printers", HTTP_GET, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handlePrintersGet);
@@ -358,6 +363,15 @@ String getDiscoveredPrintersJson()
             printerObj["status"] = printer.status;
             printerObj["lastPowerOn"] = printer.lastPowerOn;
             printerObj["timezone"] = printer.timezone;
+            // "in", "out" or "unknown"; null from a printer too old to send it
+            if (printer.paper.length() > 0)
+            {
+                printerObj["paper"] = printer.paper;
+            }
+            else
+            {
+                printerObj["paper"] = nullptr;
+            }
         }
     }
 

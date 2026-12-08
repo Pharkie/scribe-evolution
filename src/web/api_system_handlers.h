@@ -7,8 +7,13 @@
 
 // GET /api/diagnostics: firmware version, chip, reset reason, restart culprit,
 // safe mode, temperature, uptime, heap (free, minimum ever, largest block),
-// task stack high-water marks, print queue, flash and filesystem use
+// task stack high-water marks, print queue, paper state, flash and filesystem use
 void handleDiagnostics(AsyncWebServerRequest *request);
+
+// GET /api/printer: {"paper": "in"|"out"|"unknown", "paperOutSinceMs": ms
+// since boot | null, "waiting": jobs held or queued}. Polled by the home page
+// every paperPollIntervalMs; reads atomics only.
+void handlePrinterGet(AsyncWebServerRequest *request);
 
 // POST /api/print-mqtt {topic, header, body}: publish to another printer
 // (body may be empty, e.g. for POKE)

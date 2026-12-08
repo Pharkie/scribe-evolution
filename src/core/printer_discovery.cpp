@@ -13,6 +13,7 @@
 #include <esp_chip_info.h>
 #include <core/worker.h>
 #include <core/system_health.h>
+#include <hardware/printer.h>
 
 // Written by the esp-mqtt task, read by async_tcp and loop(): always under
 // discoveryMutex(). Capped at maxOtherPrinters; stale entries expire.
@@ -88,6 +89,7 @@ void publishPrinterStatus()
     doc["status"] = "online";
     doc["lastPowerOn"] = getDeviceBootTime();
     doc["timezone"] = getRuntimeConfig().timezone; // The zone the owner set, not the build default
+    doc["paper"] = PrinterManager::paperStateName(printerManager.paperState());
     // Why this printer last restarted, as /api/diagnostics names them;
     // receivers read only the fields they know and ignore these
     doc["resetReason"] = getResetReasonName();
@@ -156,6 +158,7 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
                 printer.status = "online";
                 printer.lastPowerOn = boundedField(doc["lastPowerOn"], printer.lastPowerOn);
                 printer.timezone = boundedField(doc["timezone"], printer.timezone);
+                printer.paper = boundedField(doc["paper"], "");
             }
             printer.lastSeen = now;
             return;
@@ -198,6 +201,7 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     newPrinter.status = "online";
     newPrinter.lastPowerOn = boundedField(doc["lastPowerOn"], "");
     newPrinter.timezone = boundedField(doc["timezone"], "");
+    newPrinter.paper = boundedField(doc["paper"], "");
     newPrinter.lastSeen = now;
     discoveredPrinters.push_back(newPrinter);
 
@@ -233,6 +237,20 @@ void handlePrinterDiscovery()
     // Periodic heartbeat publishing - keeps printer visible to others
     unsigned long currentTime = millis();
     static unsigned long lastStatusPublish = 0;
+
+    // A change of paper state is published at once, so other printers'
+    // lists show it; while not connected, the status published on connect
+    // carries it
+    static PaperState lastPaper = PaperState::UNKNOWN;
+    PaperState paper = printerManager.paperState();
+    if (paper != lastPaper)
+    {
+        lastPaper = paper;
+        if (MQTTManager::instance().isConnected())
+        {
+            submitStatusJob();
+        }
+    }
 
     if (currentTime - lastStatusPublish > printerDiscoveryHeartbeatIntervalMs)
     {

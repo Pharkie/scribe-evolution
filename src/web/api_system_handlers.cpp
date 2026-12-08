@@ -25,6 +25,32 @@
 #include <core/system_health.h>
 #include <freertos/task.h>
 
+// The paper state as the API shows it: "paper" and "paperOutSinceMs"
+// (millis() when it went out, null unless it is out)
+static void addPaperState(JsonDocument &doc)
+{
+    PaperState state = printerManager.paperState();
+    doc["paper"] = PrinterManager::paperStateName(state);
+    if (state == PaperState::OUT)
+    {
+        doc["paperOutSinceMs"] = printerManager.paperOutSinceMs();
+    }
+    else
+    {
+        doc["paperOutSinceMs"] = nullptr;
+    }
+}
+
+void handlePrinterGet(AsyncWebServerRequest *request)
+{
+    JsonDocument doc;
+    addPaperState(doc);
+    doc["waiting"] = printQueueWaiting();
+    String response;
+    serializeJson(doc, response);
+    request->send(200, "application/json", response);
+}
+
 void handleDiagnostics(AsyncWebServerRequest *request)
 {
     // Get flash storage information
@@ -39,6 +65,7 @@ void handleDiagnostics(AsyncWebServerRequest *request)
 
     // Hardware information
     doc["firmwareVersion"] = getFirmwareVersion();
+    addPaperState(doc);
 
     microcontroller["chipModel"] = ESP.getChipModel();
     microcontroller["chipRevision"] = ESP.getChipRevision();

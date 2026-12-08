@@ -241,6 +241,7 @@ static const unsigned long rateLimitWindowMs = ScribeTime::Minutes(1); // 1 minu
 static const int rateLimitClientSlots = 8;                             // Clients tracked by the per-IP rate limiter
 // Time zone, printer list and Wi-Fi test (P2c)
 static const unsigned long testWifiMinIntervalMs = ScribeTime::Seconds(10);  // POST /api/test-wifi: min gap after the last test ended (429 before it)
+static const unsigned long paperPollIntervalMs = ScribeTime::Seconds(5);    // The home page polls GET /api/printer this often for the paper state; the page keeps its own constant (paperPollIntervalMs in stores/index.js), keep them equal
 static const unsigned long printerPollIntervalMs = ScribeTime::Seconds(15);  // The home page polls GET /api/printers this often; the page keeps its own constant (printerPollIntervalMs in stores/index.js), keep them equal
 static const unsigned long wifiScanMinIntervalMs = ScribeTime::Seconds(5); // Min gap between WiFi scans (scan blocks the web server)
 static const int maxControlCharPercent = 10;                           // Max control characters as percentage of message length
