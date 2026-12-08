@@ -32,6 +32,7 @@
     <!-- Error State -->
     <template x-if="loaded && error">
       <div
+        role="alert"
         class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6 w-full max-w-4xl mx-auto"
       >
         <div class="text-center">
@@ -53,7 +54,7 @@
           </h2>
           <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
           <button
-            @click="init()"
+            @click="window.location.reload()"
             class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200"
           >
             Retry
@@ -148,41 +149,6 @@
               </a>
             </div>
           </header>
-
-          <!-- Error State -->
-          <div
-            x-show="error"
-            class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6"
-            x-transition
-          >
-            <div class="text-center">
-              <svg
-                class="w-10 h-10 mb-4 mx-auto text-red-600 dark:text-red-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
-                ></path>
-              </svg>
-              <h2
-                class="text-lg font-semibold text-red-800 dark:text-red-200 mb-2"
-              >
-                Loading Error
-              </h2>
-              <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
-              <button
-                @click="init()"
-                class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200"
-              >
-                Retry
-              </button>
-            </div>
-          </div>
 
           <!-- Main Content -->
           <template x-if="loaded && !error">
@@ -290,35 +256,23 @@
 
                   <!-- Message Input -->
                   <div class="space-y-4">
-                    <template x-if="isConfigReady">
-                      <div class="w-full">
-                        <textarea
-                          id="message-textarea"
-                          x-model="message"
-                          @keydown="handleTextareaKeydown($event)"
-                          class="w-full p-4 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700 resize-vertical"
-                          rows="8"
-                          placeholder="Enter your message here..."
-                          required
-                        ></textarea>
-                        <div :class="charCountClass" class="text-xs text-right">
-                          <span x-text="charCountText"></span>
-                        </div>
+                    <div class="w-full">
+                      <label for="message-textarea" class="sr-only"
+                        >Message to scribe</label
+                      >
+                      <textarea
+                        id="message-textarea"
+                        x-model="message"
+                        @keydown="handleTextareaKeydown($event)"
+                        class="w-full p-4 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700 resize-vertical"
+                        rows="8"
+                        placeholder="Enter your message here..."
+                        required
+                      ></textarea>
+                      <div :class="charCountClass" class="text-xs text-right">
+                        <span x-text="charCountText"></span>
                       </div>
-                    </template>
-                    <template x-if="!isConfigReady">
-                      <div class="w-full">
-                        <textarea
-                          disabled
-                          class="w-full p-4 rounded-xl border border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700 opacity-50 resize-vertical"
-                          rows="8"
-                          placeholder="Loading configuration..."
-                        ></textarea>
-                        <div class="text-xs text-right text-gray-400 mt-2">
-                          <span>Loading...</span>
-                        </div>
-                      </div>
-                    </template>
+                    </div>
                   </div>
 
                   <!-- Submit Button -->
@@ -357,6 +311,14 @@
                       Scribing...
                     </span>
                   </button>
+
+                  <!-- A failed print or quick action: the page stays -->
+                  <p
+                    aria-live="polite"
+                    x-show="actionError"
+                    x-text="actionError"
+                    class="text-sm text-red-600 dark:text-red-400"
+                  ></p>
 
                   <!-- Quick Actions -->
                   <div class="space-y-4 mt-4">
@@ -541,41 +503,6 @@
                     </div>
                   </div>
                 </form>
-              </div>
-            </div>
-
-            <!-- Error State -->
-            <div
-              x-show="error"
-              class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6"
-              x-transition
-            >
-              <div class="text-center">
-                <svg
-                  class="w-10 h-10 mb-4 mx-auto text-red-600 dark:text-red-400"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
-                  ></path>
-                </svg>
-                <h2
-                  class="text-lg font-semibold text-red-800 dark:text-red-200 mb-2"
-                >
-                  Configuration Error
-                </h2>
-                <p
-                  class="text-red-600 dark:text-red-300 mb-4"
-                  x-text="error"
-                ></p>
-                <p class="text-sm text-red-500 dark:text-red-400">
-                  Please check the system.
-                </p>
               </div>
             </div>
           </template>

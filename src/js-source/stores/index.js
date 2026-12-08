@@ -50,10 +50,12 @@ function fireConfetti2D(options = {}) {
  */
 export function createIndexStore() {
   const store = {
-    // Core state
+    // Core state. error: the first load failed (the error card replaces the
+    // page). actionError: a print or quick action failed (shown beside its
+    // button, the page stays)
     error: null,
-    loaded: false, // Simple loading flag
-    initialized: false, // Failsafe guard to prevent multiple inits
+    actionError: null,
+    loaded: false,
     data: {},
 
     // Form state
@@ -192,23 +194,8 @@ export function createIndexStore() {
       }
     },
 
-    get isConfigReady() {
-      return (
-        this.loaded && !this.error && this.data.config?.device?.maxCharacters
-      );
-    },
-
     // Initialize store
     async loadData() {
-      // Duplicate initialization guard (failsafe)
-      if (this.initialized) {
-        return;
-      }
-      this.initialized = true;
-
-      this.loaded = false;
-      this.error = null;
-
       this.checkForSettingsSuccess();
 
       try {
@@ -217,49 +204,37 @@ export function createIndexStore() {
         // Always initialize local printer, conditionally initialize remote (MQTT) discovery
         this.initializeLocalPrinter();
         this.pollPaper();
-        if (this.data.config?.mqtt?.enabled === true) {
+        if (this.data.config.mqtt.enabled === true) {
           this.initializeRemotePrinterDiscovery();
         }
-
-        this.loaded = true;
       } catch (error) {
         console.error("Index: Config loading failed:", error);
         this.error = error.message;
+      } finally {
+        this.loaded = true;
       }
     },
 
     // Load configuration
     async loadConfig() {
-      try {
-        // Use ES6 imported API function instead of window.IndexAPI
-        this.data.config = await loadConfiguration();
+      this.data.config = await loadConfiguration();
 
-        if (this.data.config?.device?.printerName === undefined) {
-          throw new Error("Printer name configuration is missing from server");
-        }
-        if (this.data.config?.device?.maxCharacters === undefined) {
-          throw new Error(
-            "Maximum characters validation configuration is missing from server",
-          );
-        }
-        if (this.data.config?.device === undefined) {
-          throw new Error("Device configuration is missing from server");
-        }
-
-        this.localPrinterName = this.data.config.device.printerName;
-
-        // Load memos from separate API endpoint
-        await this.loadMemosFromAPI();
-
-        // Clear any previous error on success
-        this.error = null;
-
-        return this.data.config;
-      } catch (error) {
-        console.error("Index: Failed to load config:", error);
-        this.error = error.message;
-        throw error; // Re-throw to ensure proper error handling
+      if (this.data.config.device === undefined) {
+        throw new Error("Device configuration is missing from server");
       }
+      if (this.data.config.device.printerName === undefined) {
+        throw new Error("Printer name configuration is missing from server");
+      }
+      if (this.data.config.device.maxCharacters === undefined) {
+        throw new Error(
+          "Maximum characters validation configuration is missing from server",
+        );
+      }
+
+      this.localPrinterName = this.data.config.device.printerName;
+
+      // Load memos from separate API endpoint
+      await this.loadMemosFromAPI();
     },
 
     // Initialize local printer (always available)
@@ -316,6 +291,7 @@ export function createIndexStore() {
       if (!this.canSubmit) return;
 
       this.submitting = true;
+      this.actionError = null;
 
       try {
         const message = this.message.trim();
@@ -361,7 +337,7 @@ export function createIndexStore() {
         this.message = "";
       } catch (error) {
         console.error("Submit error:", error);
-        this.error = `Error: ${error.message}`;
+        this.actionError = error.message;
       } finally {
         this.submitting = false;
       }
@@ -374,6 +350,7 @@ export function createIndexStore() {
         return;
       }
 
+      this.actionError = null;
       try {
         // Set active action - Alpine.js will reactively update the UI
         this.activeQuickAction = action;
@@ -382,7 +359,7 @@ export function createIndexStore() {
         const result = await executeQuickAction(action);
 
         if (!result.header) {
-          this.error = "No content received from server";
+          this.actionError = "No content received from server";
           return;
         }
 
@@ -406,7 +383,7 @@ export function createIndexStore() {
         // Note: No success toast - button state change provides feedback
       } catch (error) {
         console.error("Error sending quick action:", error);
-        this.error = `Network error: ${error.message}`;
+        this.actionError = error.message;
       } finally {
         // Reset active action after 2 seconds - Alpine.js will reactively update UI
         setTimeout(() => {
