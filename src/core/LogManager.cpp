@@ -110,6 +110,7 @@ void LogManager::writerTask(void *param)
     QueueHandle_t queue = (QueueHandle_t)param;
     char *line = nullptr;
     bool cutShort = false; // The last line did not go out whole
+    bool stalled = false;  // The last line was given up on: try each line once until a write takes bytes
     while (true)
     {
         if (xQueueReceive(queue, &line, portMAX_DELAY) == pdTRUE)
@@ -132,12 +133,13 @@ void LogManager::writerTask(void *param)
                 done += n;
                 if (n > 0)
                     idle = 0;
-                else if (++idle >= maxIdleWrites)
-                    break; // Host gone: give up on this line
+                else if (stalled || ++idle >= maxIdleWrites)
+                    break; // Give up on this line
                 else
                     vTaskDelay(1);
             }
             cutShort = done < len;
+            stalled = cutShort || (stalled && done == 0);
             free(line);
         }
     }
