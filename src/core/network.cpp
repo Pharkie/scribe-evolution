@@ -90,12 +90,12 @@ void updateStatusLED()
         return;
     }
 
-    // Out of paper overrides the WiFi colours too: it is the one thing the
-    // owner must act on at the printer. Red is used by no other state. When
-    // the paper is back, the next pass shows the WiFi state again.
-    if (printerManager.paperState() == PaperState::OUT)
+    // Out of paper or lid open overrides the WiFi colours too: it is the one
+    // thing the owner must act on at the printer. Red is used by no other
+    // state. When it is ready again, the next pass shows the WiFi state.
+    if (paperStateHolds(printerManager.paperState()))
     {
-        StatusLed::setBlink(CRGB::Red, 300, "Out of paper");
+        StatusLed::setBlink(CRGB::Red, 300, "Out of paper or lid open");
         StatusLed::update();
         return;
     }

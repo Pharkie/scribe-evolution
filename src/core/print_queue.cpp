@@ -120,36 +120,74 @@ static PrintJob *takeHeldJob()
     return job;
 }
 
-// Asks the printer for its paper state, on the watchdog (the query waits up
-// to printerStatusReplyMs)
-static PaperState askPaper()
+// Asks the printer for its state, on the watchdog (each of the three
+// queries waits up to printerStatusReplyMs)
+static PaperState askPrinter()
 {
     esp_task_wdt_add(NULL);
-    PaperState state = printerManager.queryPaper();
+    PaperState state = printerManager.queryStatus();
     esp_task_wdt_delete(NULL);
     return state;
 }
 
-// While the paper is out: ask every paperCheckMs, print nothing. Returns once
-// it is back (or the printer stops answering, which never holds prints).
-static void waitForPaper()
+static void logHeld(PaperState state, const char *extra)
 {
-    unsigned long outSince = printerManager.paperOutSinceMs();
-    PaperState state;
-    do
+    LOG_WARNING("PRINTER", "%s, %u held%s", state == PaperState::OUT ? "paper out" : "lid open",
+                printQueueWaiting(), extra);
+}
+
+// While prints are held (paper out, lid open or offline): ask every
+// paperCheckMs, print nothing. Returns once the printer has been ready (or
+// silent, which never holds prints) for printerReadySettleMs over two checks
+// or more, so a roll dropped in before the lid is closed does not print into
+// an open lid.
+static void waitUntilReady()
+{
+    unsigned long heldSince = printerManager.paperOutSinceMs();
+    bool paperWasOut = printerManager.paperState() == PaperState::OUT;
+    PaperState state = printerManager.paperState();
+    PaperState lastHold = state;
+    unsigned long readySince = 0;
+    int readyChecks = 0;
+    for (;;)
     {
         vTaskDelay(pdMS_TO_TICKS(paperCheckMs));
-        state = askPaper();
-    } while (state == PaperState::OUT);
+        state = askPrinter();
+        if (paperStateHolds(state))
+        {
+            if (state != lastHold)
+            {
+                logHeld(state, "");
+                lastHold = state;
+            }
+            paperWasOut = paperWasOut || state == PaperState::OUT;
+            readyChecks = 0;
+            continue;
+        }
+        if (readyChecks == 0)
+        {
+            readySince = millis();
+        }
+        readyChecks++;
+        if (readyChecks >= 2 && millis() - readySince >= printerReadySettleMs)
+        {
+            break;
+        }
+    }
 
-    unsigned long outS = ((uint32_t)millis() - outSince) / 1000;
+    unsigned long heldS = ((uint32_t)millis() - heldSince) / 1000;
     if (state == PaperState::UNKNOWN)
     {
-        LOG_WARNING("PRINTER", "paper unknown after %lu s out (no reply), printing %u held",
-                    outS, printQueueWaiting());
+        LOG_WARNING("PRINTER", "status unknown after %lu s held (no reply), printing %u held",
+                    heldS, printQueueWaiting());
         return;
     }
-    LOG_NOTICE("PRINTER", "paper back after %lu s, %u held", outS, printQueueWaiting());
+    if (!paperWasOut)
+    {
+        LOG_NOTICE("PRINTER", "lid closed after %lu s, %u held", heldS, printQueueWaiting());
+        return;
+    }
+    LOG_NOTICE("PRINTER", "paper back after %lu s, %u held", heldS, printQueueWaiting());
 
     // The back message first, through the normal print path, then the held jobs
     ConfigScope configScope;
@@ -166,9 +204,9 @@ static void printerTaskMain(void *)
 
     for (;;)
     {
-        if (printerManager.paperState() == PaperState::OUT)
+        if (paperStateHolds(printerManager.paperState()))
         {
-            waitForPaper();
+            waitUntilReady();
         }
 
         // The held job first (in order: it was the head of the queue)
@@ -221,11 +259,13 @@ static void printerTaskMain(void *)
             continue;
         }
 
-        // Before every job: out of paper holds it at the head of the queue
-        if (askPaper() == PaperState::OUT)
+        // Before every job: not ready (paper out, lid open, offline) holds it
+        // at the head of the queue
+        PaperState before = askPrinter();
+        if (paperStateHolds(before))
         {
             holdJob(job);
-            LOG_WARNING("PRINTER", "paper out, %u held", printQueueWaiting());
+            logHeld(before, "");
             continue;
         }
 
@@ -238,13 +278,14 @@ static void printerTaskMain(void *)
                    printSourceName(job->source), millis() - start, job->text.length(), dtrStart,
                    printerManager.dtrLevel());
 
-        // After every job: if the paper ran out, it probably ran out part
-        // way through this one, so it prints again when the paper is back
-        if (askPaper() == PaperState::OUT)
+        // After every job, the same test: paper that ran out probably ran out
+        // part way through this one, and a lid that is open now was probably
+        // open for it, so it prints again once the printer is ready
+        PaperState after = askPrinter();
+        if (paperStateHolds(after))
         {
             holdJob(job);
-            LOG_WARNING("PRINTER", "paper out, %u held (the %s job just printed prints again)",
-                        printQueueWaiting(), printSourceName(job->source));
+            logHeld(after, " (the job just printed prints again)");
             continue;
         }
         delete job;

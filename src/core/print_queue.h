@@ -9,10 +9,11 @@
 // UART. Producers never wait: a full queue is refused at once, and the caller
 // reports it (503 on the web, a log line elsewhere).
 //
-// The printer task asks for the paper state (DLE EOT 4) before and after
-// every job. While the paper is out the job at the head is held, the rest
-// wait in the queue, and the task asks again every paperCheckMs. When the
-// paper is back it prints paperBackMessage, then the held jobs in order.
+// The printer task asks for its state (DLE EOT 1, 2, 4) before and after
+// every job. While it is not ready (paper out, lid open, offline) the job at
+// the head is held, the rest wait in the queue, and the task asks again every
+// paperCheckMs. Once ready has held for printerReadySettleMs it prints
+// paperBackMessage (only if the paper was out), then the held jobs in order.
 
 // Where a job came from, for the log lines
 enum class PrintSource : uint8_t

@@ -143,14 +143,32 @@ export function createIndexStore() {
       return this.printerState !== null && this.printerState.paper === "out";
     },
 
+    get lidOpen() {
+      return (
+        this.printerState !== null && this.printerState.paper === "lidOpen"
+      );
+    },
+
+    // Prints are held on the device: no paper, or lid open / offline
+    get printsHeld() {
+      return this.paperOut || this.lidOpen;
+    },
+
+    // A printer card's hold line from its paper state, null when ready
+    holdText(paper) {
+      if (paper === "out") return "Out of paper";
+      if (paper === "lidOpen") return "Lid open";
+      return null;
+    },
+
     get paperWaitingText() {
       const waiting = this.printerState.waiting;
       return waiting === 1 ? "1 print waiting." : `${waiting} prints waiting.`;
     },
 
-    // After a print sent to this printer: held, not printed, while the paper is out
+    // After a print sent to this printer: held, not printed, while not ready
     notePrintSent() {
-      if (this.selectedPrinter === "local-direct" && this.paperOut) {
+      if (this.selectedPrinter === "local-direct" && this.printsHeld) {
         this.printWaiting = true;
       }
     },
@@ -1002,7 +1020,7 @@ export function createIndexStore() {
           throw new Error((await response.json()).error);
         }
         this.printerState = await response.json();
-        if (!this.paperOut) {
+        if (!this.printsHeld) {
           this.printWaiting = false;
         }
       } catch (error) {

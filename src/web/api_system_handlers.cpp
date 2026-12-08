@@ -25,13 +25,14 @@
 #include <core/system_health.h>
 #include <freertos/task.h>
 
-// The paper state as the API shows it: "paper" and "paperOutSinceMs"
-// (millis() when it went out, null unless it is out)
+// The printer state as the API shows it: "paper" ("in", "out", "lidOpen",
+// "unknown") and "paperOutSinceMs" (millis() when it stopped being ready,
+// null unless it holds prints)
 static void addPaperState(JsonDocument &doc)
 {
     PaperState state = printerManager.paperState();
     doc["paper"] = PrinterManager::paperStateName(state);
-    if (state == PaperState::OUT)
+    if (paperStateHolds(state))
     {
         doc["paperOutSinceMs"] = printerManager.paperOutSinceMs();
     }

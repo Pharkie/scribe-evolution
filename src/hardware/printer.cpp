@@ -156,26 +156,19 @@ const char *PrinterManager::paperStateName(PaperState state)
         return "in";
     case PaperState::OUT:
         return "out";
+    case PaperState::LID_OPEN:
+        return "lidOpen";
     case PaperState::UNKNOWN:
         break;
     }
     return "unknown";
 }
 
-// DLE EOT 4 (10 04 04), a real-time query the printer answers in 1-2 ms,
-// even mid-job: 0x12 with paper, 0x72 with the roll out. Bits 5 and 6
-// (0x60) both set mean paper end.
-PaperState PrinterManager::queryPaper()
+// One real-time DLE EOT n query: the reply byte, or -1 for none within
+// printerStatusReplyMs. Mutex held.
+static int askRealTimeStatus(HardwareSerial *uart, uint8_t n)
 {
-    ManagerLock lock(mutex, "PRINTER", 5000);
-    if (!lock.isLocked())
-    {
-        LOG_ERROR("PRINTER", "Failed to acquire printer mutex - paper query skipped");
-        return paperState();
-    }
-
-    static const uint8_t query[3] = {0x10, 0x04, 0x04};
-    uart->flush(); // Everything queued so far has left the UART
+    const uint8_t query[3] = {0x10, 0x04, n};
     while (uart->available() > 0)
     {
         uart->read();
@@ -183,40 +176,92 @@ PaperState PrinterManager::queryPaper()
     uart->write(query, sizeof(query));
     uart->flush();
     unsigned long start = millis();
-    int reply = -1;
     while (millis() - start < printerStatusReplyMs)
     {
         if (uart->available() > 0)
         {
-            reply = uart->read();
-            break;
+            return uart->read();
         }
         delay(1);
     }
+    return -1;
+}
+
+// Standard ESC/POS real-time status, answered in 1-2 ms even mid-job; 0x12
+// is "all fine" for each (board test: DLE EOT 4 gave 0x12 with paper, 0x72
+// without).
+//   DLE EOT 1 (printer):  bit 3 (0x08) offline
+//   DLE EOT 2 (offline cause): bit 2 (0x04) cover open, bit 5 (0x20)
+//     stopped for paper end, bit 6 (0x40) error
+//   DLE EOT 4 (paper):    bits 5 and 6 (0x60) paper end
+PaperState PrinterManager::queryStatus()
+{
+    ManagerLock lock(mutex, "PRINTER", 5000);
+    if (!lock.isLocked())
+    {
+        LOG_ERROR("PRINTER", "Failed to acquire printer mutex - status query skipped");
+        return paperState();
+    }
+
+    uart->flush(); // Everything queued so far has left the UART
+    int printer = askRealTimeStatus(uart, 1);
+    int offline = askRealTimeStatus(uart, 2);
+    int paperEnd = askRealTimeStatus(uart, 4);
 
     PaperState previous = paperState();
     PaperState state;
-    if (reply < 0)
+    const char *why;
+    if (printer < 0 && offline < 0 && paperEnd < 0)
     {
         if (lastQueryAnswered)
         {
-            LOG_WARNING("PRINTER", "Paper query: no reply in %lu ms, printing as if the paper is in",
+            LOG_WARNING("PRINTER", "Status query: no reply in %lu ms, printing as if ready",
                         printerStatusReplyMs);
         }
         lastQueryAnswered = false;
         state = PaperState::UNKNOWN;
+        why = "no reply";
     }
     else
     {
         lastQueryAnswered = true;
-        state = (reply & 0x60) == 0x60 ? PaperState::OUT : PaperState::IN;
+        if ((paperEnd >= 0 && (paperEnd & 0x60) == 0x60) || (offline >= 0 && (offline & 0x20)))
+        {
+            state = PaperState::OUT;
+            why = "paper out";
+        }
+        else if (offline >= 0 && (offline & 0x04))
+        {
+            state = PaperState::LID_OPEN;
+            why = "lid open";
+        }
+        else if ((printer >= 0 && (printer & 0x08)) || (offline >= 0 && (offline & 0x40)))
+        {
+            state = PaperState::LID_OPEN;
+            why = "offline or error";
+        }
+        else
+        {
+            state = PaperState::IN;
+            why = "ready";
+        }
     }
 
-    if (state == PaperState::OUT)
+    if (state != previous)
     {
-        // Keep the time it first went out
-        uint32_t since = previous == PaperState::OUT ? paperOutSinceMs() : ((uint32_t)millis() & ~3u);
-        paper.store(since | (uint32_t)PaperState::OUT, std::memory_order_release);
+        // The raw bytes, so a board test can confirm the bits ("--": no reply)
+        char r1[5] = "--", r2[5] = "--", r4[5] = "--";
+        if (printer >= 0) snprintf(r1, sizeof(r1), "0x%02X", printer);
+        if (offline >= 0) snprintf(r2, sizeof(r2), "0x%02X", offline);
+        if (paperEnd >= 0) snprintf(r4, sizeof(r4), "0x%02X", paperEnd);
+        LOG_NOTICE("PRINTER", "status 1=%s 2=%s 4=%s -> %s", r1, r2, r4, why);
+    }
+
+    if (paperStateHolds(state))
+    {
+        // Keep the time it first stopped being ready
+        uint32_t since = paperStateHolds(previous) ? paperOutSinceMs() : ((uint32_t)millis() & ~3u);
+        paper.store(since | (uint32_t)state, std::memory_order_release);
     }
     else
     {
