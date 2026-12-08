@@ -60,7 +60,10 @@ anyone in range of the setup network can reach it.
     `""`) or `{"state":"failed","error"}`, and 404 for an unknown id or one
     that ended more than `webJobResultTtlMs` ago. A new job evicts the
     oldest finished one, never a pending one. The pages call these only
-    through `pollJob()` (`src/js-source/api/http.js`).
+    through `pollJob()` (`src/js-source/api/http.js`), which polls every
+    250 ms (`/api/jobs/{id}` is not rate-limited). `POST /api/test-chatgpt`
+    takes `{"token": "..."}` to test a new OpenAI key, or `{}` to test the
+    stored one (400 when none is stored); the key never leaves the device.
   - `POST /api/config` answers `{"restart": true, "reason": "wifi_change"}`
     when the WiFi network changed, so the settings page can show its
     restart overlay before the device restarts.

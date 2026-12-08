@@ -79,6 +79,23 @@ value and a case in `deliver()`. The worker is not on the watchdog: a timer
 restarts the device when a job passes `workerJobHardLimitMs`, culprit
 `worker:<kind>`.
 
+**The content stock.** The worker keeps one finished result (header and
+body) of each online type that costs nothing to fetch: JOKE, QUOTE, QUIZ,
+NEWS. Never UNBIDDEN_INK or anything that spends the owner's AI credit. The
+stock is owned by the worker task alone (no lock); other tasks see only an
+atomic copy of each fetch time, through `contentStockAge()`, which
+`/api/diagnostics` shows as `contentStockAgeMs` (null = empty). A CONTENT
+job of a stocked type (web, button, MQTT topic) takes it and is delivered at
+once with no fetch (the done line says "from stock"); stocked news older
+than `newsStockMaxAgeMs` (15 min) is dropped and fetched fresh. The loop has
+three states: a job from the queue first; a refill, only when the queue is
+empty, one type at a time through `executeContentAction` with the normal
+bounds and supervisor, the queue checked again before the next; idle,
+blocked in `xQueueReceive` for up to `workerIdleCheckMs`. So a job waits
+behind at most one refill. Refills run only with WiFi up (not AP mode), the
+clock synced and not in safe mode; a failed one logs once and that type is
+tried again after `contentStockRetryMs` (5 min).
+
 ## Time zone
 
 `src/utils/time_utils.cpp`. **Every call on ezTime's `localTZ` is inside the
