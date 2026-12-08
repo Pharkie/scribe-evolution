@@ -109,11 +109,37 @@ void LogManager::writerTask(void *param)
 {
     QueueHandle_t queue = (QueueHandle_t)param;
     char *line = nullptr;
+    bool cutShort = false; // The last line did not go out whole
+    bool stalled = false;  // The last line was given up on: try each line once until a write takes bytes
     while (true)
     {
         if (xQueueReceive(queue, &line, portMAX_DELAY) == pdTRUE)
         {
-            Serial.print(line);
+            // HWCDC::write() can take only part of a line (its ring buffer is
+            // full while the host is slow) or none (its lock timed out), and
+            // it says so only through its return value. Send the rest, or
+            // the next line would be glued onto a stump.
+            if (cutShort)
+            {
+                Serial.write('\n');
+                cutShort = false;
+            }
+            size_t len = strlen(line);
+            size_t done = 0;
+            uint8_t idle = 0;
+            while (done < len)
+            {
+                size_t n = Serial.write((const uint8_t *)line + done, len - done);
+                done += n;
+                if (n > 0)
+                    idle = 0;
+                else if (stalled || ++idle >= maxIdleWrites)
+                    break; // Give up on this line
+                else
+                    vTaskDelay(1);
+            }
+            cutShort = done < len;
+            stalled = cutShort || (stalled && done == 0);
             free(line);
         }
     }

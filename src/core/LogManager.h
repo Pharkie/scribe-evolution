@@ -34,6 +34,7 @@ public:
 private:
     static constexpr size_t queueDepth = 32;
     static constexpr size_t maxLineLength = 320; // Longer lines end in "..."
+    static constexpr uint8_t maxIdleWrites = 20; // Writes taking nothing before a line is abandoned
 
     LogManager() = default;
     LogManager(const LogManager &) = delete;
