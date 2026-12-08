@@ -605,7 +605,7 @@
                 <span>MQTT Topic</span>
                 <div x-data="{ copied: false }">
                   <button
-                    @click="copyTopic(overlayData?.topic); copied = true; setTimeout(() => copied = false, 2000)"
+                    @click="copied = await copyTopic(overlayData?.topic); if (copied) setTimeout(() => copied = false, 2000)"
                     class="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors duration-200"
                     :title="copied ? 'Copied!' : 'Copy to clipboard'"
                   >
@@ -643,6 +643,12 @@
                 class="text-sm bg-gray-50 dark:bg-gray-700 p-3 rounded-lg font-mono text-gray-800 dark:text-gray-200 break-all"
                 x-text="overlayData?.topic"
               ></div>
+              <p
+                aria-live="polite"
+                x-show="copyError"
+                x-text="copyError"
+                class="mt-2 text-sm text-red-600 dark:text-red-400"
+              ></p>
             </div>
 
             <!-- IP Address -->

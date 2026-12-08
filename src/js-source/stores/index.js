@@ -78,6 +78,7 @@ export function createIndexStore() {
     overlayPrinterData: null,
     overlayPrinterName: "",
     overlayPrinterType: "mqtt",
+    copyError: null,
 
     // Settings stashed indicator
     settingsStashed: false,
@@ -429,6 +430,7 @@ export function createIndexStore() {
       this.overlayPrinterData = printerData;
       this.overlayPrinterName = printerName;
       this.overlayPrinterType = printerType;
+      this.copyError = null;
       this.overlayVisible = true;
     },
 
@@ -507,8 +509,10 @@ export function createIndexStore() {
       };
     },
 
-    // Copy topic to clipboard
+    // Copy topic to clipboard; true when it was copied. A failure shows in the
+    // printer details beside the copy button.
     async copyTopic(topic) {
+      this.copyError = null;
       try {
         if (navigator.clipboard && window.isSecureContext) {
           await navigator.clipboard.writeText(topic);
@@ -525,10 +529,12 @@ export function createIndexStore() {
           document.execCommand("copy");
           document.body.removeChild(textarea);
         }
-        // Alpine will handle the visual feedback via $dispatch
+        return true;
       } catch (error) {
         console.error("Failed to copy:", error);
-        this.error = "Failed to copy topic";
+        this.copyError =
+          "Could not copy the topic. Select it and copy it by hand.";
+        return false;
       }
     },
 
