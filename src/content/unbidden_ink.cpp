@@ -10,6 +10,7 @@
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <core/worker.h>
+#include <hardware/printer.h>
 
 // Unbidden Ink timing variables
 static unsigned long nextUnbiddenInkTime = 0;
@@ -113,6 +114,17 @@ void checkUnbiddenInk()
         {
             LOG_NOTICE("UNBIDDENINK", "skipped: outside working hours %02d:00-%02d:00",
                        currentSettings.startHour, currentSettings.endHour);
+            scheduleNextUnbiddenInk();
+            return;
+        }
+
+        // Out of paper or in error: no AI call, so no credit is spent and no
+        // job joins the ones waiting for the printer
+        PaperState paper = printerManager.paperState();
+        if (paperStateHolds(paper))
+        {
+            LOG_NOTICE("UNBIDDENINK", "skipped: %s, no AI call",
+                       paper == PaperState::OUT ? "out of paper" : "printer error");
             scheduleNextUnbiddenInk();
             return;
         }
