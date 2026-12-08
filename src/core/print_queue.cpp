@@ -213,7 +213,7 @@ static void waitUntilReady()
 }
 
 // The only task that writes to the printer. It is on the watchdog only while
-// it prints a job, never while it waits for one.
+// it prints a job or asks the printer, never while it waits for a job.
 static void printerTaskMain(void *)
 {
     bool dtrProbed = false;
@@ -227,8 +227,25 @@ static void printerTaskMain(void *)
 
         // The held job first (in order: it was the head of the queue)
         PrintJob *job = takeHeldJob();
-        if (job == nullptr &&
-            (xQueueReceive(printQueue, &job, portMAX_DELAY) != pdTRUE || job == nullptr))
+        if (job == nullptr && xQueueReceive(printQueue, &job, pdMS_TO_TICKS(printerIdleCheckMs)) != pdTRUE)
+        {
+            // No job for printerIdleCheckMs: ask the printer, so the lid or
+            // the paper is seen within a few seconds, printing or not. Not
+            // asked while unpowered (safe mode) or in its settle time.
+            if (printerManager.isReady() &&
+                millis() - printerManager.getPowerOnMs() >= printerSettleMs)
+            {
+                bool wasHolding = paperStateHolds(printerManager.paperState());
+                PaperState idle = askPrinter();
+                if (!wasHolding && paperStateHolds(idle))
+                {
+                    logHeld(idle, " (seen while idle)");
+                }
+                // A hold goes round to waitUntilReady() at the top
+            }
+            continue;
+        }
+        if (job == nullptr)
         {
             continue;
         }

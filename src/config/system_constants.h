@@ -163,6 +163,7 @@ static const int printQueueDepth = 6;                 // Jobs waiting to print; 
 static const unsigned long printerSettleMs = 2000;    // After the eFuse switches the printer on, wait this long before its first byte
 static const unsigned long printerPowerCycleOffMs = 1500; // A power-cycle holds the printer eFuse LOW this long, so the rail falls and a tripped eFuse re-arms
 static const unsigned long printerStatusReplyMs = 200; // Status queries (DLE EOT 1, 2, 4, printer.cpp): no reply byte within this counts as fine (the printer answers in 1-2 ms)
+static const unsigned long printerIdleCheckMs = 2000; // With no job waiting, the printer task asks the printer this often (once the settle time is over), so a lid opened or a roll out is seen within about 5 s with the page's 5 s poll
 static const unsigned long paperCheckMs = 2000;       // While prints are held (paper out, lid open), the printer task asks again this often
 static const unsigned long printerReadySettleMs = 3000; // After a hold, print only once ready has held this long over two checks or more (a roll goes in, then the lid closes)
 static const char paperBackMessage[] = "Scribe Evolution is back. Thanks for the new paper."; // Printed when the paper comes back, before the held jobs

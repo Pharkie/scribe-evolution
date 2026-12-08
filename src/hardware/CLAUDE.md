@@ -35,8 +35,16 @@ Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
   the lock: the status LED, `/api/printer`, `/api/diagnostics`, the MQTT
   status (`paper`: `in`, `out`, `lidOpen`, `error`, `unknown`).
 - **When it asks:** the printer task asks before every job and after every
-  job (a few ms each). Paper going out or the lid opening while idle is seen
-  at the next job.
+  job (a few ms each), and while idle every `printerIdleCheckMs` (2 s) once
+  the printer is powered and `printerSettleMs` has passed since power-on
+  (not in safe mode before the first job). So the lid opening or the paper
+  going out is seen within about 2 s with nothing printing, and the status
+  LED, `/api/printer` and the MQTT status follow (they all read the one
+  atomic). The first time an idle check finds a hold it logs `W PRINTER: lid
+  open, 0 held (seen while idle)`; the task then holds as below, and paper
+  out then in while idle prints the back message alone. A job that arrives
+  during a check waits for it: a few ms, at worst four `printerStatusReplyMs`
+  waits (0.8 s) if the printer has stopped answering.
 - **Hold:** not ready before a job (OUT, LID_OPEN or ERROR), the job is held at the
   head and the rest wait in the queue in order (`enqueuePrint` still accepts
   until the queue is full). While held the task asks every `paperCheckMs`
