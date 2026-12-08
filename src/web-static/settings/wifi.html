@@ -87,6 +87,7 @@
       <!-- Error State -->
       <template x-if="loaded && error">
         <div
+          role="alert"
           class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6"
         >
           <div class="text-center">
@@ -340,6 +341,7 @@
 
                           <!-- Scan error -->
                           <div
+                            aria-live="polite"
                             x-show="wifiScan.error"
                             class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-700 rounded-lg p-4"
                           >
@@ -497,13 +499,13 @@
                   class="text-2xl font-bold mb-6 flex items-center space-x-2 text-green-600 dark:text-green-400"
                 >
                   <span
-                    x-text="config.device?.wifi?.status?.apStaMode ? 'AP Setup Mode' : 'Current WiFi Status'"
+                    x-text="config.device.wifi.status.apStaMode ? 'AP Setup Mode' : 'Current WiFi Status'"
                   ></span>
                 </h2>
 
                 <!-- AP Mode Status -->
                 <div
-                  x-show="config.device?.wifi?.status?.apStaMode"
+                  x-show="config.device.wifi.status.apStaMode"
                   class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg p-4"
                 >
                   <div class="text-sm space-y-2">
@@ -516,7 +518,7 @@
                       >
                       <span
                         class="text-gray-900 dark:text-gray-200"
-                        x-text="config.device?.wifi?.fallbackApSsid"
+                        x-text="config.device.wifi.fallbackApSsid"
                       ></span>
                     </div>
                     <div>
@@ -525,7 +527,7 @@
                       >
                       <span
                         class="text-gray-900 dark:text-gray-200"
-                        x-text="config.device?.wifi?.status?.ipAddress || '192.168.4.1'"
+                        x-text="config.device.wifi.status.ipAddress"
                       ></span>
                     </div>
                     <div>
@@ -534,7 +536,7 @@
                       >
                       <span
                         class="text-gray-900 dark:text-gray-200"
-                        x-text="config.device?.wifi?.status?.macAddress || '-'"
+                        x-text="config.device.wifi.status.macAddress"
                       ></span>
                     </div>
                   </div>
@@ -542,7 +544,7 @@
 
                 <!-- Normal WiFi Status -->
                 <div
-                  x-show="!config.device?.wifi?.status?.apStaMode"
+                  x-show="!config.device.wifi.status.apStaMode"
                   class="grid grid-cols-1 md:grid-cols-2 gap-4"
                 >
                   <div class="space-y-2">
@@ -552,7 +554,7 @@
                       >
                       <span
                         class="text-gray-900 dark:text-gray-200"
-                        x-text="config.device?.wifi?.status?.ipAddress || '-'"
+                        x-text="config.device.wifi.status.ipAddress"
                       ></span>
                     </div>
                     <div class="text-sm">
@@ -561,7 +563,7 @@
                       >
                       <span
                         class="text-gray-900 dark:text-gray-200"
-                        x-text="config.device?.wifi?.status?.signalStrength || '-'"
+                        x-text="config.device.wifi.status.signalStrength"
                       ></span>
                     </div>
                     <div class="text-sm">
@@ -570,7 +572,7 @@
                       >
                       <span
                         class="text-gray-900 dark:text-gray-200"
-                        x-text="config.device?.wifi?.status?.macAddress || '-'"
+                        x-text="config.device.wifi.status.macAddress"
                       ></span>
                     </div>
                   </div>
@@ -581,7 +583,7 @@
                       >
                       <span
                         class="text-gray-900 dark:text-gray-200"
-                        x-text="config.device?.wifi?.status?.gateway || '-'"
+                        x-text="config.device.wifi.status.gateway"
                       ></span>
                     </div>
                     <div class="text-sm">
@@ -590,7 +592,7 @@
                       >
                       <span
                         class="text-gray-900 dark:text-gray-200"
-                        x-text="config.device?.wifi?.status?.dns || '-'"
+                        x-text="config.device.wifi.status.dns"
                       ></span>
                     </div>
                     <div class="text-sm">
@@ -599,7 +601,7 @@
                       >
                       <span
                         class="text-gray-900 dark:text-gray-200"
-                        x-text="config.device?.mdns || '-'"
+                        x-text="config.device.mdns"
                       ></span>
                     </div>
                   </div>
@@ -635,7 +637,7 @@
                       >
                       <span
                         class="font-mono text-yellow-800 dark:text-yellow-200 ml-1"
-                        x-text="config?.device?.wifi?.fallbackApSsid || 'Scribe-setup'"
+                        x-text="config.device.wifi.fallbackApSsid"
                       ></span>
                       <span class="text-yellow-700 dark:text-yellow-300 ml-1"
                         >(the button prints its password)</span
@@ -665,6 +667,22 @@
                     ></span>
                   </button>
                 </div>
+                <div aria-live="polite">
+                  <p
+                    x-show="printError"
+                    class="mt-2 text-sm text-red-600 dark:text-red-300"
+                    x-text="printError"
+                  ></p>
+                </div>
+              </div>
+
+              <!-- Save failed: the form and edits stay -->
+              <div aria-live="polite" class="pt-4 text-center">
+                <p
+                  x-show="actionError"
+                  class="text-sm text-red-600 dark:text-red-300"
+                  x-text="actionError"
+                ></p>
               </div>
 
               <!-- Action Buttons -->
@@ -757,10 +775,7 @@
                     <div
                       class="text-lg md:text-xl font-semibold text-white break-all font-mono"
                     >
-                      scribe-<span
-                        x-text="config.device?.owner?.toLowerCase().replace(/[^a-z0-9]/g, '')"
-                      ></span
-                      >.local
+                      <span x-text="config.device.mdns"></span>
                     </div>
                   </div>
                 </div>
