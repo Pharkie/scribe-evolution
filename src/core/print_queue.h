@@ -9,9 +9,13 @@
 // UART. Producers never wait: a full queue is refused at once, and the caller
 // reports it (503 on the web, a log line elsewhere).
 //
-// Jobs print in order as they come. Nothing is held and released later, and
-// nothing but a job's own bytes goes to the printer around a job: the task
-// asks for the printer's state only while it is idle.
+// Jobs print in order, each paced: the next job's bytes go only once the
+// last job has had its estimated print time (printerLineMs a line, at least
+// printerJobGapMs). The task asks the printer's state only while it is idle
+// and quiet (printerQuietBeforeAskMs since the last byte), never around a
+// job. While that state is paper out or error, jobs wait in the queue; when
+// it is ready again the back message prints first (if the paper was out),
+// then the waiting jobs one at a time, paced.
 
 // Where a job came from, for the log lines
 enum class PrintSource : uint8_t
@@ -42,7 +46,8 @@ bool enqueuePrint(const String &text, PrintSource source);
 // is full or was never created.
 bool enqueuePowerCycle();
 
-// Jobs waiting in the queue (not counting one being printed). Any task.
+// Jobs waiting in the queue, held ones included (not counting one being
+// printed). Any task.
 unsigned printQueueWaiting();
 
 #endif // PRINT_QUEUE_H

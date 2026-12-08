@@ -155,6 +155,9 @@ static const unsigned long printerSettleMs = 2000;    // After the eFuse switche
 static const unsigned long printerPowerCycleOffMs = 1500; // A power-cycle holds the printer eFuse LOW this long, so the rail falls and a tripped eFuse re-arms
 static const unsigned long printerStatusReplyMs = 200; // Status queries (DLE EOT 1-4, printer.cpp): no reply byte within this counts as fine (the printer answers in 1-2 ms)
 static const unsigned long printerIdleCheckMs = 2000; // With no job waiting, the printer task wakes this often and asks the printer if it has been quiet long enough
+static const unsigned long printerLineMs = 200;       // Pacing: a printed line (text, header or feed) is taken to print in this long, about 20 mm/s at 4 mm a line against the manual's 90 mm/s maximum
+static const unsigned long printerJobGapMs = 2000;    // Pacing: the least time a job is given to print before the next job's first byte
+static const char paperBackMessage[] = "Scribe Evolution is back. Thanks for the new paper."; // Printed alone, paced, when the paper comes back, before the waiting jobs
 static const unsigned long printerQuietBeforeAskMs = 30000; // No status question until this long after the last byte of the last job: longer than any print, so the printer is never asked while it may still be printing (8 Dec 2026)
 static const bool printerDtrFlowControl = false;      // DTR is only read and logged until the owner has read the probe lines (printer.cpp)
 
