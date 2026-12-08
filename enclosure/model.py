@@ -1282,6 +1282,13 @@ BUILDERS = {"test": None, "key_section": None, "prints": None, "base": base, "li
             "stem": stem, "head": head}
 
 
+def sc_fail(sc, skip=()):
+    """The build's message when slicecheck fails: which print files, and why
+    (scb-bni.3: a bare "a print file needs support" named none of them)."""
+    bad = [ln.split()[1] for ln in sc.splitlines() if ln.startswith("BAD ") and ln.split()[1] not in skip]
+    return "slicecheck: these print files would print onto nothing: " + ", ".join(bad)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", choices=sorted(BUILDERS))
@@ -1309,13 +1316,13 @@ def main():
             "prints": TEST_PRINTS, "plates": TEST_PLATES}, indent=1))
         print("wrote the test print and its viewer in", T)
         if "BAD" in sc:
-            sys.exit("slicecheck: a print file needs support")
+            sys.exit(sc_fail(sc))
         return
     if a.only == "prints":
         sc = write_prints()
         print(sc)
         if "BAD" in sc:
-            sys.exit("slicecheck: a print file needs support")
+            sys.exit(sc_fail(sc))
         return
     if a.only == "key_section":
         # key 1's parts turned so its line (switch and both stabilisers) runs
@@ -1348,7 +1355,7 @@ def main():
         if f in NOT_GATED:
             print(f"NOT GATED: {f} {NOT_GATED[f]}")
     if [f for f in bad if f not in NOT_GATED]:
-        sys.exit("slicecheck: a print file needs support")
+        sys.exit(sc_fail(sc, NOT_GATED))
     if not a.fast:
         for k, v in deviations().items():
             print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")

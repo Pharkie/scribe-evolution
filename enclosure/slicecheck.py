@@ -60,6 +60,25 @@ because it compares each layer with the one below, so this does the same.
     on the parts it is run on.
   - Slopes between about 28 and 31 degrees stand out less than a pixel a
     layer and are not seen. Bambu does not warn about them either.
+
+*** STRICTER THAN BAMBU: A LARGE OVERHANG (scb-bni.3, 8 Dec 2026). *** Up
+to be7188c this reported only what Bambu warns about, and the owner's print
+of be7188c's test plate showed that is not enough. Two areas printed onto
+nothing, and Bambu (sliced from its CLI, support off, as printed) warned
+about neither and printed both as "Bridge":
+  - the cap's pocket ceiling, layer 17 (z 3.4): 299 mm2 in one piece, held
+    all round, so no cantilever; its underside came out as spaghetti;
+  - the LED channel's shelf, layer 6 (z 1.2): a flat ledge 139 mm2 in the
+    test arc (all round in the base), held along one side only. It reaches
+    2.95 from where it meets the layer below, 0.05 under the 3.0 cantilever
+    line, so not a cantilever either. Bambu ran its bridge lines along it.
+So an overhang (what stands out more than STEP past the layer below) of
+more than BIG x BIG = 100 mm2 in one piece in one layer is now a finding,
+"large overhang", whatever holds it: thresh_big_overhang is Bambu's own
+size for an overhang it calls big, and "large overhangs" is in its message
+table, though it never says it. The pieces known to print well stay under
+it: the rocker panel's opening top is 25 mm2, the switch plate has none.
+A smaller ledge held on one side, under 3.0, is still not seen.
 """
 from __future__ import annotations
 
@@ -78,6 +97,7 @@ STEP = LAYER / math.tan(math.radians(THRESH_DEG))   # 0.333: how far a layer may
 CANTILEVER = 3.0                # a cantilever reaches more than this
 WARN_CANTILEVER = 6.0           # ...and is WARNED about over this
 BIG = 10.0                      # thresh_big_overhang
+LARGE = BIG * BIG               # ours: an overhang over this, mm2, is a finding
 SMALL_R = 2.5 * LINE            # radius_thresh_small_overhang
 # --- ours -------------------------------------------------------------------
 RES = 0.05                      # the raster's pixel, mm
@@ -249,7 +269,8 @@ def check_object(meshes: list[np.ndarray], first_z: float = 0.0) -> list[dict]:
     """Every layer of one object against the one below, as Bambu's
     detect_overhangs(true). `meshes` are its solids' triangles, laid as
     printed; their union is the object. Returns a finding per problem:
-    kind ("floating region", "floating cantilever", "cantilever"), z (the
+    kind ("floating region", "floating cantilever", "cantilever", "large
+    overhang"), z (the
     layer's top), x, y (the middle of it, in the laid frame), area (mm2) and
     reach (mm, for a cantilever)."""
     allv = np.concatenate([m.reshape(-1, 3) for m in meshes])
@@ -419,6 +440,12 @@ def _window(cur, below, below2, core) -> list[dict]:
             continue
         if tails and np.isin(isl[s0, s1][comp], tails).all():
             continue                  # a floating region already: Bambu says that
+        area = float(comp.sum() * a_px)
+        if area > LARGE:              # ours, stricter than Bambu (see the docstring)
+            cy, cx = ndimage.center_of_mass(comp)
+            out.append({"kind": "large overhang", "row": cy + s0.start, "col": cx + s1.start,
+                        "area": area, "reach": float(d_b[s0, s1][comp].max())})
+            continue
         reach, floating = None, False
         for kind, region in contours(comp):
             # a hole's own edge pixels stand for its outline: within a pixel
@@ -454,6 +481,10 @@ def _window(cur, below, below2, core) -> list[dict]:
 def describe(f: dict) -> str:
     """One finding as a line: what, the layer and its z, where, how much."""
     where = f"at layer {f['layer']} (z {f['z']:.1f}), around ({f['x']:.1f}, {f['y']:.1f})"
+    if f["kind"] == "large overhang":
+        return (f"a large overhang (Bambu bridges it without a warning; ours fails it over "
+                f"{LARGE:.0f} mm2) {where}: {f['area']:.1f} mm2 in one piece standing out past "
+                f"the layer below, up to {f['reach']:.1f} from it")
     if f["kind"] == "floating region":
         return (f"a floating region (Bambu warns) {where}: {f['area']:.1f} mm2 touching nothing "
                 "in the two layers below")
