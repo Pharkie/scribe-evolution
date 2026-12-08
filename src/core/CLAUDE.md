@@ -65,7 +65,9 @@ for a button that prints here. APIClient refuses (LOG_ERROR naming the task,
 returns "") a call from any task but the worker (`workerTaskHandle()`).
 Every attempt is bounded (connect, TLS handshake, read; `api*` and `ai*`
 constants) and no attempt starts that could end past
-`apiRequestDeadlineMs`. **Every MQTT publish also runs on the worker**: a
+`apiRequestDeadlineMs`. The body read is bounded too: APIClient reads it
+itself (`readBody`), since HTTPClient's has no timeout; a stall of the read
+timeout, or the attempt passing its bound, fails the attempt. **Every MQTT publish also runs on the worker**: a
 button bound to a topic (one job: generate, then publish),
 `/api/print-mqtt`, and this printer's status (heartbeat and connect; at
 most one STATUS job waits at a time). Producers never wait: `submitPrintJob()` (buttons, Unbidden

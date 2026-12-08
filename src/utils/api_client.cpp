@@ -9,6 +9,7 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <core/worker.h>
+#include <functional>
 
 // CA bundle embedded by board_build.embed_files (built by src/certs/make_ca_bundle.py)
 extern const uint8_t caBundleStart[] asm("_binary_src_certs_x509_crt_bundle_bin_start");
@@ -20,8 +21,8 @@ static String urlForLog(const String &url) {
 }
 
 // Keeps a response body up to the end of the maxMarkers-th endMarker, then
-// refuses more bytes: HTTPClient::writeToStream() stops at a refused write,
-// so the rest of the body is never read or held
+// refuses more bytes: readBody() stops once reachedCap() is true, so the rest
+// of the body is never read or held
 class CappedBodySink : public Stream
 {
 public:
@@ -84,10 +85,219 @@ static int maxAttempts(ApiProfile profile)
 }
 
 // The longest one attempt can take: DNS, TCP connect, TLS handshake, then
-// waiting for the reply
+// the reply. The reply is bounded in two ways: no byte for readTimeoutMs ends
+// it (headers and body alike), and readBody() ends the attempt when it has run
+// this long since it began, so a server that trickles bytes cannot hold it.
+// (HTTPClient's own body read has no timeout, which is why readBody() exists.)
 static uint32_t attemptBoundMs(ApiProfile profile)
 {
     return apiDnsWorstMs + (uint32_t)apiConnectTimeoutMs + apiHandshakeTimeoutSeconds * 1000UL + readTimeoutMs(profile);
+}
+
+enum class BodyEnd
+{
+    Done,       // whole body read, or the sink stopped the read (success)
+    Stalled,    // no byte for the read timeout
+    Deadline,   // the attempt ran out of its bound
+    Closed,     // server closed before the announced length or the chunk framing was complete
+    BadFraming, // chunk header not understood
+    NoMemory    // buffer or String could not grow
+};
+
+static const char *bodyEndText(BodyEnd end)
+{
+    switch (end)
+    {
+    case BodyEnd::Stalled: return "stalled";
+    case BodyEnd::Deadline: return "attempt bound reached";
+    case BodyEnd::Closed: return "connection closed early";
+    case BodyEnd::BadFraming: return "bad chunk framing";
+    case BodyEnd::NoMemory: return "out of memory";
+    default: return "done";
+    }
+}
+
+// Reads a response body from the connection, which HTTPClient::getString()
+// and writeToStream() cannot do safely: their loop (writeToStreamDataBlock)
+// waits for bytes with no timeout while the socket stays open. This one ends
+// when no byte arrives for stallMs, or when boundMs have passed since
+// attemptStart. Framing as HTTPClient reads it: Content-Length when
+// contentLength >= 0, chunked when chunked, else until the server closes.
+// consume() takes each piece: More, Stop (enough read: success) or Failed.
+enum class Feed { More, Stop, Failed };
+
+static BodyEnd readBody(WiFiClient &client, int contentLength, bool chunked, uint32_t stallMs,
+                        unsigned long attemptStart, uint32_t boundMs,
+                        const std::function<Feed(const uint8_t *, size_t)> &consume, size_t &total)
+{
+    const size_t bufSize = 1460; // HTTP_TCP_BUFFER_SIZE
+    uint8_t *buf = (uint8_t *)malloc(bufSize);
+    if (buf == nullptr)
+    {
+        return BodyEnd::NoMemory;
+    }
+
+    unsigned long lastByte = millis();
+    BodyEnd end = BodyEnd::Done;
+
+    // Up to max bytes into dst: the count (> 0), 0 when the server closed,
+    // -1 after setting end to Stalled or Deadline
+    auto readSome = [&](uint8_t *dst, size_t max) -> int {
+        for (;;)
+        {
+            int avail = client.available();
+            if (avail > 0)
+            {
+                int n = client.read(dst, min((size_t)avail, max));
+                if (n > 0)
+                {
+                    lastByte = millis();
+                    return n;
+                }
+            }
+            else if (!client.connected())
+            {
+                return 0;
+            }
+            unsigned long now = millis();
+            if (now - attemptStart >= boundMs)
+            {
+                end = BodyEnd::Deadline;
+                return -1;
+            }
+            if (now - lastByte >= stallMs)
+            {
+                end = BodyEnd::Stalled;
+                return -1;
+            }
+            delay(1);
+        }
+    };
+
+    // Hands on exactly want bytes (want < 0: until the server closes).
+    // True to go on; false with end set (Done when the sink stopped it)
+    auto readExact = [&](int want) -> bool {
+        int left = want;
+        while (left != 0)
+        {
+            int n = readSome(buf, left < 0 ? bufSize : min((size_t)left, bufSize));
+            if (n < 0)
+            {
+                return false;
+            }
+            if (n == 0)
+            {
+                end = want < 0 ? BodyEnd::Done : BodyEnd::Closed;
+                return false;
+            }
+            total += n;
+            if (left > 0)
+            {
+                left -= n;
+            }
+            Feed fed = consume(buf, n);
+            if (fed != Feed::More)
+            {
+                end = fed == Feed::Stop ? BodyEnd::Done : BodyEnd::NoMemory;
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // One chunk-header line (hex size, optional extension) as its size;
+    // -1 with end set on a stall, a close or a line that is not a size
+    auto readChunkSize = [&]() -> long {
+        char line[17];
+        size_t lineLen = 0;
+        for (;;)
+        {
+            uint8_t c;
+            int n = readSome(&c, 1);
+            if (n < 0)
+            {
+                return -1;
+            }
+            if (n == 0)
+            {
+                end = BodyEnd::Closed;
+                return -1;
+            }
+            if (c == '\n')
+            {
+                break;
+            }
+            if (c != '\r')
+            {
+                if (lineLen >= sizeof(line) - 1)
+                {
+                    end = BodyEnd::BadFraming;
+                    return -1;
+                }
+                line[lineLen++] = (char)c;
+            }
+        }
+        line[lineLen] = '\0';
+        char *numEnd = nullptr;
+        unsigned long size = strtoul(line, &numEnd, 16);
+        if (numEnd == line || size > 0x7FFFFFFF)
+        {
+            end = BodyEnd::BadFraming;
+            return -1;
+        }
+        return (long)size;
+    };
+
+    if (!chunked)
+    {
+        readExact(contentLength);
+    }
+    else
+    {
+        for (;;)
+        {
+            long chunkLen = readChunkSize();
+            if (chunkLen < 0)
+            {
+                break;
+            }
+            if (chunkLen == 0)
+            {
+                break; // Last chunk; the trailer is not read, as HTTPClient does not
+            }
+            if (!readExact((int)chunkLen))
+            {
+                break;
+            }
+            // CRLF after the chunk data
+            uint8_t crlf[2];
+            bool framed = true;
+            for (int i = 0; i < 2 && framed; i++)
+            {
+                int n = readSome(&crlf[i], 1);
+                if (n < 0)
+                {
+                    framed = false;
+                }
+                else if (n == 0)
+                {
+                    end = BodyEnd::Closed;
+                    framed = false;
+                }
+                else if (crlf[i] != (i == 0 ? '\r' : '\n'))
+                {
+                    end = BodyEnd::BadFraming;
+                    framed = false;
+                }
+            }
+            if (!framed)
+            {
+                break;
+            }
+        }
+    }
+    free(buf);
+    return end;
 }
 
 APIClient& APIClient::instance() {
@@ -202,6 +412,8 @@ bool APIClient::performSingleRequest(const Request &req, String &result) {
     }
 
     const char *method = req.jsonPayload != nullptr ? "POST" : "GET";
+    // The attempt's clock: readBody() ends the attempt at attemptBoundMs from here
+    unsigned long start = millis();
     if (!httpClient->begin(*wifiClient, req.url)) {
         LOG_ERROR("API", "%s %s: could not begin the HTTPS connection", method, urlForLog(req.url).c_str());
         return false;
@@ -219,23 +431,40 @@ bool APIClient::performSingleRequest(const Request &req, String &result) {
     }
     httpClient->setConnectTimeout(apiConnectTimeoutMs);
     httpClient->setTimeout(readTimeoutMs(req.profile));
+    // readBody() needs the framing, and HTTPClient keeps it private
+    const char *collected[] = {"Transfer-Encoding"};
+    httpClient->collectHeaders(collected, 1);
 
-    unsigned long start = millis();
     int code = req.jsonPayload != nullptr ? httpClient->POST(*req.jsonPayload) : httpClient->GET();
 
     bool ok = (code == 200);
     if (ok) {
+        bool chunked = httpClient->header("Transfer-Encoding").equalsIgnoreCase("chunked");
+        int contentLength = httpClient->getSize(); // -1 when the server sent none
+        size_t total = 0;
+        BodyEnd end;
         if (req.endMarker != nullptr) {
             CappedBodySink sink(result, req.endMarker, req.maxMarkers);
-            int written = httpClient->writeToStream(&sink);
-            // A refused write is how the sink stops the read: not an error
-            if (!sink.reachedCap() && written < 0) {
-                LOG_WARNING("API", "%s %s: body read failed: %s", method, urlForLog(req.url).c_str(),
-                            HTTPClient::errorToString(written).c_str());
-                ok = false;
-            }
+            end = readBody(*httpClient->getStreamPtr(), contentLength, chunked, readTimeoutMs(req.profile),
+                           start, attemptBoundMs(req.profile),
+                           [&](const uint8_t *data, size_t n) {
+                               sink.write(data, n);
+                               return sink.reachedCap() ? Feed::Stop : Feed::More; // The cap is success
+                           }, total);
         } else {
-            result = httpClient->getString();
+            if (contentLength > 0) {
+                result.reserve(contentLength);
+            }
+            end = readBody(*httpClient->getStreamPtr(), contentLength, chunked, readTimeoutMs(req.profile),
+                           start, attemptBoundMs(req.profile),
+                           [&](const uint8_t *data, size_t n) {
+                               return result.concat(reinterpret_cast<const char *>(data), n) ? Feed::More : Feed::Failed;
+                           }, total);
+        }
+        if (end != BodyEnd::Done) {
+            LOG_WARNING("API", "%s %s: body read failed (%s) after %u bytes, %lu ms", method,
+                        urlForLog(req.url).c_str(), bodyEndText(end), (unsigned)total, millis() - start);
+            ok = false;
         }
     } else if (code == 301 || code == 302) {
         String location = httpClient->getLocation();
