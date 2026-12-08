@@ -306,12 +306,15 @@
                     </span>
 
                     <!-- State 4: Test failed - show error in yellow -->
-                    <span
-                      x-show="mqttTestResult && !mqttTestResult.success"
-                      class="text-yellow-600 dark:text-yellow-400"
-                      x-text="mqttTestResult.message"
-                    >
-                    </span>
+                    <!-- x-if, not x-show: x-text runs even while hidden, and the
+                         result is null until a test runs -->
+                    <template x-if="mqttTestResult && !mqttTestResult.success">
+                      <span
+                        class="text-yellow-600 dark:text-yellow-400"
+                        x-text="mqttTestResult.message"
+                      >
+                      </span>
+                    </template>
                   </p>
                 </div>
               </div>

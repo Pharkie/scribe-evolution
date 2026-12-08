@@ -207,12 +207,22 @@
                          menu shows the choice is needed rather than a model that
                          is not the one saved -->
                     <template x-if="modelNeedsChoice">
-                      <option :value="config.unbiddenInk.aiModel" disabled>
+                      <option
+                        :value="config.unbiddenInk.aiModel"
+                        disabled
+                        selected
+                      >
                         Select a model
                       </option>
                     </template>
+                    <!-- :selected as well as x-model: x-model sets the value
+                         before these options exist -->
                     <template x-for="model in availableModels" :key="model">
-                      <option :value="model" x-text="model"></option>
+                      <option
+                        :value="model"
+                        :selected="model === config.unbiddenInk.aiModel"
+                        x-text="model"
+                      ></option>
                     </template>
                   </select>
                   <p
