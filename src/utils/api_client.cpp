@@ -126,10 +126,19 @@ static const char *bodyEndText(BodyEnd end)
 // consume() takes each piece: More, Stop (enough read: success) or Failed.
 enum class Feed { More, Stop, Failed };
 
-static BodyEnd readBody(WiFiClient &client, int contentLength, bool chunked, uint32_t stallMs,
+// client is null when HTTPClient reports the connection already closed (the
+// server sent its headers and closed with nothing buffered): then the framing
+// decides, as for any close.
+static BodyEnd readBody(WiFiClient *client, int contentLength, bool chunked, uint32_t stallMs,
                         unsigned long attemptStart, uint32_t boundMs,
                         const std::function<Feed(const uint8_t *, size_t)> &consume, size_t &total)
 {
+    if (client == nullptr)
+    {
+        bool bodyExpected = chunked || contentLength > 0;
+        return bodyExpected ? BodyEnd::Closed : BodyEnd::Done;
+    }
+
     const size_t bufSize = 1460; // HTTP_TCP_BUFFER_SIZE
     uint8_t *buf = (uint8_t *)malloc(bufSize);
     if (buf == nullptr)
@@ -145,17 +154,17 @@ static BodyEnd readBody(WiFiClient &client, int contentLength, bool chunked, uin
     auto readSome = [&](uint8_t *dst, size_t max) -> int {
         for (;;)
         {
-            int avail = client.available();
+            int avail = client->available();
             if (avail > 0)
             {
-                int n = client.read(dst, min((size_t)avail, max));
+                int n = client->read(dst, min((size_t)avail, max));
                 if (n > 0)
                 {
                     lastByte = millis();
                     return n;
                 }
             }
-            else if (!client.connected())
+            else if (!client->connected())
             {
                 return 0;
             }
@@ -441,11 +450,12 @@ bool APIClient::performSingleRequest(const Request &req, String &result) {
     if (ok) {
         bool chunked = httpClient->header("Transfer-Encoding").equalsIgnoreCase("chunked");
         int contentLength = httpClient->getSize(); // -1 when the server sent none
+        WiFiClient *stream = httpClient->getStreamPtr(); // Once: null (and a log line) when already closed
         size_t total = 0;
         BodyEnd end;
         if (req.endMarker != nullptr) {
             CappedBodySink sink(result, req.endMarker, req.maxMarkers);
-            end = readBody(*httpClient->getStreamPtr(), contentLength, chunked, readTimeoutMs(req.profile),
+            end = readBody(stream, contentLength, chunked, readTimeoutMs(req.profile),
                            start, attemptBoundMs(req.profile),
                            [&](const uint8_t *data, size_t n) {
                                sink.write(data, n);
@@ -455,7 +465,7 @@ bool APIClient::performSingleRequest(const Request &req, String &result) {
             if (contentLength > 0) {
                 result.reserve(contentLength);
             }
-            end = readBody(*httpClient->getStreamPtr(), contentLength, chunked, readTimeoutMs(req.profile),
+            end = readBody(stream, contentLength, chunked, readTimeoutMs(req.profile),
                            start, attemptBoundMs(req.profile),
                            [&](const uint8_t *data, size_t n) {
                                return result.concat(reinterpret_cast<const char *>(data), n) ? Feed::More : Feed::Failed;
