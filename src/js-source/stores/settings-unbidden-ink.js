@@ -380,6 +380,12 @@ export function createSettingsUnbiddenInkStore() {
       );
     },
 
+    // False when the stored frequency (15-480 min is accepted) has no stop:
+    // the page then says so and shows the stored value, not a made-up stop
+    get frequencyHasStop() {
+      return this.frequencySliderValue !== -1;
+    },
+
     set frequencySliderValue(index) {
       this.config.unbiddenInk.frequencyMinutes = this.frequencyOptions[index];
     },

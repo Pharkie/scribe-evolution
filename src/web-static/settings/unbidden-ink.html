@@ -713,6 +713,17 @@
                       x-model.number="frequencySliderValue"
                     />
 
+                    <p
+                      x-show="!frequencyHasStop"
+                      class="text-xs text-amber-700 dark:text-amber-300 text-center"
+                    >
+                      The saved frequency (<span
+                        x-text="config.unbiddenInk.frequencyMinutes"
+                      ></span>
+                      min) is not one of the slider stops. Move the slider to
+                      choose one.
+                    </p>
+
                     <!-- Frequency display (reactive) -->
                     <div class="text-center">
                       <div
