@@ -254,7 +254,7 @@
                     </div>
                   </div>
 
-                  <!-- Out of paper or lid open (GET /api/printer, every 5 s) -->
+                  <!-- Out of paper or printer error (GET /api/printer, every 5 s) -->
                   <template x-if="printsHeld">
                     <div
                       class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 text-red-800 dark:text-red-200"
@@ -262,9 +262,6 @@
                     >
                       <p class="font-semibold" x-show="paperOut">
                         Out of paper. Prints wait until a new roll is in.
-                      </p>
-                      <p class="font-semibold" x-show="lidOpen">
-                        Printer lid open. Prints wait until it is closed.
                       </p>
                       <p class="font-semibold" x-show="printerError">
                         Printer error. Prints wait until it clears.
@@ -332,7 +329,7 @@
                         alt="Magic Scribe"
                         class="w-4 h-4 mr-2"
                       />
-                      Scribe
+                      <span x-text="submitLabel"></span>
                     </span>
                     <span
                       x-show="!submitting && buttonTextOverride"

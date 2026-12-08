@@ -143,25 +143,25 @@ export function createIndexStore() {
       return this.printerState !== null && this.printerState.paper === "out";
     },
 
-    get lidOpen() {
-      return (
-        this.printerState !== null && this.printerState.paper === "lidOpen"
-      );
-    },
-
     get printerError() {
       return this.printerState !== null && this.printerState.paper === "error";
     },
 
-    // Prints are held on the device: no paper, lid open / offline, or an error
+    // Prints wait on the device: no paper (or the lid open), or an error
     get printsHeld() {
-      return this.paperOut || this.lidOpen || this.printerError;
+      return this.paperOut || this.printerError;
+    },
+
+    // The Scribe button queues rather than prints while this printer waits
+    get submitLabel() {
+      return this.selectedPrinter === "local-direct" && this.printsHeld
+        ? "Queue"
+        : "Scribe";
     },
 
     // A printer card's hold line from its paper state, null when ready
     holdText(paper) {
       if (paper === "out") return "Out of paper";
-      if (paper === "lidOpen") return "Lid open";
       if (paper === "error") return "Printer error";
       return null;
     },
@@ -333,8 +333,8 @@ export function createIndexStore() {
 
         this.notePrintSent();
         if (this.printWaiting) {
-          // Held on the device until a new roll is in: no celebration yet
-          this.buttonTextOverride = "Waiting for paper";
+          // Waiting on the device until it is ready: no celebration yet
+          this.buttonTextOverride = "Waiting to print";
           setTimeout(() => {
             this.buttonTextOverride = null;
           }, 3000);
