@@ -13,6 +13,10 @@ import { apiFetch } from "../api/http.js";
 // src/config/system_constants.h: change both together.
 const printerPollIntervalMs = 15000;
 
+// How often this printer's paper state is fetched. Equals paperPollIntervalMs
+// in src/config/system_constants.h: change both together.
+const paperPollIntervalMs = 5000;
+
 // Confetti helpers to enforce consistent per-container parameters
 function fireConfetti3D(options = {}) {
   if (typeof confetti === "undefined") return Promise.resolve();
@@ -61,6 +65,11 @@ export function createIndexStore() {
     // Printer state
     printers: [],
     localPrinterName: "Unknown",
+    // This printer's paper, from GET /api/printer: {paper, paperOutSinceMs,
+    // waiting}, null until the first answer
+    printerState: null,
+    // A print sent here while the paper was out; cleared when it is back
+    printWaiting: false,
 
     // UI state
     overlayVisible: false,
@@ -130,6 +139,22 @@ export function createIndexStore() {
       );
     },
 
+    get paperOut() {
+      return this.printerState !== null && this.printerState.paper === "out";
+    },
+
+    get paperWaitingText() {
+      const waiting = this.printerState.waiting;
+      return waiting === 1 ? "1 print waiting." : `${waiting} prints waiting.`;
+    },
+
+    // After a print sent to this printer: held, not printed, while the paper is out
+    notePrintSent() {
+      if (this.selectedPrinter === "local-direct" && this.paperOut) {
+        this.printWaiting = true;
+      }
+    },
+
     get isConfigReady() {
       return (
         this.loaded && !this.error && this.data.config?.device?.maxCharacters
@@ -154,6 +179,7 @@ export function createIndexStore() {
 
         // Always initialize local printer, conditionally initialize remote (MQTT) discovery
         this.initializeLocalPrinter();
+        this.pollPaper();
         if (this.data.config?.mqtt?.enabled === true) {
           this.initializeRemotePrinterDiscovery();
         }
@@ -282,8 +308,17 @@ export function createIndexStore() {
           );
         }
 
-        // 🎊 Trigger confetti celebration for successful submission!
-        await this.triggerSubmitCelebration();
+        this.notePrintSent();
+        if (this.printWaiting) {
+          // Held on the device until a new roll is in: no celebration yet
+          this.buttonTextOverride = "Waiting for paper";
+          setTimeout(() => {
+            this.buttonTextOverride = null;
+          }, 3000);
+        } else {
+          // 🎊 Trigger confetti celebration for successful submission!
+          await this.triggerSubmitCelebration();
+        }
 
         // Clear form on success
         this.message = "";
@@ -327,6 +362,7 @@ export function createIndexStore() {
           await printMQTT(result.header, result.body, this.selectedPrinter);
         }
 
+        this.notePrintSent();
         // 🎊 Trigger confetti celebration for successful quick action!
         await this.triggerQuickActionCelebration(action);
 
@@ -910,7 +946,8 @@ export function createIndexStore() {
         }
 
         // HTTP 200 status indicates success - no need to check response body
-        // Set active action to show "Scribed" on memo button
+        this.notePrintSent();
+        // Set active action to show "Scribed" (or "Waiting") on memo button
         this.activeQuickAction = "memo";
         this.closeMemoModal();
 
@@ -953,6 +990,26 @@ export function createIndexStore() {
         console.error("Failed to load the remote printers (MQTT):", error);
       }
       setTimeout(() => this.pollPrinters(), printerPollIntervalMs);
+    },
+
+    // Fetch this printer's paper state now and every paperPollIntervalMs,
+    // the next fetch scheduled when this one ends. A failed fetch leaves it
+    // null, so no notice shows on stale data.
+    async pollPaper() {
+      try {
+        const response = await apiFetch("/api/printer");
+        if (!response.ok) {
+          throw new Error((await response.json()).error);
+        }
+        this.printerState = await response.json();
+        if (!this.paperOut) {
+          this.printWaiting = false;
+        }
+      } catch (error) {
+        console.error("Failed to load the paper state:", error);
+        this.printerState = null;
+      }
+      setTimeout(() => this.pollPaper(), paperPollIntervalMs);
     },
   };
 

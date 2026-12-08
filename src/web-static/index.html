@@ -223,11 +223,17 @@
                                 class="text-3xl"
                                 x-html="window.getIcon ? window.getIcon(printer.icon, 'scribe-icon w-8 h-8') : printer.icon"
                               ></span>
-                              <div class="flex-1 min-w-0 flex items-center">
+                              <div class="flex-1 min-w-0">
                                 <div
                                   class="font-medium text-base truncate"
                                   x-text="printer.name"
                                 ></div>
+                                <div
+                                  x-show="printer.isLocal ? paperOut : printer.data.paper === 'out'"
+                                  class="text-sm text-red-600 dark:text-red-400"
+                                >
+                                  Out of paper
+                                </div>
                               </div>
                             </div>
 
@@ -248,6 +254,25 @@
                       </template>
                     </div>
                   </div>
+
+                  <!-- Out of paper (GET /api/printer, every 5 s) -->
+                  <template x-if="paperOut">
+                    <div
+                      class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 text-red-800 dark:text-red-200"
+                      role="status"
+                    >
+                      <p class="font-semibold">
+                        Out of paper. Prints wait until a new roll is in.
+                      </p>
+                      <p
+                        x-show="printerState.waiting > 0"
+                        class="text-sm text-red-600 dark:text-red-300 mt-1"
+                      >
+                        <span x-show="printWaiting">Your print is waiting.</span>
+                        <span x-text="paperWaitingText"></span>
+                      </p>
+                    </div>
+                  </template>
 
                   <!-- Message Input -->
                   <div class="space-y-4">
@@ -425,7 +450,7 @@
                         </svg>
                         <span
                           class="text-sm font-medium text-center"
-                          x-text="activeQuickAction === 'memo' ? 'Scribed' : 'Memo'"
+                          x-text="activeQuickAction === 'memo' ? (printWaiting ? 'Waiting' : 'Scribed') : 'Memo'"
                         ></span>
                       </button>
                       <button
