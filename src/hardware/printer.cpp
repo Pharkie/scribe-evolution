@@ -156,8 +156,6 @@ const char *PrinterManager::paperStateName(PaperState state)
         return "in";
     case PaperState::OUT:
         return "out";
-    case PaperState::LID_OPEN:
-        return "lidOpen";
     case PaperState::ERROR:
         return "error";
     case PaperState::UNKNOWN:
@@ -189,17 +187,17 @@ static int askRealTimeStatus(HardwareSerial *uart, uint8_t n)
     return -1;
 }
 
-// Standard ESC/POS real-time status, answered in 1-2 ms even mid-job; 0x12
-// is "all fine" for each (board test: DLE EOT 4 gave 0x12 with paper, 0x72
-// without).
+// Standard ESC/POS real-time status (CSN-A4L manual pp. 39-42), answered in
+// 1-2 ms; 0x12 is "all fine" for each (board test: DLE EOT 4 gave 0x12 with
+// paper, 0x72 without, and with the lid open).
 //   DLE EOT 1 (printer):  bit 3 (0x08) offline
-//   DLE EOT 2 (offline cause): bit 2 (0x04) cover open, bit 5 (0x20)
-//     stopped for paper end, bit 6 (0x40) error
+//   DLE EOT 2 (offline cause): bit 5 (0x20) stopped for paper end, bit 6
+//     (0x40) error. Bit 2 (cover open) was never set in the board test.
 //   DLE EOT 3 (error):    bit 3 (0x08) auto-cutter error, bit 5 (0x20)
 //     unrecoverable error, bit 6 (0x40) auto-recoverable error (head
 //     temperature and the like)
 //   DLE EOT 4 (paper):    bits 5 and 6 (0x60) paper end
-// No sensor sees a paper jam: a jam shows only if it raises one of these.
+// Asked only while the printer is idle: never while it may still be printing.
 PaperState PrinterManager::queryStatus()
 {
     ManagerLock lock(mutex, "PRINTER", 5000);
@@ -209,14 +207,12 @@ PaperState PrinterManager::queryStatus()
         return paperState();
     }
 
-    uart->flush(); // Everything queued so far has left the UART
     int printer = askRealTimeStatus(uart, 1);
     int offline = askRealTimeStatus(uart, 2);
     int error = askRealTimeStatus(uart, 3);
     int paperEnd = askRealTimeStatus(uart, 4);
 
-    PaperState previous = paperState();
-    PaperState state;
+    PaperState reading;
     const char *why;
     if (printer < 0 && offline < 0 && error < 0 && paperEnd < 0)
     {
@@ -226,7 +222,7 @@ PaperState PrinterManager::queryStatus()
                         printerStatusReplyMs);
         }
         lastQueryAnswered = false;
-        state = PaperState::UNKNOWN;
+        reading = PaperState::UNKNOWN;
         why = "no reply";
     }
     else
@@ -234,53 +230,54 @@ PaperState PrinterManager::queryStatus()
         lastQueryAnswered = true;
         if ((paperEnd >= 0 && (paperEnd & 0x60) == 0x60) || (offline >= 0 && (offline & 0x20)))
         {
-            state = PaperState::OUT;
+            reading = PaperState::OUT;
             why = "paper out";
-        }
-        else if (offline >= 0 && (offline & 0x04))
-        {
-            state = PaperState::LID_OPEN;
-            why = "lid open";
         }
         else if ((error >= 0 && (error & 0x68)) || (offline >= 0 && (offline & 0x40)))
         {
-            state = PaperState::ERROR;
+            reading = PaperState::ERROR;
             why = "error";
         }
         else if (printer >= 0 && (printer & 0x08))
         {
-            state = PaperState::LID_OPEN;
+            reading = PaperState::ERROR;
             why = "offline";
         }
         else
         {
-            state = PaperState::IN;
+            reading = PaperState::IN;
             why = "ready";
         }
     }
 
-    if (state != previous)
+    // A new state only when two readings in a row agree
+    PaperState previous = paperState();
+    bool agreed = reading == lastReading;
+    lastReading = reading;
+    if (!agreed || reading == previous)
     {
-        // The raw bytes, so a board test can confirm the bits ("--": no reply)
-        char r1[5] = "--", r2[5] = "--", r3[5] = "--", r4[5] = "--";
-        if (printer >= 0) snprintf(r1, sizeof(r1), "0x%02X", printer & 0xFF);
-        if (offline >= 0) snprintf(r2, sizeof(r2), "0x%02X", offline & 0xFF);
-        if (error >= 0) snprintf(r3, sizeof(r3), "0x%02X", error & 0xFF);
-        if (paperEnd >= 0) snprintf(r4, sizeof(r4), "0x%02X", paperEnd & 0xFF);
-        LOG_NOTICE("PRINTER", "status 1=%s 2=%s 3=%s 4=%s -> %s", r1, r2, r3, r4, why);
+        return previous;
     }
 
-    if (paperStateHolds(state))
+    // The raw bytes, so a board test can confirm the bits ("--": no reply)
+    char r1[5] = "--", r2[5] = "--", r3[5] = "--", r4[5] = "--";
+    if (printer >= 0) snprintf(r1, sizeof(r1), "0x%02X", printer & 0xFF);
+    if (offline >= 0) snprintf(r2, sizeof(r2), "0x%02X", offline & 0xFF);
+    if (error >= 0) snprintf(r3, sizeof(r3), "0x%02X", error & 0xFF);
+    if (paperEnd >= 0) snprintf(r4, sizeof(r4), "0x%02X", paperEnd & 0xFF);
+    LOG_NOTICE("PRINTER", "status 1=%s 2=%s 3=%s 4=%s -> %s", r1, r2, r3, r4, why);
+
+    if (paperStateHolds(reading))
     {
         // Keep the time it first stopped being ready
-        uint32_t since = paperStateHolds(previous) ? paperOutSinceMs() : ((uint32_t)millis() & ~7u);
-        paper.store(since | (uint32_t)state, std::memory_order_release);
+        uint32_t since = paperStateHolds(previous) ? paperOutSinceMs() : ((uint32_t)millis() & ~3u);
+        paper.store(since | (uint32_t)reading, std::memory_order_release);
     }
     else
     {
-        paper.store((uint32_t)state, std::memory_order_release);
+        paper.store((uint32_t)reading, std::memory_order_release);
     }
-    return state;
+    return reading;
 }
 
 void PrinterManager::powerCycle()
@@ -351,7 +348,7 @@ void PrinterManager::advancePaperInternal(int lines)
     }
 }
 
-void PrinterManager::printWrappedInternal(const String& text)
+int PrinterManager::printWrappedInternal(const String& text)
 {
     std::vector<String> lines;
     lines.reserve(20); // Reserve space to avoid frequent reallocations
@@ -419,18 +416,19 @@ void PrinterManager::printWrappedInternal(const String& text)
     {
         uart->println(lines[i]);
     }
+    return (int)lines.size();
 }
 
 // Public methods: each takes the mutex through ManagerLock
 
-void PrinterManager::printWithHeader(const String& headerText, const String& bodyText)
+int PrinterManager::printWithHeader(const String& headerText, const String& bodyText)
 {
     // Acquire printer mutex using RAII lock
     ManagerLock lock(mutex, "PRINTER", 5000);
     if (!lock.isLocked())
     {
         LOG_ERROR("PRINTER", "Failed to acquire printer mutex - print aborted");
-        return;
+        return 0;
     }
 
     // Log what we're printing at notice level (show first line of body for context)
@@ -454,20 +452,26 @@ void PrinterManager::printWithHeader(const String& headerText, const String& bod
     configureInternal();
 
     // Print body text first (appears at bottom after rotation)
-    printWrappedInternal(cleanBodyText);
+    int lines = printWrappedInternal(cleanBodyText);
 
     // Feed watchdog between body and header printing
     esp_task_wdt_reset();
 
     // Print header last (appears at top after rotation)
     setInverseInternal(true);
-    printWrappedInternal(cleanHeaderText);
+    lines += printWrappedInternal(cleanHeaderText);
     setInverseInternal(false);
 
     advancePaperInternal(2);
+    lines += 2;
+
+    // Every byte has left the UART (9600 baud: about 1 ms a byte); the
+    // printer may still be printing them
+    uart->flush();
 
     // Feed watchdog after printing completes
     esp_task_wdt_reset();
 
+    return lines;
     // Mutex automatically released by ManagerLock destructor
 }

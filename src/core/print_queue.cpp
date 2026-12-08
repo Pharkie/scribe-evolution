@@ -22,6 +22,10 @@ struct PrintJob
 static QueueHandle_t printQueue = nullptr;
 static TaskHandle_t printerTask = nullptr;
 
+// Printer task only: when the last byte of the last job left the UART
+static bool jobSent = false;
+static unsigned long lastSentMs = 0;
+
 const char *printSourceName(PrintSource source)
 {
     switch (source)
@@ -99,6 +103,19 @@ unsigned printQueueWaiting()
     return printQueue == nullptr ? 0 : (unsigned)uxQueueMessagesWaiting(printQueue);
 }
 
+// A status question goes out only while the printer cannot still be
+// printing: powered, past its settle time after power-on, and
+// printerQuietBeforeAskMs since the last byte of the last job (no job is
+// being sent: the caller is the printer task between jobs)
+static bool quietEnoughToAsk()
+{
+    if (!printerManager.isReady() || millis() - printerManager.getPowerOnMs() < printerSettleMs)
+    {
+        return false;
+    }
+    return !jobSent || millis() - lastSentMs >= printerQuietBeforeAskMs;
+}
+
 // Asks the printer for its state, on the watchdog (each of the four
 // queries waits up to printerStatusReplyMs)
 static PaperState askPrinter()
@@ -110,7 +127,8 @@ static PaperState askPrinter()
 }
 
 // The only task that writes to the printer. It is on the watchdog only while
-// it prints a job or asks the printer, never while it waits for a job.
+// it prints a job or asks the printer, never while it waits for a job. It
+// asks the printer only while idle (quietEnoughToAsk), never around a job.
 static void printerTaskMain(void *)
 {
     bool dtrProbed = false;
@@ -120,11 +138,10 @@ static void printerTaskMain(void *)
         PrintJob *job = nullptr;
         if (xQueueReceive(printQueue, &job, pdMS_TO_TICKS(printerIdleCheckMs)) != pdTRUE)
         {
-            // No job for printerIdleCheckMs: ask the printer, so the lid or
-            // the paper is seen within a few seconds, printing or not. Not
-            // asked while unpowered (safe mode) or in its settle time.
-            if (printerManager.isReady() &&
-                millis() - printerManager.getPowerOnMs() >= printerSettleMs)
+            // No job for printerIdleCheckMs: ask the printer, so the paper
+            // going out is seen within a few seconds, but only once it has
+            // been quiet long enough that it cannot still be printing
+            if (quietEnoughToAsk())
             {
                 askPrinter();
             }
@@ -182,6 +199,8 @@ static void printerTaskMain(void *)
         esp_task_wdt_add(NULL);
         printerManager.printWithHeader(job->timestamp, job->text);
         esp_task_wdt_delete(NULL);
+        jobSent = true;
+        lastSentMs = millis();
         LOG_NOTICE("PRINTQ", "%s job printed in %lu ms, %u chars, DTR %d at start, %d at end",
                    printSourceName(job->source), millis() - start, job->text.length(), dtrStart,
                    printerManager.dtrLevel());

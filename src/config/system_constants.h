@@ -153,8 +153,9 @@ static const UBaseType_t printerTaskPriority = 2;     // Above loop (1), below a
 static const int printQueueDepth = 6;                 // Jobs waiting to print; a full queue is refused, not waited on
 static const unsigned long printerSettleMs = 2000;    // After the eFuse switches the printer on, wait this long before its first byte
 static const unsigned long printerPowerCycleOffMs = 1500; // A power-cycle holds the printer eFuse LOW this long, so the rail falls and a tripped eFuse re-arms
-static const unsigned long printerStatusReplyMs = 200; // Status queries (DLE EOT 1, 2, 4, printer.cpp): no reply byte within this counts as fine (the printer answers in 1-2 ms)
-static const unsigned long printerIdleCheckMs = 2000; // With no job waiting, the printer task asks the printer this often (once the settle time is over), so a lid opened or a roll out is seen within about 5 s with the page's 5 s poll
+static const unsigned long printerStatusReplyMs = 200; // Status queries (DLE EOT 1-4, printer.cpp): no reply byte within this counts as fine (the printer answers in 1-2 ms)
+static const unsigned long printerIdleCheckMs = 2000; // With no job waiting, the printer task wakes this often and asks the printer if it has been quiet long enough
+static const unsigned long printerQuietBeforeAskMs = 30000; // No status question until this long after the last byte of the last job: longer than any print, so the printer is never asked while it may still be printing (8 Dec 2026)
 static const bool printerDtrFlowControl = false;      // DTR is only read and logged until the owner has read the probe lines (printer.cpp)
 
 // Worker task (src/core/worker.*): the only task that generates content and
