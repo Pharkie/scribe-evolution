@@ -1,0 +1,12 @@
+{
+  "printer": "Bambu Lab X1 Carbon 0.4 nozzle",
+  "process": "0.20mm Standard @BBL X1C",
+  "plate_type": "Textured PEI Plate",
+  "spacing": 5,
+  "filament_slots": 4,
+  "filaments": {
+    "PLA": "Generic PLA",
+    "default": "Generic PLA"
+  },
+  "slicer": "BambuStudio"
+}

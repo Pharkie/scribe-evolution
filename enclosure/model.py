@@ -1,0 +1,1404 @@
+"""Scribe Evolution enclosure: MX buttons, the original's curves, head block-out.
+
+    HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build uv run -q --with build123d --with trimesh \\
+        --with scipy --with networkx --with lxml --with rtree python enclosure/model.py
+    ... python enclosure/model.py --fast         (skips the travel, clash and deviation checks)
+    ... python enclosure/model.py --only test    (just the test prints)
+
+networkx, lxml and rtree are for the deviation check: trimesh needs the first two
+to read the Fusion 3MF meshes it compares against, and rtree to cast rays at them.
+
+Writes enclosure/out/assembly.glb and viewer.json for Plynth, and the print
+files in enclosure/out/ (the button test also in out/test/). The reference bodies are extracted first
+by enclosure/refs.py into enclosure/out/ref/ (gitignored: Adam's Fusion bodies
+and Urban Circles' meshes).
+
+Frame: z = 0 is the table, the base's axis is z, +y is towards the board's
+flat and the head's printer opening (the front); -y is the back wall, with
+USB-C, the barrel jack and the rocker.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, Location, Part, Plane, Vector,
+                       Polyline, Pos, Rot, Spline, Line, Wire, export_gltf, export_stl,
+                       fillet, import_step, import_stl, loft, make_face, revolve, Mesher, extrude,
+                       Cone)
+
+sys.path.insert(0, str(Path(__file__).parent))
+import params as P  # noqa: E402
+
+HERE = Path(__file__).parent
+OUT = HERE / "out"
+REF = OUT / "ref"
+PRINT = OUT / "print"
+
+COLOURS = {
+    "ref": (0.75, 0.75, 0.78, 0.35), "pcb": (0.1, 0.45, 0.2, 1), "comp": (0.15, 0.15, 0.15, 1),
+    "printer": (0.25, 0.25, 0.28, 1), "white": (0.96, 0.96, 0.93, 1), "cap": (0.98, 0.97, 0.94, 1),
+    "plate": (0.9, 0.9, 0.86, 1), "switch": (0.85, 0.2, 0.2, 1), "stab": (0.2, 0.2, 0.22, 1),
+    "led": (0.2, 0.9, 1.0, 1), "screw": (0.6, 0.6, 0.65, 1), "test": (0.95, 0.6, 0.2, 1),
+}
+
+
+def named(shape, name, colour):
+    shape.label = name
+    shape.color = Color(*COLOURS[colour])
+    return shape
+
+
+def cached(name, fn, deps=()):
+    """fn() from out/cache/ when params.py and the source of fn and deps are
+    unchanged since it was last built (the lofted base takes 2.5 minutes)."""
+    import hashlib
+    import inspect
+    from build123d import export_brep, import_brep
+    h = hashlib.sha1((HERE / "params.py").read_bytes())
+    for f in (fn, *deps):
+        h.update(inspect.getsource(f).encode())
+    path = OUT / "cache" / f"{name}-{h.hexdigest()[:12]}.brep"
+    if path.exists():
+        return import_brep(str(path))
+    shape = fn()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for old in path.parent.glob(f"{name}-*.brep"):
+        old.unlink()
+    export_brep(shape, str(path))
+    return shape
+
+
+# ---------------------------------------------------------------- heights
+RIM_Z = P.BASE_H                                  # the base's top: the caps' hard stop
+CAP_U = RIM_Z + P.REST_GAP                        # cap underside at rest
+PLATE_TOP = CAP_U - P.CAP_SEAT                    # switch plate's top
+PLATE_BOT = PLATE_TOP - P.PLATE_CLIP_T
+POLE_TOP = CAP_U + P.CAP_SKIRT + P.CAP_DOME[-1][1]  # the caps' inner top edge
+BOARD_Z = P.LID_FLOOR + P.BOSS_H                  # board underside
+BOARD_TOP = BOARD_Z + P.PCB_T
+HEAD_Z0 = P.STEM_TOP_Z                            # where the neck meets the head
+WALL = P.LED_COVER                                # the base wall everywhere but the band
+# the head's lean: about x through the stem's top on the axis, +z towards -y (the back)
+TILT = Pos(0, 0, HEAD_Z0) * Rot(P.HEAD_TILT, 0, 0) * Pos(0, 0, -HEAD_Z0)
+LED_W_THICK = P.LED_COVER + P.LED_STRIP_T + P.LED_CHANNEL_FIT + 1.2   # with the band's lip
+POCKET_D = P.MX_TOP_HOUSING[1] - (P.CAP_SEAT - P.REST_GAP) + P.POCKET_TOP_CLEAR
+
+
+def ell_ab(z, rows=None):
+    """The original base's semi-axes at height z (linear between samples)."""
+    rows = rows or P.BASE_ELLIPSES
+    for (z0, a0, b0), (z1, a1, b1) in zip(rows, rows[1:]):
+        if z0 <= z <= z1:
+            t = (z - z0) / (z1 - z0)
+            return a0 + t * (a1 - a0), b0 + t * (b1 - b0)
+    z0, a0, b0 = rows[0] if z < rows[0][0] else rows[-1]
+    return a0, b0
+
+
+def ell_loft(zs, w=0.0, ruled=False):
+    """A solid lofted through the original base's ellipses at heights zs, each
+    shrunk by w (a number, or a function of z). ruled: straight between the
+    sections, where a smooth loft would bulge past them (the LED shelf)."""
+    wf = w if callable(w) else (lambda z: w)
+    secs = []
+    for z in zs:
+        a, b = ell_ab(z)
+        secs.append(Plane.XY.offset(z) * Ellipse(a - wf(z), b - wf(z)))
+    return loft(secs, ruled=ruled)
+
+
+def dome_h(r):
+    """The cap dome's height above its outer edge at radius r [the original]."""
+    pts = sorted(P.CAP_DOME)
+    for (r0, h0), (r1, h1) in zip(pts, pts[1:]):
+        if r0 <= r <= r1:
+            return h0 + (r - r0) / (r1 - r0) * (h1 - h0)
+    return pts[0][1] if r < pts[0][0] else 0.0
+
+
+def cap_frame(k):
+    """Cap k's local frame: x along the chord (tangential), y outwards (radial).
+    Stabiliser frame as the sofa's: +y away from the wire, so the wire is inwards."""
+    return Rot(0, 0, P.SW_ANGLE + P.KEY_TURN + 90 * k - 90)
+
+
+# ---------------------------------------------------------------- references
+def ref_mesh(name, fname, loc=Location()):
+    p = REF / fname
+    return named(import_stl(str(p)).moved(loc), name, "ref") if p.exists() else None
+
+
+def pcb_xy(x, y):
+    return x, y + P.PCB_OFFSET_Y
+
+
+def ref_pcb():
+    board = Cylinder(P.PCB_R, P.PCB_T, align=None).moved(Pos(0, 0, 0))
+    board -= Box(100, 50, 10).moved(Pos(0, P.PCB_FLAT + 25, 0))
+    for hx, hy in P.PCB_HOLES.values():
+        board -= Cylinder(P.PCB_HOLE_D / 2, 10).moved(Pos(hx, hy, 0))
+    board = board.moved(Pos(0, P.PCB_OFFSET_Y, BOARD_Z))
+    parts = [named(board, "PCB RevA board", "pcb")]
+    for n, (x, y, w, d, h) in P.PCB_PARTS.items():
+        bx, by = pcb_xy(x, y)
+        parts.append(named(Box(w, d, h).moved(Pos(bx, by, BOARD_TOP + h / 2)), f"PCB RevA {n}", "comp"))
+    for n, f in P.PCB_PIN_FIELDS.items():
+        parts.append(named(pin_field(f, 0.0, BOARD_Z - P.PCB_UNDER_MAX, P.PCB_UNDER_MAX), f"PCB RevA pins {n}", "comp"))
+    return parts
+
+
+def pin_field(f, grow, z0, h):
+    """A connector's pins under the board (PCB_PIN_FIELDS), as the rounded box
+    round its pads, grown by grow, from z0 up h. World frame."""
+    x0, y0, x1, y1, r = f
+    r += grow
+    (x0, y0), (x1, y1) = pcb_xy(x0, y0), pcb_xy(x1, y1)
+    s = Box(x1 - x0 + 2 * r, y1 - y0, h) if y1 > y0 else None
+    if x1 > x0:
+        b = Box(x1 - x0, y1 - y0 + 2 * r, h)
+        s = b if s is None else s + b
+    s = s.moved(Pos((x0 + x1) / 2, (y0 + y1) / 2, z0 + h / 2)) if s is not None else None
+    for x in {x0, x1}:
+        for y in {y0, y1}:
+            c = Cylinder(r, h).moved(Pos(x, y, z0 + h / 2))
+            s = c if s is None else s + c
+    return s
+
+
+def head_box():
+    """The head's centre and size before it is tilted (TILT): its floor on
+    the stem's top plane at the axis."""
+    w, d, h = P.HEAD_BOX
+    return (0.0, 0.0, HEAD_Z0 + h / 2), (w, d, h)
+
+
+def ref_printer():
+    (cx, cy, cz), (w, d, h) = head_box()
+    front = cy + d / 2
+    bw, bl = P.PRN_OPENING
+    body = Box(bw - 0.4, P.PRN_DEPTH, bl - 0.4).moved(Pos(0, front - P.PRN_PANEL_T - P.PRN_DEPTH / 2 + P.PRN_PANEL_T, cz))
+    bezel = Box(P.PRN_BODY[0], 2.0, P.PRN_BODY[1]).moved(Pos(0, front + 1.0, cz))
+    return named((body + bezel).moved(TILT), "Ref printer CSN-A4L", "printer")
+
+
+# ---------------------------------------------------------------- the base
+def led_sector_right():
+    """Where the LED channel stops on the rocker's side (+x), in degrees from
+    -y: LED_ROCKER_GAP along the wall past the rocker's pad, from its face to
+    8 behind it (stage 6: the rocker moved to the back right corner)."""
+    pw = rocker_pad_wh()[0]
+    f = rocker_frame()
+    worst = P.LED_PORT_SECTOR
+    for depth in (0.0, -4.0, -8.0):
+        for along in (-1, 1):
+            p = (f * Location((along * (pw / 2 + P.LED_ROCKER_GAP), 0, depth))).position
+            worst = max(worst, math.degrees(math.atan2(p.X, -p.Y)))
+    return worst
+
+
+def port_sector(z0=-5, z1=40):
+    """The wedge with no LED channel, where the wall stays thin: within
+    LED_PORT_SECTOR of -y on the left (-x, USB-C and the barrel jack), and to
+    led_sector_right() on the right (the rocker)."""
+    a, ar = math.radians(P.LED_PORT_SECTOR), math.radians(led_sector_right())
+    R = 80
+    pts = [(0, 0), (R * math.sin(ar), -R * math.cos(ar)), (0, -R), (-R * math.sin(a), -R * math.cos(a))]
+    return extrude(Plane.XY.offset(z0) * make_face(Polyline(*pts, close=True)), z1 - z0)
+
+
+def led_channel_length():
+    """The strip's length round the channel, along the LEDs' face (the
+    channel's outer side) at the strip's middle height, outside port_sector()."""
+    z = P.LED_BAND_Z[0] + P.LED_STRIP_W / 2
+    a, b = ell_ab(z)
+    w = WALL + 0.2
+    t0, t1 = led_sector_right(), 360.0 - P.LED_PORT_SECTOR
+    n = 2000
+    pts = []
+    for i in range(n + 1):
+        phi = math.radians(t0 + (t1 - t0) * i / n - 90.0)
+        r = ell_r((a, b), phi) - w
+        pts.append((r * math.cos(phi), r * math.sin(phi)))
+    return sum(math.dist(p, q) for p, q in zip(pts, pts[1:]))
+
+
+def led_band():
+    """The LED channel's wall thickening and its U channel, open upwards so it
+    prints (the base prints bottom down) and the strip drops in from above."""
+    lo = P.LED_BAND_Z[0]
+    z_b = lo - 1.2                                 # the channel's floor underside
+    z_a = z_b - (LED_W_THICK - WALL)               # 45 degree shelf below it
+    z_top = lo + P.LED_LIP
+
+    def w_in(z):
+        return WALL if z <= z_a else min(LED_W_THICK, WALL + (z - z_a))
+    zs = [z_a + i * (z_top - z_a) / 8 for i in range(9)]
+    outer = ell_loft(zs, WALL - 0.5)            # 0.5 into the wall (0.05 left slivers in the mesh)
+    # ruled, through z_a itself (scb-bni.2): the smooth loft through z_a - 1
+    # and zs[1] bulged in past the 45 degree line, so the band started at z_a
+    # as a flat ledge 2.6 wide held on its outer side only, which printed onto
+    # nothing in the 8 Dec LED channel test. Ruled, the shelf rises straight
+    # from the wall at 45 degrees; above it (the lip, the channel) nothing moves
+    inner = ell_loft([z_a - 1] + zs + [z_top + 1], w_in, ruled=True)
+    band = outer - inner
+    groove = ell_loft([lo, z_top + 1], WALL) - ell_loft([lo - 1, z_top + 2], WALL + P.LED_STRIP_T + P.LED_CHANNEL_FIT)
+    band -= groove
+    return band - port_sector()
+
+
+CORBEL_ANGLES = (0, 90, 180)      # under the splits; not -y, where the ports are
+
+
+def corbels():
+    """Three shelves under the switch plate's screw tabs, at the split lines
+    (reached by lifting a cap off), each with a 45 degree underside so the
+    base prints bottom down."""
+    out = None
+    for ang in CORBEL_ANGLES:
+        x, y = corbel_xy(ang)
+        r = math.hypot(x, y)
+        c = Box(10.0, 8.0, 8.0).moved(Pos(r + 1.5, 0, PLATE_BOT - 4.0))
+        c -= Box(20, 10, 20).moved(Rot(0, -45, 0)).moved(Pos(r - 3.5 - 7.07, 0, PLATE_BOT - 8.0))
+        c -= Cylinder(P.INSERT_HOLE_D / 2, 5).moved(Pos(r, 0, PLATE_BOT - 2.5 + 0.01))
+        out = (c.moved(Rot(0, 0, ang)) if out is None else out + c.moved(Rot(0, 0, ang)))
+    return out & ell_loft([P.LID_FLOOR, PLATE_BOT + 1], 0.5)
+
+
+def corbel_xy(ang):
+    a, b = ell_ab(PLATE_BOT)
+    r = (a if ang % 180 == 0 else b) - WALL - 3.5
+    t = math.radians(ang)
+    return r * math.cos(t), r * math.sin(t)
+
+
+def wall_cuts():
+    """USB-C and the barrel jack through the back wall (-y). The rocker has its
+    own pad and opening (rocker_pad(), rocker_cuts())."""
+    uw, uh, ur = P.USB_CUT
+    usb = fillet(Box(uw, 20, uh).edges().filter_by(Axis.Y), ur).moved(
+        Pos(pcb_xy(5.3, 0)[0], -50, BOARD_TOP + 3.4 / 2))
+    bw, bh = P.BARREL_CUT
+    barrel = Box(bw, 20, bh).moved(Pos(pcb_xy(-8.9, 0)[0], -50, BOARD_TOP + 6.5))
+    return usb + barrel
+
+
+# ---------------------------------------------------------------- the rocker
+# Stage 5. Stage 4's opening was a box pushed along y through a wall that faces
+# about 28 degrees off the back at x 22 and leans out towards the foot, so it
+# was skewed, its rim followed the curve and the bezel had nothing flat to sit
+# on. Now: a frame on the wall at ROCKER_X, x along the wall, y up, z out along
+# the wall's level normal there. The rocker is level (square to the normal in
+# plan, not to the lean: tilted with the lean, its 18 mm body would drop 5 mm
+# at the back, onto the board). The pad's face is vertical and flush with the
+# flank at the rocker's centre, so it stands out above and is let into the
+# flank below, by the lean (about 1.8 at its edges).
+def rocker_z():
+    """The rocker's centre: its body ROCKER_CLEAR above the board's top."""
+    return BOARD_TOP + P.ROCKER_CLEAR + P.ROCKER_BODY[1] / 2
+
+
+def rocker_frame():
+    z = rocker_z()
+    a, b = ell_ab(z)
+    x = P.ROCKER_X
+    y = -b * math.sqrt(1 - (x / a) ** 2)
+    nx, ny = x / a ** 2, y / b ** 2
+    k = math.hypot(nx, ny)
+    nx, ny = nx / k, ny / k
+    return Location(Plane(origin=(x, y, z), x_dir=(-ny, nx, 0), z_dir=(nx, ny, 0)))
+
+
+def rocker_box(w, h, z0, z1):
+    """A box in the rocker's frame: w along the wall, h tall, from z0 to z1 out."""
+    return Box(w, h, z1 - z0).moved(Pos(0, 0, (z0 + z1) / 2)).moved(rocker_frame())
+
+
+def rocker_prism(pts, w):
+    """A prism in the rocker's frame: the (y, z) outline pts, w along the wall."""
+    face = make_face(Polyline(*[(-w / 2, y, z) for y, z in pts], close=True))
+    return extrude(face, w, dir=(1, 0, 0)).moved(rocker_frame())
+
+
+def rocker_pad_wh():
+    m = 2 * P.ROCKER_PAD_MARGIN
+    return P.ROCKER_BEZEL[0] + m, P.ROCKER_BEZEL[1] + m
+
+
+def rocker_pad(inner):
+    """What the pad adds to the wall: the flat block from its face to the wall's
+    inside (inner is the base's cavity), and a ROCKER_PANEL slab behind the
+    face, whose 45 degree underside prints where the leaning wall is thinner
+    than the panel (the pad's lower edge)."""
+    pw, ph = rocker_pad_wh()
+    t = P.ROCKER_PANEL
+    block = rocker_box(pw, ph, -8.0, 0.0) - inner
+    slab = rocker_prism([(-ph / 2, 0.0), (ph / 2, 0.0), (ph / 2, -t), (-ph / 2 + t, -t)], pw)
+    return block + slab
+
+
+def rocker_cuts():
+    """The flank outside the pad's face (let in below the centre), the wall
+    behind the panel round the opening (thinned from inside to ROCKER_PANEL for
+    the clips, a 45 degree roof so it prints), and the opening, square to the
+    pad: the body plus ROCKER_FIT. Its top is a bridge ROCKER_PANEL deep."""
+    pw, ph = rocker_pad_wh()
+    t = P.ROCKER_PANEL
+    bw, bh = P.ROCKER_BODY
+    fw, fh = P.ROCKER_FIT
+    rw, rh = bw + fw + 2 * P.ROCKER_CLIP_ROOM, bh + fh + 2 * P.ROCKER_CLIP_ROOM
+    outside = rocker_box(pw, ph, 0.0, 10.0)
+    d = 12.0
+    thin = rocker_prism([(-rh / 2, -t), (rh / 2, -t), (rh / 2 + d, -t - d), (-rh / 2, -t - d)], rw)
+    hole = rocker_box(bw + fw, bh + fh, -t - 1.0, 5.0)
+    return outside + thin + hole
+
+
+def collar_rs():
+    """The collar's inside and outside radius, and its top."""
+    r_i = P.BTN_R_OUT + P.COLLAR_CLEAR
+    return r_i, r_i + P.COLLAR_T, CAP_U + P.COLLAR_ABOVE
+
+
+def collar():
+    """The lip on the base's rim (Adam: "Collar on the base"): round, COLLAR_CLEAR
+    outside the caps' outer edge, up to COLLAR_ABOVE over the cap's underside at
+    rest, so the travel gap and the switches under it don't show. Under the rim
+    it steps back in to the original flank at 45 degrees, so the base still
+    prints bottom down; that shelf is all the outline departs from the original.
+    Its inner part sits inside the wall (r_w), so it only adds."""
+    r_i, r_o, top = collar_rs()
+    r_w = P.BASE_ELLIPSES[-1][1] - WALL + 1.5
+    pts = [(r_w, RIM_Z - (r_o - r_w)), (r_o, RIM_Z), (r_o, top), (r_i, top), (r_i, RIM_Z), (r_w, RIM_Z)]
+    return revolve(make_face(Polyline(*[(r, 0, z) for r, z in pts], close=True)), Axis.Z, 360)
+
+
+def collar_meets_flank():
+    """Where the collar's 45 degree shelf meets the original flank, (z, z) along
+    x and y: below them the outline is the original's."""
+    r_o = collar_rs()[1]
+    out = []
+    for i in (0, 1):
+        z = RIM_Z
+        while z > 0 and r_o - (RIM_Z - z) > ell_ab(z)[i]:
+            z -= 0.01
+        out.append(z)
+    return out
+
+
+def outside_r(z, phi):
+    """The base's outside at height z and polar angle phi: the original flank,
+    or the collar's 45 degree shelf where that stands out further."""
+    a, b = ell_ab(z)
+    r_fl = a * b / math.hypot(b * math.cos(phi), a * math.sin(phi))
+    return max(r_fl, collar_rs()[1] - (RIM_Z - z))
+
+
+def ell_r(ab, phi):
+    a, b = ab
+    return a * b / math.hypot(b * math.cos(phi), a * math.sin(phi))
+
+
+def wall_zs():
+    """Heights from the plate's underside to the rim, every 0.02."""
+    n = int((RIM_Z - PLATE_BOT) / 0.02)
+    return [PLATE_BOT + i * (RIM_Z - PLATE_BOT) / n for i in range(n + 1)]
+
+
+def plate_cavity():
+    """The base's inside from the plate's underside up past the rim (stage 6):
+    straight up, so the plate drops in square, PLATE_WALL inside the outside
+    where that is narrowest. The base narrows towards the rim, so before stage 6
+    the plate (90.3 along y) was wider than the rim's opening (89.0) and could
+    only go in tilted. The semi-axes, along x and y."""
+    zs = wall_zs()
+    return tuple(min(outside_r(z, phi) for z in zs) - P.PLATE_WALL for phi in (0.0, math.pi / 2))
+
+
+def plate_outline():
+    a, b = plate_cavity()
+    return a - P.PLATE_EDGE_FIT, b - P.PLATE_EDGE_FIT
+
+
+def plate_wall_least():
+    """The thinnest base wall beside and above the plate: (mm, z, degrees)."""
+    cav = plate_cavity()
+    return min((outside_r(z, math.radians(d)) - ell_r(cav, math.radians(d)), round(z, 2), d)
+               for z in wall_zs()[::5] for d in range(0, 360, 3))
+
+
+def base_shell():
+    # the sections above the lid (stage 4: was >= 2.0, which put z 2.05 after
+    # LID_FLOOR 2.5, so the loft folded back on itself at the foot and the
+    # base was not a closed solid; found writing its print file)
+    # (stage 6: and 0.5 clear of it, or LID_FLOOR 2.0 puts a section 0.05 under z 2.05's)
+    zs = [r[0] for r in P.BASE_ELLIPSES if r[0] > P.LID_FLOOR + 0.5]
+    outer = ell_loft([P.LID_FLOOR] + zs, 0.0)
+    inner = ell_loft([P.LID_FLOOR - 1] + zs[:-1] + [P.BASE_H + 1], WALL)
+    shell = outer - inner
+    shell += led_band()
+    shell += corbels()
+    shell += collar()
+    shell += rocker_pad(inner)
+    shell -= extrude(Plane.XY.offset(PLATE_BOT) * Ellipse(*plate_cavity()), RIM_Z + 10 - PLATE_BOT)
+    shell -= wall_cuts()
+    shell -= rocker_cuts()
+    return shell
+
+
+def base():
+    shell = cached("base", base_shell, (ell_ab, ell_loft, led_band, port_sector, corbels, corbel_xy,
+                                        wall_cuts, rocker_z, pcb_xy, collar, collar_rs, rocker_frame,
+                                        rocker_box, rocker_prism, rocker_pad_wh, rocker_pad, rocker_cuts,
+                                        outside_r, wall_zs, plate_cavity, led_sector_right))
+    return [named(shell, "Base shell", "white")]
+
+
+def rocker_dummy(body_only=False):
+    """The rocker from Adam's calipers: the bezel on the pad (ROCKER_BEZEL_T
+    proud, a guess) and the body through the panel and ROCKER_DEPTH behind it,
+    pins and all, as one block."""
+    body = rocker_box(*P.ROCKER_BODY, -P.ROCKER_PANEL - P.ROCKER_DEPTH, 0.0)
+    if body_only:
+        return body
+    return named(body + rocker_box(*P.ROCKER_BEZEL, 0.0, P.ROCKER_BEZEL_T), "Rocker switch on J2 (dummy)", "stab")
+
+
+# ---------------------------------------------------------------- the switch plate
+def stab_hole(x, y, t, z0):
+    """The sofa's Gateron stabiliser cutout (main opening, wire slot, wedge
+    notches), each edge MX_HOLE_FIT / 2 out. Local frame, y + away from the wire."""
+    F = P.MX_HOLE_FIT
+    sw, sr = P.STAB_SLOT
+    lw, l0, l1 = P.STAB_LUG
+    c = Box(P.STAB_W + F, P.STAB_N + P.STAB_S + F, t).moved(Pos(x, y + (P.STAB_N - P.STAB_S) / 2, z0 + t / 2))
+    c += Box(sw + F, sr - P.STAB_S + F / 2, t).moved(Pos(x, y - (sr + P.STAB_S) / 2 - F / 4, z0 + t / 2))
+    c += Box(lw + F, l1 - l0 + F, t).moved(Pos(x, y + (l0 + l1) / 2, z0 + t / 2))
+    return c
+
+
+def key_cutouts(k, t, z0):
+    """One key's MX hole, two stabiliser cutouts and the wire's slot, world frame."""
+    F = P.MX_HOLE_FIT
+    o = P.STAB_OFFSET_2U
+    S = P.MX_SWITCH_FIT                    # the switch hole's own fit (8 Dec test print)
+    c = Box(P.MX_HOLE + S, P.MX_HOLE + S, t).moved(Pos(0, P.SW_R, z0 + t / 2))
+    for s in (-1, 1):
+        c += stab_hole(s * o, P.SW_R, t, z0)
+    c += Box(2 * o, P.STAB_CHANNEL + F, t).moved(Pos(0, P.SW_R, z0 + t / 2))
+    return c.moved(cap_frame(k))
+
+
+def spigot(z0, length, name_fit=0.0):
+    """A keyed spigot r SPIGOT_R pointing up from z0, bore through, with two
+    moulded snap arms (the guide's pattern) at its top. Each arm is a curved
+    piece of the spigot's wall, SNAP_T thick, free at its tip, its underside
+    rising at 45 degrees from its root so it prints without support and bends
+    sideways along its layers. A hook at the tip clicks into a groove."""
+    r = P.SPIGOT_R
+    s = Cylinder(r, length).moved(Pos(0, 0, z0 + length / 2))
+    s += Box(P.STEM_KEY_W, 1.2, length).moved(Pos(0, r + 0.4, z0 + length / 2)).moved(Rot(0, 0, P.KEY_ANGLE - 90))  # the key
+    top = z0 + length
+    for side in P.SNAP_ANGLES:
+        arc = P.SNAP_ARC / r                       # radians
+        a0 = math.radians(side) - arc / 2
+        # slit behind the arm (vertical walls: 0.6), and the end gap (1.0)
+        slit = None
+        steps = 14
+        for i in range(steps):
+            t0, t1 = a0 + arc * i / steps, a0 + arc * (i + 1) / steps
+            s_mid = P.SNAP_ARC * (i + 0.5) / steps
+            under = top - P.SNAP_H - (P.SNAP_ARC - s_mid)     # 45 degrees from the root
+            z_lo = max(z0 + 0.6, under - P.SNAP_SLIT)
+            h = top - z_lo + 1
+            seg = extrude(Plane.XY.offset(z_lo) * make_face(Polyline(
+                ((r - P.SNAP_T - 0.6) * math.cos(t0), (r - P.SNAP_T - 0.6) * math.sin(t0)),
+                ((r + 2) * math.cos(t0), (r + 2) * math.sin(t0)),
+                ((r + 2) * math.cos(t1), (r + 2) * math.sin(t1)),
+                ((r - P.SNAP_T - 0.6) * math.cos(t1), (r - P.SNAP_T - 0.6) * math.sin(t1)), close=True)), h)
+            arm = extrude(Plane.XY.offset(max(z_lo + P.SNAP_SLIT, z0)) * make_face(Polyline(
+                ((r - P.SNAP_T) * math.cos(t0), (r - P.SNAP_T) * math.sin(t0)),
+                (r * math.cos(t0), r * math.sin(t0)), (r * math.cos(t1), r * math.sin(t1)),
+                ((r - P.SNAP_T) * math.cos(t1), (r - P.SNAP_T) * math.sin(t1)), close=True)),
+                top - max(z_lo + P.SNAP_SLIT, z0))
+            cut = seg - arm if i < steps - 1 else seg  # the last step is the end gap
+            slit = cut if slit is None else slit + cut
+        s -= slit
+        # the hook: at the tip, 45 degree lead-in on top, square underside
+        ta = a0 + arc * (steps - 1.5) / steps
+        # (stage 4: it reached only 0.005 into the arm, whose outside is flat
+        # chords 0.01 inside r, so each hook was a loose solid; now 0.3 in)
+        hook = Box(2.0, P.SNAP_HOOK + 0.3, 1.6).moved(Pos(0, r + P.SNAP_HOOK / 2 - 0.15, top - 1.2 - 0.8))
+        hook -= Box(4, 2, 2).moved(Rot(45, 0, 0)).moved(Pos(0, r + P.SNAP_HOOK + 0.7, top - 0.4 + 0.7))
+        s += hook.moved(Rot(0, 0, math.degrees(ta) - 90))
+    s -= Cylinder(P.CABLE_BORE / 2, length * 3).moved(Pos(0, 0, z0 + length / 2))
+    return s
+
+
+def socket_cut(z0, length):
+    """The socket a spigot from z0 pushes up into: FIT round it and its key,
+    a groove for the hooks, and a 45 degree roof so it prints."""
+    r = P.SPIGOT_R + P.FIT
+    c = Cylinder(r, length + 0.5).moved(Pos(0, 0, z0 + (length + 0.5) / 2 - 0.01))
+    c += Cone(r, P.CABLE_BORE / 2, r - P.CABLE_BORE / 2).moved(Pos(0, 0, z0 + length + 0.5 + (r - P.CABLE_BORE / 2) / 2 - 0.01))
+    c += Box(P.STEM_KEY_W + 2 * P.FIT, 1.2 + P.FIT + 0.4, length + 0.5).moved(Pos(0, r + 0.6, z0 + (length + 0.5) / 2 - 0.01)).moved(Rot(0, 0, P.KEY_ANGLE - 90))
+    top = z0 + length
+    # groove: square floor (holds), 45 degree roof (prints)
+    # (stage 3: the floor was 0.7 above the hook's underside, so the spigot
+    # could never seat; now 0.1 below it. The hook spans top - 2.8 to top - 1.2)
+    g_lo = top - 2.8 - 0.1
+    g = Cylinder(r + P.SNAP_HOOK + 0.2, 1.8).moved(Pos(0, 0, g_lo + 0.9))
+    g += Cone(r + P.SNAP_HOOK + 0.2, r, P.SNAP_HOOK + 0.2).moved(Pos(0, 0, g_lo + 1.8 + (P.SNAP_HOOK + 0.2) / 2))
+    return c + g
+
+
+def bundle_d(n):
+    """A loose bundle of n leads, as one round: WIRE_OD x sqrt(n) x 1.15."""
+    return P.WIRE_OD * math.sqrt(n) * 1.15 if n else 0.0
+
+
+def bore_passes():
+    """The housings go through the round bore one at a time, biggest first
+    (J8's PH-5, then J9's XH-2), each pressed against the wall, beside the LED
+    strip flat on the far wall and the leads already through. A housing w x d
+    sits with its far edge on the chord where it is w wide; what is left of
+    the bore past it must take the strip and the bundle."""
+    R = P.CABLE_BORE / 2
+    c = P.CONNECTOR_CLEAR
+    out = []
+    already = 0
+    for what, (w, d), n in (("J8's PH-5 housing", P.PH5_HOUSING, 5), ("J9's XH-2 housing", P.XH2_HOUSING, 2)):
+        half = w / 2 + c
+        if half >= R:
+            out.append((what, False, f"{what}: {w} wide, the bore is {P.CABLE_BORE}"))
+            continue
+        chord = math.sqrt(R * R - half * half)
+        left = R + chord - d - c
+        need = P.LED_STRIP_T + bundle_d(already)
+        out.append((what, left >= need, f"bore {P.CABLE_BORE}: {what} passes with {left:.2f} left beside it, "
+                                         f"the strip and {already} leads need {need:.2f}"))
+        already += n
+    return out
+
+
+def plate_margins():
+    """For each key: the least plate between its cutouts (MX hole, both
+    stabilisers' openings and the wire's slot) and the plate's edge, and the
+    least past the MX hole alone."""
+    edge = (Plane.XY.offset(PLATE_TOP) * Ellipse(*plate_outline())).wires()[0]
+    S = P.MX_SWITCH_FIT
+    out = []
+    for k in range(4):
+        mx = Box(P.MX_HOLE + S, P.MX_HOLE + S, 1.0).moved(Pos(0, P.SW_R, PLATE_TOP)).moved(cap_frame(k))
+        out.append((key_cutouts(k, 1.0, PLATE_TOP - 0.5).distance_to(edge), mx.distance_to(edge)))
+    return out
+
+
+def snap_strain():
+    """Most strain in a snap arm going in, with the socket printed 0.1 tight:
+    a cantilever, 1.5 t y / L^2 (the sofa's check_seam). L is the free arc
+    above where its 45 degree underside meets the spigot's foot."""
+    y = P.SNAP_HOOK + 0.1
+    L = P.SNAP_ARC
+    return 1.5 * P.SNAP_T * y / L ** 2
+
+
+def plate():
+    p = extrude(Plane.XY.offset(PLATE_BOT) * Ellipse(*plate_outline()), P.PLATE_CLIP_T)
+    p -= Cylinder(P.CABLE_BORE / 2, 10).moved(Pos(0, 0, PLATE_TOP))
+    for k in range(4):
+        p -= key_cutouts(k, 4, PLATE_BOT - 1)
+    for ang in CORBEL_ANGLES:
+        x, y = corbel_xy(ang)
+        p -= Cylinder(1.7, 10).moved(Pos(x, y, PLATE_TOP))
+    p += spigot(PLATE_TOP, P.STEM_SPIGOT_L)
+    return [named(p, "Switch plate with stem spigot", "plate")]
+
+
+def switch_dummies(press=0.0, stems=True):
+    """MX switches and plate-mount stabilisers, as boxes: housing below the
+    plate, top housing above it, stems (moved down by press)."""
+    out = []
+    hw, hh = P.MX_TOP_HOUSING
+    sw, sl, sb, sa = P.STAB_HOUSING
+    for k in range(4):
+        sw_ = Box(14.0, 14.0, P.MX_BELOW).moved(Pos(0, P.SW_R, PLATE_TOP - P.MX_BELOW / 2))
+        sw_ += Box(5, 5, P.MX_PINS + P.MX_SOLDER).moved(Pos(0, P.SW_R, PLATE_TOP - P.MX_BELOW - (P.MX_PINS + P.MX_SOLDER) / 2))
+        sw_ += Box(hw, hw, hh).moved(Pos(0, P.SW_R, PLATE_TOP + hh / 2)) - \
+            Box(P.MX_STEM_WINDOW, P.MX_STEM_WINDOW, 9).moved(Pos(0, P.SW_R, PLATE_TOP + hh))
+        st = Box(sw, sl, sb).moved(Pos(-P.STAB_OFFSET_2U, P.SW_R - 0.5, PLATE_TOP - sb / 2))
+        st += Box(sw, sl, sb).moved(Pos(P.STAB_OFFSET_2U, P.SW_R - 0.5, PLATE_TOP - sb / 2))
+        for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
+            st += Box(sw, sl - 2, sa).moved(Pos(x, P.SW_R, PLATE_TOP + sa / 2)) - \
+                Box(P.MX_STEM_WINDOW, P.MX_STEM_WINDOW, 9).moved(Pos(x, P.SW_R, PLATE_TOP + sa))
+        wy, wz, wr = P.STAB_WIRE
+        st += Box(2 * P.STAB_OFFSET_2U, 2 * wr, 2 * wr).moved(Pos(0, P.SW_R + wy, PLATE_TOP + wz))
+        if stems:
+            for x in (-P.STAB_OFFSET_2U, 0, P.STAB_OFFSET_2U):
+                st += Box(4.0, 4.0, P.MX_STEM_TOP - hh).moved(Pos(x, P.SW_R, PLATE_TOP + hh + (P.MX_STEM_TOP - hh) / 2 - press))
+        out.append(named(sw_.moved(cap_frame(k)), f"Key switch {k + 1} (MX, wired to J{3 + k})", "switch"))
+        out.append(named(st.moved(cap_frame(k)), f"Key stabiliser {k + 1} (2U)", "stab"))
+    return out
+
+
+# ---------------------------------------------------------------- the caps
+def cap_profile_face():
+    """The cap's section in the XZ plane: flat underside, CAP_SKIRT up the
+    outer edge, then the original dome [CAP_DOME] to the inner edge."""
+    top = CAP_U + P.CAP_SKIRT
+    dome = [(r, top + h) for r, h in P.CAP_DOME]          # outer to inner
+    edges = [Line((P.BTN_R_IN, 0, CAP_U), (P.BTN_R_OUT, 0, CAP_U)),
+             Line((P.BTN_R_OUT, 0, CAP_U), (P.BTN_R_OUT, 0, top)),
+             Spline(*[(r, 0, z) for r, z in dome[:-1]]),
+             Line((dome[-2][0], 0, dome[-2][1]), (P.BTN_R_IN, 0, dome[-1][1])),
+             Line((P.BTN_R_IN, 0, dome[-1][1]), (P.BTN_R_IN, 0, CAP_U))]
+    return make_face(Wire(edges))
+
+
+def pocket_rects():
+    """The pocket under a cap, in its own frame (u along the chord, v out):
+    round the switch's top housing and each stabiliser's, POCKET_CLEAR clear.
+    Closed all round (stage 3), so its ceiling is a bridge held on every side;
+    stage 2's ran out through the cap's inner edge and printed as a floating
+    cantilever, and cut a flat spur off the cap at its split edge."""
+    c = P.POCKET_CLEAR
+    hw = P.MX_TOP_HOUSING[0] / 2 + c
+    sw, sl = P.STAB_HOUSING[0] / 2 + c, (P.STAB_HOUSING[1] - 2) / 2 + c
+    o = P.STAB_OFFSET_2U
+    return [(-hw, hw, P.SW_R - hw, P.SW_R + hw), (-o - sw, o + sw, P.SW_R - sl, P.SW_R + sl)]
+
+
+def cap(k):
+    ring = revolve(cap_profile_face(), Axis.Z, 360)
+    g = P.BTN_SPLIT_GAP / 2
+    keep = Box(60, 60, 50).moved(Pos(30 + g, 30 + g, CAP_U))
+    c = (ring & keep).moved(Rot(0, 0, 90 * k))
+    # the pocket over the switch and stabiliser housings, open to the inner edge
+    o = P.STAB_OFFSET_2U
+    pocket = None
+    for (u0, u1, v0, v1) in pocket_rects():
+        b_ = Box(u1 - u0, v1 - v0, POCKET_D).moved(Pos((u0 + u1) / 2, (v0 + v1) / 2, CAP_U + POCKET_D / 2 - 0.01))
+        pocket = b_ if pocket is None else pocket + b_
+    bosses = None
+    sockets = None
+    for x, fit in ((0, P.STEM_FIT), (-o, P.STAB_STEM_FIT), (o, P.STAB_STEM_FIT)):
+        bz = Cylinder(P.STEM_BOSS_D / 2, POCKET_D).moved(Pos(x, P.SW_R, CAP_U + POCKET_D / 2))
+        bosses = bz if bosses is None else bosses + bz
+        for bx, by in P.STEM_CROSS:
+            sk = Box(bx + fit, by + fit, P.STEM_DEPTH + 0.01).moved(Pos(x, P.SW_R, CAP_U + P.STEM_DEPTH / 2 - 0.01))
+            sockets = sk if sockets is None else sockets + sk
+    c -= pocket.moved(cap_frame(k))
+    c += (bosses.moved(cap_frame(k)) & revolve(cap_profile_face(), Axis.Z, 360))
+    c -= sockets.moved(cap_frame(k))
+    return c
+
+
+def caps(press=0.0):
+    return [named(cap(k).moved(Pos(0, 0, -press)), f"Key cap {k + 1}", "cap") for k in range(4)]
+
+
+# ---------------------------------------------------------------- the stem
+def stem_profile_pts():
+    """(r, z) up the outside: the pole, then the original's foot flare from
+    where it is as wide as the pole down to its neck, r 9.3 [the original]."""
+    foot = [(r, z) for z, r in P.UC_FOOT_FLARE]
+    z_start = None
+    for (r0, z0), (r1, z1) in zip(foot, foot[1:]):
+        if r1 <= P.POLE_R <= r0:
+            z_start = z0 + (P.POLE_R - r0) / (r1 - r0) * (z1 - z0)
+    return [(P.POLE_R, POLE_TOP)] + [(r, POLE_TOP + z - z_start) for r, z in foot if z > z_start]
+
+
+def head_flare_z(z_uc):
+    """The original's head flare height z_uc in the assembly: its top plane
+    meets the axis at HEAD_Z0."""
+    return HEAD_Z0 - (P.UC_TOP_Z - z_uc)
+
+
+def stem():
+    """The slim stem (stage 3): the pole, the original's foot flare down to
+    its r 9.3 neck, the neck, and the original's head flare, which leans with
+    the top: a loft of its sections, each centre moved towards the back.
+    Cut on top by the tilted plane (HEAD_TILT, facing the back), with the
+    keyed snap spigot standing square to it."""
+    flare = stem_profile_pts()
+    r_n = P.STEM_D / 2
+    z_neck_top = head_flare_z(P.UC_HEAD_FLARE[0][0]) + 2.0
+    edges = [Line((0, 0, PLATE_TOP), (P.POLE_R, 0, PLATE_TOP)),
+             Line((P.POLE_R, 0, PLATE_TOP), (P.POLE_R, 0, POLE_TOP)),
+             Spline(*[(r, 0, z) for r, z in flare]),
+             Line((flare[-1][0], 0, flare[-1][1]), (r_n, 0, z_neck_top)),
+             Line((r_n, 0, z_neck_top), (0, 0, z_neck_top)),
+             Line((0, 0, z_neck_top), (0, 0, PLATE_TOP))]
+    s = revolve(make_face(Wire(edges)), Axis.Z, 360)
+    secs = [Pos(0, -c, head_flare_z(z)) * Circle(r) for z, r, c in P.UC_HEAD_FLARE]
+    s += loft(secs, ruled=False)
+    s &= Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
+    s -= Cylinder(P.CABLE_BORE / 2, 400).moved(Pos(0, 0, 150))
+    s -= socket_cut(PLATE_TOP, P.STEM_SPIGOT_L)
+    s += spigot(HEAD_Z0, P.STEM_SPIGOT_L).moved(TILT)
+    return [named(s, "Stem", "white")]
+
+
+# ---------------------------------------------------------------- the head (block-out)
+def head():
+    (cx, cy, cz), (w, d, h) = head_box()
+    outer = fillet(Box(w, d, h).edges(), P.HEAD_R).moved(Pos(cx, cy, cz))
+    t = WALL
+    inner = fillet(Box(w - 2 * t, d - 2 * t, h - 2 * t).edges(), P.HEAD_R - t).moved(Pos(cx, cy, cz))
+    shell = outer - inner
+    front = cy + d / 2
+    ow, oh = P.PRN_OPENING
+    shell -= Box(ow, 20, oh).moved(Pos(0, front, cz))
+    # thin the front to the printer's latch gap round the opening
+    shell -= Box(ow + 10, t - P.PRN_PANEL_T + 0.01, oh + 10).moved(Pos(0, front - t + (t - P.PRN_PANEL_T) / 2 - 0.005, cz))
+    # sleeve for the stem's top spigot
+    sl = Cylinder(P.SPIGOT_R + P.FIT + P.SLEEVE_WALL, P.STEM_SPIGOT_L + 2).moved(Pos(0, 0, HEAD_Z0 + (P.STEM_SPIGOT_L + 2) / 2))
+    shell += sl & inner.moved(Pos(0, 0, 0))
+    shell -= socket_cut(HEAD_Z0, P.STEM_SPIGOT_L)
+    return [named(shell.moved(TILT), "Head shell (block-out)", "white")]
+
+
+def led_path():
+    """The strip: the U channel round the base wall (not the port sector), up
+    the bore, and a loop set back behind the printer in the head."""
+    lo = P.LED_BAND_Z[0]
+    strip = ell_loft([lo, lo + P.LED_STRIP_W], WALL + 0.2) - ell_loft([lo - 1, lo + P.LED_STRIP_W + 1], WALL + 0.2 + P.LED_STRIP_T)
+    strip -= port_sector()
+    # flat on the bore's wall, LEDs inwards, as bore_passes() has it
+    y_r = math.sqrt((P.CABLE_BORE / 2) ** 2 - (P.LED_STRIP_W / 2) ** 2) - P.LED_STRIP_T / 2 - 0.1
+    riser = Box(P.LED_STRIP_W, P.LED_STRIP_T, HEAD_Z0 + 12 - PLATE_BOT).moved(
+        Pos(0, -y_r, (HEAD_Z0 + 12 + PLATE_BOT) / 2))
+    (cx, cy, cz), (w, d, h) = head_box()
+    y_loop = cy + d / 2 - P.PRN_DEPTH - 12
+    loop = Box(w - 2 * WALL, P.LED_STRIP_W, h - 2 * WALL).moved(Pos(cx, y_loop, cz)) - \
+        Box(w - 2 * WALL - 2 * P.LED_STRIP_T, P.LED_STRIP_W + 2, h - 2 * WALL - 2 * P.LED_STRIP_T).moved(Pos(cx, y_loop, cz))
+    loop = loop.moved(TILT)
+    return [named(strip, "LED strip base channel", "led"), named(riser, "LED strip up the stem", "led"),
+            named(loop, "LED strip head loop (behind the printer)", "led")]
+
+
+def lid():
+    outer = ell_loft([0.0, 2.05, 4.0], 0.0) & Box(200, 200, P.LID_FLOOR).moved(Pos(0, 0, P.LID_FLOOR / 2))
+    lip_z1 = 4.5
+    lip = ell_loft([P.LID_FLOOR, lip_z1], WALL + P.FIT) - ell_loft([P.LID_FLOOR - 1, lip_z1 + 1], WALL + P.FIT + 2.0)
+    plate_ = outer + lip
+    bosses = None
+    for n, (hx, hy) in P.PCB_HOLES.items():
+        x, y = pcb_xy(hx, hy)
+        boss = Cylinder(P.BOSS_D / 2, P.BOSS_H).moved(Pos(x, y, P.LID_FLOOR + P.BOSS_H / 2))
+        boss += Cone(P.BOSS_D / 2 + 1.5, P.BOSS_D / 2, 1.5).moved(Pos(x, y, P.LID_FLOOR + 0.75))
+        plate_ += boss
+        b = Cylinder(P.BOSS_D / 2, 10).moved(Pos(x, y, 5))
+        bosses = b if bosses is None else bosses + b
+    # stage 6: the board sits 1.15 lower (rocker option R1), so the floor is
+    # let down LID_RELIEF under each connector's pins, and the bosses' 45
+    # degree feet cut back where pins come near (J1's legs, 4.8 from H4)
+    for f in P.PCB_PIN_FIELDS.values():
+        plate_ -= pin_field(f, P.LID_RELIEF_MARGIN, P.LID_FLOOR - P.LID_RELIEF, P.LID_RELIEF + 1.6) - bosses
+    # the inserts' holes: the insert and INSERT_ROOM below it, LID_SKIN of floor under
+    for hx, hy in P.PCB_HOLES.values():
+        x, y = pcb_xy(hx, hy)
+        d = insert_hole_depth()
+        plate_ -= Cylinder(P.INSERT_HOLE_D / 2, d + 1).moved(Pos(x, y, BOARD_Z - d + (d + 1) / 2))
+    return [named(plate_, "Lid with PCB bosses", "white")]
+
+
+def LID_FLOOR_PLAIN_GAP():
+    return BOARD_Z - P.PCB_UNDER_MAX - P.LID_FLOOR
+
+
+def insert_hole_depth():
+    return P.INSERT_L + P.INSERT_ROOM
+
+
+# ---------------------------------------------------------------- checks
+def vol(s):
+    return s.volume if s is not None else 0.0
+
+
+def checks(fast=False):
+    """Every one fails the build. Returns (fails, notes)."""
+    fails, notes = [], []
+    # stack-up
+    sw_bottom = PLATE_TOP - P.MX_BELOW - P.MX_PINS - P.MX_SOLDER
+    notes += [f"rim (hard stop) z {RIM_Z:.2f}; cap underside at rest z {CAP_U:.2f}",
+              f"switch plate z {PLATE_BOT:.2f} to {PLATE_TOP:.2f}; MX housing to z {PLATE_TOP - P.MX_BELOW:.2f}, "
+              f"pins and solder to z {sw_bottom:.2f}",
+              f"board z {BOARD_Z:.2f} to {BOARD_TOP:.2f}; tallest part (J12) top z {BOARD_TOP + 10.8:.2f}",
+              f"cap: outer edge z {CAP_U + P.CAP_SKIRT:.2f}, inner top z {POLE_TOP:.2f}; pocket {POCKET_D:.2f} deep",
+              f"travel to the rim {P.REST_GAP:.2f}; actuation {P.MX_ACTUATION[0]} +- {P.MX_ACTUATION[1]}"]
+    r_i, r_o, c_top = collar_rs()
+    zx, zy = collar_meets_flank()
+    notes.append(f"collar: r {r_i:.2f} to {r_o:.2f}, from the rim z {RIM_Z:.2f} to z {c_top:.2f} "
+                 f"({c_top - CAP_U:.2f} over the cap's underside at rest); it stands {r_o - ell_ab(RIM_Z)[0]:.2f} "
+                 f"out from the original at the rim, back on the original flank by z {zx:.2f} (x), {zy:.2f} (y)")
+    if P.REST_GAP < sum(P.MX_ACTUATION) + 0.3:
+        fails.append(f"rim stops the cap at {P.REST_GAP} before a late switch actuates ({sum(P.MX_ACTUATION)} + 0.3)")
+    if BOARD_TOP + 10.8 > PLATE_BOT - 0.5:
+        fails.append(f"barrel jack top {BOARD_TOP + 10.8:.2f} within 0.5 of the plate's underside {PLATE_BOT:.2f}")
+    # the board's pins clear the lid by PIN_CLEAR, under every connector (stage
+    # 6: the board is 1.15 lower, and the old check knew no pins' places)
+    ld = lid()[0]
+    notes.append(f"board pins to the lid: {BOARD_Z - P.PCB_UNDER_MAX - (P.LID_FLOOR - P.LID_RELIEF):.2f} "
+                 f"over the relief, {LID_FLOOR_PLAIN_GAP():.2f} where the floor is not let down")
+    for n, f in P.PCB_PIN_FIELDS.items():
+        col = pin_field(f, 0.0, BOARD_Z - P.PCB_UNDER_MAX - P.PIN_CLEAR, P.PIN_CLEAR + P.PCB_UNDER_MAX)
+        if vol(col & ld) > 0.001:
+            fails.append(f"pins: {n}'s pins come within {P.PIN_CLEAR} of the lid ({vol(col & ld):.2f} mm3)")
+    # the inserts' holes and the board screws
+    d = insert_hole_depth()
+    below = P.SCREW_L - P.PCB_T
+    notes.append(f"board screws M3 x {P.SCREW_L:g}: {below:.2f} below the board, {min(below, P.INSERT_L):.2f} in the "
+                 f"insert; insert hole {d:.2f} deep, {BOARD_Z - d:.2f} of floor under it")
+    if BOARD_Z - d < P.LID_SKIN - 1e-6:
+        fails.append(f"insert hole: {BOARD_Z - d:.2f} of floor under it, need {P.LID_SKIN}")
+    if below > d - 0.2:
+        fails.append(f"insert hole: an M3 x {P.SCREW_L:g} reaches {below:.2f} below the board, the hole is {d:.2f} deep")
+    if min(below, P.INSERT_L) < 3.0:
+        fails.append(f"board screws: M3 x {P.SCREW_L:g} takes only {min(below, P.INSERT_L):.2f} of the insert's thread")
+    # the cap is thick enough over each socket and the pocket
+    o = P.STAB_OFFSET_2U
+    for x in (0, o):
+        r = math.hypot(x, P.SW_R) + P.STEM_BOSS_D / 2
+        roof = P.CAP_SKIRT + dome_h(r) - P.STEM_DEPTH
+        if roof < P.CAP_ROOF:
+            fails.append(f"cap roof over the socket at r {r:.1f} is {roof:.2f}, need {P.CAP_ROOF}")
+    # the pocket stays inside the cap: CAP_INNER_WALL to the inner edge, and
+    # clear of the split edges (the nearest point of each rectangle, in the frame)
+    for u0, u1, v0, v1 in pocket_rects():
+        r_in = math.hypot(0.0 if u0 <= 0 <= u1 else min(abs(u0), abs(u1)), v0)
+        if r_in - P.BTN_R_IN < P.CAP_INNER_WALL - 1e-6:
+            fails.append(f"pocket comes {r_in - P.BTN_R_IN:.2f} from the cap's inner edge, need {P.CAP_INNER_WALL}")
+        for u, v in ((u0, v0), (u1, v0), (u0, v1), (u1, v1)):
+            a = math.radians(P.SW_ANGLE + P.KEY_TURN) + math.atan2(-u, v)
+            r = math.hypot(u, v)
+            for edge in (r * math.sin(a), r * math.cos(a)):     # distance to the y = 0 and x = 0 splits
+                if edge - P.BTN_SPLIT_GAP / 2 < 2.0:
+                    fails.append(f"pocket corner ({u:.1f}, {v:.1f}) comes {edge - P.BTN_SPLIT_GAP / 2:.2f} from a split edge")
+    notes.append("pocket closed: " + ", ".join(f"{math.hypot(0.0 if u0 <= 0 <= u1 else min(abs(u0), abs(u1)), v0) - P.BTN_R_IN:.2f}"
+                                             for u0, u1, v0, v1 in pocket_rects()) + " from the inner edge")
+    r_po = max(math.hypot(max(abs(u0), abs(u1)), v1) for u0, u1, v0, v1 in pocket_rects())
+    roof = P.CAP_SKIRT + dome_h(r_po) - POCKET_D
+    notes.append(f"thinnest cap roof: over the pocket's outer corner (r {r_po:.1f}) {roof:.2f}")
+    if roof < P.CAP_ROOF:
+        fails.append(f"cap roof over the pocket's outer corner is {roof:.2f}, need {P.CAP_ROOF}")
+    notes.append(f"LED channel: from {led_sector_right():.1f} degrees right of the back round the front to "
+                 f"{P.LED_PORT_SECTOR:g} left of it, {led_channel_length():.0f} long along the LEDs "
+                 f"({int(led_channel_length() // 6.25)} LEDs at 160 a metre)")
+    for what, ok, note in bore_passes():
+        notes.append(note)
+        if not ok:
+            fails.append(f"the stem's bore does not pass {what}")
+    # the plate past every key cutout (stage 5: the first test print broke at a
+    # stabiliser opening's far corner, 0.13 from the plate's edge)
+    for k, (least, mx) in enumerate(plate_margins()):
+        notes.append(f"plate past key {k + 1}'s cutouts: {least:.2f} at the least (a stabiliser's far corner), "
+                     f"{mx:.2f} past the MX hole")
+        if least < P.PLATE_MARGIN_MIN - 1e-6:
+            fails.append(f"plate margin: key {k + 1}'s cutouts come {least:.2f} from the plate's edge "
+                         f"(need {P.PLATE_MARGIN_MIN})")
+    pa, pb = plate_outline()
+    w, wz, wd = plate_wall_least()
+    notes.append(f"plate {2 * pa:.2f} x {2 * pb:.2f}; the base's inside above it {2 * (pa + P.PLATE_EDGE_FIT):.2f} x "
+                 f"{2 * (pb + P.PLATE_EDGE_FIT):.2f}, straight up to the rim; thinnest wall there {w:.2f} "
+                 f"(z {wz}, {wd} degrees)")
+    if w < P.PLATE_WALL - 0.01:
+        fails.append(f"the base wall beside the plate is {w:.2f} at z {wz}, {wd} degrees (need {P.PLATE_WALL})")
+    s = snap_strain()
+    notes.append(f"snap strain going in {100 * s:.2f}% (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
+    if s > P.SNAP_STRAIN_MAX:
+        fails.append(f"snap strain {s:.4f} over {P.SNAP_STRAIN_MAX}")
+    # each spigot seats in its socket: nothing of one inside the other
+    # (stage 2's hooks sat 0.7 below their groove; seen to fail before the fix)
+    st = stem()[0]
+    for other, what in ((head()[0], "the head"), (plate()[0], "the switch plate")):
+        v = vol(st & other)
+        if v > 0.01:
+            fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
+    if fast:
+        return fails, notes
+    # each cap clears its neighbours, the pole and the collar all through its
+    # travel, and never runs into the base (the rim stops it at REST_GAP)
+    cs = [cap(k) for k in range(4)]
+    pole = Cylinder(P.POLE_R, POLE_TOP - PLATE_TOP).moved(Pos(0, 0, (POLE_TOP + PLATE_TOP) / 2))
+    lip = collar() & Box(200, 200, 20).moved(Pos(0, 0, RIM_Z + 10))      # the collar above the rim
+    b = base()[0]
+    least = {}
+    b_top = b & Box(200, 200, 12).moved(Pos(0, 0, RIM_Z))                # the base near the caps
+    for t in (0.0, 0.75, 1.5, 2.25, P.REST_GAP - 0.01):
+        moved = cs[0].moved(Pos(0, 0, -t))
+        for other, what in ((cs[1], "cap 2"), (cs[3], "cap 4"), (pole, "the pole"), (lip, "the collar")):
+            d = moved.distance_to(other)
+            least[what] = min(least.get(what, 99.0), d)
+            if d < P.CAP_CLEAR - 1e-6:
+                fails.append(f"cap 1 pressed {t:.1f} comes {d:.2f} from {what} (need {P.CAP_CLEAR})")
+        if vol(moved & b_top) > 0.001:
+            fails.append(f"cap 1 pressed {t:.1f} runs into the base shell ({vol(moved & b_top):.2f} mm3)")
+        hous = switch_dummies(press=t, stems=False)
+        for hpart in hous[:2]:
+            if vol(moved & hpart) > 0.001:
+                fails.append(f"cap 1 pressed {t:.1f} hits {hpart.label}")
+    notes.append("least gap over the travel (0 to 3, 5 steps): " + ", ".join(f"{w} {d:.2f}" for w, d in least.items()))
+    # nothing below the plate hits the base, the board or the plate's neighbours
+    pcb = ref_pcb()
+    for d_ in switch_dummies(stems=False) + [rocker_dummy()]:
+        if vol(d_ & b) > 0.01:
+            fails.append(f"{d_.label} hits the base shell ({vol(d_ & b):.1f} mm3)")
+        for p_ in pcb:
+            if vol(d_ & p_) > 0.01:
+                fails.append(f"{d_.label} hits {p_.label}")
+    for p_ in pcb:
+        if vol(p_ & b) > 0.01:
+            fails.append(f"{p_.label} hits the base shell ({vol(p_ & b):.1f} mm3)")
+    pl = plate()[0]
+    for p_ in pcb:
+        if vol(p_ & pl) > 0.01:
+            fails.append(f"{p_.label} hits the switch plate")
+    # the plate drops in square from above the collar to its seat (stage 5
+    # found it 90.3 along y through a rim opening of 89.0)
+    r_i, r_o, c_top = collar_rs()
+    drop = extrude(Plane.XY.offset(PLATE_BOT + 0.01) * Ellipse(*plate_outline()), c_top + 2 - PLATE_BOT)
+    v = vol(drop & b)
+    notes.append(f"the plate's outline swept from its seat up past the collar meets the base: {v:.2f} mm3")
+    if v > 0.01:
+        fails.append(f"the plate cannot drop in square: its outline swept up from its seat meets the base ({v:.1f} mm3)")
+    # the rocker's body (pins included) clears the board, its parts, every
+    # key's switch (pins included) and stabiliser, and the plate (stage 5: stage
+    # 4's dummy sat 424 mm3 inside key 4's switch and nothing looked)
+    body = rocker_dummy(body_only=True)
+    gaps = sorted((body.distance_to(o), o.label.replace("PCB RevA ", ""))
+                  for o in switch_dummies(stems=False) + pcb + [pl])
+    notes.append("rocker body (" + " x ".join(f"{v:g}" for v in P.ROCKER_BODY) + f", {P.ROCKER_DEPTH:g} deep) "
+                 f"at x {P.ROCKER_X:g}, z {rocker_z():.2f}: " + ", ".join(f"{w} {g:.2f}" for g, w in gaps[:6]))
+    for g, w in gaps:
+        if g < P.ROCKER_CLEAR - 1e-6:
+            fails.append(f"rocker clash: its body comes {g:.2f} from {w} (need {P.ROCKER_CLEAR})")
+    return fails, notes
+
+
+def guesses():
+    src = (HERE / "params.py").read_text()
+    return [m.group(1) for m in re.finditer(r"^([A-Z_0-9, ]+?)\s*=.*\[guess", src, re.M)]
+
+
+# ---------------------------------------------------------------- deviation from the original
+def deviation(solid, mesh_path, zs, angs, centre=(0, 0), transform=None, offset=0.0):
+    """Largest gap between the original mesh's outside and ours: rays out
+    from the axis at each height and angle, the farthest crossing of each."""
+    import numpy as np
+    import trimesh
+    ours = OUT / "_dev.stl"
+    export_stl(solid, str(ours), tolerance=0.02)
+    a = trimesh.load(str(ours))
+    b = trimesh.load(str(mesh_path)) if not hasattr(mesh_path, "faces") else mesh_path
+    worst = (0.0, None)
+    for z in zs:
+        for ang in angs:
+            o = np.array([[centre[0], centre[1], z]])
+            d = np.array([[math.cos(math.radians(ang)), math.sin(math.radians(ang)), 0]])
+            ra = [np.linalg.norm(p[:2] - o[0, :2]) for p in a.ray.intersects_location(o, d)[0]]
+            rb = [np.linalg.norm(p[:2] - o[0, :2]) for p in b.ray.intersects_location(o, d)[0]]
+            if ra and rb:
+                dev = abs(max(ra) - max(rb) - offset)
+                if dev > worst[0]:
+                    worst = (dev, (round(z, 1), ang))
+    ours.unlink()
+    return worst
+
+
+def deviations():
+    import trimesh
+    D = Path.home() / "dev/scribe-evolution-design"
+    out = {}
+    lb = trimesh.load(D / "3D models/Fusion export/Lower base.3mf").geometry["Lower base"]
+    b = base()[0]
+    # the rocker's pad stands out of the flank by design (stage 5): measured on
+    # its own, so the flank's figure still shows any other departure
+    o = rocker_frame().position
+    ra = math.degrees(math.atan2(o.Y, o.X)) % 360
+    zs = [3 + 2 * i for i in range(11)]
+    # nor through USB-C's and the barrel jack's openings, which move with the
+    # board (stage 6: 1.15 lower, so a ray at z 19 met our wall where the
+    # original has its barrel jack's hole, and read 9.7)
+    ports = [(pcb_xy(5.3, 0)[0], P.USB_CUT[0]), (pcb_xy(-8.9, 0)[0], P.BARREL_CUT[0])]
+
+    def by_a_port(a):
+        x, y = 50 * math.cos(math.radians(a)), 50 * math.sin(math.radians(a))
+        return y < 0 and any(abs(x - xc) < w / 2 + 3 for xc, w in ports)
+    out["base flank"] = deviation(b, lb, zs, [a for a in range(0, 360, 20)
+                                              if abs((a - ra + 180) % 360 - 180) > 15 and not by_a_port(a)])
+    out["the rocker's pad (by design)"] = deviation(b, lb, zs, [round(ra)])
+    out["base top, the collar's shelf (by design)"] = deviation(b, lb, [23.5, 24.0, 24.5, 24.9], range(0, 360, 20))
+    bt = trimesh.load(D / "3D models/Fusion export/Buttons.3mf").geometry["Button top right"]
+    bt.apply_translation((0, 0, CAP_U + P.CAP_SKIRT - 27.0))
+    out["cap dome (after the skirt's lift)"] = deviation(cap(0), bt, [CAP_U + P.CAP_SKIRT + 0.3 + 0.5 * i for i in range(9)], (20, 45, 70))
+    return out
+
+
+# ---------------------------------------------------------------- test print
+def test_print():
+    """The button test (stage 3): key 1's window of the real switch plate, with
+    its MX hole, both stabiliser cutouts and the wire's slot, and one real cap.
+    Fit one Baby Kangaroo and one 2U Gateron stabiliser.
+
+    The plate piece prints TOP FACE DOWN, so the bed gives the face the switch
+    and stabilisers sit on, and the 1.5 clip thickness is exact. A skirt grows
+    up from its edge (down, in use) so it stands on the table with the
+    switch's pins and the stabiliser housings clear, and holds the 1.5 plate
+    flat. The cap prints on its flat underside, dome up, as the real ones.
+    Returns [(name, laid solid)], each with its lowest point on z 0."""
+    pl = plate()[0]
+    u = 2 * (P.STAB_OFFSET_2U + P.TEST_MARGIN_U)
+    v0, v1 = P.SW_R - P.TEST_MARGIN_V[0], P.SW_R + P.TEST_MARGIN_V[1]
+    win = Box(u, v1 - v0, P.PLATE_CLIP_T + 0.02).moved(Pos(0, (v0 + v1) / 2, (PLATE_TOP + PLATE_BOT) / 2))
+    q = (pl & win.moved(cap_frame(0))).moved(cap_frame(0).inverse())      # back in the key's frame
+    # the skirt, under the plate in use: along the inner edge, both ends and
+    # (stage 6) the outer edge, which follows the plate's real edge now that
+    # the plate is 4.0 past the MX hole there (stages 3 to 5: 1.4, no room).
+    # Kept inside the plate's outline, so in the print every wall stands on
+    # the plate.
+    sk_h = P.MX_BELOW + P.MX_PINS + P.TEST_FOOT_CLEAR - P.PLATE_CLIP_T
+    t = P.TEST_SKIRT_T
+    walls = Box(u, t, sk_h).moved(Pos(0, v0 + t / 2, 0))
+    for sgn in (-1, 1):
+        walls += Box(t, v1 - v0, sk_h).moved(Pos(sgn * (u - t) / 2, (v0 + v1) / 2, 0))
+    foot = extrude(Plane.XY.offset(-sk_h) * Ellipse(*plate_outline()), 2 * sk_h)
+    walls = walls.moved(Pos(0, 0, PLATE_BOT - sk_h / 2)) & foot.moved(Pos(0, 0, PLATE_BOT)).moved(cap_frame(0).inverse())
+    pa, pb = plate_outline()
+    ring = extrude(Plane.XY.offset(PLATE_BOT - sk_h) * Ellipse(pa, pb), sk_h) - \
+        extrude(Plane.XY.offset(PLATE_BOT - sk_h - 1) * Ellipse(pa - t, pb - t), sk_h + 2)
+    walls += ring.moved(cap_frame(0).inverse()) & Box(u, v1 - v0, 3 * sk_h).moved(Pos(0, (v0 + v1) / 2, PLATE_BOT))
+    q += walls
+    # check: the switch and stabiliser (key 1, in this frame) clear the piece
+    for d in switch_dummies(stems=False)[:2]:
+        hit = vol(q & d.moved(cap_frame(0).inverse()))
+        if hit > 0.01:
+            sys.exit(f"test print: {d.label} hits the plate piece ({hit:.1f} mm3)")
+    # lay it: top face down
+    q = q.moved(Pos(0, -(v0 + v1) / 2, -PLATE_TOP)).moved(Rot(180, 0, 0))
+    c = cap(0).moved(Rot(0, 0, -(P.SW_ANGLE + P.KEY_TURN - 90))).moved(Pos(0, 0, -CAP_U))
+    out = []
+    for name, part in (("test_switch_plate", q), ("test_cap", c)):
+        bb = part.bounding_box()
+        part = part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
+        out.append((name, part))
+    return out + [("test_led_channel", test_led_channel()), ("test_rocker_panel", test_rocker_panel())]
+
+
+def test_led_channel():
+    """The LED channel test (stage 6): an arc of the real base, TEST_LED_ARC
+    along the wall at the strip, from 1 below the band's 45 degree shelf to 2
+    above the strip's top. It prints as the base does, bottom down, so its
+    shelf and the U channel's lip are the base's own overhangs. Push the 5.0 x
+    2.6 strip in from above or from an end, and light it: the cover is the
+    base's 3.0 of white PLA."""
+    b = base()[0]
+    z_strip = P.LED_BAND_Z[0] + P.LED_STRIP_W / 2
+    lo = P.LED_BAND_Z[0]
+    z0 = lo - 1.2 - (LED_W_THICK - WALL) - 1.0
+    z1 = lo + P.LED_STRIP_W + 2.0
+    c = math.radians(45.0)
+    r = ell_r(ell_ab(z_strip), c) - WALL - 0.2
+    h = P.TEST_LED_ARC / 2 / r
+    R = 80
+    wedge = extrude(Plane.XY.offset(z0) * make_face(Polyline(
+        (0, 0), (R * math.cos(c - h), R * math.sin(c - h)), (R * math.cos(c), R * math.sin(c)),
+        (R * math.cos(c + h), R * math.sin(c + h)), close=True)), z1 - z0)
+    piece = b & wedge
+    strip = led_path()[0] & wedge
+    if vol(piece & strip) > 0.001:
+        sys.exit(f"LED channel test: the strip does not fit the channel ({vol(piece & strip):.2f} mm3)")
+    return laid(piece.moved(Rot(0, 0, -45.0)))
+
+
+def test_rocker_panel():
+    """The rocker panel test (stage 6): the real base round the rocker's pad,
+    TEST_ROCKER_FRAME past it each side and above, from the base's own foot,
+    on a flat foot inwards (TEST_FOOT). It prints as the base does, bottom
+    down, so the opening's top is the same 2.0 bridge and its sides the same
+    vertical walls. Push the rocker in from outside: it tests the opening's
+    size and the clips' grip on the 2.0 panel."""
+    b = base()[0]
+    pw, ph = rocker_pad_wh()
+    m = P.TEST_ROCKER_FRAME
+    z1 = rocker_z() + ph / 2 + m
+    win = rocker_box(pw + 2 * m, 80, -16.0, 6.0) & Box(200, 200, z1 - P.LID_FLOOR).moved(
+        Pos(0, 0, (z1 + P.LID_FLOOR) / 2))
+    piece = b & win
+    fl, ft = P.TEST_FOOT
+    a, bb = ell_ab(P.LID_FLOOR)
+    foot = rocker_box(pw + 2 * m, 80, -fl - 4.0, 0.0) & Box(200, 200, ft).moved(Pos(0, 0, P.LID_FLOOR + ft / 2))
+    foot &= extrude(Plane.XY.offset(P.LID_FLOOR - 1) * Ellipse(a - 1.0, bb - 1.0), ft + 2)
+    piece += foot
+    # the whole pad, panel and opening are in it, as in the base
+    pad = rocker_box(pw, ph, -12.0, 1.0)
+    if abs(vol(b & pad) - vol(piece & pad)) > 0.01:
+        sys.exit("rocker panel test: the window cuts the pad")
+    if vol(piece & rocker_dummy(body_only=True)) > 0.001:
+        sys.exit("rocker panel test: the rocker's body does not go through it")
+    o = rocker_frame().position
+    return laid(piece.moved(Rot(0, 0, -math.degrees(math.atan2(o.Y, o.X)) - 90)))
+
+
+def write_test_print(folder=OUT):
+    """STL and 3MF for each test piece in folder, slicechecked. Returns the
+    pieces and the slicecheck's output."""
+    files = []
+    pieces = test_print()
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, part in pieces:
+        if name in TEST_HELD:
+            print(f"HELD: {name} is not written as a print file: {TEST_HELD[name]}")
+            for old in folder.glob(f"{name}.*"):
+                old.unlink()
+            continue
+        stl = folder / f"{name}.stl"
+        export_stl(part, str(stl), tolerance=0.01, angular_tolerance=0.1)
+        m = Mesher()
+        m.add_shape(part)
+        m.write(str(folder / f"{name}.3mf"))
+        files.append(stl)
+    r = subprocess.run([sys.executable, str(HERE / "slicecheck.py")] + [str(f) for f in files],
+                       capture_output=True, text=True)
+    return pieces, r.stdout.strip()
+
+
+def laid(part):
+    """A part as modelled, its lowest point on z 0 and centred on whole millimetres."""
+    bb = part.bounding_box()
+    return part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
+
+
+def print_parts():
+    """The parts' print files, each laid as it prints: the base bottom down (the
+    lid's side, its collar and rim up); the stem upright on its pole's foot,
+    the socket opening on the bed and the tilted top with its spigot up."""
+    return [("base", laid(base()[0]), 0.02), ("stem", laid(stem()[0]), 0.01)]
+
+
+def write_prints(folder=OUT):
+    """STL and 3MF for each part in folder, slicechecked. Returns the slicecheck's output."""
+    files = []
+    for name, part, tol in print_parts():
+        stl = folder / f"{name}.stl"
+        export_stl(part, str(stl), tolerance=tol, angular_tolerance=0.1)
+        m = Mesher()
+        try:
+            m.add_shape(part, linear_deflection=tol, angular_deflection=0.1)
+            m.write(str(folder / f"{name}.3mf"))
+        except RuntimeError as e:                  # build123d's own 3MF check refused it
+            import trimesh
+            trimesh.load(str(stl)).export(str(folder / f"{name}.3mf"))
+            print(f"   {name}.3mf: build123d's writer said '{e}', written from the STL by trimesh")
+        files.append(stl)
+    r = subprocess.run([sys.executable, str(HERE / "slicecheck.py")] + [str(f) for f in files],
+                       capture_output=True, text=True)
+    return r.stdout.strip()
+
+
+# Checks that fail today and wait for the owner (stage 5): each is printed as
+# OPEN with its reason instead of stopping the build. Take a key out once he
+# has chosen, so the check gates again.
+OPEN = {
+}
+
+
+NOT_GATED = {
+    "base.stl": "needs support at the tops of two back-wall openings (USB-C, barrel jack): flat "
+                "ceilings held on two sides only, which Bambu bridges with support off. Their shape is "
+                "the owner's call. The rocker's opening, through its 2.0 panel, passes since stage 5. "
+                "The LED shelf's ledge is fixed (scb-bni.2) and gated: any large overhang in the base fails",
+    "stem.stl": "needs support under its top spigot's two snap arms: each arm's underside is a flat "
+                "ceiling over its slit for most of its length (14 mm of arm on a 10 mm spigot leaves no "
+                "room for a 45 degree underside). Its mesh is also open (91 edges) where the neck meets the "
+                "head flare's loft, whose first section is the neck's own circle 0.03 off centre. Both fixes "
+                "go with the head's joint",
+}
+
+
+PART_PRINTS = [
+    {"name": "base", "label": "Base shell", "file": "base.3mf", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Bottom down, the collar up"},
+    {"name": "stem", "label": "Stem", "file": "stem.3mf", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Upright on its foot, the tilted top and its spigot up"},
+]
+
+
+# Test pieces modelled but not printable yet: no print file, no plate, not in
+# the slicecheck. Take the key out once the owner has decided.
+TEST_HELD = {
+    "test_cap": "its flat pocket ceiling is a large overhang that no shape inside the cap can "
+                "remove without a measurement or support; the owner decides how it prints (scb-06o)",
+}
+
+
+TEST_PRINTS = [
+    {"name": "test_switch_plate", "label": "Button test: switch plate piece", "file": "test_switch_plate.3mf",
+     "test": True, "plate": "Test prints 2", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Top face down. Switch hole 14.30 (was 14.10). Fit one Baby Kangaroo and one 2U Gateron stabiliser"},
+    {"name": "test_led_channel", "label": "LED channel test: an arc of the base wall", "file": "test_led_channel.3mf",
+     "test": True, "plate": "Test prints 2", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Bottom down, as the base. Push the 5.0 x 2.6 strip into the channel and light it"},
+    {"name": "test_rocker_panel", "label": "Rocker panel test: the pad, opening and panel", "file": "test_rocker_panel.3mf",
+     "test": True, "filament": {"material": "PLA", "colour": "white"},
+     "note": "Bottom down on its foot, as the base. Push the rocker in from outside"},
+]
+
+
+TEST_PLATES = [{"name": "Test prints 2", "filament": {"material": "PLA", "colour": "white"},
+                "note": "Button test, switch plate only (the switch hole now 14.30: does the switch's action "
+                        "feel free?) and the LED channel test with its shelf at 45 degrees (does the strip "
+                        "still slide in). The cap waits for scb-06o; the rocker panel is printed already"}]
+
+
+def test_group(pieces):
+    """The test pieces as they lie on the bed, set beside the model (+x)."""
+    kids = []
+    x = 90.0
+    for name, part in pieces:
+        bb = part.bounding_box()
+        kids.append(named(part.moved(Pos(x - bb.min.X, -bb.center().Y, 0)), f"Test {name[5:].replace('_', ' ')} (as printed)", "test"))
+        x += bb.size.X + 10
+    return Compound(children=kids, label="Test prints")
+
+
+# ---------------------------------------------------------------- build
+def assembly(press=0.0, test_pieces=None):
+    groups = []
+
+    def grp(name, kids):
+        kids = [k for k in kids if k is not None]
+        if kids:
+            groups.append(Compound(children=kids, label=name))
+    (cx, cy, cz), (w, d, h) = head_box()
+    # the UC stem turned to face as ours, its top plane on ours; the UC head
+    # (refs.py stands it 3 below HEAD_Z0) on the plane and tilted as ours
+    grp("References", [ref_mesh("Ref stem (Urban Circles)", "stem.stl",
+                                Pos(0, 0, HEAD_Z0 - P.UC_TOP_Z) * Rot(0, 0, 180)),
+                       ref_mesh("Ref head (Urban Circles)", "head.stl", TILT * Pos(0, 0, 3.0)), ref_printer()])
+    grp("PCB RevA", ref_pcb())
+    grp("Base", base() + lid() + plate() + [rocker_dummy()])
+    sd = switch_dummies()
+    grp("Keys", [Compound(children=caps(press), label="Key caps"),
+                 Compound(children=sd[0::2], label="Key switches"),
+                 Compound(children=sd[1::2], label="Key stabilisers")])
+    if test_pieces:
+        groups.append(test_group(test_pieces))
+    grp("Stem", stem())
+    grp("Head", head())
+    grp("LED path", led_path())
+    return Compound(children=groups, label="Scribe Evolution")
+
+
+BUILDERS = {"test": None, "key_section": None, "prints": None, "base": base, "lid": lid, "plate": plate, "buttons": lambda: caps() + switch_dummies(),
+            "stem": stem, "head": head}
+
+
+def sc_fail(sc, skip=()):
+    """The build's message when slicecheck fails: which print files, and why
+    (scb-bni.3: a bare "a print file needs support" named none of them)."""
+    bad = [ln.split()[1] for ln in sc.splitlines() if ln.startswith("BAD ") and ln.split()[1] not in skip]
+    return "slicecheck: these print files would print onto nothing: " + ", ".join(bad)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", choices=sorted(BUILDERS))
+    ap.add_argument("--fast", action="store_true", help="skip the slow geometric checks")
+    a = ap.parse_args()
+    fails, notes = checks(fast=a.fast or bool(a.only))
+    for n in notes:
+        print("  ", n)
+    for f in [f for f in fails if f.split(":")[0] in OPEN]:
+        print(f"OPEN ({OPEN[f.split(':')[0]]}): {f}")
+    fails = [f for f in fails if f.split(":")[0] not in OPEN]
+    for f in fails:
+        print("CHECK FAILED:", f)
+    print("still a guess:", ", ".join(guesses()))
+    if fails:
+        sys.exit(1)
+    OUT.mkdir(exist_ok=True)
+    if a.only == "test":
+        T = OUT / "test"
+        pieces, sc = write_test_print(T)
+        print(sc)
+        export_gltf(Compound(children=[test_group(pieces)], label="Test prints"), str(T / "assembly.glb"), binary=True)
+        (T / "viewer.json").write_text(json.dumps({
+            "title": "Scribe Evolution test prints", "floor_z": 0, "storage_prefix": "scribe-button-test",
+            "prints": TEST_PRINTS, "plates": TEST_PLATES}, indent=1))
+        print("wrote the test print and its viewer in", T)
+        if "BAD" in sc:
+            sys.exit(sc_fail(sc))
+        return
+    if a.only == "prints":
+        sc = write_prints()
+        print(sc)
+        if "BAD" in sc:
+            sys.exit(sc_fail(sc))
+        return
+    if a.only == "key_section":
+        # key 1's parts turned so its line (switch and both stabilisers) runs
+        # along x at y = SW_R; plynth shot --section y=SW_R cuts along it
+        inv = cap_frame(0).inverse()
+        sd = switch_dummies()
+        kids = [named(p.moved(inv), p.label, c) for p, c in
+                ((base()[0], "white"), (plate()[0], "plate"), (sd[0], "switch"), (sd[1], "stab"),
+                 (caps()[0], "cap"))]
+        kids += [named(p.moved(inv), p.label, "pcb" if "board" in p.label else "comp") for p in ref_pcb()]
+        T = OUT / "key_section"
+        T.mkdir(parents=True, exist_ok=True)
+        export_gltf(Compound(children=kids, label="Key 1 section"), str(T / "assembly.glb"), binary=True)
+        (T / "viewer.json").write_text(json.dumps({"title": "Key 1, along its line", "floor_z": 0,
+                                                   "storage_prefix": "scribe-key-section"}))
+        print("wrote", T, f"(cut at y={P.SW_R})")
+        return
+    if a.only:
+        export_gltf(Compound(children=BUILDERS[a.only](), label=a.only), str(OUT / f"{a.only}.glb"), binary=True)
+        print("wrote", OUT / f"{a.only}.glb")
+        return
+    pieces, sc = write_test_print()
+    sc += "\n" + write_prints()
+    print(sc)
+    export_gltf(assembly(test_pieces=pieces), str(OUT / "assembly.glb"), binary=True)
+    # Two parts are not gated yet (stage 4), because neither is ready to print
+    # and each fix waits for the owner. The test prints are gated.
+    bad = [ln.split()[1] for ln in sc.splitlines() if ln.startswith("BAD ")]
+    # NOT_GATED covers a file's known findings only: a large overhang (scb-bni.3)
+    # in any file, gated or not, fails the build (scb-bni.2 re-gated the base)
+    cur = None
+    for ln in sc.splitlines():
+        if ln.startswith(("BAD ", "ok ")):
+            cur = ln.split()[1]
+        elif "large overhang" in ln and cur in NOT_GATED:
+            sys.exit(f"slicecheck: {cur} has a large overhang, which NOT_GATED does not cover: {ln.strip()}")
+    for f in bad:
+        if f in NOT_GATED:
+            print(f"NOT GATED: {f} {NOT_GATED[f]}")
+    if [f for f in bad if f not in NOT_GATED]:
+        sys.exit(sc_fail(sc, NOT_GATED))
+    if not a.fast:
+        for k, v in deviations().items():
+            print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")
+    viewer = {"title": "Scribe Evolution enclosure, stage 6", "floor_z": 0,
+              "hidden": ["References/Ref stem (Urban Circles)"],
+              "frame": "Base shell", "storage_prefix": "scribe-enclosure",
+              "prints": TEST_PRINTS + PART_PRINTS,
+              "plates": TEST_PLATES,
+              # Plynth's motion format (a list of joints, and frames): the
+              # stage 3 form (type, axis, range) is no longer read, so Play
+              # and shot --motion found no motion at all
+              "motions": [{"label": "Press cap 1", "nodes": ["Key cap 1"],
+                           "joints": [{"slide": [0, 0, -1], "min": 0, "max": P.REST_GAP, "label": "Press"}],
+                           "frames": [[0, 0], [600, P.REST_GAP], [1200, P.REST_GAP], [1800, 0]]}]}
+    (OUT / "viewer.json").write_text(json.dumps(viewer, indent=1))
+    print("wrote", OUT / "assembly.glb", "and viewer.json")
+
+
+if __name__ == "__main__":
+    main()

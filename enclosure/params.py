@@ -1,0 +1,379 @@
+"""Every number in the Scribe Evolution enclosure concept, in one place.
+
+model.py reads this file and nothing else. Each number says where it came
+from: [Fusion] (Adam's Fusion design, read through MitCad's import of
+scribe-evolution-2.mitcad), [KiCad] (RevA .kicad_pcb), [the drawing] (the
+Cashino CSN-A4L manual), [3MF] (Urban Circles' Project Scribe.3mf meshes),
+[decision], [guess] or [measured]. A decided number carries its range.
+
+Frame: the base's axis is z, z = 0 is the table, +y is towards the board's
+flat (KiCad's y flipped). The board's own frame is its circle's centre.
+
+STAGE 2 (7 Dec 2026, afternoon): the buttons are MX switches with 2U
+plate-mount stabilisers (the sofa panel's proven numbers), the outside follows
+the original's curves, and the button test print is real. The head is still a
+block-out.
+"""
+from __future__ import annotations
+
+# --- material ------------------------------------------------------------
+# Adam, 7 Dec 2026: the parts are white PLA (not PETG), so the LED light
+# diffuses through them. PLA is stiffer and more brittle than PETG: snaps
+# get less strain (SNAP_STRAIN_MAX) and clearances stay at the guide's 0.2.
+MATERIAL = "white PLA"            # [decision, Adam 2026-12-07]
+FIT = 0.2                         # [decision, 0.15-0.3] a side, sliding/push fit
+SNAP_STRAIN_MAX = 0.02            # [decision, 0.015-0.025] PLA (PETG ~0.04)
+
+# --- the base's outside (Adam: "the outside of the Fusion base is right") ---
+# Fusion parameters, names as in the file. AdamScribeParameters' "radius"
+# values are diameters (brief), and so are these: the lid's bbox is +-54.6.
+BASE_D_BOTTOM = 95 * 1.15         # [Fusion] Base_outer_radius = 109.25 (a diameter)
+BASE_D_TOP = 95.0                 # [Fusion] Base_inner_radius (a diameter)
+BASE_H = 25.0                     # [Fusion] Base_height
+BASE_WALL_FUSION = 2.0            # [Fusion] Base_shell_thickness (too thin for the LED band)
+LID_T = 5.0                       # [Fusion] the "Base lid" body is z 0..5
+CENTRE_HOLE_FUSION = 7.0          # [Fusion] base_centrehole_diameter (too small: see CABLE_BORE)
+
+# --- the original's curves, sampled from the meshes -------------------------
+# Base flank: Fusion's "Lower base" mesh (3D models/Fusion export/Lower base.3mf)
+# is an ELLIPSE at every height, not a circle: (z, x semi-axis, y semi-axis),
+# read at 0/180 and 90/270 degrees and checked at 45 degrees. z 0 is
+# extrapolated from z 2 and 4 (the mesh starts at z 2, under it was the lid).
+BASE_ELLIPSES = [                 # [the original]
+    (0.0, 54.3, 54.7), (2.05, 52.89, 54.17), (4.0, 51.52, 53.66), (6.0, 50.38, 53.10),
+    (8.0, 49.47, 52.52), (10.0, 48.80, 51.89), (12.0, 48.31, 51.30), (14.0, 47.97, 50.68),
+    (16.0, 47.75, 50.03), (18.0, 47.63, 49.44), (20.0, 47.55, 48.84), (22.0, 47.51, 48.27),
+    (24.0, 47.50, 47.75), (25.0, 47.50, 47.50)]
+# Cap dome: Fusion's button layer (Buttons.3mf, Fillet1), the same at every
+# angle: (r, height above the cap's outer edge). Convex, 5 tall at the inner edge.
+CAP_DOME = [                      # [the original]
+    (47.5, 0.0), (46.37, 0.5), (45.3, 1.0), (44.15, 1.5), (42.88, 2.0), (41.5, 2.5),
+    (39.96, 3.0), (38.19, 3.5), (36.04, 4.0), (33.19, 4.5), (31.09, 4.75), (29.0, 5.0), (27.0, 5.0)]
+# Neck: Urban Circles' "Straight Neck + Upper base" (Project Scribe.3mf object 1,
+# out/ref/stem.stl), sampled 7 Dec 2026 (stage 3) by sections of the mesh.
+# Foot flare: (z in its own frame, r), from where it is wider than our pole
+# down to the neck. Stage 3 uses it as it is: the neck is the original's r 9.3.
+UC_FOOT_FLARE = [(-20.0, 29.91), (-19.0, 28.21), (-18.0, 26.68), (-17.0, 25.28), (-16.0, 24.01),
+                 (-15.0, 22.83), (-13.5, 21.22), (-11.5, 19.33), (-9.5, 17.67), (-7.5, 16.22),
+                 (-5.5, 14.95), (-3.5, 13.83), (-1.5, 12.86), (0.5, 12.02), (2.5, 11.3), (4.5, 10.7),
+                 (6.5, 10.21), (8.5, 9.83), (10.5, 9.56), (12.5, 9.39), (14.5, 9.31)]  # [the original]
+# Head flare: (z, r, centre shift towards the lean). It is not round about the
+# axis: it leans with the top, its centre moving 1.4 towards the side the top
+# faces. 124 and 126 are carried on past the top plane, which cuts them.
+UC_HEAD_FLARE = [(104.0, 9.3, 0.03), (106.0, 9.33, 0.04), (108.0, 9.48, 0.13), (110.0, 9.74, 0.25),
+                 (112.0, 10.07, 0.41), (114.0, 10.47, 0.57), (116.0, 10.93, 0.75), (118.0, 11.47, 0.94),
+                 (120.0, 12.1, 1.14), (122.0, 12.85, 1.4), (124.0, 13.7, 1.65), (126.0, 14.6, 1.9)]
+                                  # [the original] to 122; 124 and 126 [scaled] on
+UC_TOP_Z = 124.97                 # [the original] the top plane's height on the axis
+HEAD_TILT = 10.0                  # [the original] the stem's angled top, fitted to the
+                                  # mesh's top face: 9.9 (area-weighted normal) to 10.3
+                                  # (plane fit), facing the head's back. The head sits
+                                  # on it, so it leans back 10 degrees and the printer's
+                                  # paper exit faces up towards the user
+UC_NECK_R = 9.3                   # [the original]
+
+# --- the button ring -------------------------------------------------------
+BTN_R_OUT = 47.5                  # [Fusion] button bodies' bbox reach +-47.5
+BTN_R_IN = 25.3                   # [decision, Adam 2026-12-07: plate option C] caps start
+                                  # at r 25.3 (Fusion 27): 1.7 further in, with SW_R, so
+                                  # the switch's top housing stays under the caps
+POLE_R = 24.6                     # [decision, Adam 2026-12-07: plate option C] the centre
+                                  # pole (Fusion 26.7, stage 2 to 5 26.3): 0.7 from the
+                                  # caps, so a cap that wobbles on its stem does not rub
+                                  # it (CAP_CLEAR)
+BTN_SPLIT_GAP = 1.0               # [decision, 0.8-1.2] between caps (Fusion 0.4: the
+                                  # travel check fails at 0.4, seen 7 Dec 2026)
+CAP_CLEAR = 0.5                   # [decision, 0.4-0.6] least gap from a cap to a
+                                  # neighbour, the pole or the collar, all through its travel
+# The collar (Adam, 7 Dec 2026: "Collar on the base"). With the cap at rest the
+# 3 mm travel gap between its underside and the rim showed the switches. A skirt
+# hanging from each cap cannot print: the cap prints on its flat underside, where
+# its three socket bosses end (0.08 above the switch's top housing at rest), so
+# nothing may hang below it. So the base's rim grows a round lip just outside
+# the caps, and the caps slide down inside it.
+COLLAR_CLEAR = 0.5                # [decision, 0.4-0.6] the caps' round outer edge
+                                  # (BTN_R_OUT) to the lip's inside; held all through
+                                  # the travel by the checks (CAP_CLEAR)
+COLLAR_T = 1.2                    # [decision, 1.2-1.6] the lip, three 0.42 lines
+COLLAR_ABOVE = 0.5                # [decision, 0.3-1.0] the lip's top above the cap's
+                                  # underside at rest, so the gap is hidden from the side
+                                  # and every view from above
+BTN_T = 5.0                       # [Fusion] button_layer_thickness
+BTN_Z0 = 27.0                     # [Fusion] cap underside (deck top 25 + button_travel 2)
+BTN_TRAVEL = 2.0                  # [Fusion] button_travel; concept keeps 2 at the switch
+BTN_SPLIT_DEG = (0, 90, 180, 270) # [Fusion] split lines on the x and y axes
+BTN_GAP_FUSION = 0.2              # [Fusion] tolerance
+
+# --- MX keys: THE SOFA PANEL'S PROVEN NUMBERS (~/dev/sofa-panel-tab5/enclosure/params.py)
+MX_HOLE = 14.0                    # [standard] MX plate cutout
+MX_HOLE_FIT = 0.10                # [the sofa, printed and fitted] added to the stabiliser cutouts
+                                  # and the wire's slot (the switch hole has its own, below)
+MX_SWITCH_FIT = 0.30              # [measured, 8 Dec 2026 test print] added to the switch hole:
+                                  # 14.30. At 0.10 (14.10) the Baby Kangaroo clicked in and held
+                                  # but its action was squashed; Adam: "maybe just like 0.2 mil
+                                  # more... too tight by like 10%". Stabilisers not reported yet
+PLATE_CLIP_T = 1.5                # [standard] switches and plate-mount stabs clip into this
+MX_STEM_TOP = 10.40               # [the sofa, from the model] stem tip above the plate top
+MX_STEM_CROSS = 3.72              # [the sofa] cross length
+MX_BELOW = 5.04                   # [the sofa] housing below the plate's top
+MX_PINS = 3.3                     # [standard] pins below the housing
+MX_SOLDER = 1.0                   # [decision] a wire soldered on a pin
+MX_TOP_HOUSING = (14.6, 6.6)      # [guess] the top housing above the plate: square, tall
+MX_STEM_WINDOW = 7.0              # [guess] the opening the cap's stem boss goes down into
+MX_ACTUATION = (2.0, 0.6)         # [standard] where it registers, +-
+MX_TRAVEL = 4.0                   # [the sofa: worst case; Baby Kangaroos travel 3.4]
+STAB_W, STAB_N, STAB_S = 6.7, 5.6, 6.6   # [the sofa: Gateron KS-51 drawing] main opening
+STAB_SLOT = (3.25, 8.0)           # [the sofa] wire-side slot: width, reach from centre
+STAB_LUG = (8.4, -0.35, 2.45)     # [the sofa] wedge notches: across, from, to
+STAB_CHANNEL = 5.1                # [the sofa: fitted] the wire's slot, across
+STAB_OFFSET_2U = 11.938           # [standard] each stab housing from the switch
+STAB_WIRE = (-8.0, -3.47, 0.8)    # [the sofa, from the model] wire pivot y, z, radius
+STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [guess] housing: wide, long, below plate, above plate
+STEM_BOSS_D = 5.5                 # [the sofa's STEM_D, KeyV2] the socket boss
+STEM_CROSS = ((4.03, 1.25), (1.15, 4.23))  # [the sofa, KeyV2] the socket's bars
+STEM_FIT = 0.2                    # [the sofa: verified on a switch]
+STAB_STEM_FIT = 0.3               # [the sofa: verified on a Gateron stab stem]
+STEM_DEPTH = 4.0                  # [standard] socket depth
+CAP_SEAT = MX_STEM_TOP - min(STEM_DEPTH, MX_STEM_CROSS)   # DERIVED 6.68: cap underside above plate
+CAP_ROOF = 1.2                    # [decision, 1.0-1.6] cap above a socket or pocket
+SW_R = 34.0                       # [decision, Adam 2026-12-07: plate option C, 33.8-34.2]
+                                  # each switch's radius, mid-quarter. Stage 3 to 5:
+                                  # 35.75, where each stabiliser opening's far corner
+                                  # came 0.13 from the plate's edge and the first button
+                                  # test print broke there. Moving it in moved the caps'
+                                  # inner edge (BTN_R_IN) and the pole (POLE_R) with it,
+                                  # so the pocket over the switch still closes all round
+                                  # (CAP_INNER_WALL), a bridge
+CAP_INNER_WALL = 0.9              # [decision, 0.85-1.2] least wall between the pocket and
+                                  # the cap's inner edge (two 0.42 lines and a bit)
+REST_GAP = 3.0                    # [decision, 2.8-3.5] cap underside above the base rim
+                                  # at rest; the rim is the hard stop, past actuation
+CAP_SKIRT = 3.0                   # [decision, 2.8-3.4] the cap's vertical outer edge
+                                  # under the dome (Fusion: a knife edge): the cap must be
+                                  # CAP_ROOF thicker than the pocket over the switch
+POCKET_CLEAR = 0.5                # [decision, 0.4-0.6] pocket round the housing, a side
+POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above the housing
+                                  # with the cap down on the rim (the hard stop, so this
+                                  # gap is fixed); was 0.5, lowered to keep CAP_ROOF over
+                                  # the pocket's outer corner once SW_R moved out
+PLATE_SCREW = "M3 x 6 into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] 4, under the splits
+PLATE_EDGE_FIT = 0.3              # [decision] plate's edge to the base wall
+PLATE_WALL = 1.6                  # [decision, Adam 2026-12-07: plate option C, 1.2-2.0]
+                                  # the base wall beside the plate and above it, at its
+                                  # thinnest (stage 2 to 5: 3.0). The base's inside is
+                                  # straight up from the plate to the rim, so the plate
+                                  # drops in square; the thinnest wall is where the
+                                  # collar's shelf meets the flank, about z 23.5
+PLATE_MARGIN_MIN = 3.0            # [decision, 2.5-4: the stage 5 brief, "about 3"] least
+                                  # plate past any key cutout. The first button test print
+                                  # (stage 3's) broke where it was 0.13 (a stabiliser's far corner)
+
+# The button test print (stage 3): key 1's window of the real plate, on a skirt.
+TEST_MARGIN_U = 7.5               # [decision, 7-9] window past each stabiliser's centre:
+                                  # its wedge notches reach 4.2, the skirt is inside that
+TEST_MARGIN_V = (13.0, 12.5)      # [decision] inwards (the wire's slot reaches 8) and outwards,
+                                  # past the plate's edge (stage 6: was 10), so the piece's
+                                  # outer side is the real plate's edge
+TEST_SKIRT_T = 1.6                # [decision] four 0.42 lines
+TEST_FOOT_CLEAR = 1.0             # [decision] under the switch's pins, standing on the table
+# The LED channel test (stage 6): an arc of the real base at the LED band.
+TEST_LED_ARC = 60.0               # [decision, 60-80] along the wall, at the strip: 9 LEDs at
+                                  # 6.25. Centred at 45 degrees, between the corbels at 0
+                                  # and 90 (70 would reach them)
+# The rocker panel test (stage 6): the real base round the rocker's pad.
+TEST_ROCKER_FRAME = 3.0           # [decision, 2-5] wall kept past the pad each side and above
+TEST_FOOT = (12.0, 1.6)           # [decision] a flat foot inwards from the coupon's foot:
+                                  # how far, how thick. Not part of the base: it stands the
+                                  # 3 mm wall up on the bed and is what you hold
+
+# The four user buttons are NOT on the PCB (KiCad, HW_buttons sheet): GPIO 5-8
+# come out on J3, J4, J5, J6 (JST XH 2-pin); each MX switch is wired back to one.
+# (The tactile-switch, hinge and two-post concepts are in commit 32550b8.)
+SW_ANGLE = 45.0                   # [decision] each switch at the middle of its quarter
+KEY_TURN = -10.0                  # [decision, -9 to -12] every key turned this far
+                                  # round from its cap's middle (6 mm at the switch),
+                                  # the same on all four so the caps are one print.
+                                  # Under -9, key 3's stabiliser housing sits on the
+                                  # barrel jack J12 (checked at 0, -5, -7, +5, +8)
+
+# --- the deck and walls (LED band rules) ------------------------------------
+DECK_T = 2.5                      # [decision, 2-3]
+LED_STRIP_W = 5.0                 # [measured, Adam's calipers 2026-12-07] the strip's
+                                  # width. It stands on edge in the U channel, whose room
+                                  # is LED_BAND_Z: 6 mm of strip at most
+LED_STRIP_T = 2.6                 # [measured, Adam's calipers 2026-12-07] strip + LED
+                                  # height, at the LEDs (was a 3.0 guess)
+LED_COVER = 3.0                   # [decision, 2.5-5] plastic between strip and outside
+LED_CHANNEL_FIT = 0.4             # [decision, 0.3-0.6] channel wider than the strip
+BASE_WALL = LED_COVER + LED_STRIP_T + 1.2   # cover + strip + inner lip = 6.8
+BASE_WALL_LOW = 3.0               # [decision, 2.5-3.5] wall below the band, where the
+                                  # board's edge (48 from the axis) and USB-C reach the wall
+LED_BAND_Z = (10.5, 16.0)         # [decision] the U channel's floor, and the most the
+                                  # strip may reach: above the board's edge (whose
+                                  # 45 degree shelf it needs), below the switches
+LED_LIP = 2.0                     # [decision, 1.5-3] the channel's inner lip, tall
+LED_PORT_SECTOR = 60.0            # [decision] no channel within this of -y on the
+                                  # left (-x): the board reaches the wall there, and
+                                  # USB-C and the barrel jack go through it
+LED_ROCKER_GAP = 1.5              # [decision, 1-3] on the right (+x) the channel stops
+                                  # this far (along the wall) short of the rocker's pad
+
+# --- the PCB RevA ------------------------------------------------------------
+PCB_R = 40.0                      # [KiCad] Edge.Cuts arc, centre (141.2, 93.0)
+PCB_FLAT = 35.2                   # [KiCad] flat 38 wide at y +35.2 from centre
+PCB_T = 1.6                       # [guess] standard; Fusion's board body is 1.5
+PCB_OFFSET_Y = -8.0               # [Fusion] board centre 8 off the axis, flat towards +y,
+                                  # so USB-C and the barrel jack reach the -y wall
+# Board frame (mm from its centre, +y to the flat). [KiCad] footprint origins.
+PCB_HOLES = {"H1": (-31.8, 15.8), "H2": (32.3, 15.5), "H3": (-30.25, -19.2), "H4": (13.05, -29.5)}
+PCB_HOLE_D = 3.2                  # [KiCad] MountingHole_3.2mm_M3
+PCB_PARTS = {                     # name: (x, y, w, d, h above top) [KiCad] place, [Fusion] size
+    "J1_usbc": (5.3, -34.75, 9.0, 7.5, 3.4),
+    "J12_barrel": (-8.9, -26.25, 9.0, 14.0, 10.8),
+    "J8_printer_data_PH5": (0.55, -1.85, 11.9, 4.5, 6.1),
+    "J9_printer_pwr_XH2": (16.75, -3.7, 7.4, 5.7, 7.1),
+    "J7_led_XH3": (-10.2, -2.5, 9.9, 5.8, 7.1),
+    "J2_rocker_XH2": (-2.95, -19.8, 7.4, 5.7, 7.1),
+    "J3_btn1_XH2": (-13.25, 5.7, 7.4, 5.7, 7.1),
+    "J4_btn2_XH2": (-4.65, 5.7, 7.4, 5.7, 7.1),
+    "J5_btn3_XH2": (3.95, 5.7, 7.4, 5.7, 7.1),
+    "J6_btn4_XH2": (12.55, 5.7, 7.4, 5.7, 7.1),
+    "J10_header_2x8": (-0.4, 15.0, 20.5, 5.0, 8.3),
+    "C_caps_tallest": (21.8, 4.75, 6.6, 6.6, 7.7),
+    "U5_esp32s3": (0.0, 29.95, 15.4, 20.5, 2.4),
+}
+PCB_UNDER_MAX = 2.4               # [Fusion] THT pins reach 2.4 below the board (header, JSTs)
+# Where they are (stage 6): each connector's through-hole pads, as the box of
+# their centres and the largest pad's half-size, board frame. [KiCad] RevA,
+# Production files 11Oct25 (U7 and U8's thermal vias left out: nothing pokes out)
+PCB_PIN_FIELDS = {                # name: (x0, y0, x1, y1, r)
+    "J1": (0.97, -37.13, 9.63, -32.93, 1.15),
+    "J2": (-5.45, -19.78, -2.95, -19.78, 1.00),
+    "J3": (-13.25, 5.72, -10.75, 5.72, 1.00),
+    "J4": (-4.65, 5.72, -2.15, 5.72, 1.00),
+    "J5": (3.95, 5.72, 6.45, 5.72, 1.00),
+    "J6": (12.55, 5.72, 15.05, 5.72, 1.00),
+    "J7": (-10.20, -2.50, -5.20, -2.50, 0.97),
+    "J8": (0.55, -1.85, 8.55, -1.85, 0.88),
+    "J9": (14.25, -3.70, 16.75, -3.70, 1.00),
+    "J10": (-9.34, 13.80, 8.44, 16.34, 1.00),
+    "J11": (-11.20, -22.02, -11.20, -19.47, 0.85),
+    "J12": (-8.91, -32.25, -4.21, -26.25, 1.75),
+    "J13": (6.28, -25.00, 8.81, -25.00, 0.85),
+}
+LID_RELIEF_MARGIN = 1.0           # [decision, 0.5-1.5] the lid's relief past each pin field
+BOSS_H = 3.35                     # [decision, Adam 2026-12-07: rocker option R1, 3.3-4]
+                                  # was 4.0 (and 5 before that, lowered so the barrel jack
+                                  # clears the switch plate). With LID_FLOOR the board is
+                                  # 1.15 lower, so the rocker fits under key 4 (ROCKER_X)
+LID_RELIEF = 0.6                  # [decision, 0.5-0.8] the lid's floor recessed under the
+                                  # board, so the pins clear it by PIN_CLEAR
+BOSS_D = 7.0                      # [decision, 6-8]
+SCREW = "M3 x 6 pan head into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] was M3 x 8,
+                                  # which would poke 1.05 out of the lid's underside now
+SCREW_L = 6.0                     # [decision, 5-6] the board screws' length under the head
+INSERT_L = 4.0                    # [standard] the M3 x 4 insert's length
+INSERT_HOLE_D = 4.0               # [decision, 3.9-4.2] for an M3x4x4.5 insert
+INSERT_ROOM = 0.75                # [decision, 0.5-1.0] the insert's hole deeper than the
+                                  # insert, for the plastic it pushes down and the screw's tip
+LID_FLOOR = 2.0                   # [decision, Adam 2026-12-07: rocker option R1, 2-3] was 2.5
+LID_SKIN = 0.6                    # [decision, 0.6-1.0] least floor under an insert's hole
+                                  # (three layers)
+PIN_CLEAR = 1.5                   # [decision, 1.2-2] the board's pins to the lid
+
+# --- cable and strip up the stem --------------------------------------------
+# J8 (PH 5-pin) + J9 (XH 2-pin) go to the printer; J7 (XH 3-pin) to the LEDs
+# (firmware: strip data GPIO14, strip eFuse GPIO10). A PH-5 housing is
+# 12 x 4.5 [guess from JST's drawing class]; the bore lets it through.
+# Stage 3 (Adam: the 30 mm stem "changes the whole look"): the neck is the
+# original's 18.6, with a round bore. What passes: the printer's data (J8, PH
+# 5-pin) and power (J9, XH 2-pin) leads, each with its PCB-end housing on, one
+# at a time, biggest first, beside the LED strip lying flat on the bore's wall.
+# J7's lead never passes: it feeds the strip's start in the base. check
+# bore_passes() holds this. A slot-shaped bore was tried on paper and lost:
+# inside a round 18.6 neck a slot 13 x 5.5 leaves less room for the wires
+# beside a connector than a round 14.6 bore, which passes the PH-5 on its
+# diagonal (12.8) with 0.9 to spare.
+CABLE_BORE = 14.6                 # [decision, 14.2-15] neck bore (round) and the deck's hole
+NECK_WALL = 2.0                   # [decision, 1.6-2.4] five 0.42 lines; the neck is a
+                                  # 104 mm2 PLA tube carrying the head
+PH5_HOUSING = (12.0, 4.5)         # [guess, JST PH drawing class] J8's housing, w x d
+XH2_HOUSING = (7.4, 5.75)         # [guess, JST XH drawing class] J9's housing, w x d
+CONNECTOR_CLEAR = 0.3             # [decision] round a housing as it is pulled through
+WIRE_OD = 1.1                     # [guess] a 26 AWG lead's insulation
+STEM_D = CABLE_BORE + 2 * NECK_WALL  # DERIVED 18.6 = the original's (UC_NECK_R 9.3)
+STEM_TOP_Z = 129.6                # [Fusion] neck reaches z 129.6
+STEM_SPIGOT_L = 10.0              # [decision, 8-14] push-in length at each end
+STEM_KEY_W = 4.0                  # [decision, 3-5] key, so neither joint twists the strip
+NECK_R = STEM_D / 2               # ours, r 15
+NECK_OFFSET = NECK_R - UC_NECK_R  # DERIVED 5.7: the original's flares, moved out
+SPIGOT_R = 10.8                   # [decision, 10.5-11.5] spigot at each stem joint (stage 3:
+                                  # was 13, wider than the slim stem's top): bore 7.3
+                                  # inside, 1.3 wall behind each snap arm's slit
+SNAP_ANGLES = (90.0, 270.0)       # [decision] the arms front and back, across the head's
+                                  # lean, so their 45 degree undersides stay at 44 when the
+                                  # top spigot leans 10 (at 0 and 180 they would be 35)
+KEY_ANGLE = 0.0                   # [decision] the key, between the arms
+SLEEVE_WALL = 3.0                 # [decision, 2.5-4] the socket round a spigot
+SLEEVE_BOT_MIN = 1.0              # sleeve bottom above the tallest connector near it
+# Moulded snaps (the guide's pattern): two curved arms in each spigot's wall,
+# bending sideways along their print layers, a hook at the free end.
+SNAP_ARC = 14.0                   # [decision, 12-16] arm length along its arc
+SNAP_T = 1.6                      # [decision] arm thickness (four lines)
+SNAP_H = 4.0                      # [decision, 3-5] arm height
+SNAP_HOOK = 0.6                   # [decision, the sofa's] hook proud of the spigot
+SNAP_SLIT = 1.0                   # [the guide] the gap behind an arm (an overhang side)
+
+# --- the head and printer ----------------------------------------------------
+PRN_BODY = (82.0, 58.0, 45.0)     # [the drawing] W x L x H (manual's spec table)
+PRN_OPENING = (77.3, 53.3)        # [the drawing] installation port, rev 20180523
+PRN_DEPTH = 43.0                  # [the drawing] insert depth
+PAPER_W = 57.5                    # [the drawing] +-0.5
+ROLL_D = 30.0                     # [the drawing] max
+HEAD_BOX = (107.6, 73.8, 88.8)    # [3MF] Urban Circles head bbox: W x D x H. As it lies
+                                  # in the 3MF it already stands upright, its open face
+                                  # towards -y (rays from -y go 19 deep, every other side
+                                  # is closed): the earlier 90 degree turn about x was
+                                  # wrong. Turned 180 about z so it faces +y, the front
+                                  # (USB, barrel and rocker are on -y, the back)
+HEAD_R = 14.0                     # [3MF, read off the front view] its corner radius
+PRN_PANEL_T = 2.0                 # [guess] the panel the printer latches into: Adam to
+                                  # caliper the latch's free gap
+# The power rocker (on J2, in series with the barrel jack's DC), Adam's calipers
+# 7 Dec 2026 (~/.claude/parts-stock.md). Stage 5: it sits on a flat pad on the
+# back wall, its opening cut square to the pad, and the wall thinned from inside
+# round the opening to the panel its clips grip. Wide x tall as mounted.
+ROCKER_BODY = (13.0, 8.3)         # [measured] the body that goes through the panel
+ROCKER_BEZEL = (15.0, 10.5)       # [measured] the bezel that sits on the pad outside
+ROCKER_DEPTH = 18.0               # [measured, "about"] behind the panel's back face, pins included
+ROCKER_PANEL = 2.0                # [decision, 1-3: the clips take a 1 to 3 mm panel,
+                                  # measured] the wall round the opening, thinned to this
+ROCKER_FIT = (0.1, 0.3)           # [decision] the opening over the body, wide and tall:
+                                  # wide the sofa's MX_HOLE_FIT (printed and fitted, a
+                                  # snap part through vertical walls); tall the same plus
+                                  # 0.2 for the sag of the opening's bridged top
+ROCKER_PAD_MARGIN = 1.5           # [decision, 1-2] the flat pad past the bezel, each side
+ROCKER_CLIP_ROOM = 1.5            # [guess, 1-2.5] the thinned panel past the body, each
+                                  # side, for the clips that stand out beyond it
+ROCKER_BEZEL_T = 3.0              # [guess, 2-4] the bezel and paddle, proud of the pad
+ROCKER_X = 40.5                   # [decision, Adam 2026-12-07: rocker option R1, 40.25-41]
+                                  # the back right corner, beside key 4's switch pins; at x 22
+                                  # (stages 4, 5) its body ran into key 4's switch. Stage 5's
+                                  # 40 was with the switches at r 35.75: at r 34 the body
+                                  # comes 0.38 from key 4's switch pins there, and 0.53 (its
+                                  # housing's underside) from x 40.25 on
+ROCKER_CLEAR = 0.5                # [decision, 0.3-1.0] least gap from the rocker's body to
+                                  # the board, its parts, the keys' switches and stabilisers
+                                  # and the plate; also its height over the board
+USB_CUT = (14.0, 9.0, 3.0)        # [Fusion] "DC USB holes": USB-C opening w, h, r
+BARREL_CUT = (11.0, 11.0)         # [guess] the barrel jack's opening
+HEAD_WALL = BASE_WALL             # same LED rule in the head
+
+# Per-part filament (one table, drives the viewer's colours).
+FILAMENT = {
+    "base": "white PLA (agreed 2026-12-07)",
+    "lid": "white PLA (agreed 2026-12-07)",
+    "buttons": "white PLA (agreed 2026-12-07)",
+    "stem": "white PLA (agreed 2026-12-07)",
+    "head": "white PLA (agreed 2026-12-07)",
+}
