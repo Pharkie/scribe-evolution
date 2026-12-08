@@ -140,7 +140,7 @@
                       class="font-mono"
                       x-text="`GPIO ${config.leds.pin}`"
                     ></span>
-                    <div class="text-xs text-gray-500 mt-1">
+                    <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
                       Fixed on this board
                     </div>
                   </div>
@@ -489,8 +489,8 @@
                       ? 'bg-red-600 text-white border-2 border-red-600'
                       : 'bg-pink-600 text-white border-2 border-pink-600')
                   : (testFading
-                      ? 'transition-colors duration-[2000ms] border-2 border-pink-600 text-pink-600'
-                      : 'border-2 border-pink-600 text-pink-600 hover:bg-pink-50 dark:hover:bg-pink-900/20 hover:scale-[1.02] hover:shadow-xl')"
+                      ? 'transition-colors duration-[2000ms] border-2 border-pink-600 text-pink-600 dark:text-pink-400'
+                      : 'border-2 border-pink-600 text-pink-600 dark:text-pink-400 hover:bg-pink-50 dark:hover:bg-pink-900/20 hover:scale-[1.02] hover:shadow-xl')"
                   class="flex-1 font-bold text-lg py-3 px-6 rounded-xl transform active:scale-95 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 cursor-pointer"
                 >
                   <span class="flex items-center justify-center">

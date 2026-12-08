@@ -5,6 +5,27 @@
   --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Placeholders meet WCAG AA (4.5:1) on the input fills the pages use:
+   gray-500 on white or gray-50, and a gray-300/400 mix on dark gray-700.
+   Tailwind's default (half the text colour) measured 3.7:1 in dark mode. */
+@layer base {
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-gray-500);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    input::placeholder,
+    textarea::placeholder {
+      color: color-mix(
+        in oklab,
+        var(--color-gray-300) 50%,
+        var(--color-gray-400)
+      );
+    }
+  }
+}
+
 @keyframes scribe-logo-entrance {
   0% {
     transform: translateY(30px) scale(0.8) rotate(-2deg);
