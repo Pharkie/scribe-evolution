@@ -24,7 +24,7 @@ const jobPollIntervalMs = 250;
  * @param {Response} response - a failed response
  * @returns {Promise<string>}
  */
-async function errorMessage(response) {
+export async function errorMessage(response) {
   const data = await response.json();
   return data.error;
 }

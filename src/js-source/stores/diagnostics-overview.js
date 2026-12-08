@@ -27,6 +27,8 @@ function formatUptime(ms) {
 
 export function createDiagnosticsOverviewStore() {
   return {
+    // error: the first load failed (the error card replaces the page).
+    // cycleError and printError: that action failed (shown beside its button)
     loaded: false,
     error: null,
     // microcontroller block of /api/diagnostics
@@ -42,8 +44,6 @@ export function createDiagnosticsOverviewStore() {
     cycleQueued: false,
 
     async loadData() {
-      this.loaded = false;
-      this.error = null;
       try {
         const [diagnostics, config] = await Promise.all([
           loadDiagnostics(),
@@ -52,9 +52,11 @@ export function createDiagnosticsOverviewStore() {
         this.mc = diagnostics.microcontroller;
         this.config = config;
       } catch (error) {
+        console.error("Diagnostics load failed:", error);
         this.error = error.message;
+      } finally {
+        this.loaded = true;
       }
-      this.loaded = true;
     },
 
     get firmwareVersion() {

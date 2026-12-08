@@ -1,132 +1,82 @@
-import { apiFetch, pollJob } from "./http.js";
+import { apiFetch, errorMessage, pollJob } from "./http.js";
 
 /**
  * Load configuration from server API
  * @returns {Promise<Object>} Configuration object from server
  */
 export async function loadConfiguration() {
-  try {
-    const response = await apiFetch("/api/config");
-    if (!response.ok) {
-      throw new Error(
-        `Config API returned ${response.status}: ${response.statusText}`,
-      );
-    }
-
-    const config = await response.json();
-    return config;
-  } catch (error) {
-    console.error("API: Failed to load configuration:", error);
-    throw error;
+  const response = await apiFetch("/api/config");
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
   }
+  return response.json();
 }
 
 /**
- * Print content locally via API
+ * Print content locally via API: 200 with an empty body on success
  * @param {string} content - Content to print
- * @returns {Promise<Object>} Print response from server
+ * @throws {Error} with the device's message when the print is refused
  */
 export async function printLocalContent(content) {
-  try {
-    const response = await apiFetch("/api/print-local", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: content }),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.text();
-      throw new Error(`Print failed: ${errorData}`);
-    }
-  } catch (error) {
-    console.error("API: Failed to print local content:", error);
-    throw error;
+  const response = await apiFetch("/api/print-local", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: content }),
+  });
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
   }
 }
 
 /**
- * Print content via MQTT to remote printer
+ * Print content via MQTT to remote printer: 200 with an empty body on success
  * @param {string} header - Content header (e.g., "JOKE", "RIDDLE")
  * @param {string} body - Content body
  * @param {string} topic - MQTT topic for the target printer
- * @returns {Promise<Object>} Print response from server
+ * @throws {Error} with the device's message when the print is refused
  */
 export async function printMQTT(header, body, topic) {
-  try {
-    const response = await apiFetch("/api/print-mqtt", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        header: header,
-        body: body,
-        topic: topic,
-      }),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.text();
-      throw new Error(`MQTT print failed: ${errorData}`);
-    }
-  } catch (error) {
-    console.error("API: Failed to print MQTT content:", error);
-    throw error;
+  const response = await apiFetch("/api/print-mqtt", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ header, body, topic }),
+  });
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
   }
 }
 
 /**
- * Execute a quick action via API
+ * Execute a quick action via API: a worker job on the device
  * @param {string} action - Action name (e.g., 'joke', 'riddle', 'quote', 'quiz')
- * @returns {Promise<Object>} Generated structured content with {header, body}
+ * @returns {Promise<{header: string, body: string}>} the generated content
  */
-export async function executeQuickAction(action) {
-  try {
-    // A worker job on the device: resolves when the content is ready
-    return await pollJob(`/api/content/${action}`);
-  } catch (error) {
-    console.error(`API: Failed to execute quick action '${action}':`, error);
-    throw error;
-  }
+export function executeQuickAction(action) {
+  return pollJob(`/api/content/${action}`);
 }
 
 /**
  * Generate formatted user message content with MESSAGE header
  * @param {string} message - User's message text
  * @param {string} target - Target printer (local-direct or MQTT topic)
- * @returns {Promise<Object>} Generated content with appropriate MESSAGE header
+ * @returns {Promise<{header: string, body: string}>} the generated content
  */
-export async function generateUserMessage(message, target = "local-direct") {
-  try {
-    // Build query parameters for proper header formatting
-    const params = new URLSearchParams({ message: message });
-    if (target !== "local-direct") {
-      params.set("target", target);
-    }
-
-    // A worker job on the device: resolves when the content is ready
-    return await pollJob(`/api/content/user-message?${params}`);
-  } catch (error) {
-    console.error("API: Failed to generate user message content:", error);
-    throw error;
+export function generateUserMessage(message, target) {
+  const params = new URLSearchParams({ message });
+  if (target !== "local-direct") {
+    params.set("target", target);
   }
+  return pollJob(`/api/content/user-message?${params}`);
 }
 
 /**
  * Load memos from server API
- * @returns {Promise<Object>} Memos object from server
+ * @returns {Promise<{memo1: string, memo2: string, memo3: string, memo4: string}>}
  */
 export async function loadMemos() {
-  try {
-    const response = await apiFetch("/api/memos");
-    if (!response.ok) {
-      throw new Error(
-        `Memos API returned ${response.status}: ${response.statusText}`,
-      );
-    }
-
-    const memos = await response.json();
-    return memos;
-  } catch (error) {
-    console.error("API: Failed to load memos:", error);
-    throw error;
+  const response = await apiFetch("/api/memos");
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
   }
+  return response.json();
 }

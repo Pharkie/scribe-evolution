@@ -7,7 +7,7 @@ import {
   printMQTT,
   executeQuickAction,
 } from "../api/index.js";
-import { apiFetch } from "../api/http.js";
+import { apiFetch, errorMessage } from "../api/http.js";
 
 // How often the printer list is fetched. Equals printerPollIntervalMs in
 // src/config/system_constants.h: change both together.
@@ -16,6 +16,17 @@ const printerPollIntervalMs = 15000;
 // How often this printer's paper state is fetched. Equals paperPollIntervalMs
 // in src/config/system_constants.h: change both together.
 const paperPollIntervalMs = 5000;
+
+// The element that had focus when a modal opened; focus goes back to it when
+// the modal closes
+let modalOpener = null;
+
+function returnFocus() {
+  if (modalOpener !== null) {
+    modalOpener.focus();
+    modalOpener = null;
+  }
+}
 
 // Confetti helpers to enforce consistent per-container parameters
 function fireConfetti3D(options = {}) {
@@ -50,10 +61,12 @@ function fireConfetti2D(options = {}) {
  */
 export function createIndexStore() {
   const store = {
-    // Core state
+    // Core state. error: the first load failed (the error card replaces the
+    // page). actionError: a print or quick action failed (shown beside its
+    // button, the page stays)
     error: null,
-    loaded: false, // Simple loading flag
-    initialized: false, // Failsafe guard to prevent multiple inits
+    actionError: null,
+    loaded: false,
     data: {},
 
     // Form state
@@ -63,8 +76,11 @@ export function createIndexStore() {
     buttonTextOverride: null,
 
     // Printer state
-    printers: [],
-    localPrinterName: "Unknown",
+    // Other printers on the MQTT broker, from GET /api/printers: the
+    // discovered list and this board's own printer id, null until the first
+    // answer (and always null when MQTT is off)
+    discoveredPrinters: null,
+    ourPrinterId: null,
     // This printer's paper, from GET /api/printer: {paper, paperOutSinceMs,
     // waiting}, null until the first answer
     printerState: null,
@@ -76,27 +92,22 @@ export function createIndexStore() {
     overlayPrinterData: null,
     overlayPrinterName: "",
     overlayPrinterType: "mqtt",
-
-    // Settings stashed indicator
-    settingsStashed: false,
+    copyError: null,
 
     // Active quick action (only one can be active at a time)
     activeQuickAction: null,
 
     // Memo state
+    // memos: [{id, content}] for the four memos, null until GET /api/memos
+    // answers (each time the modal opens). memoError: that load or a memo
+    // print failed, shown in the modal.
     memoModalVisible: false,
-    memos: [],
-    memosLoading: false,
-    memosLoaded: false,
+    memos: null,
+    memoError: null,
     printing: false,
 
-    // Character limits - updated path for new structure
+    // The page renders only after the config loaded, so this is always set
     get maxChars() {
-      if (!this.loaded) return 384; // Default while loading
-
-      if (!this.data.config?.device?.maxCharacters) {
-        return 384; // Default fallback to prevent errors during initialization
-      }
       return this.data.config.device.maxCharacters;
     },
 
@@ -192,79 +203,39 @@ export function createIndexStore() {
       }
     },
 
-    get isConfigReady() {
-      return (
-        this.loaded && !this.error && this.data.config?.device?.maxCharacters
-      );
-    },
-
     // Initialize store
     async loadData() {
-      // Duplicate initialization guard (failsafe)
-      if (this.initialized) {
-        return;
-      }
-      this.initialized = true;
-
-      this.loaded = false;
-      this.error = null;
-
-      this.checkForSettingsSuccess();
-
       try {
         await this.loadConfig();
 
         // Always initialize local printer, conditionally initialize remote (MQTT) discovery
-        this.initializeLocalPrinter();
         this.pollPaper();
-        if (this.data.config?.mqtt?.enabled === true) {
+        if (this.data.config.mqtt.enabled === true) {
           this.initializeRemotePrinterDiscovery();
         }
-
-        this.loaded = true;
       } catch (error) {
         console.error("Index: Config loading failed:", error);
         this.error = error.message;
+      } finally {
+        this.loaded = true;
       }
     },
 
     // Load configuration
     async loadConfig() {
-      try {
-        // Use ES6 imported API function instead of window.IndexAPI
-        this.data.config = await loadConfiguration();
+      this.data.config = await loadConfiguration();
 
-        if (this.data.config?.device?.printerName === undefined) {
-          throw new Error("Printer name configuration is missing from server");
-        }
-        if (this.data.config?.device?.maxCharacters === undefined) {
-          throw new Error(
-            "Maximum characters validation configuration is missing from server",
-          );
-        }
-        if (this.data.config?.device === undefined) {
-          throw new Error("Device configuration is missing from server");
-        }
-
-        this.localPrinterName = this.data.config.device.printerName;
-
-        // Load memos from separate API endpoint
-        await this.loadMemosFromAPI();
-
-        // Clear any previous error on success
-        this.error = null;
-
-        return this.data.config;
-      } catch (error) {
-        console.error("Index: Failed to load config:", error);
-        this.error = error.message;
-        throw error; // Re-throw to ensure proper error handling
+      if (this.data.config.device === undefined) {
+        throw new Error("Device configuration is missing from server");
       }
-    },
-
-    // Initialize local printer (always available)
-    initializeLocalPrinter() {
-      this.updatePrinterList();
+      if (this.data.config.device.printerName === undefined) {
+        throw new Error("Printer name configuration is missing from server");
+      }
+      if (this.data.config.device.maxCharacters === undefined) {
+        throw new Error(
+          "Maximum characters validation configuration is missing from server",
+        );
+      }
     },
 
     // Initialize remote printer (MQTT) discovery
@@ -272,41 +243,35 @@ export function createIndexStore() {
       this.pollPrinters();
     },
 
-    // Update printer list from discovered printers
-    updatePrinterList(discoveredPrinters = []) {
-      this.printers = [
+    // The printers to choose from: this board, then the other printers the
+    // poll found. This board's own printer is not listed again as a remote one.
+    get printers() {
+      const printers = [
         {
           value: "local-direct",
           icon: "home",
           name: "Local direct",
           printerId: "local",
           isLocal: true,
-          selected: this.selectedPrinter === "local-direct",
         },
       ];
-
-      // Add remote printers from discovered list
-      discoveredPrinters.forEach((printer) => {
-        const topic = buildPrintTopic(printer.name);
-        this.printers.push({
-          value: topic,
+      if (this.discoveredPrinters === null) return printers;
+      for (const printer of this.discoveredPrinters) {
+        if (printer.printerId === this.ourPrinterId) continue;
+        printers.push({
+          value: buildPrintTopic(printer.name),
           icon: "megaphone",
           name: printer.name,
           printerId: printer.printerId,
           isLocal: false,
           data: printer,
-          selected: this.selectedPrinter === topic,
         });
-      });
+      }
+      return printers;
     },
 
-    // Select printer
     selectPrinter(value) {
       this.selectedPrinter = value;
-      // Update selection status for existing printers instead of rebuilding the list
-      this.printers.forEach((printer) => {
-        printer.selected = printer.value === value;
-      });
     },
 
     // Submit form
@@ -316,6 +281,7 @@ export function createIndexStore() {
       if (!this.canSubmit) return;
 
       this.submitting = true;
+      this.actionError = null;
 
       try {
         const message = this.message.trim();
@@ -361,7 +327,7 @@ export function createIndexStore() {
         this.message = "";
       } catch (error) {
         console.error("Submit error:", error);
-        this.error = `Error: ${error.message}`;
+        this.actionError = error.message;
       } finally {
         this.submitting = false;
       }
@@ -374,6 +340,7 @@ export function createIndexStore() {
         return;
       }
 
+      this.actionError = null;
       try {
         // Set active action - Alpine.js will reactively update the UI
         this.activeQuickAction = action;
@@ -382,7 +349,7 @@ export function createIndexStore() {
         const result = await executeQuickAction(action);
 
         if (!result.header) {
-          this.error = "No content received from server";
+          this.actionError = "No content received from server";
           return;
         }
 
@@ -406,7 +373,7 @@ export function createIndexStore() {
         // Note: No success toast - button state change provides feedback
       } catch (error) {
         console.error("Error sending quick action:", error);
-        this.error = `Network error: ${error.message}`;
+        this.actionError = error.message;
       } finally {
         // Reset active action after 2 seconds - Alpine.js will reactively update UI
         setTimeout(() => {
@@ -428,14 +395,9 @@ export function createIndexStore() {
 
     // Printer info overlay
     showLocalPrinterInfo() {
-      if (!this.data.config?.device) {
-        console.warn("Device configuration not loaded yet");
-        return;
-      }
-
       const deviceConfig = this.data.config.device;
       const localPrinterData = {
-        name: deviceConfig.printerName || deviceConfig.owner,
+        name: deviceConfig.printerName,
         ipAddress: deviceConfig.ipAddress,
         mdns: deviceConfig.mdns,
         status: "online",
@@ -449,15 +411,18 @@ export function createIndexStore() {
     },
 
     showPrinterOverlay(printerData, printerName, printerType = "mqtt") {
+      modalOpener = document.activeElement;
       this.overlayPrinterData = printerData;
       this.overlayPrinterName = printerName;
       this.overlayPrinterType = printerType;
+      this.copyError = null;
       this.overlayVisible = true;
     },
 
     closePrinterOverlay() {
       this.overlayVisible = false;
       this.overlayPrinterData = null;
+      returnFocus();
     },
 
     // Get formatted printer overlay data
@@ -530,8 +495,10 @@ export function createIndexStore() {
       };
     },
 
-    // Copy topic to clipboard
+    // Copy topic to clipboard; true when it was copied. A failure shows in the
+    // printer details beside the copy button.
     async copyTopic(topic) {
+      this.copyError = null;
       try {
         if (navigator.clipboard && window.isSecureContext) {
           await navigator.clipboard.writeText(topic);
@@ -548,10 +515,12 @@ export function createIndexStore() {
           document.execCommand("copy");
           document.body.removeChild(textarea);
         }
-        // Alpine will handle the visual feedback via $dispatch
+        return true;
       } catch (error) {
         console.error("Failed to copy:", error);
-        this.error = "Failed to copy topic";
+        this.copyError =
+          "Could not copy the topic. Select it and copy it by hand.";
+        return false;
       }
     },
 
@@ -578,34 +547,6 @@ export function createIndexStore() {
     },
 
     // Toast management removed in favor of inline error state
-
-    // Check for settings success
-    checkForSettingsSuccess() {
-      const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.get("settings") === "stashed") {
-        // Show "Stashed" indicator on settings button for 3 seconds with orange fade animation
-        this.settingsStashed = true;
-        setTimeout(() => {
-          this.settingsStashed = false;
-        }, 3000);
-
-        // Clean up URL
-        const cleanUrl = window.location.pathname;
-        window.history.replaceState({}, document.title, cleanUrl);
-      }
-      // Legacy support for old parameter
-      else if (urlParams.get("settings_saved") === "true") {
-        // Legacy param: map to settingsStashed indicator for consistency
-        this.settingsStashed = true;
-        setTimeout(() => {
-          this.settingsStashed = false;
-        }, 3000);
-
-        // Clean up URL
-        const cleanUrl = window.location.pathname;
-        window.history.replaceState({}, document.title, cleanUrl);
-      }
-    },
 
     // Confetti Celebration Methods
     async triggerQuickActionCelebration(action) {
@@ -912,50 +853,38 @@ export function createIndexStore() {
       window.location.href = "/settings/"; // New modular settings overview page
     },
 
+    // Fetch the four memos; a failure shows in the modal, not as empty memos
     async loadMemosFromAPI() {
-      // Don't reload if already loaded
-      if (this.memosLoaded) return;
-
       try {
         const memosData = await loadMemos();
-
-        // Convert API format to modal format
         this.memos = [
-          { id: 1, content: memosData.memo1 || "" },
-          { id: 2, content: memosData.memo2 || "" },
-          { id: 3, content: memosData.memo3 || "" },
-          { id: 4, content: memosData.memo4 || "" },
+          { id: 1, content: memosData.memo1 },
+          { id: 2, content: memosData.memo2 },
+          { id: 3, content: memosData.memo3 },
+          { id: 4, content: memosData.memo4 },
         ];
-
-        this.memosLoaded = true;
       } catch (error) {
         console.error("Failed to load memos:", error);
-        // Fallback to empty memos
-        this.memos = [
-          { id: 1, content: "" },
-          { id: 2, content: "" },
-          { id: 3, content: "" },
-          { id: 4, content: "" },
-        ];
-        this.memosLoaded = true;
+        this.memoError = error.message;
       }
     },
 
     async showMemoModal() {
+      modalOpener = document.activeElement;
       this.memoModalVisible = true;
-
-      // Ensure memos are loaded
-      if (!this.memosLoaded) {
-        await this.loadMemosFromAPI();
-      }
+      this.memos = null;
+      this.memoError = null;
+      await this.loadMemosFromAPI();
     },
 
     closeMemoModal() {
       this.memoModalVisible = false;
+      returnFocus();
     },
 
     async printMemo(memoId) {
       if (this.printing) return;
+      this.memoError = null;
 
       try {
         this.printing = true;
@@ -964,7 +893,7 @@ export function createIndexStore() {
         const response = await apiFetch(`/api/memo/${memoId}`);
 
         if (!response.ok) {
-          throw new Error(`Failed to get memo: ${response.status}`);
+          throw new Error(await errorMessage(response));
         }
 
         const memoData = await response.json();
@@ -1006,7 +935,7 @@ export function createIndexStore() {
         }, 2000);
       } catch (error) {
         console.error("Failed to print memo:", error);
-        this.error = `Failed to print memo: ${error.message}`;
+        this.memoError = error.message;
       } finally {
         this.printing = false;
       }
@@ -1022,7 +951,8 @@ export function createIndexStore() {
           throw new Error((await response.json()).error);
         }
         const data = await response.json();
-        this.updatePrinterList(data.discoveredPrinters);
+        this.discoveredPrinters = data.discoveredPrinters;
+        this.ourPrinterId = data.ourPrinterId;
       } catch (error) {
         console.error("Failed to load the remote printers (MQTT):", error);
       }

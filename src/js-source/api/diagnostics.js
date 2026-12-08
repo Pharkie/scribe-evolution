@@ -1,12 +1,12 @@
 // API calls for the diagnostics page
 
-import { apiFetch } from "./http.js";
+import { apiFetch, errorMessage } from "./http.js";
 
 // GET /api/diagnostics: heap, flash, uptime, reset reason
 export async function loadDiagnostics() {
   const response = await apiFetch("/api/diagnostics");
   if (!response.ok) {
-    throw new Error(`/api/diagnostics returned HTTP ${response.status}`);
+    throw new Error(await errorMessage(response));
   }
   return response.json();
 }
@@ -15,7 +15,7 @@ export async function loadDiagnostics() {
 export async function loadConfiguration() {
   const response = await apiFetch("/api/config");
   if (!response.ok) {
-    throw new Error(`/api/config returned HTTP ${response.status}`);
+    throw new Error(await errorMessage(response));
   }
   return response.json();
 }
@@ -29,10 +29,7 @@ export async function powerCyclePrinter() {
     body: "{}",
   });
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(
-      errorData.error || `Power-cycle failed: HTTP ${response.status}`,
-    );
+    throw new Error(await errorMessage(response));
   }
 }
 
@@ -44,7 +41,6 @@ export async function printLocalContent(content) {
     body: JSON.stringify({ message: content }),
   });
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.error || `Print failed: HTTP ${response.status}`);
+    throw new Error(await errorMessage(response));
   }
 }

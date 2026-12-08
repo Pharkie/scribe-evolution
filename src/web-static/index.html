@@ -32,6 +32,7 @@
     <!-- Error State -->
     <template x-if="loaded && error">
       <div
+        role="alert"
         class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6 w-full max-w-4xl mx-auto"
       >
         <div class="text-center">
@@ -53,7 +54,7 @@
           </h2>
           <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
           <button
-            @click="init()"
+            @click="window.location.reload()"
             class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200"
           >
             Retry
@@ -120,7 +121,6 @@
               <a
                 href="/settings/"
                 class="inline-flex items-center space-x-1 px-3 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 rounded-lg transition-all duration-200 hover:scale-105 hover:shadow-md cursor-pointer"
-                :class="settingsStashed ? 'bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-600' : ''"
               >
                 <svg
                   class="w-4 h-4 sm:w-5 sm:h-5"
@@ -141,48 +141,10 @@
                     d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
                   ></path>
                 </svg>
-                <span
-                  class="text-xs sm:text-sm font-medium"
-                  x-text="settingsStashed ? 'Saved' : 'Settings'"
-                ></span>
+                <span class="text-xs sm:text-sm font-medium">Settings</span>
               </a>
             </div>
           </header>
-
-          <!-- Error State -->
-          <div
-            x-show="error"
-            class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6"
-            x-transition
-          >
-            <div class="text-center">
-              <svg
-                class="w-10 h-10 mb-4 mx-auto text-red-600 dark:text-red-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
-                ></path>
-              </svg>
-              <h2
-                class="text-lg font-semibold text-red-800 dark:text-red-200 mb-2"
-              >
-                Loading Error
-              </h2>
-              <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
-              <button
-                @click="init()"
-                class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200"
-              >
-                Retry
-              </button>
-            </div>
-          </div>
 
           <!-- Main Content -->
           <template x-if="loaded && !error">
@@ -210,8 +172,8 @@
                           @click="selectPrinter(printer.value)"
                           class="cursor-pointer p-4 rounded-xl border-2 transition-all duration-200 hover:scale-105 hover:shadow-md"
                           :class="{
-                                            'border-orange-400 bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-300 dark:border-orange-600': printer.selected,
-                                            'border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-500': !printer.selected
+                                            'border-orange-400 bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-300 dark:border-orange-600': printer.value === selectedPrinter,
+                                            'border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-500': printer.value !== selectedPrinter
                                         }"
                         >
                           <div class="flex items-center justify-between w-full">
@@ -239,6 +201,10 @@
                             <!-- Info icon -->
                             <div
                               @click.stop="printer.isLocal ? showLocalPrinterInfo() : showPrinterOverlay(printer.data, printer.name, 'mqtt')"
+                              @keydown.enter.stop="printer.isLocal ? showLocalPrinterInfo() : showPrinterOverlay(printer.data, printer.name, 'mqtt')"
+                              role="button"
+                              tabindex="0"
+                              :aria-label="'View details of ' + printer.name"
                               class="ml-3 flex-shrink-0 w-14 h-14 flex items-center justify-center rounded-full transition-colors duration-200 cursor-pointer"
                               style="min-width: 56px; min-height: 56px"
                               title="View printer details"
@@ -290,35 +256,23 @@
 
                   <!-- Message Input -->
                   <div class="space-y-4">
-                    <template x-if="isConfigReady">
-                      <div class="w-full">
-                        <textarea
-                          id="message-textarea"
-                          x-model="message"
-                          @keydown="handleTextareaKeydown($event)"
-                          class="w-full p-4 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700 resize-vertical"
-                          rows="8"
-                          placeholder="Enter your message here..."
-                          required
-                        ></textarea>
-                        <div :class="charCountClass" class="text-xs text-right">
-                          <span x-text="charCountText"></span>
-                        </div>
+                    <div class="w-full">
+                      <label for="message-textarea" class="sr-only"
+                        >Message to scribe</label
+                      >
+                      <textarea
+                        id="message-textarea"
+                        x-model="message"
+                        @keydown="handleTextareaKeydown($event)"
+                        class="w-full p-4 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700 resize-vertical"
+                        rows="8"
+                        placeholder="Enter your message here..."
+                        required
+                      ></textarea>
+                      <div :class="charCountClass" class="text-xs text-right">
+                        <span x-text="charCountText"></span>
                       </div>
-                    </template>
-                    <template x-if="!isConfigReady">
-                      <div class="w-full">
-                        <textarea
-                          disabled
-                          class="w-full p-4 rounded-xl border border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700 opacity-50 resize-vertical"
-                          rows="8"
-                          placeholder="Loading configuration..."
-                        ></textarea>
-                        <div class="text-xs text-right text-gray-400 mt-2">
-                          <span>Loading...</span>
-                        </div>
-                      </div>
-                    </template>
+                    </div>
                   </div>
 
                   <!-- Submit Button -->
@@ -357,6 +311,14 @@
                       Scribing...
                     </span>
                   </button>
+
+                  <!-- A failed print or quick action: the page stays -->
+                  <p
+                    aria-live="polite"
+                    x-show="actionError"
+                    x-text="actionError"
+                    class="text-sm text-red-600 dark:text-red-400"
+                  ></p>
 
                   <!-- Quick Actions -->
                   <div class="space-y-4 mt-4">
@@ -543,41 +505,6 @@
                 </form>
               </div>
             </div>
-
-            <!-- Error State -->
-            <div
-              x-show="error"
-              class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6"
-              x-transition
-            >
-              <div class="text-center">
-                <svg
-                  class="w-10 h-10 mb-4 mx-auto text-red-600 dark:text-red-400"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
-                  ></path>
-                </svg>
-                <h2
-                  class="text-lg font-semibold text-red-800 dark:text-red-200 mb-2"
-                >
-                  Configuration Error
-                </h2>
-                <p
-                  class="text-red-600 dark:text-red-300 mb-4"
-                  x-text="error"
-                ></p>
-                <p class="text-sm text-red-500 dark:text-red-400">
-                  Please check the system.
-                </p>
-              </div>
-            </div>
           </template>
         </main>
 
@@ -636,11 +563,15 @@
       x-transition.opacity.duration.500ms
       @click.self="closePrinterOverlay()"
       @keydown.escape.window="closePrinterOverlay()"
+      x-effect="overlayVisible && $nextTick(() => $refs.overlayClose.focus())"
       class="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center sm:justify-center p-4"
       style="display: none"
     >
       <!-- Modal -->
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="overlay-title"
         x-show="overlayVisible"
         x-transition:enter="transition ease-out duration-500 transform"
         x-transition:enter-start="translate-y-full sm:translate-y-8 sm:scale-95 opacity-0"
@@ -655,12 +586,16 @@
           <!-- Header -->
           <div class="flex items-center justify-between mb-6">
             <h2
+              id="overlay-title"
               class="text-lg font-semibold text-gray-900 dark:text-gray-100 flex items-center"
             >
               <span class="mr-2" x-html="overlayData?.printerIcon"></span>
               <span x-text="overlayPrinterName + ' Details'"></span>
             </h2>
             <button
+              type="button"
+              x-ref="overlayClose"
+              aria-label="Close"
               @click="closePrinterOverlay()"
               class="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors duration-200"
             >
@@ -678,7 +613,9 @@
                 <span>MQTT Topic</span>
                 <div x-data="{ copied: false }">
                   <button
-                    @click="copyTopic(overlayData?.topic); copied = true; setTimeout(() => copied = false, 2000)"
+                    type="button"
+                    aria-label="Copy the MQTT topic"
+                    @click="copied = await copyTopic(overlayData?.topic); if (copied) setTimeout(() => copied = false, 2000)"
                     class="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors duration-200"
                     :title="copied ? 'Copied!' : 'Copy to clipboard'"
                   >
@@ -716,6 +653,12 @@
                 class="text-sm bg-gray-50 dark:bg-gray-700 p-3 rounded-lg font-mono text-gray-800 dark:text-gray-200 break-all"
                 x-text="overlayData?.topic"
               ></div>
+              <p
+                aria-live="polite"
+                x-show="copyError"
+                x-text="copyError"
+                class="mt-2 text-sm text-red-600 dark:text-red-400"
+              ></p>
             </div>
 
             <!-- IP Address -->
@@ -788,11 +731,15 @@
       x-transition.opacity.duration.500ms
       @click.self="closeMemoModal()"
       @keydown.escape.window="closeMemoModal()"
+      x-effect="memoModalVisible && $nextTick(() => $refs.memoClose.focus())"
       class="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center sm:justify-center p-4"
       style="display: none"
     >
       <!-- Modal -->
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="memo-title"
         x-show="memoModalVisible"
         x-transition:enter="transition ease-out duration-500 transform"
         x-transition:enter-start="translate-y-full sm:translate-y-8 sm:scale-95 opacity-0"
@@ -807,6 +754,7 @@
           <!-- Header -->
           <div class="flex items-center justify-between mb-6">
             <h2
+              id="memo-title"
               class="text-lg font-semibold text-gray-900 dark:text-gray-100 flex items-center"
             >
               <svg
@@ -825,6 +773,9 @@
               <span>Select a Memo</span>
             </h2>
             <button
+              type="button"
+              x-ref="memoClose"
+              aria-label="Close"
               @click="closeMemoModal()"
               class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors"
             >
@@ -850,7 +801,7 @@
 
           <div class="space-y-3 mb-6">
             <!-- Loading state -->
-            <template x-if="memosLoading">
+            <template x-if="memos === null && !memoError">
               <div class="text-center py-8">
                 <div
                   class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-pink-600"
@@ -861,28 +812,28 @@
               </div>
             </template>
 
-            <!-- Memo buttons (only show when loaded) -->
-            <template x-if="memosLoaded && !memosLoading">
+            <!-- Memo buttons (only show when loaded); an empty memo can't be printed -->
+            <template x-if="memos !== null">
               <div class="space-y-3">
-                <template x-for="memoNum in [1, 2, 3, 4]" :key="memoNum">
+                <template x-for="memo in memos" :key="memo.id">
                   <button
-                    @click="printMemo(memoNum)"
-                    class="w-full p-3 text-left bg-pink-50 dark:bg-pink-900/20 hover:bg-pink-100 dark:hover:bg-pink-900/40 rounded-lg border border-pink-200 dark:border-pink-700 transition-colors"
-                    :disabled="printing"
+                    @click="printMemo(memo.id)"
+                    class="w-full p-3 text-left bg-pink-50 dark:bg-pink-900/20 hover:bg-pink-100 dark:hover:bg-pink-900/40 rounded-lg border border-pink-200 dark:border-pink-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    :disabled="printing || memo.content === ''"
                   >
                     <div class="flex items-center justify-between">
                       <span
                         class="font-medium text-pink-800 dark:text-pink-200"
                       >
-                        Memo <span x-text="memoNum"></span>
+                        Memo <span x-text="memo.id"></span>
                       </span>
                       <span class="text-xs text-pink-600 dark:text-pink-400">
-                        <template x-if="memos && memos[memoNum - 1]">
+                        <template x-if="memo.content !== ''">
                           <span
-                            x-text="memos[memoNum - 1].content.substring(0, 30) + (memos[memoNum - 1].content.length > 30 ? '...' : '')"
+                            x-text="memo.content.substring(0, 30) + (memo.content.length > 30 ? '...' : '')"
                           ></span>
                         </template>
-                        <template x-if="!memos || !memos[memoNum - 1]">
+                        <template x-if="memo.content === ''">
                           <span class="text-gray-400">Empty</span>
                         </template>
                       </span>
@@ -892,6 +843,14 @@
               </div>
             </template>
           </div>
+
+          <!-- A memo that failed to load or print -->
+          <p
+            role="alert"
+            x-show="memoError"
+            x-text="memoError"
+            class="text-sm text-red-600 dark:text-red-400"
+          ></p>
         </div>
       </div>
     </div>

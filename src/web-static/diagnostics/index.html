@@ -86,6 +86,7 @@
       <!-- Error State -->
       <template x-if="loaded && error">
         <div
+          role="alert"
           class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6"
         >
           <div class="text-center">
@@ -109,7 +110,7 @@
             </h2>
             <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
             <button
-              @click="loadData()"
+              @click="window.location.reload()"
               class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200"
             >
               Retry
@@ -389,17 +390,19 @@
               Switches the printer's power off and on again, after any prints
               already waiting. Use it if the printer has stopped answering.
             </p>
-            <template x-if="cycleQueued">
-              <p class="mt-2 text-sm text-green-600 dark:text-green-400">
-                Power-cycle queued.
-              </p>
-            </template>
-            <template x-if="cycleError">
-              <p
-                class="mt-2 text-sm text-red-600 dark:text-red-400"
-                x-text="cycleError"
-              ></p>
-            </template>
+            <p
+              aria-live="polite"
+              x-show="cycleQueued"
+              class="mt-2 text-sm text-green-600 dark:text-green-400"
+            >
+              Power-cycle queued.
+            </p>
+            <p
+              aria-live="polite"
+              x-show="cycleError"
+              x-text="cycleError"
+              class="mt-2 text-sm text-red-600 dark:text-red-400"
+            ></p>
           </section>
 
           <!-- Character test -->
@@ -414,12 +417,12 @@
               Prints a sample of accented letters and symbols, to check the
               printer's character mapping.
             </p>
-            <template x-if="printError">
-              <p
-                class="mt-2 text-sm text-red-600 dark:text-red-400"
-                x-text="printError"
-              ></p>
-            </template>
+            <p
+              aria-live="polite"
+              x-show="printError"
+              x-text="printError"
+              class="mt-2 text-sm text-red-600 dark:text-red-400"
+            ></p>
           </section>
         </div>
       </template>
