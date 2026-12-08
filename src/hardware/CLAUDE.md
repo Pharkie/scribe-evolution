@@ -4,29 +4,48 @@ Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
 
 - Pins are fixed in `src/config/boards/esp32s3_custom_pcb.h`, not
   settings: TX 43, RX 44, DTR 15.
-- **Paper.** RX is read only for the paper state: `queryPaper()` empties
-  RX, sends `DLE EOT 4` (10 04 04) and waits up to `printerStatusReplyMs`
-  (200 ms) for one byte. The printer answers in 1-2 ms, even mid-job: 0x12
-  with paper, 0x72 with the roll out; `(reply & 0x60) == 0x60` is out (board
-  test, 8 Dec 2026). No reply is UNKNOWN, logged once per silence, and
-  treated as paper in: a printer that stops answering never holds prints.
-  `ESC v 0` never answers on this printer and `GS r 1` adds nothing.
-  The state is one atomic (`PaperState` UNKNOWN/IN/OUT in the low two bits,
-  `millis()` it went out in the rest), read by any task without the lock:
-  the status LED, `/api/printer`, `/api/diagnostics`, the MQTT status.
+- **Ready.** RX is read only for the printer's state: `queryStatus()`
+  empties RX and sends three standard ESC/POS real-time queries, waiting up
+  to `printerStatusReplyMs` (200 ms) for one byte after each. The printer
+  answers in 1-2 ms, even mid-job; 0x12 is "all fine" for each.
+  `DLE EOT 1` (10 04 01): bit 3 (0x08) offline. `DLE EOT 2` (10 04 02):
+  bit 2 (0x04) cover open, bit 5 (0x20) stopped for paper end, bit 6 (0x40)
+  error. `DLE EOT 4` (10 04 04): `(reply & 0x60) == 0x60` paper end (board
+  test, 8 Dec 2026: 0x12 with paper, 0x72 with the roll out). Ready = paper
+  in AND online with the lid closed. States: IN (ready), OUT (paper end),
+  LID_OPEN (lid open, offline or error), UNKNOWN (never asked, or no reply to
+  any of the three, logged once per silence). A single query with no reply
+  counts as fine: a printer that stops answering never holds prints. Every
+  state change logs the raw replies, `PRINTER: status 1=0x12 2=0x16
+  4=0x12 -> lid open` (`--` for no reply), so a board test can confirm the
+  bits. The paper sensor sees a roll as soon as it is dropped in, before the
+  lid is closed: printing on paper alone lost the back message and two held
+  jobs into an open lid (board test, 8 Dec 2026). `ESC v 0` never answers on
+  this printer. The state is one atomic (`PaperState` in the low two bits,
+  `millis()` it stopped being ready in the rest), read by any task without
+  the lock: the status LED, `/api/printer`, `/api/diagnostics`, the MQTT
+  status (`paper`: `in`, `out`, `lidOpen`, `unknown`).
 - **When it asks:** the printer task asks before every job and after every
-  job (a few ms each). Paper going out while idle is seen at the next job.
-- **Hold:** out before a job, the job is held at the head and the rest wait
-  in the queue in order (`enqueuePrint` still accepts until the queue is
-  full). While out the task asks every `paperCheckMs` (2 s) and prints
-  nothing, power-cycle jobs included. Out after a job: the job probably ran
-  out part way, so it is held and prints again; if the roll ran out just
-  after it finished, that is one duplicate slip.
-- **Back:** out to in prints `paperBackMessage` (timestamp header, "Scribe
-  Evolution is back. Thanks for the new paper.") through `printWithHeader`,
-  then the held jobs. Out to no reply prints the held jobs without it.
-  Log lines: `W PRINTER: paper out, N held` and `I PRINTER: paper back
-  after N s, N held` (N held counts the queue and the held job).
+  job (a few ms each). Paper going out or the lid opening while idle is seen
+  at the next job.
+- **Hold:** not ready before a job (OUT or LID_OPEN), the job is held at the
+  head and the rest wait in the queue in order (`enqueuePrint` still accepts
+  until the queue is full). While held the task asks every `paperCheckMs`
+  (2 s) and prints nothing, power-cycle jobs included. Not ready after a
+  job: the paper probably ran out part way, or the lid was open for it, so
+  it is held and prints again; if the roll ran out just after it finished,
+  that is one duplicate slip.
+- **Settle:** after a hold the task prints only once ready has held for
+  `printerReadySettleMs` (3 s) over two checks or more (about 4 s at 2 s a
+  check), so a roll dropped in and the lid closed a few seconds later is
+  covered.
+- **Back:** if the paper was out during the hold, it prints
+  `paperBackMessage` (timestamp header, "Scribe Evolution is back. Thanks
+  for the new paper.") through `printWithHeader`, then the held jobs; after
+  a lid-only hold, just the held jobs. A hold that ends in no reply prints
+  the held jobs without it. Log lines: `W PRINTER: paper out, N held` or
+  `lid open, N held`, then `I PRINTER: paper back after N s, N held` or
+  `lid closed after N s, N held` (N held counts the queue and the held job).
 - Every print is a job on the print queue (`src/core/print_queue.*`,
   `printQueueDepth` deep): call `enqueuePrint(text, source)`, which never
   waits; a full queue returns false and the caller reports it (503 on the

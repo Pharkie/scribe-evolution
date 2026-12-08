@@ -70,9 +70,13 @@ anyone in range of the setup network can reach it.
     restart overlay before the device restarts.
 
   Don't add more.
-- `GET /api/printer` answers 200 `{"paper": "in"|"out"|"unknown",
+- `GET /api/printer` answers 200 `{"paper": "in"|"out"|"lidOpen"|"unknown",
   "paperOutSinceMs": ms since boot | null, "waiting": n}` from atomics (no
-  lock). The home page store (`pollPaper()`) calls it at start and every
+  lock). `lidOpen` also covers offline and error; `paperOutSinceMs` is when
+  it stopped being ready, null unless prints are held. The page shows "Out
+  of paper. Prints wait until a new roll is in." or "Printer lid open.
+  Prints wait until it is closed.", and each printer card "Out of paper" or
+  "Lid open". The home page store (`pollPaper()`) calls it at start and every
   `paperPollIntervalMs` (5 s), always: nothing else the page polls is that
   frequent or that small. `/api/diagnostics` carries `paper` and
   `paperOutSinceMs` too, and the MQTT status message `paper`, published at
