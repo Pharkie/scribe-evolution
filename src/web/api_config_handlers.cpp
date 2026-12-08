@@ -15,6 +15,7 @@
 #include <core/mqtt_handler.h>
 #include <core/system_health.h>
 #include <content/unbidden_ink.h>
+#include <content/ai_provider_factory.h>
 #include <hardware/hardware_buttons.h>
 #include <leds/LedEffects.h>
 #include <FastLED.h>
@@ -148,6 +149,28 @@ void handleConfigGet(AsyncWebServerRequest *request)
     unbiddenInk["chatgptApiTokenSet"] = config.chatgptApiToken.length() > 0;
     unbiddenInk["anthropicApiKeySet"] = config.anthropicApiKey.length() > 0;
     unbiddenInk["googleApiKeySet"] = config.googleApiKey.length() > 0;
+
+    // The providers and models the firmware accepts (the same lists
+    // AIProviderFactory::isModelSupported() checks), so the page offers only
+    // what a save will take. "id" is the value of aiProvider.
+    JsonArray providers = unbiddenInk["aiProviders"].to<JsonArray>();
+    const AIProviderType providerTypes[] = {AIProviderType::OPENAI, AIProviderType::ANTHROPIC, AIProviderType::GOOGLE};
+    for (AIProviderType type : providerTypes)
+    {
+        std::unique_ptr<AIProvider> provider(AIProviderFactory::createProvider(type));
+        String id = provider->getName();
+        id.toLowerCase();
+        JsonObject entry = providers.add<JsonObject>();
+        entry["id"] = id;
+        entry["name"] = provider->getName();
+        JsonArray models = entry["models"].to<JsonArray>();
+        int count = 0;
+        const char **names = provider->getSupportedModels(count);
+        for (int i = 0; i < count; i++)
+        {
+            models.add(names[i]);
+        }
+    }
 
     // Add prompt presets for quick selection
     JsonObject prompts = unbiddenInk["promptPresets"].to<JsonObject>();
