@@ -12,6 +12,7 @@
 #include <utils/json_helpers.h>
 #include <utils/content_actions.h>
 #include <core/print_queue.h>
+#include <core/system_health.h>
 #include <core/worker.h>
 #include "content_generators.h"
 #include <ESPAsyncWebServer.h>
@@ -201,6 +202,12 @@ void handlePrintLocal(AsyncWebServerRequest *request)
     if (isRateLimited())
     {
         sendRateLimitResponse(request);
+        return;
+    }
+
+    if (printerLeftOff())
+    {
+        sendErrorResponse(request, 503, "Printer left off: the board restarted when it switched it on. Check its wiring, then restart Scribe Evolution.");
         return;
     }
 

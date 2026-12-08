@@ -30,6 +30,7 @@
 // null unless it holds prints)
 static void addPaperState(JsonDocument &doc)
 {
+    doc["leftOff"] = printerLeftOff();
     PaperState state = printerManager.paperState();
     doc["paper"] = PrinterManager::paperStateName(state);
     if (paperStateHolds(state))
@@ -565,6 +566,12 @@ void handlePrintAPDetails(AsyncWebServerRequest *request)
         return;
     }
 
+    if (printerLeftOff())
+    {
+        sendErrorResponse(request, 503, "Printer left off: the board restarted when it switched it on. Check its wiring, then restart Scribe Evolution.");
+        return;
+    }
+
     String content = String("WiFi Fallback AP\n\nNetwork: ") + fallbackAPSSID +
                      "\nPassword: " + fallbackAPPassword +
                      "\n\nConnect to this network if device WiFi fails.\n\n"
@@ -584,6 +591,12 @@ void handlePrinterPowerCycle(AsyncWebServerRequest *request)
     if (isRateLimited())
     {
         sendRateLimitResponse(request);
+        return;
+    }
+
+    if (printerLeftOff())
+    {
+        sendErrorResponse(request, 503, "Printer left off: the board restarted when it switched it on. Check its wiring, then restart Scribe Evolution.");
         return;
     }
 

@@ -135,8 +135,20 @@ export function createIndexStore() {
       return (
         this.message.trim().length > 0 &&
         this.charCount <= this.maxChars &&
-        !this.isLoading
+        !this.isLoading &&
+        !this.localPrinterLeftOff
       );
+    },
+
+    // The board restarted the moment it switched this printer on, so the
+    // firmware left it off (GET /api/printer "leftOff")
+    get printerLeftOff() {
+      return this.printerState !== null && this.printerState.leftOff === true;
+    },
+
+    // Prints for this printer are refused while it is left off
+    get localPrinterLeftOff() {
+      return this.printerLeftOff && this.selectedPrinter === "local-direct";
     },
 
     get paperOut() {

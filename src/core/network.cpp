@@ -93,9 +93,9 @@ void updateStatusLED()
     // Out of paper or a printer error overrides the WiFi colours too: it is
     // the one thing the owner must act on at the printer. Red is used by no
     // other state. When it is ready again, the next pass shows the WiFi state.
-    if (paperStateHolds(printerManager.paperState()))
+    if (printerLeftOff() || paperStateHolds(printerManager.paperState()))
     {
-        StatusLed::setBlink(CRGB::Red, 300, "Out of paper or printer error");
+        StatusLed::setBlink(CRGB::Red, 300, printerLeftOff() ? "Printer left off" : "Out of paper or printer error");
         StatusLed::update();
         return;
     }

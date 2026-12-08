@@ -254,6 +254,18 @@
                     </div>
                   </div>
 
+                  <!-- Printer left off after a restart at switch-on (GET /api/printer) -->
+                  <template x-if="printerLeftOff">
+                    <div
+                      class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 text-red-800 dark:text-red-200"
+                      role="status"
+                    >
+                      <p class="font-semibold">
+                        Printer left off. The board restarted the moment it switched the printer on. Check the printer's wiring, then restart Scribe Evolution.
+                      </p>
+                    </div>
+                  </template>
+
                   <!-- Out of paper or printer error (GET /api/printer, every 5 s) -->
                   <template x-if="printsHeld">
                     <div
@@ -329,7 +341,7 @@
                         alt="Magic Scribe"
                         class="w-4 h-4 mr-2"
                       />
-                      <span x-text="submitLabel"></span>
+                      <span x-text="localPrinterLeftOff ? 'Printer left off' : submitLabel"></span>
                     </span>
                     <span
                       x-show="!submitting && buttonTextOverride"
