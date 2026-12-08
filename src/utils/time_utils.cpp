@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "time_utils.h"
-#include "retry_utils.h"
 #include <core/logging.h>
 #include <core/config_utils.h>
 #include <config/config.h>
@@ -9,7 +8,7 @@
 #include <ezTime.h>
 #include <esp_task_wdt.h>
 #include <core/ManagerLock.h>
-#include <core/worker.h>
+#include <config/tz_rules.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
@@ -18,16 +17,15 @@ extern String deviceBootTime;
 
 // The local time zone. Every call on localTZ is inside the helpers below,
 // under tzMutex: the main loop, async_tcp, the printer task, the esp-mqtt task
-// and the worker all read the time, and the worker applies a looked-up zone.
-// The lock is held only around the ezTime call itself (pure arithmetic and
-// string building), never across a lookup, and nothing logs inside it.
+// and the worker all read the time, and a settings save on async_tcp applies a
+// new zone. The lock is held only around the ezTime call itself (pure
+// arithmetic and string building), and nothing logs inside it.
 static Timezone localTZ;
 static SemaphoreHandle_t tzMutex = nullptr;
 static const uint32_t tzLockTimeoutMs = 100; // loop and async_tcp never wait longer
 
-// Olson name of the zone applied to localTZ, empty while none is (UTC is used).
-// Ours, because setPosix() clears ezTime's own. Under tzMutex.
-static String appliedOlson;
+// True once a zone's rule is on localTZ; until then UTC is used. Under tzMutex.
+static bool zoneApplied = false;
 
 bool timeUtilsBegin()
 {
@@ -42,7 +40,7 @@ bool timeUtilsBegin()
 static String localDateTime(const String &format)
 {
     ManagerLock lock(tzMutex, "TZ", tzLockTimeoutMs);
-    if (lock.isLocked() && appliedOlson.length() > 0)
+    if (lock.isLocked() && zoneApplied)
     {
         return localTZ.dateTime(format);
     }
@@ -53,7 +51,7 @@ static String localDateTime(const String &format)
 static String localDateTimeOf(time_t utcTime, const String &format)
 {
     ManagerLock lock(tzMutex, "TZ", tzLockTimeoutMs);
-    if (lock.isLocked() && appliedOlson.length() > 0)
+    if (lock.isLocked() && zoneApplied)
     {
         return localTZ.dateTime(utcTime, UTC_TIME, format);
     }
@@ -64,42 +62,36 @@ static String localDateTimeOf(time_t utcTime, const String &format)
 static int localHourOrMinute(bool minute)
 {
     ManagerLock lock(tzMutex, "TZ", tzLockTimeoutMs);
-    if (lock.isLocked() && appliedOlson.length() > 0)
+    if (lock.isLocked() && zoneApplied)
     {
         return minute ? localTZ.minute() : localTZ.hour();
     }
     return minute ? UTC.minute() : UTC.hour();
 }
 
-static bool isZoneApplied(const String &zone)
+// The rule of a built-in zone name (exact match), or nullptr
+static const char *findZoneRule(const String &name)
 {
-    ManagerLock lock(tzMutex, "TZ", tzLockTimeoutMs);
-    // The cache gives the Olson name back with its case restored on a best
-    // effort only, so compare without case
-    return lock.isLocked() && appliedOlson.length() > 0 && appliedOlson.equalsIgnoreCase(zone);
-}
-
-// Put a zone on localTZ; waits on nothing but the lock.
-static bool applyZone(const String &olson, const String &posix)
-{
+    size_t low = 0;
+    size_t high = tzZoneCount;
+    while (low < high)
     {
-        ManagerLock lock(tzMutex, "TZ", tzLockTimeoutMs);
-        if (lock.isLocked())
+        size_t mid = low + (high - low) / 2;
+        int order = strcmp(name.c_str(), tzZoneTable[mid].name);
+        if (order == 0)
         {
-            localTZ.setPosix(posix);
-            appliedOlson = olson;
-            return true;
+            return tzRuleTable[tzZoneTable[mid].rule];
+        }
+        if (order < 0)
+        {
+            high = mid;
+        }
+        else
+        {
+            low = mid + 1;
         }
     }
-    LOG_ERROR("TIME", "Time zone %s not applied: lock busy", olson.c_str());
-    return false;
-}
-
-// The configured zone name
-static String configuredZone()
-{
-    const RuntimeConfig &config = getRuntimeConfig();
-    return config.timezone.length() > 0 ? config.timezone : String(defaultTimezone);
+    return nullptr;
 }
 
 String getFormattedDateTime()
@@ -251,24 +243,6 @@ String getISOTimestamp()
 
 void setupTime()
 {
-    // Use the cached zone when it is the configured one. Read before the clock
-    // is set: ezTime refreshes a stale cache with a blocking lookup, but only
-    // when the clock says the cache is old, and an unset clock never does.
-    // Otherwise the device runs on UTC until the worker's lookup lands.
-    {
-        Timezone cacheReader;
-        String zone = configuredZone();
-        if (cacheReader.setCache(0) && cacheReader.getOlson().equalsIgnoreCase(zone))
-        {
-            applyZone(zone, cacheReader.getPosix());
-            LOG_NOTICE("TIME", "Time zone %s from the cache", zone.c_str());
-        }
-        else
-        {
-            LOG_NOTICE("TIME", "Time zone %s not cached, using UTC until it is looked up", zone.c_str());
-        }
-    }
-
     // Configure NTP servers from config
     for (int i = 0; i < ntpServerCount; i++)
     {
@@ -316,9 +290,6 @@ void setupTime()
 
     // Set ongoing sync interval
     setInterval(ntpSyncIntervalSeconds);
-
-    // The zone is not looked up here: a lookup waits on the internet for
-    // seconds. maintainTimezone() queues it on the worker once that runs.
 }
 
 String getDeviceBootTime()
@@ -354,52 +325,47 @@ String getDeviceUptime()
     return String(hours) + "h" + String(minutes) + "m";
 }
 
-bool updateTimezone(const String &newTimezone)
+bool isKnownTimezone(const String &name)
 {
-    if (newTimezone.length() == 0 || newTimezone.length() > cfgMaxTimezoneLength || newTimezone.indexOf(' ') != -1)
-    {
-        LOG_WARNING("TIME", "Time zone name '%s' refused: empty, too long or has a space", newTimezone.c_str());
-        return false;
-    }
-    if (newTimezone == "UTC" || newTimezone == "GMT")
-    {
-        // No lookup: the rule is the name
-        return applyZone(newTimezone, newTimezone + "0");
-    }
-    // The lookup waits on the internet: the worker does it. A failure is
-    // logged there and the old zone stays; maintainTimezone() tries again.
-    return submitTimezoneJob(newTimezone);
+    return findZoneRule(name) != nullptr;
 }
 
-bool timezoneLookup(const String &zone, String &olson, String &posix)
+bool updateTimezone(const String &name)
 {
-    // A scratch object, not localTZ: the lookup blocks for seconds and must
-    // not hold tzMutex. setCache(0) before setLocation(), so the lookup writes
-    // the cache (EEPROM address 0, 50 bytes) that the next boot reads. Each
-    // lookup opens its own UDP socket, so no network lock is needed.
-    Timezone scratch;
-    scratch.setCache(0);
-    bool found = retryWithBackoff([&]() -> bool {
-        return scratch.setLocation(zone);
-    }, 3, 1000); // 3 tries, 1 s base delay: the worker is not on the watchdog
-    if (!found)
+    const char *rule = findZoneRule(name);
+    if (rule == nullptr)
     {
-        LOG_WARNING("TIME", "Lookup of time zone %s failed after 3 tries, keeping the current zone", zone.c_str());
+        LOG_ERROR("TIME", "Unknown time zone '%s'", name.c_str());
         return false;
     }
-    olson = scratch.getOlson();
-    posix = scratch.getPosix();
-    return true;
+    bool applied = false;
+    {
+        ManagerLock lock(tzMutex, "TZ", tzLockTimeoutMs);
+        if (lock.isLocked())
+        {
+            localTZ.setPosix(rule);
+            zoneApplied = true;
+            applied = true;
+        }
+    }
+    if (applied)
+    {
+        LOG_NOTICE("TIME", "Time zone now %s (%s)", name.c_str(), rule);
+    }
+    else
+    {
+        LOG_ERROR("TIME", "Time zone %s not applied: lock busy", name.c_str());
+    }
+    return applied;
 }
 
-bool timezoneApply(const String &olson, const String &posix)
+void applyConfiguredTimezone()
 {
-    if (!applyZone(olson, posix))
+    const String &zone = getRuntimeConfig().timezone;
+    if (!updateTimezone(zone))
     {
-        return false;
+        LOG_ERROR("TIME", "Configured time zone '%s' not applied, running on UTC", zone.c_str());
     }
-    LOG_NOTICE("TIME", "Time zone now %s (%s)", olson.c_str(), posix.c_str());
-    return true;
 }
 
 bool isTimeSynced()
@@ -415,30 +381,4 @@ int getLocalHour()
 int getLocalMinute()
 {
     return localHourOrMinute(true);
-}
-
-void maintainTimezone()
-{
-    static unsigned long lastTryMs = 0;
-    if (timeStatus() != timeSet)
-    {
-        return;
-    }
-    String zone = configuredZone();
-    if (isZoneApplied(zone))
-    {
-        return;
-    }
-    if (lastTryMs != 0 && (millis() - lastTryMs) < 600000UL)
-    {
-        return;
-    }
-    lastTryMs = millis();
-    if (lastTryMs == 0)
-    {
-        lastTryMs = 1; // 0 means "never tried"
-    }
-
-    LOG_NOTICE("TIME", "Time zone %s not applied, queueing a lookup", zone.c_str());
-    updateTimezone(zone); // logs why when it cannot queue; tried again in 10 minutes
 }

@@ -113,8 +113,6 @@ static String kindName(WorkKind kind, ContentActionType action)
         return "status";
     case WorkKind::LED_POWER_CYCLE:
         return "led-power-cycle";
-    case WorkKind::TIMEZONE:
-        return "timezone";
     case WorkKind::CONTENT:
         break;
     }
@@ -152,15 +150,6 @@ static JobResult runJob(const WorkJob &job)
     if (job.kind == WorkKind::STATUS)
     {
         return {true, String(), String(), String()};
-    }
-    if (job.kind == WorkKind::TIMEZONE)
-    {
-        String olson, posix;
-        if (!timezoneLookup(job.customData, olson, posix))
-        {
-            return {false, String(), String(), "Time zone lookup failed"};
-        }
-        return {true, olson, posix, String()};
     }
     if (job.kind == WorkKind::LED_POWER_CYCLE)
     {
@@ -244,14 +233,6 @@ static void deliver(const WorkJob &job, JobResult &result)
         // Cleared first: a heartbeat during the publish queues the next one
         statusJobQueued.store(false);
         publishPrinterStatus();
-        return;
-    case Delivery::TIMEZONE:
-        // The lookup logged why it failed; the old zone stays and
-        // maintainTimezone() queues another try
-        if (result.success)
-        {
-            timezoneApply(result.header, result.body);
-        }
         return;
     case Delivery::NONE:
         if (!result.success)
@@ -437,13 +418,6 @@ bool submitStatusJob()
         return false;
     }
     return true;
-}
-
-bool submitTimezoneJob(const String &zone)
-{
-    WorkJob *job = new WorkJob{WorkKind::TIMEZONE, ContentActionType::UNKNOWN, zone, Delivery::TIMEZONE,
-                               PrintSource::WEB, 0, String(), String()};
-    return enqueueWork(job);
 }
 
 bool submitLedPowerCycleJob()

@@ -44,7 +44,6 @@ bool isInWorkingHours()
     }
 
     // Working hours are local time. Without a synced clock there is no valid hour.
-    maintainTimezone();
     if (!isTimeSynced())
     {
         return false;

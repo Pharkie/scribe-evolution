@@ -168,6 +168,9 @@ void setup()
   // Show purple blink during boot sequence
   StatusLed::setBlink(CRGB::Purple, 500, "Booting");
 
+  // The time zone is a rule built into the firmware: it needs no network
+  applyConfiguredTimezone();
+
   // Connect to WiFi (uses config loaded from NVS above)
   currentWiFiMode = connectToWiFi();
 
@@ -227,10 +230,6 @@ void setup()
   {
     LOG_ERROR("BOOT", "Worker not started: no online content");
   }
-
-  // The zone is looked up on the worker, never in setup(): when the cache did
-  // not hold the configured zone this queues the lookup now (UTC until it lands)
-  maintainTimezone();
 
   setupWebServerRoutes(maxCharacters);
   server.begin();
@@ -334,14 +333,6 @@ void loop()
   {
     handleMQTTConnection();
     handlePrinterDiscovery();
-  }
-
-  // Apply the stored time zone once the clock has synced (cheap check, once a minute)
-  static unsigned long lastTimezoneCheck = 0;
-  if (millis() - lastTimezoneCheck > 60000UL)
-  {
-    lastTimezoneCheck = millis();
-    maintainTimezone();
   }
 
   // Heap trend for anyone watching the port: min free is the low-water mark

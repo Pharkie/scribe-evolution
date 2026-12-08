@@ -18,8 +18,6 @@
 // - STATUS: this printer's retained status is published (heartbeat, connect)
 // - NONE: nothing to deliver (the LED strip power-cycle)
 // The worker is the only task that publishes over MQTT.
-// - TIMEZONE: the looked-up time zone is applied under the time zone lock,
-//   which the worker may take (it is quick): no hand-off to loop is needed.
 //
 // Supervision: the worker publishes when its job started and what it is. An
 // esp_timer looks every workerCheckIntervalMs; a job older than
@@ -40,8 +38,7 @@ enum class WorkKind : uint8_t
     AI_TEST,        // check an OpenAI API key (customData) against the models endpoint
     PUBLISH,        // content already given (header, customData as body): nothing to generate
     STATUS,         // nothing to generate: deliver() builds and publishes the status
-    LED_POWER_CYCLE, // ledEffects().powerCycle(); no result
-    TIMEZONE        // look up the zone in customData; delivery applies it
+    LED_POWER_CYCLE // ledEffects().powerCycle(); no result
 };
 
 // Where the result goes
@@ -51,8 +48,7 @@ enum class Delivery : uint8_t
     WEB_RESULT, // the web job slot webJobId
     MQTT_TOPIC, // publishMessage(topic, header, body)
     STATUS,     // publishPrinterStatus()
-    NONE,       // the job's own work is all there is
-    TIMEZONE    // apply the looked-up zone (header = Olson name, body = POSIX rule)
+    NONE        // the job's own work is all there is
 };
 
 /**
@@ -94,12 +90,6 @@ bool submitPublishJob(const String &topic, const String &header, const String &b
  * @return false (logged) when the work queue is full; the next heartbeat tries again
  */
 bool submitStatusJob();
-
-/**
- * @brief Look a time zone up on the internet and apply it. Never blocks.
- * @return false (logged) when the work queue is full; maintainTimezone() tries again
- */
-bool submitTimezoneJob(const String &zone);
 
 /**
  * @brief Power-cycle the LED strip on the worker (it waits ~100 ms with the

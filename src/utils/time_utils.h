@@ -28,21 +28,18 @@ bool isTimeSynced();
 int getLocalHour();
 int getLocalMinute();
 
-// If the configured zone is not the one applied (boot found no cache, or a
-// lookup failed), queue a lookup on the worker, at most every 10 minutes.
-// Needs a synced clock. Never waits. Call from the main loop.
-void maintainTimezone();
+// True when the name is one of the time zones built into the firmware
+// (src/config/tz_rules.h). Exact match, case included.
+bool isKnownTimezone(const String &name);
 
-// Apply a zone name. UTC and GMT are applied at once; any other name is
-// queued as a lookup on the worker (which logs a failure and keeps the old
-// zone). Returns false only for a bad name or a full work queue.
-bool updateTimezone(const String &newTimezone);
+// Apply a built-in zone's rule at once, with no network. Returns false (and
+// logs) for an empty or unknown name, or when the zone lock is busy; the zone
+// applied before stays.
+bool updateTimezone(const String &name);
 
-// The worker's half: look the zone up on the internet (blocks for seconds,
-// never call from loop or async_tcp) and hand back its Olson name and POSIX
-// rule, then apply them. Apply takes only the zone lock.
-bool timezoneLookup(const String &zone, String &olson, String &posix);
-bool timezoneApply(const String &olson, const String &posix);
+// Apply the configured zone. Call once in setup(), before WiFi. An empty or
+// unknown name is logged as an error and the device runs on UTC.
+void applyConfiguredTimezone();
 
 // Additional functions for memo placeholder expansion
 String getMemoDate();          // Format: "24Aug25"
