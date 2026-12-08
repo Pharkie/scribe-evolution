@@ -163,7 +163,7 @@ export function createIndexStore() {
 
     get gonePrinterText() {
       const name = this.selectedPrinter.slice(buildPrintTopic("").length);
-      return `Printer "${name}" is no longer available. Choose a printer to send to.`;
+      return `Printer "${name}" is no longer available. Select a printer to send to.`;
     },
 
     // The board restarted the moment it switched this printer on, so the
