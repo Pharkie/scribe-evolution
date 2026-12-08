@@ -51,11 +51,12 @@ Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
   has left the UART (`uart->flush()`), with the lines it sent (body,
   header, two feeds). The next job's first byte, the back message
   included, goes only once that job has had its estimated print time:
-  `printerLineMs` (200 ms) a line, at least `printerJobGapMs` (2 s)
-  (`sendPaced()`). 200 ms a line is about 20 mm/s at 4 mm a line, against
-  the manual's 90 mm/s maximum. A full `maxCharacters` (1000) message is
-  about 32 lines plus header and feeds, about 35 lines: 7 s, well inside
-  the 30 s quiet time.
+  `printerLineMs` (400 ms) a line, at least `printerJobGapMs` (4 s)
+  (`sendPaced()`). 400 ms a line is about 10 mm/s at 4 mm a line, against
+  the manual's 90 mm/s maximum: double the first estimate (200 ms, 2 s)
+  until a print is timed on the board. A full `maxCharacters` (1000)
+  message is about 35 lines with header and feeds: 14 s, inside the 30 s
+  quiet time.
 - **Hold:** while the state is OUT or ERROR the task takes no job: they
   wait in the queue in order (`enqueuePrint` accepts until the queue is
   full), power-cycle jobs included, and the idle questions go on. One

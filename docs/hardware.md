@@ -193,7 +193,7 @@ manual does not list. So the firmware no longer does any of them:
 - It asks the printer for its status only while it is idle, at least 30 s
   after the last print was sent, never before or after a print.
 - It sends each print only once the one before has had time to print
-  (0.2 s a line, at least 2 s), so prints never go out in a burst. After a
+  (0.4 s a line, at least 4 s), so prints never go out in a burst. After a
   new roll the "paper back" message prints alone, then the waiting prints
   one at a time.
 - It sends no heat command: the printer heats as its own self-test does.
