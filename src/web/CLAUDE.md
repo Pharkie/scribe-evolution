@@ -70,19 +70,26 @@ anyone in range of the setup network can reach it.
     restart overlay before the device restarts.
 
   Don't add more.
-- `GET /api/printer` answers 200 `{"paper": "in"|"out"|"lidOpen"|"error"|"unknown",
+- `GET /api/printer` answers 200 `{"paper": "in"|"out"|"error"|"unknown",
   "paperOutSinceMs": ms since boot | null, "waiting": n}` from atomics (no
-  lock). `lidOpen` also covers offline; `error` is a printer error; `paperOutSinceMs` is when
-  it stopped being ready, null unless prints are held. The page shows "Out
-  of paper. Prints wait until a new roll is in." or "Printer lid open.
-  Prints wait until it is closed." or "Printer error. Prints wait until it
-  clears.", and each printer card "Out of paper", "Lid open" or "Printer
-  error". The home page store (`pollPaper()`) calls it at start and every
+  lock). The state comes from the printer task's idle questions only
+  (`src/hardware/CLAUDE.md`): `out` also covers an open lid (the printer
+  never reports its cover), `error` covers error bits and offline;
+  `paperOutSinceMs` is when it stopped being ready, null unless prints are
+  held; `waiting` counts the queue, held jobs included. Nothing is refused
+  for it: prints sent while it is out or in error wait in the queue (a full
+  queue is still a 503). The page shows "Out of paper. Prints wait until a
+  new roll is in." or "Printer error. Prints wait until it clears." with
+  the waiting count, and each printer card "Out of paper" or "Printer
+  error". While this printer waits, the Scribe button reads "Queue"
+  (still enabled), and after a print "Waiting to print" instead of the
+  confetti. The home page store (`pollPaper()`) calls it at start and every
   `paperPollIntervalMs` (5 s), always: nothing else the page polls is that
   frequent or that small. `/api/diagnostics` carries `paper` and
   `paperOutSinceMs` too, and the MQTT status message `paper`, published at
   once when it changes; `/api/printers` passes each discovered printer's
-  `paper` on (null from older firmware).
+  `paper` on (null from older firmware; older firmware may send
+  `lidOpen`, which the page does not show).
 - `GET /api/printers` answers 200 `{"discoveredPrinters": [...], "count",
   "ourPrinterId"}`: the online printers heard over MQTT, empty when MQTT is
   off. The home page store (`pollPrinters()`) calls it once at start and then

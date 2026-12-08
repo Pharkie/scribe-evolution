@@ -10,8 +10,8 @@
 // task stack high-water marks, print queue, paper state, flash and filesystem use
 void handleDiagnostics(AsyncWebServerRequest *request);
 
-// GET /api/printer: {"paper": "in"|"out"|"lidOpen"|"error"|"unknown",
-// "paperOutSinceMs": ms since boot | null, "waiting": jobs held or queued}. Polled by the home page
+// GET /api/printer: {"paper": "in"|"out"|"error"|"unknown",
+// "paperOutSinceMs": ms since boot | null, "waiting": jobs in the queue, held ones included}. Polled by the home page
 // every paperPollIntervalMs; reads atomics only.
 void handlePrinterGet(AsyncWebServerRequest *request);
 

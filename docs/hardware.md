@@ -174,26 +174,42 @@ Verify printing works before assembly.
 
 ## Troubleshooting Hardware Issues
 
-### A paper jam can destroy the printer
+### Two printers burnt out on 8 December 2026
 
-When paper jams under the print head, the printer carries on: the motor
-turns, the paper stays still, and every print heats the same spot. No sensor
-in the printer sees a jam, so neither the printer nor Scribe Evolution can
-stop it. Scribe Evolution heats at the printer's default settings and holds
-prints while the printer reports an error, but a jam may report none.
+Two CSN-A4L printers burnt out that day, both the same way. The roll ran
+out, prints waited, and a new roll went in. Within 1.3 s Scribe Evolution
+then sent a "paper back" message and the two waiting prints, and asked the
+printer for its status before and after each one while it was still
+printing the one before. The first line of the message printed. Then the
+head heated without the paper moving, burnt the paper, and was destroyed.
+About 10 s later the second printer reported its head overheating, too
+late. It was not a paper jam.
 
-On 8 December 2026 six prints onto one jammed spot left a burn mark and a
-smell of burning, and burnt out the printer. From then on it fed paper but
-printed nothing, even its own self-test on a bench 5V supply. Only a new
-printer fixed it.
+Nobody knows which part broke the printer: status questions while it was
+printing, prints sent back to back straight after a new roll, or the heat
+command Scribe Evolution sent before every print, which the printer's
+manual does not list. So the firmware no longer does any of them:
+
+- It asks the printer for its status only while it is idle, at least 30 s
+  after the last print was sent, never before or after a print.
+- It sends each print only once the one before has had time to print
+  (0.2 s a line, at least 2 s), so prints never go out in a burst. After a
+  new roll the "paper back" message prints alone, then the waiting prints
+  one at a time.
+- It sends no heat command: the printer heats as its own self-test does.
+- It never prints a job twice.
+
+How to tell a burnt-out head: the printer feeds paper but prints blank,
+its own self-test included (hold the front button while switching it on),
+even on a bench 5 V supply, with the coated side of the paper facing the
+head and the head clean. The head may also get hot by itself. Bin it: no
+command repairs it.
 
 - If a print doesn't come out, open the lid and check the paper before you
   print anything else.
 - After loading a roll, check the paper runs freely out of the slot before
   you close the lid.
-- A printer that feeds paper but prints blank, self-test included, with the
-  coated side of the paper facing the head and the head clean, has a
-  burnt-out head.
+- An open lid shows as out of paper: the printer never reports its cover.
 
 ### Power Issues
 
