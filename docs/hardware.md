@@ -174,6 +174,27 @@ Verify printing works before assembly.
 
 ## Troubleshooting Hardware Issues
 
+### A paper jam can destroy the printer
+
+When paper jams under the print head, the printer carries on: the motor
+turns, the paper stays still, and every print heats the same spot. No sensor
+in the printer sees a jam, so neither the printer nor Scribe Evolution can
+stop it. Scribe Evolution heats at the printer's default settings and holds
+prints while the printer reports an error, but a jam may report none.
+
+On 8 December 2026 six prints onto one jammed spot left a burn mark and a
+smell of burning, and burnt out the printer. From then on it fed paper but
+printed nothing, even its own self-test on a bench 5V supply. Only a new
+printer fixed it.
+
+- If a print doesn't come out, open the lid and check the paper before you
+  print anything else.
+- After loading a roll, check the paper runs freely out of the slot before
+  you close the lid.
+- A printer that feeds paper but prints blank, self-test included, with the
+  coated side of the paper facing the head and the head clean, has a
+  burnt-out head.
+
 ### Power Issues
 
 **Printer not powering on:**

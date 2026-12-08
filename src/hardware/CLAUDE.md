@@ -27,7 +27,10 @@ Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
   this printer. **No sensor sees a paper jam**: the paper sensor still
   reads paper, so a jam is caught only if it raises an error bit (a hot
   head should set EOT 3 bit 6). After a jam on 8 Dec 2026 six jobs heated
-  one spot. The state is one atomic (`PaperState` in the low three bits,
+  one spot and burnt out the printer: it fed but printed blank, its own
+  self-test too, even on a bench 5 V supply. A jam can destroy one of
+  these printers (`docs/hardware.md`). The state is one atomic
+  (`PaperState` in the low three bits,
   `millis()` it stopped being ready in the rest), read by any task without
   the lock: the status LED, `/api/printer`, `/api/diagnostics`, the MQTT
   status (`paper`: `in`, `out`, `lidOpen`, `error`, `unknown`).
