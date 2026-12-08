@@ -65,7 +65,11 @@ export function createIndexStore() {
     buttonTextOverride: null,
 
     // Printer state
-    printers: [],
+    // Other printers on the MQTT broker, from GET /api/printers: the
+    // discovered list and this board's own printer id, null until the first
+    // answer (and always null when MQTT is off)
+    discoveredPrinters: null,
+    ourPrinterId: null,
     localPrinterName: "Unknown",
     // This printer's paper, from GET /api/printer: {paper, paperOutSinceMs,
     // waiting}, null until the first answer
@@ -205,7 +209,6 @@ export function createIndexStore() {
         await this.loadConfig();
 
         // Always initialize local printer, conditionally initialize remote (MQTT) discovery
-        this.initializeLocalPrinter();
         this.pollPaper();
         if (this.data.config.mqtt.enabled === true) {
           this.initializeRemotePrinterDiscovery();
@@ -237,51 +240,40 @@ export function createIndexStore() {
       this.localPrinterName = this.data.config.device.printerName;
     },
 
-    // Initialize local printer (always available)
-    initializeLocalPrinter() {
-      this.updatePrinterList();
-    },
-
     // Initialize remote printer (MQTT) discovery
     initializeRemotePrinterDiscovery() {
       this.pollPrinters();
     },
 
-    // Update printer list from discovered printers
-    updatePrinterList(discoveredPrinters = []) {
-      this.printers = [
+    // The printers to choose from: this board, then the other printers the
+    // poll found. This board's own printer is not listed again as a remote one.
+    get printers() {
+      const printers = [
         {
           value: "local-direct",
           icon: "home",
           name: "Local direct",
           printerId: "local",
           isLocal: true,
-          selected: this.selectedPrinter === "local-direct",
         },
       ];
-
-      // Add remote printers from discovered list
-      discoveredPrinters.forEach((printer) => {
-        const topic = buildPrintTopic(printer.name);
-        this.printers.push({
-          value: topic,
+      if (this.discoveredPrinters === null) return printers;
+      for (const printer of this.discoveredPrinters) {
+        if (printer.printerId === this.ourPrinterId) continue;
+        printers.push({
+          value: buildPrintTopic(printer.name),
           icon: "megaphone",
           name: printer.name,
           printerId: printer.printerId,
           isLocal: false,
           data: printer,
-          selected: this.selectedPrinter === topic,
         });
-      });
+      }
+      return printers;
     },
 
-    // Select printer
     selectPrinter(value) {
       this.selectedPrinter = value;
-      // Update selection status for existing printers instead of rebuilding the list
-      this.printers.forEach((printer) => {
-        printer.selected = printer.value === value;
-      });
     },
 
     // Submit form
@@ -990,7 +982,8 @@ export function createIndexStore() {
           throw new Error((await response.json()).error);
         }
         const data = await response.json();
-        this.updatePrinterList(data.discoveredPrinters);
+        this.discoveredPrinters = data.discoveredPrinters;
+        this.ourPrinterId = data.ourPrinterId;
       } catch (error) {
         console.error("Failed to load the remote printers (MQTT):", error);
       }

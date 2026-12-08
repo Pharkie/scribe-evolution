@@ -176,8 +176,8 @@
                           @click="selectPrinter(printer.value)"
                           class="cursor-pointer p-4 rounded-xl border-2 transition-all duration-200 hover:scale-105 hover:shadow-md"
                           :class="{
-                                            'border-orange-400 bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-300 dark:border-orange-600': printer.selected,
-                                            'border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-500': !printer.selected
+                                            'border-orange-400 bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-300 dark:border-orange-600': printer.value === selectedPrinter,
+                                            'border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-500': printer.value !== selectedPrinter
                                         }"
                         >
                           <div class="flex items-center justify-between w-full">
