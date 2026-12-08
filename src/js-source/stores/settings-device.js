@@ -10,15 +10,11 @@ import {
 
 export function createSettingsDeviceStore() {
   return {
-    // Error helper: set inline reactive error state
-    showErrorMessage(message) {
-      this.error = message;
-    },
-
     // Core state management
-    loaded: false,
-    config: {},
-    error: null,
+    loaded: false, // true after the first load, success or failure
+    config: null, // null until loaded
+    error: null, // the load failed: replaces the page
+    actionError: null, // a save failed: shown beside the button
     saving: false,
     initialized: false,
 
@@ -41,7 +37,6 @@ export function createSettingsDeviceStore() {
       }
       this.initialized = true;
 
-      this.loaded = false;
       try {
         // Load configuration from API
         const serverConfig = await loadConfiguration();
@@ -53,9 +48,7 @@ export function createSettingsDeviceStore() {
         this.config = serverConfig;
 
         // Preload timezone data for proper display formatting
-        if (this.config.device?.timezone) {
-          await this.loadTimezones();
-        }
+        await this.loadTimezones();
       } catch (error) {
         console.error(
           "Alpine Device Store: Failed to load configuration:",
@@ -146,12 +139,12 @@ export function createSettingsDeviceStore() {
       const original = this.originalConfig;
 
       // Check device owner changes
-      if (this.config.device.owner !== (original.device?.owner || "")) {
+      if (this.config.device.owner !== original.device.owner) {
         return true;
       }
 
       // Check device timezone changes
-      if (this.config.device.timezone !== (original.device?.timezone || "")) {
+      if (this.config.device.timezone !== original.device.timezone) {
         return true;
       }
 
@@ -177,7 +170,7 @@ export function createSettingsDeviceStore() {
     // Computed property to check if save should be enabled
     get canSave() {
       // Don't allow save while loading, saving, or with errors
-      if (this.loading || this.saving || this.error) {
+      if (!this.loaded || this.saving || this.error) {
         return false;
       }
 
@@ -200,6 +193,7 @@ export function createSettingsDeviceStore() {
     // Save device configuration via API
     async saveConfiguration() {
       this.saving = true;
+      this.actionError = null;
       try {
         // Owner and time zone only: the pins are fixed on the board
         const partialConfig = {
@@ -218,9 +212,7 @@ export function createSettingsDeviceStore() {
           "Alpine Device Store: Failed to save configuration:",
           error,
         );
-        this.showErrorMessage(
-          "Failed to save device settings: " + error.message,
-        );
+        this.actionError = error.message;
         this.saving = false; // Only reset on error
       }
     },

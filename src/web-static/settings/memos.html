@@ -69,6 +69,7 @@
       <!-- Error State -->
       <template x-if="loaded && error">
         <div
+          role="alert"
           class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6"
         >
           <div class="text-center">
@@ -92,7 +93,7 @@
             </h2>
             <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
             <button
-              @click="loadConfiguration()"
+              @click="window.location.reload()"
               class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200 cursor-pointer"
             >
               Retry
@@ -288,6 +289,15 @@
                   </div>
                 </div>
               </div>
+            </div>
+
+            <!-- Save failed: the form and edits stay -->
+            <div aria-live="polite" class="pt-4 text-center">
+              <p
+                x-show="actionError"
+                class="text-sm text-red-600 dark:text-red-300"
+                x-text="actionError"
+              ></p>
             </div>
 
             <!-- Action Buttons -->
