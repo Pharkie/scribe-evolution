@@ -480,7 +480,8 @@ def key_cutouts(k, t, z0):
     """One key's MX hole, two stabiliser cutouts and the wire's slot, world frame."""
     F = P.MX_HOLE_FIT
     o = P.STAB_OFFSET_2U
-    c = Box(P.MX_HOLE + F, P.MX_HOLE + F, t).moved(Pos(0, P.SW_R, z0 + t / 2))
+    S = P.MX_SWITCH_FIT                    # the switch hole's own fit (8 Dec test print)
+    c = Box(P.MX_HOLE + S, P.MX_HOLE + S, t).moved(Pos(0, P.SW_R, z0 + t / 2))
     for s in (-1, 1):
         c += stab_hole(s * o, P.SW_R, t, z0)
     c += Box(2 * o, P.STAB_CHANNEL + F, t).moved(Pos(0, P.SW_R, z0 + t / 2))
@@ -584,10 +585,10 @@ def plate_margins():
     stabilisers' openings and the wire's slot) and the plate's edge, and the
     least past the MX hole alone."""
     edge = (Plane.XY.offset(PLATE_TOP) * Ellipse(*plate_outline())).wires()[0]
-    F = P.MX_HOLE_FIT
+    S = P.MX_SWITCH_FIT
     out = []
     for k in range(4):
-        mx = Box(P.MX_HOLE + F, P.MX_HOLE + F, 1.0).moved(Pos(0, P.SW_R, PLATE_TOP)).moved(cap_frame(k))
+        mx = Box(P.MX_HOLE + S, P.MX_HOLE + S, 1.0).moved(Pos(0, P.SW_R, PLATE_TOP)).moved(cap_frame(k))
         out.append((key_cutouts(k, 1.0, PLATE_TOP - 0.5).distance_to(edge), mx.distance_to(edge)))
     return out
 
@@ -1200,7 +1201,10 @@ OPEN = {
 NOT_GATED = {
     "base.stl": "needs support at the tops of two back-wall openings (USB-C, barrel jack): flat "
                 "ceilings held on two sides only, which Bambu bridges with support off. Their shape is "
-                "the owner's call. The rocker's opening, through its 2.0 panel, passes since stage 5",
+                "the owner's call. The rocker's opening, through its 2.0 panel, passes since stage 5. "
+                "Since scb-bni.3 also the LED channel's shelf at z 3.4, a large overhang (401 mm2 in one "
+                "piece), the same ledge that printed onto nothing in test_led_channel on 8 Dec: it is "
+                "fixed with the test piece, and the base is gated once both are done",
     "stem.stl": "needs support under its top spigot's two snap arms: each arm's underside is a flat "
                 "ceiling over its slit for most of its length (14 mm of arm on a 10 mm spigot leaves no "
                 "room for a 45 degree underside). Its mesh is also open (91 edges) where the neck meets the "

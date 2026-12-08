@@ -106,7 +106,12 @@ BTN_GAP_FUSION = 0.2              # [Fusion] tolerance
 
 # --- MX keys: THE SOFA PANEL'S PROVEN NUMBERS (~/dev/sofa-panel-tab5/enclosure/params.py)
 MX_HOLE = 14.0                    # [standard] MX plate cutout
-MX_HOLE_FIT = 0.10                # [the sofa, printed and fitted] added to every MX/stab hole
+MX_HOLE_FIT = 0.10                # [the sofa, printed and fitted] added to the stabiliser cutouts
+                                  # and the wire's slot (the switch hole has its own, below)
+MX_SWITCH_FIT = 0.30              # [measured, 8 Dec 2026 test print] added to the switch hole:
+                                  # 14.30. At 0.10 (14.10) the Baby Kangaroo clicked in and held
+                                  # but its action was squashed; Adam: "maybe just like 0.2 mil
+                                  # more... too tight by like 10%". Stabilisers not reported yet
 PLATE_CLIP_T = 1.5                # [standard] switches and plate-mount stabs clip into this
 MX_STEM_TOP = 10.40               # [the sofa, from the model] stem tip above the plate top
 MX_STEM_CROSS = 3.72              # [the sofa] cross length
