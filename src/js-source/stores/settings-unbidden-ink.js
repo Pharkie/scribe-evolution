@@ -3,15 +3,18 @@ import { pollJob } from "../api/http.js";
 
 export function createSettingsUnbiddenInkStore() {
   return {
-    loaded: false, // Simple loading flag (starts false)
+    loaded: false, // set in a finally after the first load
     saving: false,
-    error: null,
+    error: null, // the load failed
+    actionError: null, // the last save failed
     initialized: false,
 
-    // Configuration data (empty object populated on load)
-    config: {},
+    // The device's Unbidden Ink settings, as stored. null until loaded.
+    config: null,
+    // The providers and models the firmware accepts (from GET /api/config)
+    providers: null,
 
-    originalValues: {},
+    originalValues: null,
     apiTokenModified: false,
     // Track connection test state for button label logic
     chatgptTested: false,
@@ -25,35 +28,15 @@ export function createSettingsUnbiddenInkStore() {
       errors: {},
     },
 
-    // Same IDs and order as the firmware lists (src/content/*_provider.cpp)
-    providerModels: {
-      openai: ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra"],
-      anthropic: [
-        "claude-haiku-5-5",
-        "claude-sonnet-5-5",
-        "claude-opus-5-5",
-        "claude-fable-5-2",
-      ],
-      google: [
-        "gemini-3.5-flash-lite",
-        "gemini-3.1-flash-lite",
-        "gemini-3.6-flash",
-        "gemini-3.8-flash",
-      ],
-    },
-
     get availableModels() {
-      return this.providerModels[this.config.unbiddenInk.aiProvider];
+      return this.providers.find(
+        (provider) => provider.id === this.config.unbiddenInk.aiProvider,
+      ).models;
     },
 
     // True when the saved model is not in the provider's list: the user must choose
     get modelNeedsChoice() {
       return !this.availableModels.includes(this.config.unbiddenInk.aiModel);
-    },
-
-    get selectedProviderRequiresKey() {
-      const provider = this.config.unbiddenInk.aiProvider;
-      return provider === "anthropic" || provider === "google";
     },
 
     async loadConfiguration() {
@@ -63,152 +46,107 @@ export function createSettingsUnbiddenInkStore() {
       }
       this.initialized = true;
 
-      this.loaded = false;
-      this.error = null;
-
       try {
         const config = await loadConfiguration();
+        const ink = config.unbiddenInk;
 
-        // ✅ CRITICAL: Direct assignment to config object
-        this.config.unbiddenInk = {
-          enabled: config.unbiddenInk?.enabled ?? false,
-          // The device never returns keys, only whether each is stored.
-          // A blank key on save keeps the stored one.
-          chatgptApiToken: "",
-          anthropicApiKey: "",
-          googleApiKey: "",
-          chatgptApiTokenSet: config.unbiddenInk?.chatgptApiTokenSet ?? false,
-          anthropicApiKeySet: config.unbiddenInk?.anthropicApiKeySet ?? false,
-          googleApiKeySet: config.unbiddenInk?.googleApiKeySet ?? false,
-          aiProvider: config.unbiddenInk.aiProvider,
-          aiModel: config.unbiddenInk.aiModel,
-          aiTemperature: config.unbiddenInk?.aiTemperature ?? 0.7,
-          aiMaxTokens: config.unbiddenInk?.aiMaxTokens ?? 150,
-          startHour: config.unbiddenInk?.startHour ?? 8,
-          endHour: config.unbiddenInk?.endHour ?? 22,
-          frequencyMinutes: config.unbiddenInk?.frequencyMinutes ?? 120,
-          prompt: config.unbiddenInk?.prompt || "",
-          promptPresets: config.unbiddenInk?.promptPresets || {},
-          status: config.unbiddenInk?.status || "Disabled",
-          nextScheduled: config.unbiddenInk?.nextScheduled || "-",
+        this.providers = ink.aiProviders;
+        this.config = {
+          unbiddenInk: {
+            enabled: ink.enabled,
+            // The device never returns keys, only whether each is stored.
+            // A blank key on save keeps the stored one.
+            chatgptApiToken: "",
+            anthropicApiKey: "",
+            googleApiKey: "",
+            chatgptApiTokenSet: ink.chatgptApiTokenSet,
+            anthropicApiKeySet: ink.anthropicApiKeySet,
+            googleApiKeySet: ink.googleApiKeySet,
+            aiProvider: ink.aiProvider,
+            aiModel: ink.aiModel,
+            aiTemperature: ink.aiTemperature,
+            aiMaxTokens: ink.aiMaxTokens,
+            startHour: ink.startHour,
+            endHour: ink.endHour,
+            frequencyMinutes: ink.frequencyMinutes,
+            prompt: ink.prompt,
+            promptPresets: ink.promptPresets,
+            status: ink.status,
+            nextScheduled: ink.nextScheduled,
+          },
         };
 
-        // Store original values for change tracking
-        this.originalValues = {
-          enabled: this.config.unbiddenInk.enabled,
-          chatgptApiToken: this.config.unbiddenInk.chatgptApiToken,
-          anthropicApiKey: this.config.unbiddenInk.anthropicApiKey,
-          googleApiKey: this.config.unbiddenInk.googleApiKey,
-          aiProvider: this.config.unbiddenInk.aiProvider,
-          aiModel: this.config.unbiddenInk.aiModel,
-          aiTemperature: this.config.unbiddenInk.aiTemperature,
-          aiMaxTokens: this.config.unbiddenInk.aiMaxTokens,
-          startHour: this.config.unbiddenInk.startHour,
-          endHour: this.config.unbiddenInk.endHour,
-          frequencyMinutes: this.config.unbiddenInk.frequencyMinutes,
-          prompt: this.config.unbiddenInk.prompt,
-        };
-
-        // Reset token/test state on load
-        this.apiTokenModified = false;
-        this.chatgptTesting = false;
-        this.chatgptTested = false;
-        this.chatgptTestSuccess = false;
-        this.chatgptTestError = null;
-
-        this.loaded = true; // Mark as loaded AFTER data assignment
+        // The stored values, to send only what the user changes
+        this.originalValues = {};
+        for (const field of this.settingFields) {
+          this.originalValues[field] = this.config.unbiddenInk[field];
+        }
       } catch (error) {
         console.error("Failed to load configuration:", error);
         this.error = error.message;
+      } finally {
+        this.loaded = true;
       }
+    },
+
+    // The settings saved as stored fields (the keys are handled apart)
+    settingFields: [
+      "enabled",
+      "aiProvider",
+      "aiModel",
+      "aiTemperature",
+      "aiMaxTokens",
+      "startHour",
+      "endHour",
+      "frequencyMinutes",
+      "prompt",
+    ],
+
+    // The settings the user changed since the load. A new provider is sent
+    // with its model: the device checks them together.
+    get changedSettings() {
+      const changed = {};
+      for (const field of this.settingFields) {
+        if (this.config.unbiddenInk[field] !== this.originalValues[field]) {
+          changed[field] = this.config.unbiddenInk[field];
+        }
+      }
+      if ("aiProvider" in changed || "aiModel" in changed) {
+        changed.aiProvider = this.config.unbiddenInk.aiProvider;
+        changed.aiModel = this.config.unbiddenInk.aiModel;
+      }
+      return changed;
+    },
+
+    // The AI keys the user typed (a blank key keeps the stored one)
+    get typedKeys() {
+      const typed = {};
+      for (const field of [
+        "chatgptApiToken",
+        "anthropicApiKey",
+        "googleApiKey",
+      ]) {
+        if (this.config.unbiddenInk[field] !== "") {
+          typed[field] = this.config.unbiddenInk[field];
+        }
+      }
+      return typed;
     },
 
     async saveConfiguration() {
       this.saving = true;
-      this.error = null;
+      this.actionError = null;
 
       try {
-        const payload = {
-          unbiddenInk: {
-            enabled: this.config.unbiddenInk.enabled,
-            aiProvider: this.config.unbiddenInk.aiProvider,
-            aiModel: this.config.unbiddenInk.aiModel,
-            aiTemperature: this.config.unbiddenInk.aiTemperature,
-            aiMaxTokens: this.config.unbiddenInk.aiMaxTokens,
-            startHour: this.config.unbiddenInk.startHour,
-            endHour: this.config.unbiddenInk.endHour,
-            frequencyMinutes: this.config.unbiddenInk.frequencyMinutes,
-            prompt: this.config.unbiddenInk.prompt,
-          },
-        };
-
-        // Include API keys only if they changed vs original
-        if (
-          (this.config.unbiddenInk.chatgptApiToken || "") !==
-          (this.originalValues.chatgptApiToken || "")
-        ) {
-          payload.unbiddenInk.chatgptApiToken =
-            this.config.unbiddenInk.chatgptApiToken;
-        }
-        if (
-          (this.config.unbiddenInk.anthropicApiKey || "") !==
-          (this.originalValues.anthropicApiKey || "")
-        ) {
-          payload.unbiddenInk.anthropicApiKey =
-            this.config.unbiddenInk.anthropicApiKey;
-        }
-        if (
-          (this.config.unbiddenInk.googleApiKey || "") !==
-          (this.originalValues.googleApiKey || "")
-        ) {
-          payload.unbiddenInk.googleApiKey =
-            this.config.unbiddenInk.googleApiKey;
-        }
-
-        await saveConfiguration(payload);
-
-        // Update original values to reflect saved state
-        Object.assign(this.originalValues, {
-          enabled: this.config.unbiddenInk.enabled,
-          aiProvider: this.config.unbiddenInk.aiProvider,
-          aiModel: this.config.unbiddenInk.aiModel,
-          aiTemperature: this.config.unbiddenInk.aiTemperature,
-          aiMaxTokens: this.config.unbiddenInk.aiMaxTokens,
-          startHour: this.config.unbiddenInk.startHour,
-          endHour: this.config.unbiddenInk.endHour,
-          frequencyMinutes: this.config.unbiddenInk.frequencyMinutes,
-          prompt: this.config.unbiddenInk.prompt,
+        await saveConfiguration({
+          unbiddenInk: { ...this.changedSettings, ...this.typedKeys },
         });
-
-        // Update API key original values if they were saved
-        if (
-          (this.config.unbiddenInk.chatgptApiToken || "") !==
-          (this.originalValues.chatgptApiToken || "")
-        ) {
-          this.originalValues.chatgptApiToken =
-            this.config.unbiddenInk.chatgptApiToken;
-          this.apiTokenModified = false;
-        }
-        if (
-          (this.config.unbiddenInk.anthropicApiKey || "") !==
-          (this.originalValues.anthropicApiKey || "")
-        ) {
-          this.originalValues.anthropicApiKey =
-            this.config.unbiddenInk.anthropicApiKey;
-        }
-        if (
-          (this.config.unbiddenInk.googleApiKey || "") !==
-          (this.originalValues.googleApiKey || "")
-        ) {
-          this.originalValues.googleApiKey =
-            this.config.unbiddenInk.googleApiKey;
-        }
 
         // Redirect immediately with success parameter
         window.location.href = "/settings/?saved=unbiddenInk";
       } catch (error) {
         console.error("Failed to save configuration:", error);
-        this.error = error.message;
+        this.actionError = error.message;
         this.saving = false; // Only reset on error
       }
     },
@@ -218,42 +156,21 @@ export function createSettingsUnbiddenInkStore() {
     },
 
     get canSave() {
-      const current = this.config.unbiddenInk;
-      const original = this.originalValues;
-
       // Must have no validation errors
       const hasValidationErrors =
         Object.keys(this.validation.errors).length > 0;
 
-      // Detect if any API keys changed vs original
-      const tokenChanged =
-        (current.chatgptApiToken || "") !== (original.chatgptApiToken || "") ||
-        (current.anthropicApiKey || "") !== (original.anthropicApiKey || "") ||
-        (current.googleApiKey || "") !== (original.googleApiKey || "");
-
-      // Other changes (excluding API keys)
-      const otherChanges =
-        current.enabled !== original.enabled ||
-        current.aiProvider !== original.aiProvider ||
-        current.aiModel !== original.aiModel ||
-        current.aiTemperature !== original.aiTemperature ||
-        current.aiMaxTokens !== original.aiMaxTokens ||
-        current.startHour !== original.startHour ||
-        current.endHour !== original.endHour ||
-        current.frequencyMinutes !== original.frequencyMinutes ||
-        current.prompt !== original.prompt;
-
-      // If token changed and it's still marked as modified,
+      // If a key changed and it's still marked as modified,
       // require a successful test (which clears apiTokenModified) before allowing save.
-      const blockedByTokenTest = tokenChanged && this.apiTokenModified;
-
-      const hasAnyChange = otherChanges || tokenChanged;
+      const blockedByTokenTest =
+        Object.keys(this.typedKeys).length > 0 && this.apiTokenModified;
 
       return (
-        hasAnyChange &&
+        this.hasUnsavedChanges &&
         !hasValidationErrors &&
         !blockedByTokenTest &&
-        !this.modelNeedsChoice
+        !this.modelNeedsChoice &&
+        !this.saving
       );
     },
 
@@ -271,7 +188,7 @@ export function createSettingsUnbiddenInkStore() {
 
     // True when the field holds a new key; else a test uses the saved one
     get chatgptTokenTyped() {
-      return (this.config.unbiddenInk.chatgptApiToken || "").trim() !== "";
+      return this.config.unbiddenInk.chatgptApiToken.trim() !== "";
     },
 
     // A typed key can be tested until its test ends (then edit it again);
@@ -288,7 +205,7 @@ export function createSettingsUnbiddenInkStore() {
 
     // Token Tracking
     trackChatgptTokenChange(newValue) {
-      const hasChanged = newValue !== this.originalValues.chatgptApiToken;
+      const hasChanged = newValue !== "";
       this.apiTokenModified = hasChanged;
       this.validateChatgptToken(newValue);
       // Any change to the token invalidates prior test status
@@ -373,8 +290,8 @@ export function createSettingsUnbiddenInkStore() {
     },
 
     get timeRangeDisplay() {
-      const start = this.config.unbiddenInk.startHour ?? 0;
-      const end = this.config.unbiddenInk.endHour ?? 24;
+      const start = this.config.unbiddenInk.startHour;
+      const end = this.config.unbiddenInk.endHour;
 
       if (start === 0 && (end === 0 || end === 24)) {
         return "All Day";
@@ -383,8 +300,8 @@ export function createSettingsUnbiddenInkStore() {
     },
 
     get timeRangeStyle() {
-      const start = this.config.unbiddenInk.startHour ?? 0;
-      const end = this.config.unbiddenInk.endHour ?? 24;
+      const start = this.config.unbiddenInk.startHour;
+      const end = this.config.unbiddenInk.endHour;
 
       if (start === 0 && (end === 0 || end === 24)) {
         return { left: "0%", width: "100%" };
@@ -397,29 +314,6 @@ export function createSettingsUnbiddenInkStore() {
         left: `${Math.min(startPercent, endPercent)}%`,
         width: `${Math.abs(endPercent - startPercent)}%`,
       };
-    },
-
-    // Safe getters/setters for slider values (with collision detection)
-    get startHourSafe() {
-      return this.config.unbiddenInk.startHour ?? 8;
-    },
-
-    set startHourSafe(value) {
-      this.config.unbiddenInk.startHour = Math.max(
-        0,
-        Math.min(24, parseInt(value)),
-      );
-    },
-
-    get endHourSafe() {
-      return this.config.unbiddenInk.endHour ?? 22;
-    },
-
-    set endHourSafe(value) {
-      this.config.unbiddenInk.endHour = Math.max(
-        0,
-        Math.min(24, parseInt(value)),
-      );
     },
 
     // Handle collision-aware start hour changes
@@ -451,14 +345,12 @@ export function createSettingsUnbiddenInkStore() {
     },
 
     formatHour(hour) {
-      if (hour === null || hour === undefined) return "--:--";
       if (hour === 0) return "00:00";
       if (hour === 24) return "24:00";
       return hour.toString().padStart(2, "0") + ":00";
     },
 
     formatHour12(hour) {
-      if (hour === null || hour === undefined) return "--";
       if (hour === 0 || hour === 24) return "12 am";
       if (hour === 12) return "12 pm";
       if (hour < 12) return `${hour} am`;
@@ -480,24 +372,24 @@ export function createSettingsUnbiddenInkStore() {
       });
     },
 
+    // The slider's position: the stored frequency's place in the options
+    // (-1 when the device holds a value the slider has no stop for)
     get frequencySliderValue() {
-      const options = this.frequencyOptions;
-      const current = this.config.unbiddenInk.frequencyMinutes ?? 120;
-      const index = options.indexOf(current);
-      return index >= 0 ? index : 3; // Default to 120min (index 3)
+      return this.frequencyOptions.indexOf(
+        this.config.unbiddenInk.frequencyMinutes,
+      );
     },
 
     set frequencySliderValue(index) {
-      this.config.unbiddenInk.frequencyMinutes =
-        this.frequencyOptions[index] || 120;
+      this.config.unbiddenInk.frequencyMinutes = this.frequencyOptions[index];
     },
 
     get frequencyDisplay() {
-      const minutes = this.config.unbiddenInk.frequencyMinutes ?? 120;
+      const minutes = this.config.unbiddenInk.frequencyMinutes;
       const hours = Math.floor(minutes / 60);
       const mins = minutes % 60;
-      const start = this.config.unbiddenInk.startHour ?? 0;
-      const end = this.config.unbiddenInk.endHour ?? 24;
+      const start = this.config.unbiddenInk.startHour;
+      const end = this.config.unbiddenInk.endHour;
 
       let timeText = "";
       if (start === 0 && (end === 0 || end === 24)) {
@@ -518,86 +410,45 @@ export function createSettingsUnbiddenInkStore() {
     },
 
     setQuickPrompt(type) {
-      const presets = this.config.unbiddenInk.promptPresets || {};
-      if (presets[type]) {
-        this.config.unbiddenInk.prompt = presets[type];
+      const preset = this.config.unbiddenInk.promptPresets[type];
+      if (preset) {
+        this.config.unbiddenInk.prompt = preset;
       }
     },
 
     isPromptActive(type) {
-      const presets = this.config.unbiddenInk.promptPresets || {};
-      const currentPrompt = this.config.unbiddenInk.prompt || "";
-      return currentPrompt.trim() === (presets[type] || "").trim();
-    },
-
-    showErrorMessage(message) {
-      this.error = message;
-    },
-
-    // Check if there are any unsaved changes to relevant settings
-    get hasUnsavedChanges() {
       return (
-        this.config.unbiddenInk?.enabled !== this.originalValues.enabled ||
-        this.config.unbiddenInk?.startHour !== this.originalValues.startHour ||
-        this.config.unbiddenInk?.endHour !== this.originalValues.endHour ||
-        this.config.unbiddenInk?.frequencyMinutes !==
-          this.originalValues.frequencyMinutes ||
-        this.config.unbiddenInk?.prompt !== this.originalValues.prompt
+        this.config.unbiddenInk.prompt.trim() ===
+        this.config.unbiddenInk.promptPresets[type].trim()
       );
     },
 
-    get statusMessage() {
-      // If not enabled, return empty
-      if (!this.config.unbiddenInk?.enabled) {
-        return "";
-      }
-
-      const startHour = this.config.unbiddenInk?.startHour ?? 8;
-      const endHour = this.config.unbiddenInk?.endHour ?? 22;
-
-      // Check if settings differ from saved (unsaved changes)
-      const hasUnsavedChanges =
-        this.config.unbiddenInk.enabled !== this.originalValues.enabled ||
-        this.config.unbiddenInk.startHour !== this.originalValues.startHour ||
-        this.config.unbiddenInk.endHour !== this.originalValues.endHour;
-
-      // When editing (unsaved changes), predict based on current browser time
-      if (hasUnsavedChanges) {
-        const currentHour = new Date().getHours();
-        const inWorkingHours =
-          currentHour >= startHour && currentHour < endHour;
-
-        if (inWorkingHours) {
-          return "Your first Unbidden Ink will unfurl in 1-2 minutes, then follow the rhythm you set.";
-        } else {
-          return `Your first Unbidden Ink will unfurl when working hours begin (${this.formatHour(startHour)}), then follow the rhythm you set.`;
-        }
-      }
-
-      // When saved (no unsaved changes), use backend API status
-      const status = this.config.unbiddenInk?.status || "Disabled";
-
-      if (status === "Waiting for working hours") {
-        return `Your first Unbidden Ink will unfurl when working hours begin (${this.formatHour(startHour)}), then follow the rhythm you set.`;
-      } else if (status === "Active") {
-        return "Your first Unbidden Ink will unfurl in 1-2 minutes, then follow the rhythm you set.";
-      } else {
-        // Fallback: if status is unclear but enabled, predict based on current time
-        const currentHour = new Date().getHours();
-        const inWorkingHours =
-          currentHour >= startHour && currentHour < endHour;
-
-        if (inWorkingHours) {
-          return "Your first Unbidden Ink will unfurl in 1-2 minutes, then follow the rhythm you set.";
-        } else {
-          return `Your first Unbidden Ink will unfurl when working hours begin (${this.formatHour(startHour)}), then follow the rhythm you set.`;
-        }
-      }
+    // True when something the user can change differs from what is stored
+    get hasUnsavedChanges() {
+      return (
+        Object.keys(this.changedSettings).length > 0 ||
+        Object.keys(this.typedKeys).length > 0
+      );
     },
 
+    // What saving will do. Shown only while there are unsaved changes; once
+    // saved, the badge below shows the device's own status and next time.
+    get statusMessage() {
+      const { enabled, startHour, endHour } = this.config.unbiddenInk;
+      if (!enabled) {
+        return "";
+      }
+      const hours = `${this.formatHour(startHour)}-${this.formatHour(endHour)}`;
+      if (!this.originalValues.enabled) {
+        return `Save to start Unbidden Ink. Scribe Evolution prints the first one within 1-2 minutes if it is inside working hours (${hours}), otherwise when they begin, then follows the rhythm you set.`;
+      }
+      return "Save to restart the schedule with these settings. Scribe Evolution then shows when the next one is due.";
+    },
+
+    // The device's status and next print time, as GET /api/config sent them
     get statusBadge() {
-      const status = this.config.unbiddenInk?.status || "Disabled";
-      const nextScheduled = this.config.unbiddenInk?.nextScheduled || "-";
+      const { status, nextScheduled, startHour, endHour } =
+        this.config.unbiddenInk;
 
       if (status === "Active" && nextScheduled !== "-") {
         return {
@@ -607,11 +458,9 @@ export function createSettingsUnbiddenInkStore() {
             "bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-800 dark:text-green-200",
         };
       } else if (status === "Waiting for working hours") {
-        const start = this.config.unbiddenInk?.startHour ?? 8;
-        const end = this.config.unbiddenInk?.endHour ?? 22;
         return {
           icon: "🟡",
-          text: `Waiting for working hours (${this.formatHour(start)}-${this.formatHour(end)})`,
+          text: `Waiting for working hours (${this.formatHour(startHour)}-${this.formatHour(endHour)})`,
           class:
             "bg-yellow-50 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800 text-yellow-800 dark:text-yellow-200",
         };

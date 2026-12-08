@@ -78,6 +78,7 @@
       <!-- Error State -->
       <template x-if="loaded && error">
         <div
+          role="alert"
           class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6"
         >
           <div class="text-center">
@@ -101,7 +102,7 @@
             </h2>
             <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
             <button
-              @click="loadConfiguration()"
+              @click="window.location.reload()"
               class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200 cursor-pointer"
             >
               Retry
@@ -177,9 +178,9 @@
                     class="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700"
                     x-model="config.unbiddenInk.aiProvider"
                   >
-                    <option value="openai">OpenAI (GPT)</option>
-                    <option value="anthropic">Anthropic (Claude)</option>
-                    <option value="google">Google (Gemini)</option>
+                    <template x-for="provider in providers" :key="provider.id">
+                      <option :value="provider.id" x-text="provider.name"></option>
+                    </template>
                   </select>
                   <p class="text-sm text-gray-600 dark:text-gray-400">
                     Choose which AI service to use for content generation
@@ -578,7 +579,7 @@
                         pointer-events: none;
                       "
                       id="dual-range-start"
-                      :value="startHourSafe"
+                      :value="config.unbiddenInk.startHour"
                       @input="handleStartHourChange($event)"
                     />
 
@@ -591,7 +592,7 @@
                       class="absolute w-full h-8 bg-transparent rounded-lg appearance-none cursor-pointer"
                       style="top: 0; z-index: 23; pointer-events: none"
                       id="dual-range-end"
-                      :value="endHourSafe"
+                      :value="config.unbiddenInk.endHour"
                       @input="handleEndHourChange($event)"
                     />
                     <!-- Inline styles for webkit/moz slider styling -->
@@ -852,6 +853,11 @@
                   Cancel
                 </button>
               </div>
+              <p
+                aria-live="polite"
+                class="mt-2 text-sm text-red-600 dark:text-red-400"
+                x-text="actionError"
+              ></p>
 
               <!-- Scheduling Information (shown when enabled with unsaved changes, even if validation errors prevent save) -->
               <div
