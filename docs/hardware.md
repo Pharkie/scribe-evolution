@@ -44,7 +44,17 @@ The components might be slightly different as listings change. It's difficult to
 For EU e.g. Germany, this AliExpress link may work better for the printer:
 https://is.gd/kyWcfD
 
-For the AliExpress printer, order the vairant "Color: White TU 5-9V" (i.e. TTL not RS232 and 5-9v not 12v)
+For the AliExpress printer, order the variant "Color: White TU 5-9V" (i.e. TTL not RS232 and 5-9v not 12v)
+
+**Measure a new printer before its data cable goes on the board.** Power the
+printer on its own and measure its TX pin against GND. TTL reads +3.3 to +5 V;
+RS232 reads about −6 V (with DTR about +6 V). The board's printer pins take
+0 to 3.3 V. In Dec 2026 a printer sold, boxed and labelled "TTL" (a QR204)
+measured −6 V on TX and +6 V on DTR. With its data cable on the board, the
+board restarted every 6 s, the moment it switched the printer on, and the
+printer stalled. Its self-test page said "RS232" and was right. An RS232
+printer needs a TTL-to-RS232 converter (a MAX3232 module) between it and the
+board.
 
 ### Thermal Paper
 
