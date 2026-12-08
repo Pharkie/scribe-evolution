@@ -17,6 +17,17 @@ const printerPollIntervalMs = 15000;
 // in src/config/system_constants.h: change both together.
 const paperPollIntervalMs = 5000;
 
+// The element that had focus when a modal opened; focus goes back to it when
+// the modal closes
+let modalOpener = null;
+
+function returnFocus() {
+  if (modalOpener !== null) {
+    modalOpener.focus();
+    modalOpener = null;
+  }
+}
+
 // Confetti helpers to enforce consistent per-container parameters
 function fireConfetti3D(options = {}) {
   if (typeof confetti === "undefined") return Promise.resolve();
@@ -70,7 +81,6 @@ export function createIndexStore() {
     // answer (and always null when MQTT is off)
     discoveredPrinters: null,
     ourPrinterId: null,
-    localPrinterName: "Unknown",
     // This printer's paper, from GET /api/printer: {paper, paperOutSinceMs,
     // waiting}, null until the first answer
     printerState: null,
@@ -84,9 +94,6 @@ export function createIndexStore() {
     overlayPrinterType: "mqtt",
     copyError: null,
 
-    // Settings stashed indicator
-    settingsStashed: false,
-
     // Active quick action (only one can be active at a time)
     activeQuickAction: null,
 
@@ -99,13 +106,8 @@ export function createIndexStore() {
     memoError: null,
     printing: false,
 
-    // Character limits - updated path for new structure
+    // The page renders only after the config loaded, so this is always set
     get maxChars() {
-      if (!this.loaded) return 384; // Default while loading
-
-      if (!this.data.config?.device?.maxCharacters) {
-        return 384; // Default fallback to prevent errors during initialization
-      }
       return this.data.config.device.maxCharacters;
     },
 
@@ -203,8 +205,6 @@ export function createIndexStore() {
 
     // Initialize store
     async loadData() {
-      this.checkForSettingsSuccess();
-
       try {
         await this.loadConfig();
 
@@ -236,8 +236,6 @@ export function createIndexStore() {
           "Maximum characters validation configuration is missing from server",
         );
       }
-
-      this.localPrinterName = this.data.config.device.printerName;
     },
 
     // Initialize remote printer (MQTT) discovery
@@ -397,14 +395,9 @@ export function createIndexStore() {
 
     // Printer info overlay
     showLocalPrinterInfo() {
-      if (!this.data.config?.device) {
-        console.warn("Device configuration not loaded yet");
-        return;
-      }
-
       const deviceConfig = this.data.config.device;
       const localPrinterData = {
-        name: deviceConfig.printerName || deviceConfig.owner,
+        name: deviceConfig.printerName,
         ipAddress: deviceConfig.ipAddress,
         mdns: deviceConfig.mdns,
         status: "online",
@@ -418,6 +411,7 @@ export function createIndexStore() {
     },
 
     showPrinterOverlay(printerData, printerName, printerType = "mqtt") {
+      modalOpener = document.activeElement;
       this.overlayPrinterData = printerData;
       this.overlayPrinterName = printerName;
       this.overlayPrinterType = printerType;
@@ -428,6 +422,7 @@ export function createIndexStore() {
     closePrinterOverlay() {
       this.overlayVisible = false;
       this.overlayPrinterData = null;
+      returnFocus();
     },
 
     // Get formatted printer overlay data
@@ -552,34 +547,6 @@ export function createIndexStore() {
     },
 
     // Toast management removed in favor of inline error state
-
-    // Check for settings success
-    checkForSettingsSuccess() {
-      const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.get("settings") === "stashed") {
-        // Show "Stashed" indicator on settings button for 3 seconds with orange fade animation
-        this.settingsStashed = true;
-        setTimeout(() => {
-          this.settingsStashed = false;
-        }, 3000);
-
-        // Clean up URL
-        const cleanUrl = window.location.pathname;
-        window.history.replaceState({}, document.title, cleanUrl);
-      }
-      // Legacy support for old parameter
-      else if (urlParams.get("settings_saved") === "true") {
-        // Legacy param: map to settingsStashed indicator for consistency
-        this.settingsStashed = true;
-        setTimeout(() => {
-          this.settingsStashed = false;
-        }, 3000);
-
-        // Clean up URL
-        const cleanUrl = window.location.pathname;
-        window.history.replaceState({}, document.title, cleanUrl);
-      }
-    },
 
     // Confetti Celebration Methods
     async triggerQuickActionCelebration(action) {
@@ -903,6 +870,7 @@ export function createIndexStore() {
     },
 
     async showMemoModal() {
+      modalOpener = document.activeElement;
       this.memoModalVisible = true;
       this.memos = null;
       this.memoError = null;
@@ -911,6 +879,7 @@ export function createIndexStore() {
 
     closeMemoModal() {
       this.memoModalVisible = false;
+      returnFocus();
     },
 
     async printMemo(memoId) {

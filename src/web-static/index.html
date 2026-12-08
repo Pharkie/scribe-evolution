@@ -121,7 +121,6 @@
               <a
                 href="/settings/"
                 class="inline-flex items-center space-x-1 px-3 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 rounded-lg transition-all duration-200 hover:scale-105 hover:shadow-md cursor-pointer"
-                :class="settingsStashed ? 'bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-600' : ''"
               >
                 <svg
                   class="w-4 h-4 sm:w-5 sm:h-5"
@@ -142,10 +141,7 @@
                     d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
                   ></path>
                 </svg>
-                <span
-                  class="text-xs sm:text-sm font-medium"
-                  x-text="settingsStashed ? 'Saved' : 'Settings'"
-                ></span>
+                <span class="text-xs sm:text-sm font-medium">Settings</span>
               </a>
             </div>
           </header>
@@ -205,6 +201,10 @@
                             <!-- Info icon -->
                             <div
                               @click.stop="printer.isLocal ? showLocalPrinterInfo() : showPrinterOverlay(printer.data, printer.name, 'mqtt')"
+                              @keydown.enter.stop="printer.isLocal ? showLocalPrinterInfo() : showPrinterOverlay(printer.data, printer.name, 'mqtt')"
+                              role="button"
+                              tabindex="0"
+                              :aria-label="'View details of ' + printer.name"
                               class="ml-3 flex-shrink-0 w-14 h-14 flex items-center justify-center rounded-full transition-colors duration-200 cursor-pointer"
                               style="min-width: 56px; min-height: 56px"
                               title="View printer details"
@@ -563,11 +563,15 @@
       x-transition.opacity.duration.500ms
       @click.self="closePrinterOverlay()"
       @keydown.escape.window="closePrinterOverlay()"
+      x-effect="overlayVisible && $nextTick(() => $refs.overlayClose.focus())"
       class="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center sm:justify-center p-4"
       style="display: none"
     >
       <!-- Modal -->
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="overlay-title"
         x-show="overlayVisible"
         x-transition:enter="transition ease-out duration-500 transform"
         x-transition:enter-start="translate-y-full sm:translate-y-8 sm:scale-95 opacity-0"
@@ -582,12 +586,16 @@
           <!-- Header -->
           <div class="flex items-center justify-between mb-6">
             <h2
+              id="overlay-title"
               class="text-lg font-semibold text-gray-900 dark:text-gray-100 flex items-center"
             >
               <span class="mr-2" x-html="overlayData?.printerIcon"></span>
               <span x-text="overlayPrinterName + ' Details'"></span>
             </h2>
             <button
+              type="button"
+              x-ref="overlayClose"
+              aria-label="Close"
               @click="closePrinterOverlay()"
               class="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors duration-200"
             >
@@ -605,6 +613,8 @@
                 <span>MQTT Topic</span>
                 <div x-data="{ copied: false }">
                   <button
+                    type="button"
+                    aria-label="Copy the MQTT topic"
                     @click="copied = await copyTopic(overlayData?.topic); if (copied) setTimeout(() => copied = false, 2000)"
                     class="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors duration-200"
                     :title="copied ? 'Copied!' : 'Copy to clipboard'"
@@ -721,11 +731,15 @@
       x-transition.opacity.duration.500ms
       @click.self="closeMemoModal()"
       @keydown.escape.window="closeMemoModal()"
+      x-effect="memoModalVisible && $nextTick(() => $refs.memoClose.focus())"
       class="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center sm:justify-center p-4"
       style="display: none"
     >
       <!-- Modal -->
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="memo-title"
         x-show="memoModalVisible"
         x-transition:enter="transition ease-out duration-500 transform"
         x-transition:enter-start="translate-y-full sm:translate-y-8 sm:scale-95 opacity-0"
@@ -740,6 +754,7 @@
           <!-- Header -->
           <div class="flex items-center justify-between mb-6">
             <h2
+              id="memo-title"
               class="text-lg font-semibold text-gray-900 dark:text-gray-100 flex items-center"
             >
               <svg
@@ -758,6 +773,9 @@
               <span>Select a Memo</span>
             </h2>
             <button
+              type="button"
+              x-ref="memoClose"
+              aria-label="Close"
               @click="closeMemoModal()"
               class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors"
             >
