@@ -136,6 +136,9 @@ static void printerTaskMain(void *)
         if (!dtrProbed && printerManager.isReady())
         {
             printerManager.probeDtrAfterPower();
+            esp_task_wdt_add(NULL);
+            printerManager.probeStatus("after settle");
+            esp_task_wdt_delete(NULL);
             dtrProbed = true;
         }
 

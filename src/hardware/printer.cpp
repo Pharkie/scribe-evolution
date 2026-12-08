@@ -11,6 +11,11 @@ PrinterManager printerManager;
 PrinterManager::PrinterManager()
     : mutex(nullptr), ready(false), powerOnMs(0), uart(nullptr)
 {
+    for (int i = 0; i < statusQueryCount; i++)
+    {
+        lastStatusReply[i].store(-2);
+        lastStatusReplyMs[i].store(0);
+    }
 }
 
 PrinterManager::~PrinterManager()
@@ -146,6 +151,69 @@ void PrinterManager::probeDtrAfterPower()
 int PrinterManager::dtrLevel() const
 {
     return digitalRead(BOARD_PRINTER_DTR_PIN);
+}
+
+const char *PrinterManager::statusQueryName(int i)
+{
+    static const char *const names[] = {"ESC v", "GS r 1", "DLE EOT 4"};
+    return names[i];
+}
+
+// Paper status probe. Each query is sent alone after emptying RX, and we
+// wait up to printerStatusReplyMs for one byte. Mutex held.
+void PrinterManager::probeStatusInternal(const char *when)
+{
+    static const uint8_t queries[statusQueryCount][3] = {
+        {0x1B, 0x76, 0x00}, // ESC v 0
+        {0x1D, 0x72, 0x01}, // GS r 1
+        {0x10, 0x04, 0x04}, // DLE EOT 4
+    };
+    static const size_t lengths[statusQueryCount] = {3, 3, 3};
+
+    uart->flush(); // Everything queued so far has left the UART
+    for (int i = 0; i < statusQueryCount; i++)
+    {
+        while (uart->available() > 0)
+        {
+            uart->read();
+        }
+        uart->write(queries[i], lengths[i]);
+        uart->flush();
+        unsigned long start = millis();
+        int reply = -1;
+        while (millis() - start < printerStatusReplyMs)
+        {
+            if (uart->available() > 0)
+            {
+                reply = uart->read();
+                break;
+            }
+            delay(1);
+        }
+        unsigned long waited = millis() - start;
+        lastStatusReply[i].store(reply, std::memory_order_release);
+        lastStatusReplyMs[i].store(waited, std::memory_order_release);
+        if (reply < 0)
+        {
+            LOG_NOTICE("PRINTER", "status %s (%s) -> no reply", statusQueryName(i), when);
+        }
+        else
+        {
+            LOG_NOTICE("PRINTER", "status %s (%s) -> 0x%02X in %lu ms", statusQueryName(i), when, reply, waited);
+        }
+        esp_task_wdt_reset();
+    }
+}
+
+void PrinterManager::probeStatus(const char *when)
+{
+    ManagerLock lock(mutex, "PRINTER", 5000);
+    if (!lock.isLocked())
+    {
+        LOG_ERROR("PRINTER", "Failed to acquire printer mutex - status probe skipped");
+        return;
+    }
+    probeStatusInternal(when);
 }
 
 void PrinterManager::powerCycle()
@@ -336,6 +404,9 @@ void PrinterManager::printWithHeader(const String& headerText, const String& bod
     setInverseInternal(false);
 
     advancePaperInternal(2);
+
+    // Paper status probe, to be replaced once the owner has read the lines
+    probeStatusInternal("job end");
 
     // Feed watchdog after printing completes
     esp_task_wdt_reset();

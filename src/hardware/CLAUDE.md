@@ -3,7 +3,15 @@
 Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
 
 - Pins are fixed in `src/config/boards/esp32s3_custom_pcb.h`, not
-  settings: TX 43, RX 44, DTR 15. RX is set up but never read.
+  settings: TX 43, RX 44, DTR 15.
+- RX is read only by a paper status PROBE, to be replaced once the owner's
+  test shows which query works. After the first settle wait, and at the end
+  of every job, the printer task empties RX and sends `ESC v 0`
+  (1B 76 00), `GS r 1` (1D 72 01) and `DLE EOT 4` (10 04 04) one at a time,
+  waiting up to `printerStatusReplyMs` for a byte after each, and logs
+  `PRINTER: status ESC v (job end) -> 0x12 in 15 ms` or `-> no reply`. The
+  last raw reply of each is in the `printerStatus` object of
+  `/api/diagnostics`. Nothing acts on it yet: no page, LED or print hold.
 - Every print is a job on the print queue (`src/core/print_queue.*`,
   `printQueueDepth` deep): call `enqueuePrint(text, source)`, which never
   waits; a full queue returns false and the caller reports it (503 on the

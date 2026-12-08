@@ -50,6 +50,15 @@ private:
     static DtrProbe probeDtrPin();
     static void logDtrProbe(const char *when, const DtrProbe &probe);
 
+    // Paper status PROBE: three queries, each answered by one byte on RX if
+    // the printer knows it. The last raw reply of each is kept for
+    // /api/diagnostics (-1 none, never asked: -2). To be replaced once the
+    // owner's test shows which query works.
+    static const int statusQueryCount = 3;
+    std::atomic<int> lastStatusReply[statusQueryCount];
+    std::atomic<unsigned long> lastStatusReplyMs[statusQueryCount];
+    void probeStatusInternal(const char *when); // mutex held
+
 public:
     PrinterManager();
     ~PrinterManager();
@@ -72,6 +81,14 @@ public:
     void probeDtrBeforePower();
     // Same, once the printer has had printerSettleMs to power up; logs both probes
     void probeDtrAfterPower();
+    // Sends the three paper status queries and logs each result. Printer
+    // task only; takes the mutex.
+    void probeStatus(const char *when);
+    // Names, and the last raw reply (-1 none, -2 not asked yet) and its wait in ms
+    static const char *statusQueryName(int i);
+    int statusReply(int i) const { return lastStatusReply[i].load(std::memory_order_acquire); }
+    unsigned long statusReplyMs(int i) const { return lastStatusReplyMs[i].load(std::memory_order_acquire); }
+
     // DTR level now (0 or 1), for the start and end of each job
     int dtrLevel() const;
 
