@@ -4,14 +4,29 @@ Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
 
 - Pins are fixed in `src/config/boards/esp32s3_custom_pcb.h`, not
   settings: TX 43, RX 44, DTR 15.
-- RX is read only by a paper status PROBE, to be replaced once the owner's
-  test shows which query works. After the first settle wait, and at the end
-  of every job, the printer task empties RX and sends `ESC v 0`
-  (1B 76 00), `GS r 1` (1D 72 01) and `DLE EOT 4` (10 04 04) one at a time,
-  waiting up to `printerStatusReplyMs` for a byte after each, and logs
-  `PRINTER: status ESC v (job end) -> 0x12 in 15 ms` or `-> no reply`. The
-  last raw reply of each is in the `printerStatus` object of
-  `/api/diagnostics`. Nothing acts on it yet: no page, LED or print hold.
+- **Paper.** RX is read only for the paper state: `queryPaper()` empties
+  RX, sends `DLE EOT 4` (10 04 04) and waits up to `printerStatusReplyMs`
+  (200 ms) for one byte. The printer answers in 1-2 ms, even mid-job: 0x12
+  with paper, 0x72 with the roll out; `(reply & 0x60) == 0x60` is out (board
+  test, 8 Dec 2026). No reply is UNKNOWN, logged once per silence, and
+  treated as paper in: a printer that stops answering never holds prints.
+  `ESC v 0` never answers on this printer and `GS r 1` adds nothing.
+  The state is one atomic (`PaperState` UNKNOWN/IN/OUT in the low two bits,
+  `millis()` it went out in the rest), read by any task without the lock:
+  the status LED, `/api/printer`, `/api/diagnostics`, the MQTT status.
+- **When it asks:** the printer task asks before every job and after every
+  job (a few ms each). Paper going out while idle is seen at the next job.
+- **Hold:** out before a job, the job is held at the head and the rest wait
+  in the queue in order (`enqueuePrint` still accepts until the queue is
+  full). While out the task asks every `paperCheckMs` (2 s) and prints
+  nothing, power-cycle jobs included. Out after a job: the job probably ran
+  out part way, so it is held and prints again; if the roll ran out just
+  after it finished, that is one duplicate slip.
+- **Back:** out to in prints `paperBackMessage` (timestamp header, "Scribe
+  Evolution is back. Thanks for the new paper.") through `printWithHeader`,
+  then the held jobs. Out to no reply prints the held jobs without it.
+  Log lines: `W PRINTER: paper out, N held` and `I PRINTER: paper back
+  after N s, N held` (N held counts the queue and the held job).
 - Every print is a job on the print queue (`src/core/print_queue.*`,
   `printQueueDepth` deep): call `enqueuePrint(text, source)`, which never
   waits; a full queue returns false and the caller reports it (503 on the

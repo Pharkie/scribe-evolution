@@ -4,6 +4,15 @@ Two WS2812 outputs: the strip (`LedEffects`, data on GPIO 14, power through
 eFuse U4 on GPIO 10) and the PCB's single status LED (`StatusLed`, GPIO 16,
 shows the WiFi state). LEDs are always built.
 
+Status LED states, set every loop pass by `updateStatusLED()`
+(`src/core/network.cpp`), first match wins: magenta blink 500 ms safe mode;
+**red blink 300 ms out of paper** (`printerManager.paperState()`); then the
+WiFi state: blue blink 250 ms connecting, green heartbeat connected, orange
+blink 1 s AP mode, off disconnected. Purple blink and white solid are set
+once in `setup()` while booting. Paper out wins over WiFi because it is the
+one state the owner must act on at the printer; when the paper is back the
+next pass shows the WiFi state again, so the two never fight.
+
 - **`LedOutput` drives both through ESP-IDF 4.4's RMT driver**
   (`driver/rmt.h`), not FastLED's: status LED on RMT channel 0, strip on
   channel 1 with three memory blocks. Each frame is encoded into RMT items

@@ -39,7 +39,8 @@ anyone in range of the setup network can reach it.
 
 - Static files (STA mode) use `setFilter(isAllowedHost)`. There is no
   server-sent event stream: the home page polls `GET /api/printers` every
-  `printerPollIntervalMs` (15 s), a guarded GET like any other.
+  `printerPollIntervalMs` (15 s) and `GET /api/printer` every
+  `paperPollIntervalMs` (5 s), guarded GETs like any other.
 - Frontend: call the API only through `apiFetch()` in `src/js-source/api/http.js`,
   which adds the header. Never `fetch()` an `/api` URL directly.
 - Non-browser clients (curl, Shortcuts) must send `X-Scribe-Request: 1` and
@@ -69,6 +70,14 @@ anyone in range of the setup network can reach it.
     restart overlay before the device restarts.
 
   Don't add more.
+- `GET /api/printer` answers 200 `{"paper": "in"|"out"|"unknown",
+  "paperOutSinceMs": ms since boot | null, "waiting": n}` from atomics (no
+  lock). The home page store (`pollPaper()`) calls it at start and every
+  `paperPollIntervalMs` (5 s), always: nothing else the page polls is that
+  frequent or that small. `/api/diagnostics` carries `paper` and
+  `paperOutSinceMs` too, and the MQTT status message `paper`, published at
+  once when it changes; `/api/printers` passes each discovered printer's
+  `paper` on (null from older firmware).
 - `GET /api/printers` answers 200 `{"discoveredPrinters": [...], "count",
   "ourPrinterId"}`: the online printers heard over MQTT, empty when MQTT is
   off. The home page store (`pollPrinters()`) calls it once at start and then
