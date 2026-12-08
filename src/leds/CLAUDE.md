@@ -6,7 +6,7 @@ shows the WiFi state). LEDs are always built.
 
 Status LED states, set every loop pass by `updateStatusLED()`
 (`src/core/network.cpp`), first match wins: magenta blink 500 ms safe mode;
-**red blink 300 ms out of paper, lid open or printer offline**
+**red blink 300 ms out of paper, lid open, printer offline or error**
 (`paperStateHolds(printerManager.paperState())`); then the
 WiFi state: blue blink 250 ms connecting, green heartbeat connected, orange
 blink 1 s AP mode, off disconnected. Purple blink and white solid are set
