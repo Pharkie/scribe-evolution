@@ -252,7 +252,7 @@
                     <button
                       type="button"
                       class="px-6 py-2 bg-transparent dark:bg-transparent text-purple-700 dark:text-purple-300 border-2 border-purple-600 dark:border-purple-500 rounded-xl font-medium transition-all duration-200 hover:bg-purple-50 dark:hover:bg-purple-900/20 hover:text-purple-800 dark:hover:text-purple-200 hover:scale-105 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-purple-400/50 dark:focus:ring-purple-700/50 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:bg-transparent dark:disabled:hover:bg-transparent cursor-pointer"
-                      :disabled="chatgptTesting || !config.unbiddenInk.enabled || !config.unbiddenInk.chatgptApiToken || !apiTokenModified"
+                      :disabled="!canTestChatgpt"
                       @click="testChatgptConnection()"
                     >
                       <template x-if="chatgptTesting"
@@ -272,12 +272,25 @@
                         </span>
                       </template>
                     </button>
+                    <p
+                      x-show="chatgptTestError"
+                      class="text-xs text-red-600 dark:text-red-400"
+                      x-text="chatgptTestError"
+                    ></p>
                     <p class="text-xs text-gray-600 dark:text-gray-400">
-                      <span x-show="!apiTokenModified"
-                        >Change API Key to test</span
-                      >
-                      <span x-show="apiTokenModified"
+                      <span x-show="chatgptTokenTyped && apiTokenModified"
                         >Test API key to enable save</span
+                      >
+                      <span x-show="chatgptTokenTyped && !apiTokenModified"
+                        >Change API Key to test again</span
+                      >
+                      <span
+                        x-show="!chatgptTokenTyped && config.unbiddenInk.chatgptApiTokenSet"
+                        >Tests the saved key</span
+                      >
+                      <span
+                        x-show="!chatgptTokenTyped && !config.unbiddenInk.chatgptApiTokenSet"
+                        >Enter an API key to test</span
                       >
                     </p>
                   </div>

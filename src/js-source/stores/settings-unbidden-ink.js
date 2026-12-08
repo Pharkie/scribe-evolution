@@ -16,6 +16,9 @@ export function createSettingsUnbiddenInkStore() {
     // Track connection test state for button label logic
     chatgptTested: false,
     chatgptTestSuccess: false,
+    // Why a test of the saved key failed (not a validation error: the saved
+    // key is not being changed, so it must not block saving other settings)
+    chatgptTestError: null,
 
     // Validation state
     validation: {
@@ -111,6 +114,7 @@ export function createSettingsUnbiddenInkStore() {
         this.chatgptTesting = false;
         this.chatgptTested = false;
         this.chatgptTestSuccess = false;
+        this.chatgptTestError = null;
 
         this.loaded = true; // Mark as loaded AFTER data assignment
       } catch (error) {
@@ -261,7 +265,25 @@ export function createSettingsUnbiddenInkStore() {
         // Invalidate previous test result when user starts editing
         this.chatgptTested = false;
         this.chatgptTestSuccess = false;
+        this.chatgptTestError = null;
       }
+    },
+
+    // True when the field holds a new key; else a test uses the saved one
+    get chatgptTokenTyped() {
+      return (this.config.unbiddenInk.chatgptApiToken || "").trim() !== "";
+    },
+
+    // A typed key can be tested until its test ends (then edit it again);
+    // the saved key can be tested whenever one is saved
+    get canTestChatgpt() {
+      if (this.chatgptTesting || !this.config.unbiddenInk.enabled) {
+        return false;
+      }
+      if (this.chatgptTokenTyped) {
+        return this.apiTokenModified;
+      }
+      return this.config.unbiddenInk.chatgptApiTokenSet;
     },
 
     // Token Tracking
@@ -273,15 +295,18 @@ export function createSettingsUnbiddenInkStore() {
       if (hasChanged) {
         this.chatgptTested = false;
         this.chatgptTestSuccess = false;
+        this.chatgptTestError = null;
       }
     },
 
     chatgptTesting: false,
     async testChatgptConnection() {
-      if (!this.config.unbiddenInk.enabled) return;
-      const token = this.config.unbiddenInk.chatgptApiToken || "";
-      if (!token.trim()) return;
-      if (!this.apiTokenModified) return;
+      if (!this.canTestChatgpt) return;
+      if (!this.chatgptTokenTyped) {
+        await this.testSavedChatgptKey();
+        return;
+      }
+      const token = this.config.unbiddenInk.chatgptApiToken;
 
       this.chatgptTesting = true;
       try {
@@ -300,6 +325,26 @@ export function createSettingsUnbiddenInkStore() {
       } catch (e) {
         this.validation.errors["unbiddenInk.chatgptApiToken"] = e.message;
         this.apiTokenModified = false; // lock button until user edits again
+        this.chatgptTested = true;
+        this.chatgptTestSuccess = false;
+      } finally {
+        this.chatgptTesting = false;
+      }
+    },
+
+    // No token in the body: the device tests the key it holds
+    async testSavedChatgptKey() {
+      this.chatgptTesting = true;
+      this.chatgptTestError = null;
+      try {
+        await pollJob("/api/test-chatgpt", {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        this.chatgptTested = true;
+        this.chatgptTestSuccess = true;
+      } catch (e) {
+        this.chatgptTestError = e.message;
         this.chatgptTested = true;
         this.chatgptTestSuccess = false;
       } finally {

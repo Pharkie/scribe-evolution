@@ -967,13 +967,26 @@ void handleTestChatGPT(AsyncWebServerRequest *request)
         return;
     }
 
-    if (!doc["token"].is<const char *>())
+    // No token: test the key the device holds (it never leaves the device)
+    String token;
+    if (doc["token"].isNull())
     {
-        sendValidationError(request, ValidationResult(false, "Missing required field 'token'"));
+        token = getRuntimeConfig().chatgptApiToken;
+        if (token.length() == 0)
+        {
+            sendValidationError(request, ValidationResult(false, "No OpenAI API key is saved"));
+            return;
+        }
+    }
+    else if (!doc["token"].is<const char *>())
+    {
+        sendValidationError(request, ValidationResult(false, "Field 'token' must be a string"));
         return;
     }
-
-    String token = doc["token"].as<String>();
+    else
+    {
+        token = doc["token"].as<String>();
+    }
     token.trim();
     if (token.length() == 0)
     {
