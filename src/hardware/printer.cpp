@@ -310,24 +310,18 @@ void PrinterManager::powerCycle()
 
 // Internal methods: the caller already holds the mutex
 
-// Reset, heating settings, then 180 degree rotation. Sent at the start of
-// every print job: the printer forgets them when its power comes
-// on after the ESP32's (USB first, then the rocker) or after its eFuse trips,
-// and without them every print comes out upside down until a reboot.
+// Reset, then 180 degree rotation. Sent at the start of every print job:
+// the printer forgets the rotation when its power comes on after the
+// ESP32's (USB first, then the rocker) or after its eFuse trips, and without
+// it every print comes out upside down until a reboot. No heat command: ESC 7
+// is not in the CSN-A4L manual, so the printer keeps its own heat settings,
+// the ones its self-test uses.
 void PrinterManager::configureInternal()
 {
     // Initialize printer with ESC @ (reset command)
     uart->write(0x1B);
     uart->write('@'); // ESC @
     delay(100);
-
-    // Set printer heating parameters from system constants
-    uart->write(0x1B);
-    uart->write('7');
-    uart->write(heatingDots);     // Heating dots from config
-    uart->write(heatingTime);     // Heating time from config
-    uart->write(heatingInterval); // Heating interval from config
-    delay(50);
 
     // Enable 180° rotation (which also reverses the line order)
     sendRotationCommandInternal();

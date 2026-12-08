@@ -145,15 +145,6 @@ static const char *apiUserAgent = "Scribe Evolution (https://github.com/Pharkie/
 
 // Hardware Configuration - GPIO Defaults (can be overridden in runtime config)
 static const int defaultPrinterTxPin = BOARD_PRINTER_TX_PIN; // Board-specific printer TX pin
-// ESC 7 n1 n2 n3, sent by configureInternal() before every job. The CSN
-// default is 7 80 2. Dots and time are the printer's defaults: 10 and 150
-// (88 dots for 1.5 ms) cooked one spot through six jobs in a jam on 8 Dec 2026
-// and burnt out the printer, so prints may now be paler. The interval stays
-// long: it is rest between heats, which cools the head and keeps the printer
-// rail's average current down, where the default 2 (20 us) would not.
-static const int heatingDots = 7;       // n1: dots heated at once, (n1 + 1) x 8 = 64
-static const int heatingTime = 80;      // n2: heat per dot, x 10 us = 0.8 ms
-static const int heatingInterval = 250; // n3: rest between heats, x 10 us = 2.5 ms
 
 // Print queue and printer task (src/core/print_queue.*): every print is a job
 // on one queue, printed by one task that owns the UART
