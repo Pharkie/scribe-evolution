@@ -3,12 +3,9 @@ import { apiFetch } from "../api/http.js";
 
 export function createSettingsMqttStore() {
   return {
-    showErrorMessage(message) {
-      this.error = message;
-    },
-
-    loaded: false, // Simple loading flag (starts false)
-    error: null,
+    loaded: false, // true after the first load, success or failure
+    error: null, // the load failed: replaces the page
+    actionError: null, // a save failed: shown beside the Save button
     saving: false,
     initialized: false,
 
@@ -24,8 +21,8 @@ export function createSettingsMqttStore() {
     mqttPasswordModified: false,
     originalMaskedPassword: "", // Store original masked value
 
-    // Configuration data (reactive) - Empty object (populated on load)
-    config: {},
+    // Configuration data: null until loaded
+    config: null,
 
     // Validation state
     validation: {
@@ -33,6 +30,7 @@ export function createSettingsMqttStore() {
     },
 
     get canSave() {
+      if (this.saving || this.error) return false;
       // Must have valid configuration if MQTT is enabled
       if (this.config.mqtt.enabled) {
         const isValid = this.validateConfiguration();
@@ -63,12 +61,6 @@ export function createSettingsMqttStore() {
         this.config.mqtt.username !== this.originalConfig.mqtt.username ||
         this.mqttPasswordModified // Password change detected separately
       );
-    },
-
-    // No snapshot: any input mutation should call resetMqttTestState()
-    // which clears mqttTestPassed and enables re-testing reactively.
-    hasChangesSinceLastTest() {
-      return true;
     },
 
     // Validate MQTT server field
@@ -223,48 +215,18 @@ export function createSettingsMqttStore() {
           body: JSON.stringify(testData),
         });
 
-        if (response.ok) {
-          this.mqttTestResult = {
-            success: true,
-            message: "Successfully connected to MQTT broker",
-          };
-          this.mqttTestPassed = true;
-
-          // Capture a snapshot of the tested values
-          this.lastTestedConfig = {
-            server: this.config.mqtt.server,
-            port: this.config.mqtt.port,
-            username: this.config.mqtt.username,
-            passwordCaptured: !!(
-              this.mqttPasswordModified && this.config.mqtt.password
-            ),
-            password: this.mqttPasswordModified
-              ? this.config.mqtt.password
-              : null,
-            passwordModified: this.mqttPasswordModified,
-          };
-        } else {
-          // For error responses, try to parse JSON for error message
-          try {
-            const result = await response.json();
-            this.mqttTestResult = {
-              success: false,
-              message: result.error || "Connection test failed",
-            };
-          } catch (parseError) {
-            this.mqttTestResult = {
-              success: false,
-              message: "Connection test failed",
-            };
-          }
-          this.mqttTestPassed = false;
+        if (!response.ok) {
+          const result = await response.json();
+          throw new Error(result.error);
         }
+        this.mqttTestResult = {
+          success: true,
+          message: "Successfully connected to MQTT broker",
+        };
+        this.mqttTestPassed = true;
       } catch (error) {
         console.error("MQTT test error:", error);
-        this.mqttTestResult = {
-          success: false,
-          message: "Network error during connection test",
-        };
+        this.mqttTestResult = { success: false, message: error.message };
         this.mqttTestPassed = false;
       } finally {
         this.mqttTesting = false;
@@ -284,20 +246,20 @@ export function createSettingsMqttStore() {
       }
       this.initialized = true;
 
-      this.loaded = false;
-      this.error = null;
       try {
         const data = await loadConfiguration();
 
-        // Extract MQTT configuration - Direct assignment
-        this.config.mqtt = {
-          enabled: data.mqtt?.enabled ?? false,
-          server: data.mqtt?.server ?? "",
-          port: data.mqtt?.port ?? 1883,
-          username: data.mqtt?.username ?? "",
-          // The device never returns the password, only whether one is stored
-          password: "",
-          passwordSet: data.mqtt?.passwordSet ?? false,
+        // The firmware sends every MQTT field, so they are taken as sent
+        this.config = {
+          mqtt: {
+            enabled: data.mqtt.enabled,
+            server: data.mqtt.server,
+            port: data.mqtt.port,
+            username: data.mqtt.username,
+            // The device never returns the password, only whether one is stored
+            password: "",
+            passwordSet: data.mqtt.passwordSet,
+          },
         };
 
         // Store original for change detection
@@ -307,10 +269,10 @@ export function createSettingsMqttStore() {
 
         // Store original masked password for change detection
         this.originalMaskedPassword = this.config.mqtt.password;
-
-        this.loaded = true;
       } catch (error) {
         this.error = `Failed to load configuration: ${error.message}`;
+      } finally {
+        this.loaded = true;
       }
     },
 
@@ -319,6 +281,7 @@ export function createSettingsMqttStore() {
 
       try {
         this.saving = true;
+        this.actionError = null;
 
         // Prepare config update with only MQTT fields that have changed
         const configUpdate = {};
@@ -345,7 +308,7 @@ export function createSettingsMqttStore() {
         return; // Exit without resetting saving state
       } catch (error) {
         console.error("Error saving MQTT config:", error);
-        this.showErrorMessage(`Failed to save MQTT settings: ${error.message}`);
+        this.actionError = error.message;
         this.saving = false; // Only reset on error
       }
     },
