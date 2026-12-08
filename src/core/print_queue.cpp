@@ -7,6 +7,7 @@
 #include <utils/time_utils.h>
 #include <core/system_health.h>
 #include <esp_task_wdt.h>
+#include <atomic>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
@@ -21,6 +22,11 @@ struct PrintJob
 
 static QueueHandle_t printQueue = nullptr;
 static TaskHandle_t printerTask = nullptr;
+
+// The job held at the head while the paper is out. Printer task only; the
+// flag lets other tasks count it.
+static PrintJob *heldJob = nullptr;
+static std::atomic<bool> jobHeld{false};
 
 const char *printSourceName(PrintSource source)
 {
@@ -96,7 +102,60 @@ bool enqueuePowerCycle()
 
 unsigned printQueueWaiting()
 {
-    return printQueue == nullptr ? 0 : (unsigned)uxQueueMessagesWaiting(printQueue);
+    unsigned queued = printQueue == nullptr ? 0 : (unsigned)uxQueueMessagesWaiting(printQueue);
+    return queued + (jobHeld.load(std::memory_order_acquire) ? 1 : 0);
+}
+
+static void holdJob(PrintJob *job)
+{
+    heldJob = job;
+    jobHeld.store(true, std::memory_order_release);
+}
+
+static PrintJob *takeHeldJob()
+{
+    PrintJob *job = heldJob;
+    heldJob = nullptr;
+    jobHeld.store(false, std::memory_order_release);
+    return job;
+}
+
+// Asks the printer for its paper state, on the watchdog (the query waits up
+// to printerStatusReplyMs)
+static PaperState askPaper()
+{
+    esp_task_wdt_add(NULL);
+    PaperState state = printerManager.queryPaper();
+    esp_task_wdt_delete(NULL);
+    return state;
+}
+
+// While the paper is out: ask every paperCheckMs, print nothing. Returns once
+// it is back (or the printer stops answering, which never holds prints).
+static void waitForPaper()
+{
+    unsigned long outSince = printerManager.paperOutSinceMs();
+    PaperState state;
+    do
+    {
+        vTaskDelay(pdMS_TO_TICKS(paperCheckMs));
+        state = askPaper();
+    } while (state == PaperState::OUT);
+
+    unsigned long outS = ((uint32_t)millis() - outSince) / 1000;
+    if (state == PaperState::UNKNOWN)
+    {
+        LOG_WARNING("PRINTER", "paper unknown after %lu s out (no reply), printing %u held",
+                    outS, printQueueWaiting());
+        return;
+    }
+    LOG_NOTICE("PRINTER", "paper back after %lu s, %u held", outS, printQueueWaiting());
+
+    // The back message first, through the normal print path, then the held jobs
+    ConfigScope configScope;
+    esp_task_wdt_add(NULL);
+    printerManager.printWithHeader(getFormattedDateTime(), paperBackMessage);
+    esp_task_wdt_delete(NULL);
 }
 
 // The only task that writes to the printer. It is on the watchdog only while
@@ -107,8 +166,15 @@ static void printerTaskMain(void *)
 
     for (;;)
     {
-        PrintJob *job = nullptr;
-        if (xQueueReceive(printQueue, &job, portMAX_DELAY) != pdTRUE || job == nullptr)
+        if (printerManager.paperState() == PaperState::OUT)
+        {
+            waitForPaper();
+        }
+
+        // The held job first (in order: it was the head of the queue)
+        PrintJob *job = takeHeldJob();
+        if (job == nullptr &&
+            (xQueueReceive(printQueue, &job, portMAX_DELAY) != pdTRUE || job == nullptr))
         {
             continue;
         }
@@ -136,9 +202,6 @@ static void printerTaskMain(void *)
         if (!dtrProbed && printerManager.isReady())
         {
             printerManager.probeDtrAfterPower();
-            esp_task_wdt_add(NULL);
-            printerManager.probeStatus("after settle");
-            esp_task_wdt_delete(NULL);
             dtrProbed = true;
         }
 
@@ -158,6 +221,14 @@ static void printerTaskMain(void *)
             continue;
         }
 
+        // Before every job: out of paper holds it at the head of the queue
+        if (askPaper() == PaperState::OUT)
+        {
+            holdJob(job);
+            LOG_WARNING("PRINTER", "paper out, %u held", printQueueWaiting());
+            continue;
+        }
+
         unsigned long start = millis();
         int dtrStart = printerManager.dtrLevel();
         esp_task_wdt_add(NULL);
@@ -166,6 +237,16 @@ static void printerTaskMain(void *)
         LOG_NOTICE("PRINTQ", "%s job printed in %lu ms, %u chars, DTR %d at start, %d at end",
                    printSourceName(job->source), millis() - start, job->text.length(), dtrStart,
                    printerManager.dtrLevel());
+
+        // After every job: if the paper ran out, it probably ran out part
+        // way through this one, so it prints again when the paper is back
+        if (askPaper() == PaperState::OUT)
+        {
+            holdJob(job);
+            LOG_WARNING("PRINTER", "paper out, %u held (the %s job just printed prints again)",
+                        printQueueWaiting(), printSourceName(job->source));
+            continue;
+        }
         delete job;
     }
 }

@@ -19,6 +19,15 @@
  * - Internal methods assume mutex is already held by caller
  * - This prevents double-locking while ensuring thread-safety
  */
+// The paper as the printer last reported it. UNKNOWN: never asked, or no
+// reply (printing goes on: a silent printer is never held).
+enum class PaperState : uint8_t
+{
+    UNKNOWN = 0,
+    IN = 1,
+    OUT = 2
+};
+
 class PrinterManager
 {
 private:
@@ -50,14 +59,11 @@ private:
     static DtrProbe probeDtrPin();
     static void logDtrProbe(const char *when, const DtrProbe &probe);
 
-    // Paper status PROBE: three queries, each answered by one byte on RX if
-    // the printer knows it. The last raw reply of each is kept for
-    // /api/diagnostics (-1 none, never asked: -2). To be replaced once the
-    // owner's test shows which query works.
-    static const int statusQueryCount = 3;
-    std::atomic<int> lastStatusReply[statusQueryCount];
-    std::atomic<unsigned long> lastStatusReplyMs[statusQueryCount];
-    void probeStatusInternal(const char *when); // mutex held
+    // Paper state: one atomic, read by any task without the lock. The low
+    // two bits are the PaperState; the rest is millis() when the paper went
+    // out (to 4 ms), meaningful only while OUT.
+    std::atomic<uint32_t> paper;
+    bool lastQueryAnswered = true; // Printer task only: "no reply" is logged once per silence
 
 public:
     PrinterManager();
@@ -81,13 +87,14 @@ public:
     void probeDtrBeforePower();
     // Same, once the printer has had printerSettleMs to power up; logs both probes
     void probeDtrAfterPower();
-    // Sends the three paper status queries and logs each result. Printer
-    // task only; takes the mutex.
-    void probeStatus(const char *when);
-    // Names, and the last raw reply (-1 none, -2 not asked yet) and its wait in ms
-    static const char *statusQueryName(int i);
-    int statusReply(int i) const { return lastStatusReply[i].load(std::memory_order_acquire); }
-    unsigned long statusReplyMs(int i) const { return lastStatusReplyMs[i].load(std::memory_order_acquire); }
+    // Asks the printer for its paper state (DLE EOT 4), keeps it and returns
+    // it. No reply within printerStatusReplyMs is UNKNOWN, logged once until
+    // the printer answers again. Printer task only; takes the mutex.
+    PaperState queryPaper();
+    PaperState paperState() const { return (PaperState)(paper.load(std::memory_order_acquire) & 3u); }
+    // millis() when the paper went out; meaningful only while paperState() is OUT
+    unsigned long paperOutSinceMs() const { return paper.load(std::memory_order_acquire) & ~3u; }
+    static const char *paperStateName(PaperState state);
 
     // DTR level now (0 or 1), for the start and end of each job
     int dtrLevel() const;

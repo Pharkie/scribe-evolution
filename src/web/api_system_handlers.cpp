@@ -40,27 +40,6 @@ void handleDiagnostics(AsyncWebServerRequest *request)
     // Hardware information
     doc["firmwareVersion"] = getFirmwareVersion();
 
-    // Paper status probe (printer.cpp): the last raw reply to each query.
-    // reply is the byte, null for no reply, "not asked" before the first probe.
-    JsonObject printerStatus = doc["printerStatus"].to<JsonObject>();
-    for (int i = 0; i < 3; i++)
-    {
-        JsonObject q = printerStatus[PrinterManager::statusQueryName(i)].to<JsonObject>();
-        int reply = printerManager.statusReply(i);
-        if (reply == -2)
-        {
-            q["reply"] = "not asked";
-        }
-        else if (reply == -1)
-        {
-            q["reply"] = nullptr;
-        }
-        else
-        {
-            q["reply"] = reply;
-        }
-        q["waitedMs"] = printerManager.statusReplyMs(i);
-    }
     microcontroller["chipModel"] = ESP.getChipModel();
     microcontroller["chipRevision"] = ESP.getChipRevision();
     microcontroller["cpuFrequencyMhz"] = ESP.getCpuFreqMHz();
