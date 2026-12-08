@@ -200,14 +200,30 @@
                     class="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700"
                     x-model="config.unbiddenInk.aiModel"
                   >
-                    <option value="" disabled x-show="modelNeedsChoice">
-                      Choose a model
-                    </option>
+                    <!-- Holds the stored model when it is not in the list, so the
+                         menu shows the choice is needed rather than a model that
+                         is not the one saved -->
+                    <template x-if="modelNeedsChoice">
+                      <option :value="config.unbiddenInk.aiModel" disabled>
+                        Select a model
+                      </option>
+                    </template>
                     <template x-for="model in availableModels" :key="model">
                       <option :value="model" x-text="model"></option>
                     </template>
                   </select>
-                  <p class="text-sm text-gray-600 dark:text-gray-400">
+                  <p
+                    x-show="modelNeedsChoice"
+                    class="text-sm text-red-700 dark:text-red-300"
+                    aria-live="polite"
+                  >
+                    <span x-text="config.unbiddenInk.aiModel"></span> is not one of
+                    this provider's models. Select one to save.
+                  </p>
+                  <p
+                    x-show="!modelNeedsChoice"
+                    class="text-sm text-gray-600 dark:text-gray-400"
+                  >
                     Select the AI model to use
                   </p>
                 </div>
