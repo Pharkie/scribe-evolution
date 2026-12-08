@@ -10,6 +10,7 @@
 #include <esp_random.h>
 
 #include "leds/StatusLed.h"
+#include "hardware/printer.h"
 
 // Network status variables
 unsigned long lastReconnectAttempt = 0;
@@ -85,6 +86,16 @@ void updateStatusLED()
     if (isSafeMode())
     {
         StatusLed::setBlink(CRGB::Magenta, 500, "Safe mode");
+        StatusLed::update();
+        return;
+    }
+
+    // Out of paper overrides the WiFi colours too: it is the one thing the
+    // owner must act on at the printer. Red is used by no other state. When
+    // the paper is back, the next pass shows the WiFi state again.
+    if (printerManager.paperState() == PaperState::OUT)
+    {
+        StatusLed::setBlink(CRGB::Red, 300, "Out of paper");
         StatusLed::update();
         return;
     }
