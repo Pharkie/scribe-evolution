@@ -100,6 +100,22 @@ anyone in range of the setup network can reach it.
   left off. The board restarted the moment it switched the printer on. Check
   the printer's wiring, then restart Scribe Evolution." and disables the
   Scribe button while this printer is selected.
+- `GET /api/config` sends Unbidden Ink's stored `aiProvider`, `aiModel`,
+  `aiTemperature` and `aiMaxTokens`, a boolean per AI key (`chatgptApiTokenSet`,
+  `anthropicApiKeySet`, `googleApiKeySet`), the device's own `status` and
+  `nextScheduled`, and `aiProviders`: `[{"id": "openai", "name": "OpenAI",
+  "models": [...]}, ...]`, built from the provider classes
+  (`getSupportedModels()`), the same lists a save is checked against. The
+  page builds its provider and model menus from it and holds no list of its
+  own; it shows the stored values and sends only the settings the user
+  changed (a new provider always with its model).
+- `POST /api/leds/test`, `/api/leds/off` and `/api/test-mqtt` answer 200 with
+  an empty body, or non-200 `{"error"}`. `POST /api/config` answers 200 once
+  the settings are saved; the strip is then reinitialised after the reply
+  (it may need a reboot after a count or pin change, which is logged and is
+  not an error), so a strip refusing the new settings never fails the save.
+  A wrong OpenAI key is not a status code: `/api/test-chatgpt` answers 202
+  and the job ends `{"state":"failed","error"}`.
 - `GET /api/printers` answers 200 `{"discoveredPrinters": [...], "count",
   "ourPrinterId"}`: the online printers heard over MQTT, empty when MQTT is
   off. The home page store (`pollPrinters()`) calls it once at start and then
