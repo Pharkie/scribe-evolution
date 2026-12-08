@@ -15,7 +15,9 @@ export function apiFetch(url, options = {}) {
   });
 }
 
-const jobPollIntervalMs = 1000;
+// GET /api/jobs/{id} is not rate-limited on the device, so the page can ask
+// often: a result is shown at most this long after the worker finishes it
+const jobPollIntervalMs = 250;
 
 /**
  * The message of a JSON error body ({"error": "..."})
