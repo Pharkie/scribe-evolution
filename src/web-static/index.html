@@ -266,6 +266,9 @@
                       <p class="font-semibold" x-show="lidOpen">
                         Printer lid open. Prints wait until it is closed.
                       </p>
+                      <p class="font-semibold" x-show="printerError">
+                        Printer error. Prints wait until it clears.
+                      </p>
                       <p
                         x-show="printerState.waiting > 0"
                         class="text-sm text-red-600 dark:text-red-300 mt-1"

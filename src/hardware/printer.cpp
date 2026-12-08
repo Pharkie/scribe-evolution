@@ -158,6 +158,8 @@ const char *PrinterManager::paperStateName(PaperState state)
         return "out";
     case PaperState::LID_OPEN:
         return "lidOpen";
+    case PaperState::ERROR:
+        return "error";
     case PaperState::UNKNOWN:
         break;
     }
@@ -193,7 +195,11 @@ static int askRealTimeStatus(HardwareSerial *uart, uint8_t n)
 //   DLE EOT 1 (printer):  bit 3 (0x08) offline
 //   DLE EOT 2 (offline cause): bit 2 (0x04) cover open, bit 5 (0x20)
 //     stopped for paper end, bit 6 (0x40) error
+//   DLE EOT 3 (error):    bit 3 (0x08) auto-cutter error, bit 5 (0x20)
+//     unrecoverable error, bit 6 (0x40) auto-recoverable error (head
+//     temperature and the like)
 //   DLE EOT 4 (paper):    bits 5 and 6 (0x60) paper end
+// No sensor sees a paper jam: a jam shows only if it raises one of these.
 PaperState PrinterManager::queryStatus()
 {
     ManagerLock lock(mutex, "PRINTER", 5000);
@@ -206,12 +212,13 @@ PaperState PrinterManager::queryStatus()
     uart->flush(); // Everything queued so far has left the UART
     int printer = askRealTimeStatus(uart, 1);
     int offline = askRealTimeStatus(uart, 2);
+    int error = askRealTimeStatus(uart, 3);
     int paperEnd = askRealTimeStatus(uart, 4);
 
     PaperState previous = paperState();
     PaperState state;
     const char *why;
-    if (printer < 0 && offline < 0 && paperEnd < 0)
+    if (printer < 0 && offline < 0 && error < 0 && paperEnd < 0)
     {
         if (lastQueryAnswered)
         {
@@ -235,10 +242,15 @@ PaperState PrinterManager::queryStatus()
             state = PaperState::LID_OPEN;
             why = "lid open";
         }
-        else if ((printer >= 0 && (printer & 0x08)) || (offline >= 0 && (offline & 0x40)))
+        else if ((error >= 0 && (error & 0x68)) || (offline >= 0 && (offline & 0x40)))
+        {
+            state = PaperState::ERROR;
+            why = "error";
+        }
+        else if (printer >= 0 && (printer & 0x08))
         {
             state = PaperState::LID_OPEN;
-            why = "offline or error";
+            why = "offline";
         }
         else
         {
@@ -250,17 +262,18 @@ PaperState PrinterManager::queryStatus()
     if (state != previous)
     {
         // The raw bytes, so a board test can confirm the bits ("--": no reply)
-        char r1[5] = "--", r2[5] = "--", r4[5] = "--";
-        if (printer >= 0) snprintf(r1, sizeof(r1), "0x%02X", printer);
-        if (offline >= 0) snprintf(r2, sizeof(r2), "0x%02X", offline);
-        if (paperEnd >= 0) snprintf(r4, sizeof(r4), "0x%02X", paperEnd);
-        LOG_NOTICE("PRINTER", "status 1=%s 2=%s 4=%s -> %s", r1, r2, r4, why);
+        char r1[5] = "--", r2[5] = "--", r3[5] = "--", r4[5] = "--";
+        if (printer >= 0) snprintf(r1, sizeof(r1), "0x%02X", printer & 0xFF);
+        if (offline >= 0) snprintf(r2, sizeof(r2), "0x%02X", offline & 0xFF);
+        if (error >= 0) snprintf(r3, sizeof(r3), "0x%02X", error & 0xFF);
+        if (paperEnd >= 0) snprintf(r4, sizeof(r4), "0x%02X", paperEnd & 0xFF);
+        LOG_NOTICE("PRINTER", "status 1=%s 2=%s 3=%s 4=%s -> %s", r1, r2, r3, r4, why);
     }
 
     if (paperStateHolds(state))
     {
         // Keep the time it first stopped being ready
-        uint32_t since = paperStateHolds(previous) ? paperOutSinceMs() : ((uint32_t)millis() & ~3u);
+        uint32_t since = paperStateHolds(previous) ? paperOutSinceMs() : ((uint32_t)millis() & ~7u);
         paper.store(since | (uint32_t)state, std::memory_order_release);
     }
     else

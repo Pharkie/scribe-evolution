@@ -18,6 +18,7 @@ struct PrintJob
     String timestamp; // Printed inverted at the top of the slip
     String text;
     PrintSource source;
+    bool reprinted = false; // Printed once already and found the printer not ready after it
 };
 
 static QueueHandle_t printQueue = nullptr;
@@ -130,10 +131,24 @@ static PaperState askPrinter()
     return state;
 }
 
+static const char *holdName(PaperState state)
+{
+    switch (state)
+    {
+    case PaperState::OUT:
+        return "paper out";
+    case PaperState::LID_OPEN:
+        return "lid open";
+    case PaperState::ERROR:
+        return "printer error";
+    default:
+        return "not ready";
+    }
+}
+
 static void logHeld(PaperState state, const char *extra)
 {
-    LOG_WARNING("PRINTER", "%s, %u held%s", state == PaperState::OUT ? "paper out" : "lid open",
-                printQueueWaiting(), extra);
+    LOG_WARNING("PRINTER", "%s, %u held%s", holdName(state), printQueueWaiting(), extra);
 }
 
 // While prints are held (paper out, lid open or offline): ask every
@@ -184,7 +199,8 @@ static void waitUntilReady()
     }
     if (!paperWasOut)
     {
-        LOG_NOTICE("PRINTER", "lid closed after %lu s, %u held", heldS, printQueueWaiting());
+        LOG_NOTICE("PRINTER", "ready after %lu s (%s), %u held", heldS, holdName(lastHold),
+                   printQueueWaiting());
         return;
     }
     LOG_NOTICE("PRINTER", "paper back after %lu s, %u held", heldS, printQueueWaiting());
@@ -280,13 +296,20 @@ static void printerTaskMain(void *)
 
         // After every job, the same test: paper that ran out probably ran out
         // part way through this one, and a lid that is open now was probably
-        // open for it, so it prints again once the printer is ready
+        // open for it, so it prints again once the printer is ready. Only
+        // once per job: a jam that no sensor sees must not heat the same
+        // spot job after job.
         PaperState after = askPrinter();
         if (paperStateHolds(after))
         {
-            holdJob(job);
-            logHeld(after, " (the job just printed prints again)");
-            continue;
+            if (!job->reprinted)
+            {
+                job->reprinted = true;
+                holdJob(job);
+                logHeld(after, " (the job just printed prints again)");
+                continue;
+            }
+            logHeld(after, " (the job just printed was a reprint: not printed again)");
         }
         delete job;
     }

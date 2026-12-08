@@ -26,7 +26,7 @@
 #include <freertos/task.h>
 
 // The printer state as the API shows it: "paper" ("in", "out", "lidOpen",
-// "unknown") and "paperOutSinceMs" (millis() when it stopped being ready,
+// "error", "unknown") and "paperOutSinceMs" (millis() when it stopped being ready,
 // null unless it holds prints)
 static void addPaperState(JsonDocument &doc)
 {

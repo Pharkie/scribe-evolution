@@ -149,15 +149,20 @@ export function createIndexStore() {
       );
     },
 
-    // Prints are held on the device: no paper, or lid open / offline
+    get printerError() {
+      return this.printerState !== null && this.printerState.paper === "error";
+    },
+
+    // Prints are held on the device: no paper, lid open / offline, or an error
     get printsHeld() {
-      return this.paperOut || this.lidOpen;
+      return this.paperOut || this.lidOpen || this.printerError;
     },
 
     // A printer card's hold line from its paper state, null when ready
     holdText(paper) {
       if (paper === "out") return "Out of paper";
       if (paper === "lidOpen") return "Lid open";
+      if (paper === "error") return "Printer error";
       return null;
     },
 
