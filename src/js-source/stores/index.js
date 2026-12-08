@@ -147,8 +147,23 @@ export function createIndexStore() {
         this.message.trim().length > 0 &&
         this.charCount <= this.maxChars &&
         !this.isLoading &&
-        !this.localPrinterLeftOff
+        !this.localPrinterLeftOff &&
+        !this.selectedPrinterGone
       );
+    },
+
+    // A remote printer was selected and has since dropped out of the polled
+    // list: nothing is sent until the user chooses a printer again
+    get selectedPrinterGone() {
+      return (
+        this.discoveredPrinters !== null &&
+        !this.printers.some((printer) => printer.value === this.selectedPrinter)
+      );
+    },
+
+    get gonePrinterText() {
+      const name = this.selectedPrinter.slice(buildPrintTopic("").length);
+      return `Printer "${name}" is no longer available. Select a printer to send to.`;
     },
 
     // The board restarted the moment it switched this printer on, so the
@@ -337,6 +352,10 @@ export function createIndexStore() {
     async sendQuickAction(action) {
       // Prevent double-clicking while any action is in progress
       if (this.activeQuickAction) {
+        return;
+      }
+      if (this.selectedPrinterGone) {
+        this.actionError = this.gonePrinterText;
         return;
       }
 
@@ -885,6 +904,10 @@ export function createIndexStore() {
     async printMemo(memoId) {
       if (this.printing) return;
       this.memoError = null;
+      if (this.selectedPrinterGone) {
+        this.memoError = this.gonePrinterText;
+        return;
+      }
 
       try {
         this.printing = true;

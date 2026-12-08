@@ -380,6 +380,12 @@ export function createSettingsUnbiddenInkStore() {
       );
     },
 
+    // False when the stored frequency (15-480 min is accepted) has no stop:
+    // the page then says so and shows the stored value, not a made-up stop
+    get frequencyHasStop() {
+      return this.frequencySliderValue !== -1;
+    },
+
     set frequencySliderValue(index) {
       this.config.unbiddenInk.frequencyMinutes = this.frequencyOptions[index];
     },
@@ -450,10 +456,15 @@ export function createSettingsUnbiddenInkStore() {
       const { status, nextScheduled, startHour, endHour } =
         this.config.unbiddenInk;
 
-      if (status === "Active" && nextScheduled !== "-") {
+      // The device has no next time yet ("-") while Active: say so, rather
+      // than falling through to "Disabled"
+      if (status === "Active") {
         return {
           icon: "🟢",
-          text: `Active: Next in ${nextScheduled}`,
+          text:
+            nextScheduled === "-"
+              ? "Active: next time not set yet"
+              : `Active: Next in ${nextScheduled}`,
           class:
             "bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-800 dark:text-green-200",
         };

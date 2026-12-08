@@ -226,6 +226,16 @@
                     </div>
                   </div>
 
+                  <!-- The selected remote printer dropped out of the list (GET /api/printers) -->
+                  <template x-if="selectedPrinterGone">
+                    <div
+                      class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 text-red-800 dark:text-red-200"
+                      role="status"
+                    >
+                      <p class="font-semibold" x-text="gonePrinterText"></p>
+                    </div>
+                  </template>
+
                   <!-- Printer left off after a restart at switch-on (GET /api/printer) -->
                   <template x-if="printerLeftOff">
                     <div
