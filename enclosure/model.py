@@ -497,44 +497,50 @@ def key_cutouts(k, t, z0):
 def spigot(z0, length, name_fit=0.0):
     """A keyed spigot r SPIGOT_R pointing up from z0, bore through, with two
     moulded snap arms (the guide's pattern) at its top. Each arm is a curved
-    piece of the spigot's wall, SNAP_T thick, free at its tip, its underside
-    rising at 45 degrees from its root so it prints without support and bends
-    sideways along its layers. A hook at the tip clicks into a groove."""
+    piece of the spigot's wall, SNAP_T thick and SNAP_ARC long, held at its
+    root and free at its tip, so it bends inwards along its print layers. Its
+    underside rises at 45 degrees from the root, in steps of 0.4 along for 0.4
+    up, so each layer of the arm stands on the one below; the slit under it
+    follows SNAP_SLIT lower, and SNAP_BACK opens behind it. A hook at the tip,
+    a 45 degree lead-in on top and a square underside, clicks into the
+    socket's groove (socket_cut).
+
+    scb-sjo (9 Dec 2026): until then 9.6 of a 14 mm arm hung flat over its
+    slit, held at the root alone, and the lead-in's chamfer missed the hook by
+    0.8, so the hook met the socket's mouth square and could not go in."""
     r = P.SPIGOT_R
+    if length < P.SNAP_FLOOR + P.SNAP_SLIT + P.SNAP_ARC + P.SNAP_H - 1e-6:
+        sys.exit(f"spigot: {length} is too short for a 45 degree arm {P.SNAP_ARC} long")
     s = Cylinder(r, length).moved(Pos(0, 0, z0 + length / 2))
     s += Box(P.STEM_KEY_W, 1.2, length).moved(Pos(0, r + 0.4, z0 + length / 2)).moved(Rot(0, 0, P.KEY_ANGLE - 90))  # the key
     top = z0 + length
+    r_back = r - P.SNAP_T - P.SNAP_BACK
+    n = math.ceil(P.SNAP_ARC / 0.4 - 1e-6)
+
+    def sector(r0, r1, t0, t1, z_lo, z_hi):
+        return extrude(Plane.XY.offset(z_lo) * make_face(Polyline(
+            (r0 * math.cos(t0), r0 * math.sin(t0)), (r1 * math.cos(t0), r1 * math.sin(t0)),
+            (r1 * math.cos(t1), r1 * math.sin(t1)), (r0 * math.cos(t1), r0 * math.sin(t1)), close=True)), z_hi - z_lo)
+
     for side in P.SNAP_ANGLES:
-        arc = P.SNAP_ARC / r                       # radians
-        a0 = math.radians(side) - arc / 2
-        # slit behind the arm (vertical walls: 0.6), and the end gap (1.0)
+        a0 = math.radians(side) - (P.SNAP_ARC + P.SNAP_END) / r / 2    # the root
         slit = None
-        steps = 14
-        for i in range(steps):
-            t0, t1 = a0 + arc * i / steps, a0 + arc * (i + 1) / steps
-            s_mid = P.SNAP_ARC * (i + 0.5) / steps
-            under = top - P.SNAP_H - (P.SNAP_ARC - s_mid)     # 45 degrees from the root
-            z_lo = max(z0 + 0.6, under - P.SNAP_SLIT)
-            h = top - z_lo + 1
-            seg = extrude(Plane.XY.offset(z_lo) * make_face(Polyline(
-                ((r - P.SNAP_T - 0.6) * math.cos(t0), (r - P.SNAP_T - 0.6) * math.sin(t0)),
-                ((r + 2) * math.cos(t0), (r + 2) * math.sin(t0)),
-                ((r + 2) * math.cos(t1), (r + 2) * math.sin(t1)),
-                ((r - P.SNAP_T - 0.6) * math.cos(t1), (r - P.SNAP_T - 0.6) * math.sin(t1)), close=True)), h)
-            arm = extrude(Plane.XY.offset(max(z_lo + P.SNAP_SLIT, z0)) * make_face(Polyline(
-                ((r - P.SNAP_T) * math.cos(t0), (r - P.SNAP_T) * math.sin(t0)),
-                (r * math.cos(t0), r * math.sin(t0)), (r * math.cos(t1), r * math.sin(t1)),
-                ((r - P.SNAP_T) * math.cos(t1), (r - P.SNAP_T) * math.sin(t1)), close=True)),
-                top - max(z_lo + P.SNAP_SLIT, z0))
-            cut = seg - arm if i < steps - 1 else seg  # the last step is the end gap
+        for i in range(n + 1):
+            s0, s1 = (P.SNAP_ARC * i / n, P.SNAP_ARC * (i + 1) / n) if i < n else (P.SNAP_ARC, P.SNAP_ARC + P.SNAP_END)
+            t0, t1 = a0 + s0 / r, a0 + s1 / r
+            under = top - P.SNAP_H - (P.SNAP_ARC - min(s0, P.SNAP_ARC))   # 45 degrees from the root
+            cut = sector(r_back, r + 2, t0, t1, under - P.SNAP_SLIT, top + 1)
+            if i < n:                                   # the last step is the gap at the tip
+                cut -= sector(r - P.SNAP_T, r + 0.01, t0, t1, under, top + 1)
             slit = cut if slit is None else slit + cut
         s -= slit
-        # the hook: at the tip, 45 degree lead-in on top, square underside
-        ta = a0 + arc * (steps - 1.5) / steps
-        # (stage 4: it reached only 0.005 into the arm, whose outside is flat
-        # chords 0.01 inside r, so each hook was a loose solid; now 0.3 in)
-        hook = Box(2.0, P.SNAP_HOOK + 0.3, 1.6).moved(Pos(0, r + P.SNAP_HOOK / 2 - 0.15, top - 1.2 - 0.8))
-        hook -= Box(4, 2, 2).moved(Rot(45, 0, 0)).moved(Pos(0, r + P.SNAP_HOOK + 0.7, top - 0.4 + 0.7))
+        # the hook, centred 1.2 back from the arm's tip, 0.3 into the arm (stage
+        # 4: at 0.005 into it, each hook was a loose solid)
+        ta = a0 + (P.SNAP_ARC - 1.2) / r
+        h = P.SNAP_HOOK
+        hook = extrude(Plane.YZ * make_face(Polyline(
+            (r - 0.3, top - 2.8), (r + h, top - 2.8), (r + h, top - 1.2 - h), (r, top - 1.2), (r - 0.3, top - 1.2),
+            close=True)), 1.0, both=True)
         s += hook.moved(Rot(0, 0, math.degrees(ta) - 90))
     s -= Cylinder(P.CABLE_BORE / 2, length * 3).moved(Pos(0, 0, z0 + length / 2))
     return s
@@ -644,8 +650,9 @@ def plate_margins():
 
 def snap_strain():
     """Most strain in a snap arm going in, with the socket printed 0.1 tight:
-    a cantilever, 1.5 t y / L^2 (the sofa's check_seam). L is the free arc
-    above where its 45 degree underside meets the spigot's foot."""
+    a cantilever, 1.5 t y / L^2 (the sofa's check_seam), L its free length
+    SNAP_ARC. The arm is taller towards its root (its 45 degree underside),
+    which only lowers the strain there, so this is the upper bound."""
     y = P.SNAP_HOOK + 0.1
     L = P.SNAP_ARC
     return 1.5 * P.SNAP_T * y / L ** 2
@@ -1161,6 +1168,8 @@ def checks(fast=False):
     notes.append(f"snap strain going in {100 * s:.2f}% (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
     if s > P.SNAP_STRAIN_MAX:
         fails.append(f"snap strain {s:.4f} over {P.SNAP_STRAIN_MAX}")
+    if P.SNAP_BACK < P.SNAP_HOOK + 0.1:
+        fails.append(f"a snap arm bends {P.SNAP_HOOK + 0.1:.1f} going in, into a gap {P.SNAP_BACK} behind it")
     # each spigot seats in its socket: nothing of one inside the other
     # (stage 2's hooks sat 0.7 below their groove; seen to fail before the fix)
     st = stem()[0]
@@ -1557,10 +1566,6 @@ NOT_GATED = {
                 "ceilings held on two sides only, which Bambu bridges with support off. Their shape is "
                 "the owner's call. The rocker's opening, through its 2.0 panel, passes since stage 5. "
                 "The LED shelf's ledge is fixed (scb-bni.2) and gated: any large overhang in the base fails",
-    "stem.stl": "needs support under its top spigot's two snap arms: each arm's underside is a flat "
-                "ceiling over its slit for most of its length (14 mm of arm on a 10 mm spigot leaves no "
-                "room for a 45 degree underside). (Its open mesh, 91 edges where the neck met the head "
-                "flare's loft, is closed since scb-j1e)",
 }
 
 

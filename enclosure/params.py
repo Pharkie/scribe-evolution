@@ -373,13 +373,12 @@ CONNECTOR_CLEAR = 0.3             # [decision] round a housing as it is pulled t
 WIRE_OD = 1.1                     # [guess] a 26 AWG lead's insulation
 STEM_D = CABLE_BORE + 2 * NECK_WALL  # DERIVED 18.6 = the original's (UC_NECK_R 9.3)
 STEM_TOP_Z = 129.6                # [Fusion] neck reaches z 129.6
-STEM_SPIGOT_L = 10.0              # [decision, 8-14] push-in length at each end
 STEM_KEY_W = 4.0                  # [decision, 3-5] key, so neither joint twists the strip
 NECK_R = STEM_D / 2               # ours, r 15
 NECK_OFFSET = NECK_R - UC_NECK_R  # DERIVED 5.7: the original's flares, moved out
 SPIGOT_R = 10.8                   # [decision, 10.5-11.5] spigot at each stem joint (stage 3:
                                   # was 13, wider than the slim stem's top): bore 7.3
-                                  # inside, 1.3 wall behind each snap arm's slit
+                                  # inside, 1.5 wall behind each snap arm's slit
 SNAP_ANGLES = (90.0, 270.0)       # [decision] the arms front and back, across the head's
                                   # lean, so their 45 degree undersides stay at 44 when the
                                   # top spigot leans 10 (at 0 and 180 they would be 35)
@@ -388,11 +387,25 @@ SLEEVE_WALL = 3.0                 # [decision, 2.5-4] the socket round a spigot
 SLEEVE_BOT_MIN = 1.0              # sleeve bottom above the tallest connector near it
 # Moulded snaps (the guide's pattern): two curved arms in each spigot's wall,
 # bending sideways along their print layers, a hook at the free end.
-SNAP_ARC = 14.0                   # [decision, 12-16] arm length along its arc
-SNAP_T = 1.6                      # [decision] arm thickness (four lines)
-SNAP_H = 4.0                      # [decision, 3-5] arm height
+# scb-sjo (9 Dec 2026): each arm's underside rises at 45 degrees from its
+# root, so it grows from the layer below. Until then 9.6 of a 14 mm arm hung
+# flat over its slit, held at the root alone, which needs support in the slit.
+# A 45 degree underside rises as far as the arm is long, so the arm is shorter
+# and thinner (strain stays under SNAP_STRAIN_MAX) and the spigot longer.
+SNAP_ARC = 8.4                    # [decision, 8-10] the arm's free length along its arc
+                                  # (was 14); 1.79% strain at SNAP_T 1.2
+SNAP_T = 1.2                      # [decision, 1.2-1.6] arm thickness, three lines (was 1.6:
+                                  # Adam, 9 Dec, the arms "look quite thick")
+SNAP_H = 3.2                      # [decision, 3-5] the arm's height at its tip, 0.4 under
+                                  # the hook (was 4.0)
 SNAP_HOOK = 0.6                   # [decision, the sofa's] hook proud of the spigot
-SNAP_SLIT = 1.0                   # [the guide] the gap behind an arm (an overhang side)
+SNAP_SLIT = 1.0                   # [the guide] the gap under an arm (an overhang side)
+SNAP_BACK = 0.8                   # [decision, 0.7-1.0] the gap behind an arm, more than it
+                                  # bends going in (SNAP_HOOK + 0.1); was 0.6
+SNAP_END = 1.0                    # [the guide] the gap at an arm's tip
+SNAP_FLOOR = 0.6                  # [decision] spigot under the slit at the arm's root
+STEM_SPIGOT_L = SNAP_FLOOR + SNAP_SLIT + SNAP_ARC + SNAP_H  # DERIVED 13.2: push-in length
+                                  # at each end, the least that holds a 45 degree arm (was 10)
 
 # --- the head and printer ----------------------------------------------------
 PRN_BODY = (82.0, 58.0, 45.0)     # [the drawing] W x L x H (manual's spec table)
