@@ -1761,20 +1761,21 @@ TEST_HELD = {
 TEAL = {"material": "PLA", "colour": "Teal green", "hex": "#00897B"}
 
 # Printed on Test prints 3 (9 Dec) and passed: the switch plate piece (14.30
-# hole), the rocker panel and the LED channel. Their print files are still
-# written and slicechecked, but they are on no plate. So is cap 1 (test_cap, at
-# STEM_FIT 0.30): the owner prints it again once the ladder has answered the fit.
-TEST_PRINTS = [{"name": f"test_socket_{round(f * 100):d}", "label": f"Socket fit ladder: {f:.2f}",
-                "file": f"test_socket_{round(f * 100):d}.3mf", "test": True, "plate": "Test prints 4",
-                "filament": TEAL,
-                "note": f"Underside down, as the cap. The cap's socket at fit {f:.2f}; the number on top is the "
-                        "fit. Push it onto the switch's stem and a stabiliser's: which grips without a wobble?"}
-               for f in P.TEST_SOCKET_FITS]
+# hole), the rocker panel and the LED channel. Test prints 4, the socket fit
+# ladder, answered the fit: 0.25 (Adam, 9 Dec). Their print files are still
+# written and slicechecked, but they are on no plate.
+TEST_PRINTS = [
+    {"name": "test_cap", "label": "Button test: cap 1, centred", "file": "test_cap.3mf",
+     "test": True, "plate": "Test prints 5", "filament": TEAL,
+     "note": "Underside down, dome up, as the real caps. The switch in the cap's middle, a stabiliser "
+             "either side (stage 11). Socket fit 0.25 on the switch and both stabilisers. Try it on "
+             "Test prints 3's switch plate piece with the switch and stabilisers fitted"},
+]
 
 
-TEST_PLATES = [{"name": "Test prints 4", "filament": TEAL,
-                "note": "The socket fit ladder (0.25 to 0.45), each tried on the switch's stem and a "
-                        "stabiliser's: which grips without a wobble?"}]
+TEST_PLATES = [{"name": "Test prints 5", "filament": TEAL,
+                "note": "Cap 1, centred, at socket fit 0.25: does it sit square and press evenly on the "
+                        "switch and both stabilisers?"}]
 
 
 # the owner's black ELEGOO PLA+ (reel r5146944b, AMS slot 4), for Test prints 6

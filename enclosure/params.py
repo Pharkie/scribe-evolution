@@ -199,7 +199,7 @@ STAB_WIRE = (-8.0, -3.47, 0.8)    # [the sofa, from the model] wire pivot y, z, 
 STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [guess] housing: wide, long, below plate, above plate
 STEM_BOSS_D = 5.5                 # [the sofa's STEM_D, KeyV2] the socket boss
 STEM_CROSS = ((4.03, 1.25), (1.15, 4.23))  # [the sofa, KeyV2] the socket's bars
-STEM_FIT = 0.30                   # [measured, 9 Dec 2026 test prints, 0.2-0.4] added to each socket
+STEM_FIT = 0.25                   # [measured, 9 Dec 2026 ladder, Test prints 4: Adam "25 is good"] added to each socket
                                   # bar, so the slots are 4.33 x 1.55 and 1.45 x 4.53 round the
                                   # measured cross (BK_CROSS, 4.0 x 1.05). At the sofa's 0.2 the cross
                                   # did not go in (our caps print underside down, so the socket's
@@ -211,7 +211,7 @@ TEST_SOCKET_FITS = (0.25, 0.30, 0.35, 0.40, 0.45)  # [decision] the socket fit l
                                   # needed about 0.1 more); 0.20 left off: the cross would not go on
 TEST_SOCKET_BLOCK = (12.0, 1.2)   # [decision] each ladder piece: square, and its roof over the
                                   # socket (CAP_ROOF's range), so it is held and pushed like a cap
-STAB_STEM_FIT = 0.3               # [the sofa: verified on a Gateron stab stem]
+STAB_STEM_FIT = 0.25              # [measured, 9 Dec 2026 ladder: Adam, 25 "the right combination"]
 STEM_DEPTH = 4.0                  # [standard] socket depth
 CAP_SEAT = MX_STEM_TOP - min(STEM_DEPTH, MX_STEM_CROSS)   # DERIVED 6.68: cap underside above plate
 CAP_ROOF = 1.2                    # [decision, 1.0-1.6] cap above a socket or pocket
