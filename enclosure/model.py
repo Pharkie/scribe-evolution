@@ -1001,6 +1001,15 @@ def stem_profile_pts():
     return [(P.POLE_R, POLE_TOP)] + [(r, POLE_TOP + (z - z_start) * k) for r, z in foot if z > z_start]
 
 
+def stem_top_gap(st):
+    """mm3 of a ring 0.6 deep under the stem's tilted top, from the bore out
+    to 1.0 past the spigot, that the stem does not fill."""
+    ring = Cylinder(P.SPIGOT_R + 1.0, 0.6).moved(Pos(0, 0, HEAD_Z0 - 0.31)) - \
+        Cylinder(P.CABLE_BORE / 2 + 0.2, 2).moved(Pos(0, 0, HEAD_Z0))
+    ring = ring.moved(TILT)
+    return vol(ring) - vol(ring & st)
+
+
 def foot_wall():
     """The least wall between the stem's bottom socket (its sides, groove and
     45 degree roof, up to where the roof meets the bore) and the stem's
@@ -1267,6 +1276,13 @@ def checks(fast=False):
         v = vol(st & other)
         if v > 0.01:
             fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
+    # the stem is solid under its tilted top all round the spigot's foot, so
+    # the spigot and the head's floor sit on it (scb-j1e: the front of the
+    # top was the head flare loft's flat end, up to 0.9 under the plane)
+    v = stem_top_gap(st)
+    notes.append(f"the stem under its tilted top, round the spigot: {v:.3f} mm3 missing")
+    if v > 0.01:
+        fails.append(f"the stem's tilted top is not flat round the spigot: {v:.2f} mm3 missing under it")
     # the foot's wall over its socket (scb-ah0: the flare is squeezed down
     # onto it), and the caps at rest clear the real stem, not just the pole
     w = foot_wall()

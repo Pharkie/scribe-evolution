@@ -62,8 +62,12 @@ UC_FOOT_FLARE = [(-20.0, 29.91), (-19.0, 28.21), (-18.0, 26.68), (-17.0, 25.28),
 # faces. 124 and 126 are carried on past the top plane, which cuts them.
 UC_HEAD_FLARE = [(104.0, 9.3, 0.03), (106.0, 9.33, 0.04), (108.0, 9.48, 0.13), (110.0, 9.74, 0.25),
                  (112.0, 10.07, 0.41), (114.0, 10.47, 0.57), (116.0, 10.93, 0.75), (118.0, 11.47, 0.94),
-                 (120.0, 12.1, 1.14), (122.0, 12.85, 1.4), (124.0, 13.7, 1.65), (126.0, 14.6, 1.9)]
-                                  # [the original] to 122; 124 and 126 [scaled] on
+                 (120.0, 12.1, 1.14), (122.0, 12.85, 1.4), (124.0, 13.7, 1.65), (126.0, 14.6, 1.9),
+                 (128.0, 15.55, 2.15)]
+                                  # [the original] to 122; 124 to 128 [scaled] on. 128 since
+                                  # scb-j1e: the top plane, which rises towards the front,
+                                  # passed over 126 there, so the front of the stem's top was
+                                  # 126's flat end, up to 0.9 under the spigot's foot
 UC_TOP_Z = 124.97                 # [the original] the top plane's height on the axis
 HEAD_TILT = 10.0                  # [the original] the stem's angled top, fitted to the
                                   # mesh's top face: 9.9 (area-weighted normal) to 10.3
