@@ -478,6 +478,71 @@ def _window(cur, below, below2, core) -> list[dict]:
     return out
 
 
+# --- thin walls (scb-byb, stage 20): not Bambu's, ours ------------------------
+# extrudable() drops what is under one line, so nothing above saw a wall of
+# one or two lines. A 0.4 nozzle lays a wall of two lines (THIN) or more
+# properly; under that it is one line, or gaps.
+THIN = 0.8                      # mm: a wall thinner than this is reported
+THIN_AREA = 0.3                 # mm2 in a layer: smaller specks are not
+THIN_LAYERS = 3                 # ...nor what lasts fewer layers than this
+
+
+def thin_walls(tris: np.ndarray, limit: float = THIN) -> list[dict]:
+    """Every place in a part, laid as printed, where a slice is narrower
+    than limit: what an opening by a disc limit across does not reach, in
+    pieces over THIN_AREA, grouped down the layers by where they are (2 mm
+    cells), kept if they last THIN_LAYERS layers. Each place: x, y (laid
+    frame), z0, z1 (its first and last layer's middles), t (its least width,
+    twice the deepest pixel's distance to the outside), layers, area (its
+    biggest piece in a layer, mm2). Thinnest first."""
+    allv = tris.reshape(-1, 3)
+    lo, hi = allv.min(0), allv.max(0)
+    x0, y0 = lo[0] - 1.0, lo[1] - 1.0
+    w = int(math.ceil((hi[0] - x0 + 1.0) / RES))
+    h = int(math.ceil((hi[1] - y0 + 1.0) / RES))
+    n = int(math.ceil((hi[2] - lo[2]) / LAYER - 1e-6))
+    vz = tris[:, :, 2].ravel()
+    nz = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])[:, 2]
+    sl = tris[np.abs(nz) > 1e-9][:, :, 2]
+    slope = np.stack([sl.min(1), sl.max(1)], 1)
+    found, prev = [], []
+    for li in range(n):
+        z = lo[2] + (li + 0.5) * LAYER
+        if li and not ((vz >= z - LAYER) & (vz < z)).any() and \
+                not ((slope[:, 0] < z) & (slope[:, 1] > z - LAYER)).any():
+            found += [dict(f, z=z) for f in prev]          # the same slice as the layer below
+            continue
+        b = _fill(_segments(tris, z), x0, y0, w, h)
+        prev = []
+        if b.any():
+            d = _edt(b)
+            thin = b & ~grow(d > limit / 2 + RES / 2, limit / 2)
+            if thin.any():
+                lab, k = ndimage.label(thin, structure=_EIGHT)
+                idx = np.arange(1, k + 1)
+                areas = ndimage.sum(np.ones(lab.shape), lab, idx) * RES * RES
+                deep = ndimage.maximum(d, lab, idx)
+                mid = ndimage.center_of_mass(np.ones(lab.shape), lab, idx)
+                for a, dm, (r, c) in zip(areas, deep, mid):
+                    if a >= THIN_AREA and 2 * dm < limit - RES:
+                        prev.append(dict(x=x0 + (c + 0.5) * RES, y=y0 + (r + 0.5) * RES, area=float(a),
+                                         t=float(2 * dm)))
+        found += [dict(f, z=z) for f in prev]
+    cells: dict = {}
+    for f in found:
+        cells.setdefault((round(f["x"] / 2), round(f["y"] / 2)), []).append(f)
+    out = [dict(x=round(g[0]["x"], 1), y=round(g[0]["y"], 1), z0=round(min(f["z"] for f in g), 2),
+                z1=round(max(f["z"] for f in g), 2), t=round(min(f["t"] for f in g), 2),
+                layers=len({round(f["z"], 3) for f in g}), area=round(max(f["area"] for f in g), 2))
+           for g in cells.values()]
+    return sorted([f for f in out if f["layers"] >= THIN_LAYERS], key=lambda f: f["t"])
+
+
+def describe_thin(f: dict) -> str:
+    return (f"a wall {f['t']:.2f} thin (under {THIN:g}) at ({f['x']:.1f}, {f['y']:.1f}), z {f['z0']:.1f} to "
+            f"{f['z1']:.1f} ({f['layers']} layers), up to {f['area']:.2f} mm2 a layer")
+
+
 def describe(f: dict) -> str:
     """One finding as a line: what, the layer and its z, where, how much."""
     where = f"at layer {f['layer']} (z {f['z']:.1f}), around ({f['x']:.1f}, {f['y']:.1f})"
@@ -502,9 +567,18 @@ def main(argv: list[str]) -> int:
     """`slicecheck.py FILE.stl ...`: each STL as one object, its findings.
     `slicecheck.py --npz FILE`: the objects model.py saved (o0_s0, o0_s1, o1_s0
     ...: object, solid), their findings as JSON on stdout, a list per object.
-    model.py runs that in a few processes at once while it builds on."""
+    model.py runs that in a few processes at once while it builds on.
+    `slicecheck.py --thin FILE.stl ...`: each file's thin walls (thin_walls)."""
     import json
     import time
+    if argv[:1] == ["--thin"]:
+        for path in argv[1:]:
+            t = time.time()
+            fs = thin_walls(stl_triangles(path))
+            print(f"{'THIN' if fs else 'ok  '} {path.split('/')[-1]}  ({time.time() - t:.1f} s)")
+            for f in fs:
+                print("     " + describe_thin(f))
+        return 0
     if argv[:1] == ["--npz"]:
         with np.load(argv[1]) as z:
             keys = sorted(z.files, key=lambda k: tuple(int(x[1:]) for x in k.split("_")))

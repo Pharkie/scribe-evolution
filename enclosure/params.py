@@ -9,10 +9,9 @@ Cashino CSN-A4L manual), [3MF] (Urban Circles' Project Scribe.3mf meshes),
 Frame: the base's axis is z, z = 0 is the table, +y is towards the board's
 flat (KiCad's y flipped). The board's own frame is its circle's centre.
 
-STAGE 2 (7 Dec 2026, afternoon): the buttons are MX switches with 2U
-plate-mount stabilisers (the sofa panel's proven numbers), the outside follows
-the original's curves, and the button test print is real. The head is still a
-block-out.
+The buttons are Baby Kangaroo MX switches with 2U plate-mount stabilisers,
+the outside follows the original's curves, and the head holds the CSN-A4L
+printer. Each stage's changes are in git log and the comments by each number.
 """
 from __future__ import annotations
 
@@ -219,6 +218,10 @@ TEST_SOCKET_FITS = (0.25, 0.30, 0.35, 0.40, 0.45)  # [decision] the socket fit l
 TEST_SOCKET_BLOCK = (12.0, 1.2)   # [decision] each ladder piece: square, and its roof over the
                                   # socket (CAP_ROOF's range), so it is held and pushed like a cap
 STAB_STEM_FIT = 0.25              # [measured, 9 Dec 2026 ladder: Adam, 25 "the right combination"]
+SOCKET_WALL_MIN = 0.4             # [decision, stage 20, scb-byb] least wall round a cap socket's slot,
+                                  # at its corners: Test prints 5's (0.40) held, "rock solid". Two
+                                  # lines (0.8) would take a boss 6.29 across, and the switch's top
+                                  # face takes 5.6 at most down its opening (5.8, BOSS_GAP_MIN a side)
 STEM_DEPTH = 4.0                  # [standard] socket depth
 CAP_SEAT = MX_STEM_TOP - min(STEM_DEPTH, MX_STEM_CROSS)   # DERIVED 6.68: cap underside above plate
 CAP_ROOF = 1.2                    # [decision, 1.0-1.6] cap above a socket or pocket
@@ -244,6 +247,12 @@ POCKET_SLOPE_CLEAR = 0.3          # [decision, Adam's 0.3 floor, 9 Dec 2026] lea
 POCKET_STAB_WALL = 75.0            # [decision, 45-90] each stabiliser pocket's walls, degrees from
                                   # level: at 45 its mouth's inner corner crossed the split edge
                                   # (-0.27, need 2.0); at 75 it keeps 2.26
+POCKET_STAB_MARGIN = 0.2          # [decision, stage 20, scb-ps2: 0.1-0.3] added to a stabiliser
+                                  # pocket's clearances (POCKET_SLOPE_CLEAR, POCKET_TOP_CLEAR), as
+                                  # its housing is a guess (STAB_HOUSING): a housing up to 0.2
+                                  # bigger still keeps Adam's 0.3. The switch's pocket has none: its
+                                  # housing is measured, so its 0.3 is the floor itself, and its
+                                  # mouth is 1.01 from the cap's inner edge (CAP_INNER_WALL 0.9)
 POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above the housing
                                   # with the cap down on the rim (the hard stop, so this
                                   # gap is fixed); was 0.5, lowered to keep CAP_ROOF over
@@ -476,6 +485,12 @@ FOOT_RIM = 1.2                    # [decision] the recess's edge inside the lid'
 TEAR_FORCE = 3.0                  # [guess] N, level, at the paper exit, in the worst direction:
                                   # tearing 57 mm thermal paper on the printer's edge
 PLA_DENSITY = 1.24                # [standard] g/cm3
+PRINT_MESH = (0.01, 0.03)         # [decision, stage 20, scb-7hy] a print file's mesh: linear deflection
+                                  # (mm, absolute) and angular (rad). build123d asks OCCT for a relative
+                                  # deflection, and at 0.1 rad the base's lofted walls came out up to 0.23
+                                  # inside the solid (0.22 at z 13); at 0.03 the worst is 0.029, for 4.7
+                                  # times the triangles (the base 57,000)
+PRINT_TRUE = 0.05                 # [decision, stage 20, scb-7hy] the most a print file's mesh may be off its solid
 PRINT_SOLID = 0.8                 # [guess] share of a printed part that is plastic: its 3 mm walls
                                   # are mostly perimeters
 PRINTER_MASS = 160.0              # [guess] g, the CSN-A4L with a full roll (the manual gives none):
@@ -508,7 +523,7 @@ ANTENNA_L = 6.5                   # [guess, the module's drawing class] the ante
 # --- cable and strip up the stem --------------------------------------------
 # J8 (PH 5-pin) + J9 (XH 2-pin) go to the printer; J7 (XH 3-pin) to the LEDs
 # (firmware: strip data GPIO14, strip eFuse GPIO10). A PH-5 housing is
-# 12 x 4.5 [guess from JST's drawing class]; the bore lets it through.
+# 11.8 x 4.5 (PH5_HOUSING, from JST's datasheet since stage 18); the bore lets it through.
 # Stage 3 (Adam: the 30 mm stem "changes the whole look"): the neck is the
 # original's 18.6, with a round bore. What passes: the printer's data (J8, PH
 # 5-pin) and power (J9, XH 2-pin) leads, each with its PCB-end housing on, one
@@ -780,6 +795,11 @@ LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to
 LED_HAIRPIN_R = 8.5               # [decision] the hairpin over to the floor's right run, to the
                                   # strip's middle (7.2 inside)
 LED_FLOOR_BEND_R = 5.0            # [decision] the bend down onto the floor, to the strip's middle
+LED_GUIDE_T = 1.2                 # [decision, stage 20, scb-dp1] the hairpin guide's outer fin (three
+                                  # lines); the inner one runs into the socket's sleeve
+LED_GUIDE_BACK = 0.5              # [decision, stage 20] the guide's back face behind the strip's back edge
+LED_GUIDE_CLEAR = 0.5             # [decision, stage 20] the guide's 45 degree top from the printer's
+                                  # back bottom edge
 LED_BEND_MIN = 3.0                # [guess, 2-5] the least inside radius the strip bends flat round
 WIRE_BEND_MIN = 5.5               # [guess] the leads' least bend radius: 5 x a 26 AWG lead's 1.1
 # The power rocker (on J2, in series with the barrel jack's DC), Adam's calipers

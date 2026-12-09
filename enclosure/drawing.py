@@ -240,7 +240,7 @@ def sheet(switch, cap_gap, tip_short):
             f'<rect x="5" y="5" width="{W - 10}" height="{H - 10}" fill="none" stroke="{LINE}" stroke-width="0.5"/>',
             f'<text x="12" y="17" font-size="7" font-weight="bold" fill="{LINE}">Baby Kangaroo switch (MX, plate mount): '
             f'the model, to check against the switch</text>',
-            f'<text x="12" y="24.5" font-size="3.6" fill="{LINE}">Scribe Evolution enclosure, stage 9, 9 Dec 2026. '
+            f'<text x="12" y="24.5" font-size="3.6" fill="{LINE}">Scribe Evolution enclosure. '
             f"mm, drawn at 5:1. The plate's top face is 0. Every size is coloured by where it came from. "
             f'Grey dashed: hidden edges. Dash-dot: the switch plate.</text>']
     ky = 236
@@ -413,7 +413,7 @@ def printer_sheet():
             f'<rect x="5" y="5" width="{W - 10}" height="{H - 10}" fill="none" stroke="{LINE}" stroke-width="0.5"/>',
             f'<text x="12" y="17" font-size="7" font-weight="bold" fill="{LINE}">CSN-A4L printer: '
             f'the model, and what to measure</text>',
-            f'<text x="12" y="24.5" font-size="3.6" fill="{LINE}">Scribe Evolution enclosure, stage 17, 9 Dec 2026. '
+            f'<text x="12" y="24.5" font-size="3.6" fill="{LINE}">Scribe Evolution enclosure. '
             f'mm, drawn at 1.4:1. Every size is coloured by where it came from. Grey dashed: hidden edges. '
             f'Dash-dot: the head&#8217;s front wall.</text>']
     for i, n in enumerate(notes):

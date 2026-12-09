@@ -1,4 +1,5 @@
-"""Scribe Evolution enclosure: MX buttons, the original's curves, head block-out.
+"""Scribe Evolution enclosure: the base with its MX buttons and lid, the stem,
+and the head round the CSN-A4L printer, on the original's curves.
 
     HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build uv run -q \\
         --with-requirements enclosure/requirements.txt python enclosure/model.py
@@ -58,16 +59,48 @@ def named(shape, name, colour):
     return shape
 
 
-def cached(name, fn, deps=()):
-    """fn() from out/cache/ when params.py and the source of fn and deps are
-    unchanged since it was last built (the lofted base takes 2.5 minutes)."""
+def cache_key(fn):
+    """What fn() is built from, hashed (scb-vlv): params.py and pcb_reva.json
+    whole, build123d's version, and the source of every top-level function,
+    class and assignment in model.py that fn reaches by name, through each
+    other as far as they go. So a module constant (WALL, LED_W_THICK, RIM_Z)
+    or a function reached through another (pcb_parts through board_boxes) is
+    in the key with no list to keep by hand. (key, [names reached])."""
+    import ast
     import hashlib
-    import inspect
+    import build123d
+    src = (HERE / "model.py").read_text()
+    defs = {}
+    for node in ast.parse(src).body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            names = [node.name]
+        elif isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+            names = [n.id for t in (node.targets if isinstance(node, ast.Assign) else [node.target])
+                     for n in ast.walk(t) if isinstance(n, ast.Name)]
+        else:
+            continue
+        for n in names:
+            defs.setdefault(n, []).append(node)
+    seen, todo = set(), [fn.__name__]
+    while todo:
+        n = todo.pop()
+        if n in seen or n not in defs:
+            continue
+        seen.add(n)
+        todo += [m.id for node in defs[n] for m in ast.walk(node) if isinstance(m, ast.Name)]
+    h = hashlib.sha1((HERE / "params.py").read_bytes() + (HERE / "pcb_reva.json").read_bytes() +
+                     build123d.__version__.encode())
+    for n in sorted(seen):
+        for node in defs[n]:
+            h.update(ast.get_source_segment(src, node).encode())
+    return h.hexdigest()[:12], sorted(seen)
+
+
+def cached(name, fn):
+    """fn() from out/cache/ when nothing it is built from has changed since it
+    was last built (cache_key; the lofted base takes 2.5 minutes)."""
     from build123d import export_brep, import_brep
-    h = hashlib.sha1((HERE / "params.py").read_bytes() + (HERE / "pcb_reva.json").read_bytes())
-    for f in (fn, *deps):
-        h.update(inspect.getsource(f).encode())
-    path = OUT / "cache" / f"{name}-{h.hexdigest()[:12]}.brep"
+    path = OUT / "cache" / f"{name}-{cache_key(fn)[0]}.brep"
     if path.exists():
         return import_brep(str(path))
     shape = fn()
@@ -814,15 +847,7 @@ def base_shell():
 
 
 def base():
-    shell = cached("base", base_shell, (ell_ab, ell_loft, led_band, port_sector, port_gap_x, band_reliefs, near,
-                                        pcb_parts, corbels, corbel_xy,
-                                        wall_cuts, pcb_xy, lip_rs, lip_top, dome_h, taper_fit, taper_ab, above_dome,
-                                        outside_r, wall_zs, plate_cavity, oval,
-                                        pcb_box, port_cut, port_openings, base_catches, base_snap_heights, wall_r,
-                                        catch_r, base_snap_at, snap_hook_profile, ell_r, strip_path, board_boxes,
-                                        corbel_rs, lid_lip_room,
-                                        insert_hole_depth, plate_slots, plate_tongues, tongue_angles,
-                                        plate_outline))
+    shell = cached("base", base_shell)
     return [named(shell, "Base shell", "white")]
 
 
@@ -977,9 +1002,10 @@ def rocker_bore_options():
     return out, bore, (P.STEM_D - bore) / 2
 
 
-def bore_blocked(part, tol):
+def bore_blocked(part, print_file):
     """Light down the bore (scb-j1e): rays along its path through the part's
-    mesh at tolerance tol (0.01 is the print file's, 0.001 the viewer's), on
+    mesh, the print file's (PRINT_MESH, made afresh, scb-7hy) or the
+    viewer's (0.001 relative, as build123d asks; any older mesh dropped), on
     rings out to 0.3 inside the bore's wall. Up the axis from under the socket
     to the plane that halves the head's lean, then along the tilted axis past
     the spigot's top. Returns (rays, the rays that meet a triangle). The B-rep
@@ -987,7 +1013,12 @@ def bore_blocked(part, tol):
     is what is checked. Stage 15: no rays through the LED strip's housing
     (within 0.3 of it), and three more down its slot, where the strip slides."""
     import numpy as np
-    vs, ts = part.tessellate(tol, 0.1)
+    from OCP.BRepTools import BRepTools
+    if print_file:
+        vs, ts = mesh_afresh(part, *P.PRINT_MESH).tessellate(*P.PRINT_MESH)
+    else:
+        BRepTools.Clean_s(part.wrapped)
+        vs, ts = part.tessellate(0.001, 0.1)
     V = np.array([(v.X, v.Y, v.Z) for v in vs])
     T = V[np.array(ts)]
     a, e1, e2 = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
@@ -1343,9 +1374,9 @@ def pockets():
     housing, square to the wall, and each flat top POCKET_TOP_CLEAR over it,
     with the cap fully pressed: pressing only brings the pocket closer.
     A wall x = h0 - w / tan(t) is (h0 - x - w / tan(t)) sin(t) from a point (x, w)."""
-    def wall(pts, t):                               # the mouth's half-width over the points (x, w)
+    def wall(pts, t, clear=P.POCKET_SLOPE_CLEAR):   # the mouth's half-width over the points (x, w)
         t = math.radians(t)
-        return max(x + w / math.tan(t) for x, w in pts) + P.POCKET_SLOPE_CLEAR / math.sin(t)
+        return max(x + w / math.tan(t) for x, w in pts) + clear / math.sin(t)
     out = []
     # the switch: its sides from the underside to the top face, at 45 degrees
     ws = [(P.BK_FACE_Z - PRESSED_U) * i / 400 for i in range(401)]
@@ -1353,11 +1384,12 @@ def pockets():
     d = P.BK_FACE_Z - PRESSED_U + P.POCKET_TOP_CLEAR
     out.append((0.0, P.SW_R, h0, h0, h0 - d, h0 - d, d))
     # each stabiliser: a box, STAB_HOUSING wide, its top's long side shortened
-    # by 2; the box's top edge is the worst point
+    # by 2; the box's top edge is the worst point. POCKET_STAB_MARGIN over
+    # both clearances, the box being a guess (scb-ps2)
     sw, sl, sa = P.STAB_HOUSING[0] / 2, (P.STAB_HOUSING[1] - 2) / 2, P.STAB_HOUSING[3]
-    w_t, t = sa - PRESSED_U, P.POCKET_STAB_WALL
-    d = w_t + P.POCKET_TOP_CLEAR
-    a, b = wall([(sw, w_t)], t), wall([(sl, w_t)], t)
+    w_t, t, m = sa - PRESSED_U, P.POCKET_STAB_WALL, P.POCKET_STAB_MARGIN
+    d = w_t + P.POCKET_TOP_CLEAR + m
+    a, b = wall([(sw, w_t)], t, P.POCKET_SLOPE_CLEAR + m), wall([(sl, w_t)], t, P.POCKET_SLOPE_CLEAR + m)
     run = d / math.tan(math.radians(t))
     for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
         out.append((x, P.SW_R, a, b, a - run, b - run, d))
@@ -1942,8 +1974,8 @@ def head_channel():
     over the strip, 45 degrees above (the lead-in) and below. The back rib
     and lips of stages 13 to 17 would hang over the strip as it prints. Cut
     where the strip is off the floor round the socket, and the skin where it
-    bends up to the hairpin. The hairpin's guide went: it would be a 40 mm
-    cantilever, and the printer is where its buttress would be."""
+    bends up to the hairpin. The hairpin's leg has its own guide
+    (hairpin_guide, stage 20; stage 17c's would not print)."""
     yc = led_y()
     half = P.LED_STRIP_W / 2 + P.LED_CHANNEL_FIT / 2
     rt, rh = P.LED_RIB
@@ -2013,6 +2045,41 @@ def sleeve_solid():
     R = 40.0
     prof = [(0, 0, z1), (0, r, z1), (0, r + R, z1 - R), (0, 0, z1 - R)]
     return sl + extrude(make_face(Polyline(*prof, close=True)), amount=r, both=True, dir=(1, 0, 0))
+
+
+def hairpin_guide():
+    """The hairpin's guide (stage 20, scb-dp1): a slot for the leg it comes
+    down to the floor on, in a wedge on the floor, open behind (-y) and
+    closed in front, LED_CHANNEL_FIT / 2 round the strip. Pushed forward
+    into the slot, the leg stands where it was bent and cannot fall over
+    sideways or forward. The body prints front down (-y up), so the wedge
+    rises from the floor 45 degrees towards the back: its top runs y + z =
+    k, LED_GUIDE_CLEAR from the printer's back bottom edge, up to its back
+    face LED_GUIDE_BACK behind the strip's back edge. The outer fin is
+    LED_GUIDE_T, and stops above the floor bend, which passes under it; the
+    inner one runs into the socket's sleeve. Head frame. Returns (the
+    guide, k, the slot's front stop y)."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    yc = led_y()
+    W, T = P.LED_STRIP_W, P.LED_STRIP_T
+    g = P.LED_CHANNEL_FIT / 2
+    x_leg = 2 * P.LED_HAIRPIN_R
+    x0 = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL - 0.5                 # into the sleeve
+    x1 = x_leg + T / 2 + g + P.LED_GUIDE_T
+    z0 = HEAD_Z0 + P.HEAD_WALL - 0.5                               # into the floor
+    y_b = yc - W / 2 - P.LED_GUIDE_BACK
+    y_pr = cy + d / 2 - P.PRN_BODY_L                               # the printer's back face
+    z_pr = cz - P.PRN_BODY_WH[1] / 2                               # ...and its bottom
+    k = y_pr + z_pr - P.LED_GUIDE_CLEAR * math.sqrt(2)
+    prof = [(0, y_b, z0), (0, y_b, k - y_b), (0, k - z0, z0)]
+    wedge = extrude(make_face(Polyline(*prof, close=True)), amount=x1 - x0, dir=(1, 0, 0)).moved(Pos(x0, 0, 0))
+    y_s = yc + W / 2 + g
+    slot = Box(T + 2 * g, y_s - y_b + 1, k - z0 + 2).moved(Pos(x_leg, (y_s + y_b - 1) / 2, (k + z0) / 2))
+    z_bend = HEAD_Z0 + P.HEAD_WALL + 0.05 + T / 2 + P.LED_FLOOR_BEND_R   # where the leg meets the bend
+    xo = x_leg + T / 2 + g
+    under = Box(x1 + 1 - xo, y_s - y_b + 1, z_bend + g - z0 + 1).moved(
+        Pos((xo + x1 + 1) / 2, (y_s + y_b - 1) / 2, (z_bend + g + z0 - 1) / 2))
+    return wedge - slot - under, k, y_s
 
 
 def lid_snap_sizes():
@@ -2199,8 +2266,10 @@ def head_lid_local():
     return lid + lid_arms()
 
 
-def head_local():
-    """The head body and its lid, head frame (stage 17c, scb-2aw)."""
+def head_local(guide=True):
+    """The head body and its lid, head frame (stage 17c, scb-2aw). guide:
+    with the hairpin's guide (stage 20; the joint 2 test piece leaves it
+    out, so Test prints 9's file stays as printed)."""
     (cx, cy, cz), (w, d, h) = head_box()
     body = head_outer() - head_inside() - head_opening()
     front = cy + d / 2
@@ -2212,6 +2281,8 @@ def head_local():
     # the LED strip's J pocket, and the four ribs the lid's hooks click behind
     body += head_channel() & head_inner()
     body += snap_ribs()
+    if guide:
+        body += hairpin_guide()[0]
     body -= socket_side_cut(HEAD_Z0, P.STEM_SPIGOT_L)
     body -= bracket_seats()
     return body, head_lid_local()
@@ -2238,10 +2309,11 @@ HEAD_ASSEMBLY = [
     "Feed the LED strip, the printer's two leads and the rocker's two wires (J2's, crimped, their housing "
     "off) up the stem's bore; push the head onto the stem's spigot until it clicks (a permanent joint), "
     "the strip and wires coming up through the socket into the head's open back.",
-    "From behind: twist the strip at the riser and over the free-standing hairpin, down onto the floor, "
-    "then press it into its pocket all round, its edge past the pocket's hook, with a pencil's blunt end "
-    "(a finger is too fat past the back's 45 degree closing), and a fingernail or a spudger beside each "
-    "of the lid's ribs and by the socket.",
+    "From behind: twist the strip at the riser and over in a hairpin, down onto the floor; push the "
+    "hairpin's leg forward into its slot in the guide on the floor, between the two fins and against the "
+    "slot's end, the bend under the outer fin; then press the strip into its pocket all round, its edge "
+    "past the pocket's hook, with a pencil's blunt end (a finger is too fat past the back's 45 degree "
+    "closing), and a fingernail or a spudger beside each of the lid's ribs and by the socket.",
     "Draw the printer's two leads out through the port and plug them into the printer's back (the data plug "
     "top left and the power plug top right, seen from behind), the printer outside.",
     "Slide the printer in through the port, back first, the leads going in ahead of it, until the bezel "
@@ -2270,7 +2342,8 @@ def head_strip_local():
     """The strip in the head, head frame: from the hand-over at the top
     spigot's face (led_handover), up out of the socket, a 90 degree twist
     (LED_TWIST_L) that turns its LEDs from the front (+y) to the right (+x),
-    a hairpin over to the right, standing free, down to the floor, then round the
+    a hairpin over to the right, its leg down in its guide (hairpin_guide) to
+    the floor, then round the
     head flat on its inside, LEDs into the wall: the floor's right run, the
     right wall, the top, the left wall and the floor's left run, to its end
     short of the socket."""
@@ -3043,6 +3116,8 @@ def hand_reach(r, reach, step=5.0):
     hp_top = led_z_twist() + P.LED_TWIST_L + P.LED_HAIRPIN_R + P.LED_STRIP_T / 2
     boxes.append((-P.LED_STRIP_W / 2 - 0.1, x_leg + P.LED_STRIP_T / 2 + 0.1, yc - P.LED_STRIP_W / 2 - 0.1,
                   yc + P.LED_STRIP_W / 2 + 0.1, HEAD_Z0, hp_top))
+    gbb = hairpin_guide()[0].bounding_box()                       # the hairpin's guide (stage 20)
+    boxes.append((gbb.min.X, gbb.max.X, gbb.min.Y, gbb.max.Y, gbb.min.Z, gbb.max.Z))
     boxes = [(min(b[0], b[1]), max(b[0], b[1]), b[2], b[3], min(b[4], b[5]), max(b[4], b[5])) for b in boxes]
 
     def inner_sdf(x, y, z):
@@ -3332,7 +3407,31 @@ def head_checks():
         fails.append(f"the LED strip: the pocket does not hold it with LED_CHANNEL_FIT ({free:.2f}, {held:.2f}, {lift:.2f})")
     g0, _ = led_floor_gap()
     notes.append(f"the LED loop: round the head's inside from the hairpin to {-g0:.1f} left of the stem's axis, "
-                 f"0.5 short of the socket's sleeve; the hairpin stands free (stage 17c: its guide would not print)")
+                 f"0.5 short of the socket's sleeve")
+    # the hairpin's leg in its guide (stage 20, scb-dp1): clear of it by the
+    # fit, held by it across and forward, the guide clear of everything else
+    guide, k, y_s = hairpin_guide()
+    guide &= head_inner()
+    g_strip = strip.distance_to(guide)
+    held_x = min(vol(strip.moved(Pos(s_ * (f2 + 0.05), 0, 0)) & guide) for s_ in (-1, 1))
+    held_y = vol(strip.moved(Pos(0, f2 + 0.05, 0)) & guide)
+    gb = [(-1.0 if vol(guide & p_) > 0.01 else guide.distance_to(p_), what) for what, p_ in (
+        ("the printer", printer_solid(pr) - pr["plugs"]), ("its plugs", pr["plugs"]), ("its leads", leads),
+        ("the rocker", rb + bz), ("the rocker's wires", rocker_leads_local()[0]),
+        ("the room for J2's housing", rocker_plug_room()), ("the head lid", lid_h))]
+    bb = guide.bounding_box()
+    notes.append(f"the hairpin's guide (scb-dp1): a slot {P.LED_STRIP_T + f2 * 2:.1f} wide on the floor, x "
+                 f"{bb.min.X:.1f} to {bb.max.X:.1f}, its fins up to z {bb.max.Z:.1f} (the leg runs from "
+                 f"{HEAD_Z0 + P.HEAD_WALL + 0.05 + P.LED_STRIP_T / 2 + P.LED_FLOOR_BEND_R:.1f} to {led_z_twist() + P.LED_TWIST_L:.1f}), "
+                 f"its end at y {y_s:.2f}, its top 45 degrees (y + z = {k:.2f}); the strip {g_strip:.2f} from it, "
+                 f"moved {f2 + 0.05:.2f} across {held_x:.2f} mm3 in it, forward {held_y:.2f}; least gaps: "
+                 + ", ".join(f"{what} {v:.1f}" for v, what in gb))
+    if g_strip < f2 - 0.01 or held_x < 0.01 or held_y < 0.01:
+        fails.append(f"the hairpin's guide does not hold the leg with LED_CHANNEL_FIT: {g_strip:.2f} from it, "
+                     f"{held_x:.2f} and {held_y:.2f} mm3 moved")
+    for v, what in gb:
+        if v < P.LED_GUIDE_CLEAR - 0.01:
+            fails.append(f"the hairpin's guide comes {v:.2f} from {what} (need {P.LED_GUIDE_CLEAR})")
     # the leads: from the bore to the plugs, in nothing
     drivers = [d_ for d_, _ in screwdriver_paths()]
     for what, part in pieces + (("the LED strip", strip), ("the printer", printer_solid(pr) - pr["plugs"]),
@@ -3554,8 +3653,8 @@ def checks(fast=False):
         fails.append(f"a cap at rest comes {cs0:.2f} from the stem (need {P.CAP_CLEAR})")
     # the bore is open end to end, in the print file's mesh and the viewer's
     # (scb-j1e: seen to fail on the stage 11 stem, a half moon and a triangle)
-    for tol, what in ((0.01, "print file"), (0.001, "viewer")):
-        n, blocked = bore_blocked(st, tol)
+    for pf, what in ((True, "print file"), (False, "viewer")):
+        n, blocked = bore_blocked(st, pf)
         notes.append(f"the stem's bore, {what}'s mesh: {n - len(blocked)} of {n} rays pass "
                      f"(r {P.CABLE_BORE / 2 - 0.3:.1f}, bent {P.HEAD_TILT / 2:g} degrees at each side of the mitre)")
         for p0, hit in blocked[:3]:
@@ -3569,6 +3668,9 @@ def checks(fast=False):
         notes += n_
     if fast:
         return fails, notes
+    f_, n_ = switch_turn_checks(b, pl, ld)
+    fails += f_
+    notes += n_
     f_, n_ = plate_back_checks(b, pl)
     fails += f_
     notes += n_
@@ -3621,7 +3723,7 @@ def checks(fast=False):
         least["the stop rib to " + d_.label.split(" (")[0]] = g
         if g < P.CAP_CLEAR - 1e-6:
             fails.append(f"stop rib: it comes {g:.2f} from {d_.label} (need {P.CAP_CLEAR})")
-    for fn in (cap_gap_gate, cap_flat_ceilings):
+    for fn in (cap_gap_gate, cap_flat_ceilings, socket_checks):
         f_, n_ = fn()
         fails += f_
         notes += n_
@@ -4086,6 +4188,116 @@ def cap_gap_gate(steps=(0.0, 1.0, 2.0, P.REST_GAP)):
     return fails, notes
 
 
+def switch_turns(b, pl, ld, way=0.0):
+    """Each key's switch in its plate hole turned 0, 90, 180 and 270 degrees
+    from way (scb-cfq): the hole is square, so the housing goes in any of
+    the four, and its pins and their solder land in four places. What each
+    meets: the base, the plate, the lid, the board's parts and mated plugs,
+    the stabilisers, the other switches and every lead but the switch's own
+    (they follow its pins). {key: {turn: [(what, mm3)]}}."""
+    pcb = ref_pcb()
+    plugs = [(f"{ref}'s plug", s_) for ref, (s_, _) in mated_plugs().items()]
+    sd = switch_dummies(stems=False)
+    leads = lead_solids()
+    out = {}
+    for k in range(4):
+        things = [("the base", b), ("the plate", pl), ("the lid", ld)] + [(p_.label, p_) for p_ in pcb] + plugs + \
+            [(d_.label, d_) for j, d_ in enumerate(sd) if j != 2 * k] + \
+            [(w, s_) for w, ref, s_ in leads if ref != KEY_PLUG[k]]
+        out[k] = {}
+        for turn in (0, 90, 180, 270):
+            sw = bk_switch(0.0, moving=False, turn=way + turn, solder=True).moved(Pos(0, P.SW_R, PLATE_TOP)).moved(cap_frame(k))
+            out[k][turn] = [(what, vol(sw & o)) for what, o in things if near(sw, o) and vol(sw & o) > 0.01]
+    return out
+
+
+def switch_turn_checks(b, pl, ld, way=0.0):
+    """The switches go in as modelled, their pins towards the base's rim, and
+    the notes say which keys' switches would meet something turned (scb-cfq:
+    stage 18 took the rocker out of the base, which key 4's pins met turned
+    90). Returns (fails, notes)."""
+    fails, notes = [], []
+    ts = switch_turns(b, pl, ld, way)
+    for k, by in ts.items():
+        for what, v in by[0]:
+            fails.append(f"key {k + 1}'s switch, as modelled, meets {what} ({v:.2f} mm3)")
+    blocked = [f"key {k + 1}'s switch turned {t} meets " + " and ".join(f"{w.split(' (')[0]} ({v:.1f} mm3)" for w, v in hit)
+               for k, by in ts.items() for t, hit in by.items() if t and hit]
+    notes.append("the switches go in their plate holes with their two pins towards the base's rim, as modelled "
+                 "(scb-cfq; the leads are cut for that); the hole is square, so a switch also goes in turned, and "
+                 + ("; ".join(blocked) if blocked else "turned any way none meets anything") + "; turned any other "
+                 "way, a switch meets nothing (its own leads aside, which follow its pins)")
+    return fails, notes
+
+
+def socket_walls():
+    """The caps' sockets (scb-byb): a round boss STEM_BOSS_D across round
+    its cross's two slots (STEM_CROSS, each bar widened by the fit).
+    [(socket, least wall at a slot's outer corner, least at an arm's end,
+    the boss its slots' corners would need for two lines (THIN), the widest
+    boss its housing's opening takes, that opening)]. The switch's opening
+    is its top face's, round the collar (BK_SLIDER's narrow side and
+    BK_SLIDER_SLOT a side); a stabiliser's is MX_STEM_WINDOW, a guess
+    (scb-dlj). The boss keeps BOSS_GAP_MIN to it all the way down."""
+    sys.path.insert(0, str(HERE))
+    from slicecheck import THIN
+    R = P.STEM_BOSS_D / 2
+    out = []
+    for what, fit, opening in (("the switch's", P.STEM_FIT, P.BK_SLIDER[1] + 2 * P.BK_SLIDER_SLOT),
+                               ("each stabiliser's", P.STAB_STEM_FIT, P.MX_STEM_WINDOW)):
+        far = max(math.hypot((a + fit) / 2, (b + fit) / 2) for a, b in P.STEM_CROSS)
+        end = min(R - (max(a, b) + fit) / 2 for a, b in P.STEM_CROSS)
+        out.append((what, R - far, end, 2 * (far + THIN), opening - 2 * BOSS_GAP_MIN, opening))
+    return out
+
+
+def socket_checks():
+    """The walls round each cap socket's slots (scb-byb), against
+    SOCKET_WALL_MIN. Returns (fails, notes)."""
+    fails, notes = [], []
+    for what, corner, end, need, most, opening in socket_walls():
+        notes.append(f"{what} socket in each cap (scb-byb): the boss {P.STEM_BOSS_D:g} across leaves "
+                     f"{corner:.2f} at the slots' corners and {end:.2f} at the arms' ends (need "
+                     f"{P.SOCKET_WALL_MIN:g}); two lines all round would take a boss {need:.2f} across, and "
+                     f"its housing's opening ({opening:.2f}{', a guess: scb-dlj' if 'stabil' in what else ''}) "
+                     f"takes {most:.2f} at most")
+        if corner < P.SOCKET_WALL_MIN - 1e-6:
+            fails.append(f"{what} socket: {corner:.2f} of wall at its slots' corners, need {P.SOCKET_WALL_MIN}")
+    return fails, notes
+
+
+def cap_laid():
+    """Cap 1 as its print file lays it (the four are one shape) and its three
+    sockets' axes (x, y) in that frame: the switch's, then the stabilisers'."""
+    rot = Rot(0, 0, -(P.SW_ANGLE + P.KEY_TURN - 90))
+    c = cap(0).moved(rot)
+    bb = c.bounding_box()
+    sh = Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z)
+    o = P.STAB_OFFSET_2U
+    axes = [(sh * rot * cap_frame(0) * Pos(x, P.SW_R, CAP_U)).position for x in (0.0, -o, o)]
+    return c.moved(sh), [(v.X, v.Y) for v in axes]
+
+
+def cap_thin_walls(stl, axes):
+    """The thin-wall scan (slicecheck.thin_walls) of a cap's print file
+    (scb-byb). Two kinds of thin place are known and left to other checks:
+    a socket's boss (within STEM_BOSS_D / 2 + 0.6 of its axis: socket_checks)
+    and, in the first 0.8 over the bed, the web where the switch pocket's
+    45 degree mouth meets a stabiliser pocket's 75 degree one (under one line
+    there, so the slicer leaves it out, and the two mouths are one for those
+    layers). Anything else thinner than THIN fails. Returns (fails, notes)."""
+    sys.path.insert(0, str(HERE))
+    from slicecheck import THIN, describe_thin, stl_triangles, thin_walls
+    found = thin_walls(stl_triangles(stl))
+    boss = [f for f in found if min(math.hypot(f["x"] - x, f["y"] - y) for x, y in axes) <= P.STEM_BOSS_D / 2 + 0.6]
+    web = [f for f in found if f not in boss and f["z1"] < 0.8]
+    rest = [f for f in found if f not in boss and f not in web]
+    notes = [f"{Path(stl).name}, walls under {THIN:g} (scb-byb): {len(boss)} round the sockets' bosses (the thinnest "
+             f"{min((f['t'] for f in boss), default=0):.2f}), {len(web)} where the pockets' mouths meet in the first "
+             f"0.8, {len(rest)} anywhere else"]
+    return [f"{Path(stl).name}: {describe_thin(f)}" for f in rest], notes
+
+
 def cap_flat_ceilings(limit=100.0):
     """Every flat downward face of every cap but its underside on the bed: no
     more than limit mm2 in one piece (the modelling guide; stage 10)."""
@@ -4251,13 +4463,12 @@ def rays_through(part, rays, keep=None, tol=0.02, ang=0.2):
     """How much of part each ray passes through, from part's mesh at tol and
     ang: rays [(origin, unit direction, length)], each starting outside part;
     keep(triangles, n x 3 x 3) picks the triangles worth testing. Returns
-    [(length inside, number of crossings)]. The mesh is made afresh: OCCT keeps
-    the first mesh asked of a shape, and the base's lofted outside at 0.2
-    rad sits up to 0.8 inside the solid (stage 18, the LED cover)."""
+    [(length inside, number of crossings)]. The mesh is made afresh
+    (mesh_afresh): OCCT keeps the first mesh asked of a shape, and the base's
+    lofted outside at 0.2 rad sits up to 0.8 inside the solid (stage 18, the
+    LED cover)."""
     import numpy as np
-    from OCP.BRepTools import BRepTools
-    BRepTools.Clean_s(part.wrapped)
-    vs, ts = part.tessellate(tol, ang)
+    vs, ts = mesh_afresh(part, tol, ang).tessellate(tol, ang)
     V = np.array([(v.X, v.Y, v.Z) for v in vs])
     T = V[np.array(ts)]
     if keep is not None:
@@ -4394,9 +4605,29 @@ def stab_checks(steps=(0.0, 1.0, 2.0, P.REST_GAP)):
                    f"over 0 to {P.REST_GAP:g}; the wire's arms {m:.2f} inside the plate's opening"]
 
 
+SOFT_TAGS = ("guess", "estimate", "assumed", "scaled")   # the sources that are not yet known
+
+
 def guesses():
-    src = (HERE / "params.py").read_text()
-    return [m.group(1) for m in re.finditer(r"^([A-Z_0-9, ]+?)\s*=.*\[guess", src, re.M)]
+    """params.py's soft numbers, so nobody forgets which they are (scb-vlv):
+    {tag: [names]}, each top-level assignment whose own lines, or the indented
+    comment lines under it, carry one of SOFT_TAGS ([guess, [estimate ...)."""
+    import ast
+    lines = (HERE / "params.py").read_text().splitlines()
+    out = {t: [] for t in SOFT_TAGS}
+    for node in ast.parse("\n".join(lines)).body:
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue
+        end = node.end_lineno
+        while end < len(lines) and re.match(r"\s+#", lines[end]):
+            end += 1
+        text = "\n".join(lines[node.lineno - 1:end])
+        names = [n.id for t in (node.targets if isinstance(node, ast.Assign) else [node.target])
+                 for n in ast.walk(t) if isinstance(n, ast.Name)]
+        for t in SOFT_TAGS:
+            if re.search(r"\[" + t + r"\b", text):
+                out[t] += names
+    return out
 
 
 # ---------------------------------------------------------------- deviation from the original
@@ -4406,7 +4637,8 @@ def deviation(solid, mesh_path, zs, angs, centre=(0, 0), transform=None, offset=
     import numpy as np
     import trimesh
     ours = OUT / "_dev.stl"
-    export_stl(solid, str(ours), tolerance=0.02)
+    mesh_afresh(solid, *P.PRINT_MESH)
+    export_stl(solid, str(ours), tolerance=P.PRINT_MESH[0], angular_tolerance=P.PRINT_MESH[1])
     a = trimesh.load(str(ours))
     b = trimesh.load(str(mesh_path)) if not hasattr(mesh_path, "faces") else mesh_path
     worst = (0.0, None)
@@ -4559,7 +4791,7 @@ def joint_coupons():
     # piece is the sleeve, its buttress and a square of the floor, laid as the body, standing on
     # the buttress's cut (the window stops short of the strip's pocket on the floor)
     win = Box(2 * (r_sl + 0.4), 2 * (r_sl + 1), sl_top + 1 - (HEAD_Z0 - 1)).moved(Pos(0, 0, (sl_top + HEAD_Z0) / 2))
-    b2 = head_local()[0] & win
+    b2 = head_local(guide=False)[0] & win                # its inner fin would come 0.9 into the window
     b2 -= mark(2, -(r_sl + P.SPIGOT_R + P.FIT - (sl_top - HEAD_Z0 - L - 0.5)) / 2, 0, sl_top, 90)
     return [("test_joint1_plate", laid(a1)), ("test_joint1_foot", laid(a2)),
             ("test_joint2_stem", laid(b1)), ("test_joint2_head", laid(b2.moved(Rot(-90, 0, 0))))]
@@ -4651,18 +4883,15 @@ def test_led_channel():
 
 def write_test_print(folder=OUT):
     """STL and 3MF for each test piece in folder, slicechecked. Returns the
-    pieces and the slicecheck's output."""
+    pieces and the slicecheck's output. Still meshed as build123d asks
+    (relative, the first mesh kept), not afresh at PRINT_MESH as the parts
+    are (scb-7hy): Test prints 9's files must not change while it prints."""
     files = []
     pieces = test_print()
     folder.mkdir(parents=True, exist_ok=True)
-    for name in TESTS_RETIRED:
-        for old in folder.glob(f"{name}.*"):
-            old.unlink()
     for name, part in pieces:
         if name in TEST_HELD:
             print(f"HELD: {name} is not written as a print file: {TEST_HELD[name]}")
-            for old in folder.glob(f"{name}.*"):
-                old.unlink()
             continue
         stl = folder / f"{name}.stl"
         export_stl(part, str(stl), tolerance=0.01, angular_tolerance=0.1)
@@ -4675,10 +4904,87 @@ def write_test_print(folder=OUT):
     return pieces, r.stdout.strip()
 
 
+def mesh_afresh(shape, tol, ang):
+    """Mesh shape's B-rep afresh, at a linear deflection of tol mm (absolute)
+    and an angular one of ang rad, and return it (scb-7hy). Two things made
+    the print files coarser than asked: build123d's export_stl, Mesher and
+    tessellate ask OCCT for a RELATIVE deflection (tol times each face's
+    size), and OCCT keeps any mesh a shape already has that is fine enough by
+    that measure, whatever its angle. So the old mesh is dropped here and
+    the new one made absolute; export_stl and tessellate then keep it.
+    Mesher meshes a copy, so it never sees this mesh (write_prints)."""
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRepTools import BRepTools
+    BRepTools.Clean_s(shape.wrapped)
+    BRepMesh_IncrementalMesh(shape.wrapped, tol, False, ang, True)
+    return shape
+
+
+def mesh_triangles(path):
+    """A print file's triangles, (n, 3, 3): an STL, or a 3MF read by trimesh."""
+    import numpy as np
+    if str(path).endswith(".stl"):
+        sys.path.insert(0, str(HERE))
+        from slicecheck import stl_triangles
+        return stl_triangles(path)
+    import trimesh
+    m = trimesh.load(str(path), force="mesh")
+    return np.asarray(m.triangles)
+
+
+def print_file_true(part, paths, zs):
+    """How far each print file's mesh is from the solid it was made from, in
+    sections at heights zs of the laid part (scb-7hy): each point of the
+    exact section's edges, every 0.05 along, to the nearest point of the
+    mesh's section. [(file name, worst, (z, x, y))]"""
+    import numpy as np
+    from scipy.spatial import cKDTree
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
+    from OCP.GCPnts import GCPnts_UniformAbscissa
+    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+    sys.path.insert(0, str(HERE))
+    from slicecheck import _segments
+    exact = {}
+    for z in zs:
+        op = BRepAlgoAPI_Section(part.wrapped, gp_Pln(gp_Pnt(0, 0, z), gp_Dir(0, 0, 1)))
+        op.Build()
+        pts = []
+        for e in Compound(op.Shape()).edges():
+            c = BRepAdaptor_Curve(e.wrapped)
+            ua = GCPnts_UniformAbscissa(c, 0.05)
+            us = [ua.Parameter(i) for i in range(1, ua.NbPoints() + 1)] if ua.IsDone() else []
+            for u in us + [c.FirstParameter(), c.LastParameter()]:
+                v = c.Value(u)
+                pts.append((v.X(), v.Y()))
+        exact[z] = np.array(pts)
+    out = []
+    for path in paths:
+        tris = mesh_triangles(path)
+        worst = (0.0, None)
+        for z in zs:
+            seg = _segments(tris, z)
+            if not len(seg) or not len(exact[z]):
+                sys.exit(f"print_file_true: {Path(path).name} has no section at z {z}")
+            pts = [p + np.linspace(0, 1, max(2, int(math.hypot(*(q - p)) / 0.005) + 1))[:, None] * (q - p)
+                   for p, q in seg]
+            d, _ = cKDTree(np.vstack(pts)).query(exact[z])
+            k = int(np.argmax(d))
+            if d[k] > worst[0]:
+                worst = (float(d[k]), (z, round(float(exact[z][k, 0]), 1), round(float(exact[z][k, 1]), 1)))
+        out.append((Path(path).name, *worst))
+    return out
+
+
 def laid(part):
     """A part as modelled, its lowest point on z 0 and centred on whole millimetres."""
     bb = part.bounding_box()
     return part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
+
+
+def laid_shift(part):
+    """How far laid() moves part up: model z = laid z - this."""
+    return -part.bounding_box().min.Z
 
 
 def print_parts():
@@ -4690,30 +4996,66 @@ def print_parts():
     # the switch plate bottom down, its spigot and stop ribs up; each cap on its
     # flat underside, dome up, as test_cap (scb-iu4: neither had a print file).
     # The four caps are one shape turned 90 degrees apart, so each file is the same.
-    c = laid(cap(0).moved(Rot(0, 0, -(P.SW_ANGLE + P.KEY_TURN - 90))))
-    return [("base", laid(base()[0]), 0.02), ("stem", laid(stem()[0]), 0.01), ("lid", laid(lid()[0]), 0.02),
-            ("head_body", laid(body.moved(Rot(-90, 0, 0))), 0.01), ("head_lid", laid(lid_.moved(Rot(90, 0, 0))), 0.01),
-            ("switch_plate", laid(plate()[0]), 0.01)] + [(f"cap_{k + 1}", c, 0.01) for k in range(4)]
+    c = cap_laid()[0]
+    return [("base", laid(base()[0])), ("stem", laid(stem()[0])), ("lid", laid(lid()[0])),
+            ("head_body", laid(body.moved(Rot(-90, 0, 0)))), ("head_lid", laid(lid_.moved(Rot(90, 0, 0)))),
+            ("switch_plate", laid(plate()[0]))] + [(f"cap_{k + 1}", c) for k in range(4)]
+
+
+def prune_prints(folder, keep):
+    """Delete each print file in folder (its own STL and 3MF files, not its
+    subfolders') that is not one of keep, the names the build has just
+    written (scb-bli): a part or test piece taken out of the model leaves no
+    old file behind to be printed by mistake. [file name, ...]"""
+    gone = sorted(p.name for p in (*folder.glob("*.stl"), *folder.glob("*.3mf")) if p.stem not in keep)
+    for n in gone:
+        (folder / n).unlink()
+    return gone
+
+
+def written_tests(pieces):
+    """The test pieces write_test_print wrote a print file for."""
+    return {n for n, _ in pieces if n not in TEST_HELD}
 
 
 def write_prints(folder=OUT):
-    """STL and 3MF for each part in folder, slicechecked. Returns the slicecheck's output."""
-    files = []
-    for name, part, tol in print_parts():
+    """STL and 3MF for each part in folder, each meshed afresh at PRINT_MESH,
+    and checked true to its solid in sections (scb-7hy): the base at z 13,
+    where stage 18 found it 0.23 off, and every part at a quarter, half and
+    three quarters of its height. The 3MF is the STL's mesh, written by
+    trimesh: build123d's Mesher meshes a fresh copy of the shape with a
+    relative deflection, which left base.3mf 0.043 off where its STL was
+    0.029. Returns the names written, the slicecheck's output and the
+    failures."""
+    import trimesh
+    files, fails, true = [], [], []
+    tol, ang = P.PRINT_MESH
+    for name, part in print_parts():
         stl = folder / f"{name}.stl"
-        export_stl(part, str(stl), tolerance=tol, angular_tolerance=0.1)
-        m = Mesher()
-        try:
-            m.add_shape(part, linear_deflection=tol, angular_deflection=0.1)
-            m.write(str(folder / f"{name}.3mf"))
-        except RuntimeError as e:                  # build123d's own 3MF check refused it
-            import trimesh
-            trimesh.load(str(stl)).export(str(folder / f"{name}.3mf"))
-            print(f"   {name}.3mf: build123d's writer said '{e}', written from the STL by trimesh")
+        mesh_afresh(part, tol, ang)
+        export_stl(part, str(stl), tolerance=tol, angular_tolerance=ang)
+        trimesh.load(str(stl)).export(str(folder / f"{name}.3mf"))
         files.append(stl)
+        if name in ("cap_2", "cap_3", "cap_4"):            # the same shape as cap_1's file
+            continue
+        if name == "cap_1":
+            f_, n_ = cap_thin_walls(stl, cap_laid()[1])
+            fails += f_
+            print("  ", n_[0])
+        bb = part.bounding_box()
+        zs = [round(bb.min.Z + (bb.max.Z - bb.min.Z) * f, 2) for f in (0.25, 0.5, 0.75)]
+        zs += [round(13.0 + laid_shift(base()[0]), 2)] if name == "base" else []   # model z 13
+        for fn, worst, at in print_file_true(part, [stl, folder / f"{name}.3mf"], zs):
+            true.append(f"{fn} {worst:.3f}")
+            if worst > P.PRINT_TRUE:
+                fails.append(f"print file: {fn} is {worst:.3f} off its solid at (z, x, y) {at}, "
+                             f"more than PRINT_TRUE {P.PRINT_TRUE}")
     r = subprocess.run([sys.executable, str(HERE / "slicecheck.py")] + [str(f) for f in files],
                        capture_output=True, text=True)
-    return r.stdout.strip()
+    print(f"   print files true to their solids (scb-7hy, worst of 3 sections each, the base's also at model z 13; "
+          f"need {P.PRINT_TRUE:g}): "
+          + ", ".join(true))
+    return [f.stem for f in files], r.stdout.strip(), fails
 
 
 # Checks that fail today and wait for the owner (stage 5): each is printed as
@@ -4736,8 +5078,9 @@ RETIRED = {
                    "pause's layer) and Test prints 7 went with them. base_snap_checks keys the lid now",
 }
 
-# Test pieces taken out with what they tested: their old print files are removed
-TESTS_RETIRED = ("test_magnet_lid", "test_magnet_base")     # Test prints 7, the magnet joints (stage 19)
+# Test pieces taken out with what they tested (Test prints 7, the magnet joints,
+# in stage 19) need no list: prune_prints deletes every print file the build
+# no longer writes (scb-bli).
 
 
 # (scb-0md, 9 Dec 2026: base.stl was here from stage 4 for its two back-wall
@@ -4777,14 +5120,45 @@ TEST_HELD = {
 }
 
 
+def waiting_checks(failed, full):
+    """OPEN, NOT_GATED and TEST_HELD each wait on something, named by its
+    bead (scb-vlv: the tip's reason went on citing scb-wa6 after it closed).
+    Each bead they cite must still be open, read with bd from BEADS_DIR, and
+    in a full build each OPEN key's check must still fail, or it comes out of
+    OPEN. failed: the keys of the checks that failed. [failure, ...]"""
+    import os
+    cites = {}
+    for where, d in (("OPEN", OPEN), ("NOT_GATED", NOT_GATED), ("TEST_HELD", TEST_HELD)):
+        for k, why in d.items():
+            for b in re.findall(r"\bscb-[a-z0-9]+(?:\.[0-9]+)*", str(why)):
+                cites.setdefault(b, []).append(f"{where} {k!r}")
+    out = []
+    if cites:
+        if not os.environ.get("BEADS_DIR"):
+            return [f"beads: BEADS_DIR is not set, so {', '.join(sorted(cites))} cannot be read"]
+        r = subprocess.run(["bd", "show", *sorted(cites), "--json"], capture_output=True, text=True)
+        if r.returncode:
+            return [f"beads: bd show {' '.join(sorted(cites))} failed: {r.stderr.strip()[:300]}"]
+        for b in json.loads(r.stdout):
+            if b["status"] == "closed":
+                out.append(f"beads: {', '.join(cites[b['id']])} cites {b['id']}, which is closed; "
+                           "say what it waits on now")
+    if full:
+        out += [f"OPEN: {k!r}'s check passes now; take it out of OPEN" for k in OPEN if k not in failed]
+    return out
+
+
 # the owner's teal green ELEGOO Matte PLA (reel r7a68e1ea, AMS slot 3), for the
 # stage 10 button test, so it is told apart from the earlier white prints
 TEAL = {"material": "PLA", "colour": "Teal green", "hex": "#00897B"}
 
 # Printed on Test prints 3 (9 Dec) and passed: the switch plate piece (14.30
-# hole), the rocker panel and the LED channel. Test prints 4, the socket fit
-# ladder, answered the fit: 0.25 (Adam, 9 Dec). Their print files are still
-# written and slicechecked, but they are on no plate.
+# hole), the rocker panel (retired in stage 18 with the rocker's move to the
+# head) and the LED channel. Test prints 4, the socket fit ladder, answered the
+# fit: 0.25 (Adam, 9 Dec). The plate piece's, the channel's and the ladder's
+# print files are still written and slicechecked, but they are on no plate.
+# Test prints 5 passed too (Adam, 9 Dec, 16:50, scb-bni.1): "the key cap works
+# and the centeredness is absolutely rock solid".
 TEST_PRINTS = [
     {"name": "test_cap", "label": "Button test: cap 1, centred", "file": "test_cap.3mf",
      "test": True, "plate": "Test prints 5", "filament": TEAL,
@@ -4796,7 +5170,7 @@ TEST_PRINTS = [
 
 TEST_PLATES = [{"name": "Test prints 5", "filament": TEAL,
                 "note": "Cap 1, centred, at socket fit 0.25: does it sit square and press evenly on the "
-                        "switch and both stabilisers?"}]
+                        "switch and both stabilisers? Passed (Adam, 9 Dec): it works, and sits rock solid"}]
 
 
 # the owner's black ELEGOO PLA+ (reel r5146944b, AMS slot 4), for Test prints 6
@@ -4981,12 +5355,16 @@ def main():
         print(f"     {k + 1}. {step}")
     for f in [f for f in fails if f.split(":")[0] in OPEN]:
         print(f"OPEN ({OPEN[f.split(':')[0]]}): {f}")
-    fails = [f for f in fails if f.split(":")[0] not in OPEN]
+    failed = {f.split(":")[0] for f in fails}
+    fails = [f for f in fails if f.split(":")[0] not in OPEN] + waiting_checks(failed, full=not (a.fast or a.only))
     for f in fails:
         print("CHECK FAILED:", f)
     for k, why in RETIRED.items():
         print(f"RETIRED ({k}): {why}")
-    print("still a guess:", ", ".join(guesses()))
+    said = {"guess": "still a guess", "estimate": "still an estimate", "assumed": "assumed, not checked",
+            "scaled": "scaled, not measured"}
+    for tag, names in guesses().items():
+        print(f"{said[tag]}:", ", ".join(names))
     if fails:
         sys.exit(1)
     OUT.mkdir(exist_ok=True)
@@ -4994,6 +5372,8 @@ def main():
         T = OUT / "test"
         pieces, sc = write_test_print(T)
         print(sc)
+        for n in prune_prints(T, written_tests(pieces)):
+            print(f"   removed {T.name}/{n}: the build no longer makes it")
         export_gltf(Compound(children=[test_group(pieces)], label="Test prints"), str(T / "assembly.glb"), binary=True)
         (T / "viewer.json").write_text(json.dumps({
             "title": "Scribe Evolution test prints", "floor_z": 0, "storage_prefix": "scribe-button-test",
@@ -5006,8 +5386,10 @@ def main():
         print("wrote", write_drawing())
         return
     if a.only == "prints":
-        sc = write_prints()
+        _, sc, pfails = write_prints()
         print(sc)
+        if pfails:
+            sys.exit("\n".join(pfails))
         if "BAD" in sc:
             sys.exit(sc_fail(sc))
         return
@@ -5044,12 +5426,17 @@ def main():
         print("wrote", OUT / f"{a.only}.glb")
         return
     pieces, sc = write_test_print()
-    sc += "\n" + write_prints()
+    parts, psc, pfails = write_prints()
+    sc += "\n" + psc
     print(sc)
+    if pfails:
+        sys.exit("\n".join(pfails))
+    for n in prune_prints(OUT, written_tests(pieces) | set(parts)):
+        print(f"   removed {n}: the build no longer makes it")
     export_gltf(assembly(test_pieces=pieces), str(OUT / "assembly.glb"), binary=True)
-    # Two parts are not gated yet (stage 4), because neither is ready to print
-    # and each fix waits for the owner. The test prints are gated.
-    bad = [ln.split()[1] for ln in sc.splitlines() if ln.startswith("BAD ")]
+    # Every print file is gated: a part may go in NOT_GATED only with its known
+    # findings, while a fix waits for the owner (empty since scb-0md).
+    bad =[ln.split()[1] for ln in sc.splitlines() if ln.startswith("BAD ")]
     # NOT_GATED covers a file's known findings only: a large overhang (scb-bni.3)
     # in any file, gated or not, fails the build (scb-bni.2 re-gated the base)
     cur = None
@@ -5066,7 +5453,7 @@ def main():
     if not a.fast:
         for k, v in deviations().items():
             print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")
-    viewer = {"title": "Scribe Evolution enclosure, stage 6", "floor_z": -(P.FOOT[1] - P.FOOT_RECESS),   # on its feet
+    viewer = {"title": "Scribe Evolution enclosure", "floor_z": -(P.FOOT[1] - P.FOOT_RECESS),   # on its feet
               "hidden": ["References/Ref stem (Urban Circles)", "Assembly aids/Screwdriver PH1 at the right screw"],
               "frame": "Base shell", "storage_prefix": "scribe-enclosure",
               # the switch's clear top housing and metal pins (Adam, 9 Dec); Plynth
