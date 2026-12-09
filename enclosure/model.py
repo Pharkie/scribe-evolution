@@ -30,7 +30,7 @@ from pathlib import Path
 from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, Location, Part, Plane, Vector,
                        Polyline, Pos, Rot, Spline, Line, Wire, export_gltf, export_stl,
                        fillet, import_step, import_stl, loft, make_face, revolve, Mesher, extrude,
-                       Cone)
+                       Cone, RectangleRounded)
 
 sys.path.insert(0, str(Path(__file__).parent))
 import params as P  # noqa: E402
@@ -620,17 +620,111 @@ def plate():
     return [named(p, "Switch plate with stem spigot", "plate")]
 
 
-def switch_dummies(press=0.0, stems=True):
-    """MX switches and plate-mount stabilisers, as boxes: housing below the
-    plate, top housing above it, stems (moved down by press)."""
+def bk_section(w, r, z, d=None):
+    return Plane.XY.offset(z) * RectangleRounded(w, w if d is None else d, r)
+
+
+def bk_parts(press=0.0, moving=True, turn=0.0, solder=False):
+    """The Baby Kangaroo (MX, plate mount) in its own frame, as its pieces:
+    z = 0 the plate's top face, the stem on the z axis, the collar's 7.9
+    along x and the flange's 15.9 along y (Adam, 9 Dec: they lie at right
+    angles). turn 90 turns the whole switch. The stem and collar move down by
+    press. With solder, a wire's joint on each pin, for the clash checks.
+    Returns {name: solid}."""
+    t0 = P.BK_FLANGE_T
+    rb, rt = P.BK_CORNER_R
+    face_z = P.BK_FACE_Z
+    sh = face_z - P.BK_TOP_ROUND_H                         # where the rounded edge starts
+    z_sk = t0 + P.BK_SKIRT_H                               # the skirt's top, where the taper starts
+    w_sh = P.BK_TOP_BASE - 2 * P.BK_SHOULDER
+    secs = [bk_section(w_sh, rb, z_sk)]
+    n = 6
+    for i in range(n + 1):                                 # the rounded top edge, a quarter ellipse
+        a = math.radians(90 * i / n)
+        half = P.BK_TOP_FACE / 2 + (P.BK_TOP_1MM - P.BK_TOP_FACE) / 2 * math.cos(a)
+        z = sh + P.BK_TOP_ROUND_H * math.sin(a)
+        secs.append(bk_section(2 * half, rb + (rt - rb) * (z - z_sk) / (face_z - z_sk), z))
+    top = loft(secs, ruled=True)
+    top += extrude(bk_section(P.BK_TOP_BASE, rb, t0), P.BK_SKIRT_H)
+    fl, fw = P.BK_FLANGE
+    top += extrude(bk_section(fw, rb, 0, fl), t0)          # 15.9 along y
+    g = 2 * P.BK_SLIDER_SLOT
+    od = P.BK_OPENING_DEPTH
+    top -= Box(P.BK_SLIDER[0] + g, P.BK_SLIDER[1] + g, od + 0.02).moved(Pos(0, 0, face_z - od / 2 + 0.01))
+    th, ti = P.BK_BOTTOM_TAPER
+    bc = P.BK_BOTTOM_CORNER
+    bot = extrude(bk_section(P.BK_BOTTOM, bc, -P.BK_BELOW + th), P.BK_BELOW - th)
+    bot += loft([bk_section(P.BK_BOTTOM - 2 * ti, bc, -P.BK_BELOW), bk_section(P.BK_BOTTOM, bc, -P.BK_BELOW + th)],
+                ruled=True)
+    cw, co, ch = P.BK_CLIP                                 # the plate clips, on the +-y faces
+    y0 = P.BK_BOTTOM / 2
+    zc = -P.BK_PLATE
+    ramp = make_face(Polyline((y0 - 0.2, zc), (y0 + co, zc), (y0, zc - P.BK_CLIP_RAMP),
+                              (y0 - 0.2, zc - P.BK_CLIP_RAMP), (y0 - 0.2, zc), close=True))
+    clip = extrude(Plane.YZ.offset(-cw / 2) * ramp, cw)
+    slits = None
+    for sx_ in (-1, 1):                                   # the slits that free the tab
+        sl_ = Box(P.BK_CLIP_SLIT, 1.0, ch).moved(Pos(sx_ * (cw / 2 + P.BK_CLIP_SLIT / 2), y0 - 0.45,
+                                                    -P.BK_BELOW + ch / 2 - 0.01))
+        slits = sl_ if slits is None else slits + sl_
+    clips = None
+    for r_ in (0, 180):
+        bot -= slits.moved(Rot(0, 0, r_))
+        c_ = clip.moved(Rot(0, 0, r_))
+        clips = c_ if clips is None else clips + c_
+    pd, pl, pc = P.BK_POST
+    bot += Cylinder(pd / 2, pl - pc).moved(Pos(0, 0, -P.BK_BELOW - (pl - pc) / 2))
+    bot += Cone(pd / 2 - pc, pd / 2, pc).moved(Pos(0, 0, -P.BK_BELOW - pl + pc / 2))   # Cone is centred
+    tl, td = P.BK_PIN_TIP
+    pins = None
+    for x, y in P.BK_PINS:
+        pn = Cylinder(P.BK_PIN_D / 2, P.BK_PIN_L - tl).moved(Pos(x, y, -P.BK_BELOW - (P.BK_PIN_L - tl) / 2))
+        pn += Cone(td / 2, P.BK_PIN_D / 2, tl).moved(Pos(x, y, -P.BK_BELOW - P.BK_PIN_L + tl / 2))
+        if solder:
+            pn += Cylinder(P.BK_SOLDER_D / 2, P.MX_SOLDER).moved(
+                Pos(x, y, -P.BK_BELOW - P.BK_PIN_L - P.MX_SOLDER / 2))
+        pins = pn if pins is None else pins + pn
+    parts = {"Top housing": top, "Bottom housing": bot, "Plate clips": clips, "Pins": pins}
+    if moving:
+        parts["Stem and collar"] = bk_moving(press)
+    return {k: v.moved(Rot(0, 0, turn)) for k, v in parts.items()}
+
+
+def bk_switch(press=0.0, moving=True, turn=0.0, solder=False):
+    """The whole switch as one solid (see bk_parts)."""
+    ps = list(bk_parts(press, moving, turn, solder).values())
+    sw = ps[0]
+    for p_ in ps[1:]:
+        sw += p_
+    return sw
+
+
+def bk_moving(press=0.0, turn=0.0):
+    """The collar (the slider's top, a rectangle with straight sides) and the
+    cross, which go down with the cap."""
+    sx, sy = P.BK_SLIDER
+    z1 = P.BK_COLLAR_Z - press
+    h = P.BK_SLIDER_H + P.BK_SLIDER_DEPTH
+    st = Box(sx, sy, h).moved(Rot(0, 0, turn)).moved(Pos(0, 0, z1 - h / 2))
+    cl, ct = P.BK_CROSS
+    for a, b in ((cl, ct), (ct, cl)):
+        st += Box(a, b, P.BK_CROSS_H).moved(Pos(0, 0, z1 + P.BK_CROSS_H / 2))
+    return st
+
+
+def switch_component():
+    """The switch alone, for the Components group and its drawing."""
+    return named(bk_switch(), "Baby Kangaroo switch (MX, plate mount)", "switch")
+
+
+def switch_dummies(press=0.0, stems=True, turn=0.0):
+    """The Baby Kangaroo switches (stage 9: the real shape, bk_switch) and the
+    plate-mount stabilisers, as boxes: housing below the plate, top housing
+    above it, stems (moved down by press)."""
     out = []
-    hw, hh = P.MX_TOP_HOUSING
     sw, sl, sb, sa = P.STAB_HOUSING
     for k in range(4):
-        sw_ = Box(14.0, 14.0, P.MX_BELOW).moved(Pos(0, P.SW_R, PLATE_TOP - P.MX_BELOW / 2))
-        sw_ += Box(5, 5, P.MX_PINS + P.MX_SOLDER).moved(Pos(0, P.SW_R, PLATE_TOP - P.MX_BELOW - (P.MX_PINS + P.MX_SOLDER) / 2))
-        sw_ += Box(hw, hw, hh).moved(Pos(0, P.SW_R, PLATE_TOP + hh / 2)) - \
-            Box(P.MX_STEM_WINDOW, P.MX_STEM_WINDOW, 9).moved(Pos(0, P.SW_R, PLATE_TOP + hh))
+        sw_ = bk_switch(press, moving=stems, turn=turn, solder=True).moved(Pos(0, P.SW_R, PLATE_TOP))
         st = Box(sw, sl, sb).moved(Pos(-P.STAB_OFFSET_2U, P.SW_R - 0.5, PLATE_TOP - sb / 2))
         st += Box(sw, sl, sb).moved(Pos(P.STAB_OFFSET_2U, P.SW_R - 0.5, PLATE_TOP - sb / 2))
         for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
@@ -639,9 +733,10 @@ def switch_dummies(press=0.0, stems=True):
         wy, wz, wr = P.STAB_WIRE
         st += Box(2 * P.STAB_OFFSET_2U, 2 * wr, 2 * wr).moved(Pos(0, P.SW_R + wy, PLATE_TOP + wz))
         if stems:
-            for x in (-P.STAB_OFFSET_2U, 0, P.STAB_OFFSET_2U):
+            for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
+                hh = P.MX_TOP_HOUSING[1]
                 st += Box(4.0, 4.0, P.MX_STEM_TOP - hh).moved(Pos(x, P.SW_R, PLATE_TOP + hh + (P.MX_STEM_TOP - hh) / 2 - press))
-        out.append(named(sw_.moved(cap_frame(k)), f"Key switch {k + 1} (MX, wired to J{3 + k})", "switch"))
+        out.append(named(sw_.moved(cap_frame(k)), f"Key switch {k + 1} (Baby Kangaroo, wired to J{3 + k})", "switch"))
         out.append(named(st.moved(cap_frame(k)), f"Key stabiliser {k + 1} (2U)", "stab"))
     return out
 
@@ -832,7 +927,12 @@ def checks(fast=False):
               f"pins and solder to z {sw_bottom:.2f}",
               f"board z {BOARD_Z:.2f} to {BOARD_TOP:.2f}; tallest part (J12) top z {BOARD_TOP + 10.8:.2f}",
               f"cap: outer edge z {CAP_U + P.CAP_SKIRT:.2f}, inner top z {POLE_TOP:.2f}; pocket {POCKET_D:.2f} deep",
-              f"travel to the rim {P.REST_GAP:.2f}; actuation {P.MX_ACTUATION[0]} +- {P.MX_ACTUATION[1]}"]
+              f"travel to the rim {P.REST_GAP:.2f}; actuation {P.MX_ACTUATION[0]} +- {P.MX_ACTUATION[1]}",
+              f"Baby Kangaroo: top face z {PLATE_TOP + P.BK_FACE_Z:.2f}, collar top {PLATE_TOP + P.BK_COLLAR_Z:.2f} "
+              f"({P.CAP_SEAT - P.BK_COLLAR_Z:.2f} under the cap's underside at rest), stem tip "
+              f"{PLATE_TOP + P.BK_TIP_Z:.2f} ({P.CAP_SEAT + P.STEM_DEPTH - P.BK_TIP_Z:.2f} short of the socket's floor)"]
+    if P.CAP_SEAT < P.BK_COLLAR_Z:
+        fails.append(f"switch: the cap's underside {P.CAP_SEAT:.2f} is below the collar top {P.BK_COLLAR_Z:.2f}")
     r_i, r_o, c_top = collar_rs()
     zx, zy = collar_meets_flank()
     notes.append(f"collar: r {r_i:.2f} to {r_o:.2f}, from the rim z {RIM_Z:.2f} to z {c_top:.2f} "
@@ -944,6 +1044,14 @@ def checks(fast=False):
         for hpart in hous[:2]:
             if vol(moved & hpart) > 0.001:
                 fails.append(f"cap 1 pressed {t:.1f} hits {hpart.label}")
+            d = moved.distance_to(hpart)
+            least[hpart.label.split(" (")[0] + " housing"] = min(least.get(hpart.label.split(" (")[0] + " housing", 99.0), d)
+        # the collar and cross go down with the cap: nothing of the cap inside
+        # them, with the collar's 7.9 either way (stage 9: not recorded which)
+        for turn in (0.0, 90.0):
+            mv = bk_moving(t, turn).moved(Pos(0, P.SW_R, PLATE_TOP)).moved(cap_frame(0))
+            if vol(moved & mv) > 0.001:
+                fails.append(f"cap 1 pressed {t:.1f} runs into switch 1's collar or cross (collar turned {turn:g})")
     notes.append("least gap over the travel (0 to 3, 5 steps): " + ", ".join(f"{w} {d:.2f}" for w, d in least.items()))
     # nothing below the plate hits the base, the board or the plate's neighbours
     pcb = ref_pcb()
@@ -1283,6 +1391,9 @@ def assembly(press=0.0, test_pieces=None):
                                 Pos(0, 0, HEAD_Z0 - P.UC_TOP_Z) * Rot(0, 0, 180)),
                        ref_mesh("Ref head (Urban Circles)", "head.stl", TILT * Pos(0, 0, 3.0)), ref_printer()])
     grp("PCB RevA", ref_pcb())
+    # the switch alone, beside the model, standing on the table
+    sc_ = switch_component()
+    grp("Components", [named(sc_.moved(Pos(-90, 0, -sc_.bounding_box().min.Z)), sc_.label, "switch")])
     grp("Base", base() + lid() + plate() + [rocker_dummy()])
     sd = switch_dummies()
     grp("Keys", [Compound(children=caps(press), label="Key caps"),
@@ -1296,8 +1407,20 @@ def assembly(press=0.0, test_pieces=None):
     return Compound(children=groups, label="Scribe Evolution")
 
 
-BUILDERS = {"test": None, "key_section": None, "prints": None, "base": base, "lid": lid, "plate": plate, "buttons": lambda: caps() + switch_dummies(),
+BUILDERS = {"test": None, "key_section": None, "prints": None, "drawing": None, "base": base, "lid": lid, "plate": plate, "buttons": lambda: caps() + switch_dummies(),
             "stem": stem, "head": head}
+
+
+DRAWINGS = [{"file": "drawing_switch.svg", "title": "Baby Kangaroo switch (MX)"}]
+
+
+def write_drawing(folder=OUT):
+    """The switch's drawing sheet (stage 9), for Plynth's Drawings panel."""
+    import drawing
+    path = folder / DRAWINGS[0]["file"]
+    path.write_text(drawing.sheet(bk_switch(), P.CAP_SEAT - P.BK_COLLAR_Z,
+                                  P.CAP_SEAT + P.STEM_DEPTH - P.BK_TIP_Z))
+    return path
 
 
 def sc_fail(sc, skip=()):
@@ -1335,6 +1458,9 @@ def main():
         print("wrote the test print and its viewer in", T)
         if "BAD" in sc:
             sys.exit(sc_fail(sc))
+        return
+    if a.only == "drawing":
+        print("wrote", write_drawing())
         return
     if a.only == "prints":
         sc = write_prints()
@@ -1390,6 +1516,7 @@ def main():
               "frame": "Base shell", "storage_prefix": "scribe-enclosure",
               "prints": TEST_PRINTS + PART_PRINTS,
               "plates": TEST_PLATES,
+              "drawings": DRAWINGS,
               # Plynth's motion format (a list of joints, and frames): the
               # stage 3 form (type, axis, range) is no longer read, so Play
               # and shot --motion found no motion at all
@@ -1397,7 +1524,7 @@ def main():
                            "joints": [{"slide": [0, 0, -1], "min": 0, "max": P.REST_GAP, "label": "Press"}],
                            "frames": [[0, 0], [600, P.REST_GAP], [1200, P.REST_GAP], [1800, 0]]}]}
     (OUT / "viewer.json").write_text(json.dumps(viewer, indent=1))
-    print("wrote", OUT / "assembly.glb", "and viewer.json")
+    print("wrote", OUT / "assembly.glb", "and viewer.json;", write_drawing())
 
 
 if __name__ == "__main__":

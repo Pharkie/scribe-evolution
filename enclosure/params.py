@@ -120,6 +120,61 @@ MX_PINS = 3.3                     # [standard] pins below the housing
 MX_SOLDER = 1.0                   # [decision] a wire soldered on a pin
 MX_TOP_HOUSING = (14.6, 6.6)      # [guess] the top housing above the plate: square, tall
 MX_STEM_WINDOW = 7.0              # [guess] the opening the cap's stem boss goes down into
+# --- THE BABY KANGAROO SWITCH, as a component (stage 9, 9 Dec 2026) -------
+# Its own frame: z = 0 the switch plate's top face, the stem on the z axis.
+# Sources: [measured, 9 Dec 2026] Adam's calipers on one switch; [Cherry]
+# Cherry's MX datasheet, numbers the brief or parts-stock.md give; [estimate]
+# after Cherry's drawing, not measured: the sizes for Adam to check.
+BK_TOP_FACE = 10.0                # [measured, 9 Dec 2026] the top housing's flat top face, across
+BK_TOP_1MM = 11.5                 # [measured, 9 Dec 2026] across, 1 mm below the top face
+BK_TOP_ROUND_H = 1.0              # [measured, 9 Dec 2026] the rounded edge: the 11.5 is 1 mm down
+                                  # (confirmed on the sheet, 9 Dec)
+BK_SLIDER = (7.9, 5.5)            # [measured, 9 Dec 2026] the raised collar round the stem, a
+                                  # rectangle with straight sides (Adam, 9 Dec);
+                                  # which way it lies was not recorded, so the checks try both
+BK_CROSS_H = 3.6                  # [measured, 9 Dec 2026] the cross above the collar
+BK_TIP_FROM_FACE = 4.5            # [measured, 9 Dec 2026] top face to the stem tip
+BK_SLIDER_H = BK_TIP_FROM_FACE - BK_CROSS_H   # DERIVED 0.9: the collar above the top face
+BK_FLANGE = (15.9, 15.6)          # [measured, 9 Dec 2026] the flange that sits on the plate:
+                                  # long, wide. Which way the 15.9 lies was not recorded; drawn
+                                  # along x, the same way as the collar's 7.9 (Cherry: 15.6 square)
+BK_BOTTOM_TO_COLLAR = 11.6        # [Cherry] housing bottom to the collar top
+BK_BELOW = 5.0                    # [Cherry] housing bottom below the plate's top
+BK_PIN_L = 3.3                    # [Cherry] the metal pins below the housing
+BK_COLLAR_Z = BK_BOTTOM_TO_COLLAR - BK_BELOW  # DERIVED 6.6: the collar top above the plate
+BK_FACE_Z = BK_COLLAR_Z - BK_SLIDER_H         # DERIVED 5.7: the top face above the plate
+BK_TIP_Z = BK_FACE_Z + BK_TIP_FROM_FACE       # DERIVED 10.2: the stem tip above the plate
+BK_TOP_BASE = 13.7                # [measured, 9 Dec 2026] the top housing's skirt, square, just
+                                  # above the flange (was 14.6, a guess); the taper starts
+                                  # BK_SHOULDER in from it and runs up to BK_TOP_1MM
+BK_FLANGE_T = 0.8                 # [estimate] the flange's thickness
+BK_SKIRT_H = 1.0                  # [estimate] the top housing's upright skirt above the flange,
+                                  # BK_TOP_BASE wide; the taper starts above it
+BK_SHOULDER = 0.3                 # [estimate] the step in, a side, from the skirt to the taper
+BK_CORNER_R = (1.0, 0.6)          # [estimate] the top housing's corners in plan: base, top face
+BK_BOTTOM = 14.0                  # [measured, 9 Dec 2026] the bottom housing, square
+BK_BOTTOM_CORNER = 0.5            # [estimate] its corners in plan
+BK_BOTTOM_TAPER = (1.0, 0.4)      # [estimate] its lower edge: tapers over 1.0 tall, 0.4 in a side
+BK_CLIP = (5.5, 0.5, 4.6)         # [estimate, scaled from Cherry's drawing] each plate clip: the
+                                  # tab 5.5 wide and 4.6 tall (up from the housing's bottom), its
+                                  # catch 0.5 out with a flat top on the plate's underside
+BK_CLIP_RAMP = 3.0                # [estimate] the catch's ramp, from 0.5 out back to the face
+BK_CLIP_SLIT = 0.3                # [estimate] the slits down each side of the tab
+BK_CROSS = (4.0, 1.05)            # [measured, 9 Dec 2026] the switch's cross: each arm long, and
+                                  # thick (was 1.17, an estimate). The cap's socket (STEM_CROSS) is
+                                  # tuned to fit and stays as it is
+
+BK_SLIDER_DEPTH = 1.2             # [estimate] the slider reaches this below the top face at rest
+BK_OPENING_DEPTH = 4.8            # [estimate] the top face's opening, this deep (the slider's
+                                  # 1.2 plus 3.4 travel plus 0.2); the real housing is hollow
+BK_SLIDER_SLOT = 0.15             # [estimate] the top face's opening round the collar, a side
+BK_POST = (4.0, 3.0, 0.5)         # the centre post: across [estimate]; below the housing
+                                  # [measured, 9 Dec 2026] (was 2.9); chamfer [measured, 9 Dec 2026]
+BK_PIN_D = 1.5                    # [estimate] the metal pins, across
+BK_PIN_TIP = (0.7, 0.5)           # [estimate] each pin's pointed tip: long, across at the end
+BK_PINS = ((-3.81, 2.54), (2.54, 5.08))  # [estimate, Cherry's footprint] the pins from the stem
+BK_PLATE = 1.5                    # [assumed: Cherry's plate is 1.5] the plate the clips catch
+BK_SOLDER_D = 2.5                 # [decision] a soldered wire round each pin, for the clash checks
 MX_ACTUATION = (2.0, 0.6)         # [standard] where it registers, +-
 MX_TRAVEL = 4.0                   # [the sofa: worst case; Baby Kangaroos travel 3.4]
 STAB_W, STAB_N, STAB_S = 6.7, 5.6, 6.6   # [the sofa: Gateron KS-51 drawing] main opening
