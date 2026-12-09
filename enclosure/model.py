@@ -252,7 +252,7 @@ def led_band():
     return band - port_sector()
 
 
-CORBEL_ANGLES = (0, 90, 180)      # under the splits; not -y, where the ports are
+CORBEL_ANGLES = tuple(a + P.SPLIT_TURN for a in (0, 90, 180))  # under the splits; not -y, where the ports are
 
 
 def corbels():
@@ -271,8 +271,7 @@ def corbels():
 
 
 def corbel_xy(ang):
-    a, b = ell_ab(PLATE_BOT)
-    r = (a if ang % 180 == 0 else b) - WALL - 3.5
+    r = ell_r(ell_ab(PLATE_BOT), math.radians(ang)) - WALL - 3.5
     t = math.radians(ang)
     return r * math.cos(t), r * math.sin(t)
 
@@ -617,7 +616,7 @@ def stop_ribs():
     h = RIM_Z - PLATE_TOP
     ring = Cylinder(r_o, h).moved(Pos(0, 0, PLATE_TOP + h / 2)) - Cylinder(r_o - w, h + 2).moved(Pos(0, 0, PLATE_TOP + h / 2))
     for ang in (0, 90):
-        ring -= Box(2 * end, 200, h + 2).moved(Rot(0, 0, ang)).moved(Pos(0, 0, PLATE_TOP + h / 2))
+        ring -= Box(2 * end, 200, h + 2).moved(Rot(0, 0, ang + P.SPLIT_TURN)).moved(Pos(0, 0, PLATE_TOP + h / 2))
     return ring
 
 
@@ -872,7 +871,7 @@ def cap(k):
     ring = revolve(cap_profile_face(), Axis.Z, 360)
     g = P.BTN_SPLIT_GAP / 2
     keep = Box(60, 60, 50).moved(Pos(30 + g, 30 + g, CAP_U))
-    c = (ring & keep).moved(Rot(0, 0, 90 * k))
+    c = (ring & keep).moved(Rot(0, 0, 90 * k + P.SPLIT_TURN))
     # the pockets over the switch and stabiliser housings, closed all round
     bosses = None
     sockets = None
@@ -1072,9 +1071,9 @@ def checks(fast=False):
         if r_in - P.BTN_R_IN < P.CAP_INNER_WALL - 1e-6:
             fails.append(f"pocket comes {r_in - P.BTN_R_IN:.2f} from the cap's inner edge, need {P.CAP_INNER_WALL}")
         for u, v in ((u0, v0), (u1, v0), (u0, v1), (u1, v1)):
-            a = math.radians(P.SW_ANGLE + P.KEY_TURN) + math.atan2(-u, v)
+            a = math.radians(P.SW_ANGLE + P.KEY_TURN - P.SPLIT_TURN) + math.atan2(-u, v)
             r = math.hypot(u, v)
-            for edge in (r * math.sin(a), r * math.cos(a)):     # distance to the y = 0 and x = 0 splits
+            for edge in (r * math.sin(a), r * math.cos(a)):     # distance to the cap's two splits
                 if edge - P.BTN_SPLIT_GAP / 2 < 2.0:
                     fails.append(f"pocket corner ({u:.1f}, {v:.1f}) comes {edge - P.BTN_SPLIT_GAP / 2:.2f} from a split edge")
     notes.append("pocket closed: " + ", ".join(f"{math.hypot(0.0 if u0 <= 0 <= u1 else min(abs(u0), abs(u1)), v0) - P.BTN_R_IN:.2f}"
@@ -1412,7 +1411,8 @@ def test_led_channel():
     lo = P.LED_BAND_Z[0]
     z0 = lo - 1.2 - (LED_W_THICK - WALL) - 1.0
     z1 = lo + P.LED_STRIP_W + 2.0
-    c = math.radians(45.0)
+    mid = 45.0 + P.SPLIT_TURN                      # between two corbels, which turn with the splits
+    c = math.radians(mid)
     r = ell_r(ell_ab(z_strip), c) - WALL - 0.2
     h = P.TEST_LED_ARC / 2 / r
     R = 80
@@ -1423,7 +1423,7 @@ def test_led_channel():
     strip = led_path()[0] & wedge
     if vol(piece & strip) > 0.001:
         sys.exit(f"LED channel test: the strip does not fit the channel ({vol(piece & strip):.2f} mm3)")
-    return laid(piece.moved(Rot(0, 0, -45.0)))
+    return laid(piece.moved(Rot(0, 0, -mid)))
 
 
 def test_rocker_panel():

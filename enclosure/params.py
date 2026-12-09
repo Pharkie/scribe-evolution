@@ -252,8 +252,8 @@ TEST_SKIRT_T = 1.6                # [decision] four 0.42 lines
 TEST_FOOT_CLEAR = 1.0             # [decision] under the switch's pins, standing on the table
 # The LED channel test (stage 6): an arc of the real base at the LED band.
 TEST_LED_ARC = 60.0               # [decision, 60-80] along the wall, at the strip: 9 LEDs at
-                                  # 6.25. Centred at 45 degrees, between the corbels at 0
-                                  # and 90 (70 would reach them)
+                                  # 6.25. Centred between two corbels (45 + SPLIT_TURN, so 35
+                                  # since stage 11), 70 would reach them
 # The rocker panel test (stage 6): the real base round the rocker's pad.
 TEST_ROCKER_FRAME = 3.0           # [decision, 2-5] wall kept past the pad each side and above
 TEST_FOOT = (12.0, 1.6)           # [decision] a flat foot inwards from the coupon's foot:
@@ -265,10 +265,17 @@ TEST_FOOT = (12.0, 1.6)           # [decision] a flat foot inwards from the coup
 # (The tactile-switch, hinge and two-post concepts are in commit 32550b8.)
 SW_ANGLE = 45.0                   # [decision] each switch at the middle of its quarter
 KEY_TURN = -10.0                  # [decision, -9 to -12] every key turned this far
-                                  # round from its cap's middle (6 mm at the switch),
-                                  # the same on all four so the caps are one print.
+                                  # round from the middle of its quarter (6 mm at the
+                                  # switch), the same on all four so the caps are one print.
                                   # Under -9, key 3's stabiliser housing sits on the
-                                  # barrel jack J12 (checked at 0, -5, -7, +5, +8)
+                                  # barrel jack J12 (checked at 0, -5, -7, +5, +8), and at
+                                  # 0 key 4's switch touches the rocker (stage 11)
+SPLIT_TURN = KEY_TURN             # [decision, Adam 9 Dec 2026: "Yes, turn the caps"] the caps'
+                                  # split lines (Fusion's BTN_SPLIT_DEG, on the axes) turned
+                                  # with the keys, so every switch sits in the middle of its
+                                  # cap with its stabilisers square to the arc and the load
+                                  # centred (scb-s7i). The corbels, the plate's screws and its
+                                  # stop rib turn with the splits
 
 # --- the deck and walls (LED band rules) ------------------------------------
 DECK_T = 2.5                      # [decision, 2-3]
