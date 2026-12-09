@@ -31,6 +31,18 @@ head.apply_translation(-head.bounds.mean(axis=0))
 # towards -y (checked 7 Dec 2026 by rays from each side). Turn it to face +y,
 # the front, and stand it on the neck 3 below the stem's top (model.head_box).
 head.apply_transform(trimesh.transformations.rotation_matrix(np.pi, [0, 0, 1]))
-head.apply_translation([0, 0, 129.6 - 3.0 - head.bounds[0][2]])
+# The mesh already leans 10 degrees back, as it sits on the stem (the 3MF lays
+# it on its back by turning it 80 degrees, not 90): its underside faces down
+# and 10 degrees forward. So it is only lifted, until that underside's plane
+# passes through the stem's top on the axis (z 129.6), the plane the model's
+# head sits on. Until scb-qee (9 Dec 2026) it stood 3 below the stem's top and
+# the model leaned it back a second time, 20 degrees in all.
+t = np.radians(10.0)
+down = np.array([0.0, np.sin(t), -np.cos(t)])
+floor = (head.face_normals @ down) > 0.995
+offs = -(head.triangles_center[floor] @ down)              # each face's plane, along the up normal
+lowest = offs < offs.min() + 0.5                           # the underside, not the top's inner face
+plane = np.average(offs[lowest], weights=head.area_faces[floor][lowest])
+head.apply_translation([0, 0, 129.6 - plane / np.cos(t)])
 head.export(REF / "head.stl")
 print("stem", stem.bounds.round(1).tolist(), "head", head.bounds.round(1).tolist())

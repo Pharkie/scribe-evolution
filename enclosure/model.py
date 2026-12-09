@@ -695,6 +695,7 @@ def base_shell():
     shell -= above_dome()
     shell -= wall_cuts()
     shell -= rocker_cuts()
+    shell -= plate_slots()                  # scb-gz3: the plate's back tongues
     return shell
 
 
@@ -705,7 +706,8 @@ def base():
                                         outside_r, wall_zs, plate_cavity, led_sector_right, oval,
                                         pcb_box, port_cut, port_openings, lid_bosses, lid_joint_sizes, lid_joint_xy,
                                         lid_sockets, ell_r, strip_path, board_boxes, corbel_rs, lid_lip_room,
-                                        insert_hole_depth))
+                                        insert_hole_depth, plate_slots, plate_tongues, tongue_angles,
+                                        plate_outline))
     return [named(shell, "Base shell", "white")]
 
 
@@ -927,8 +929,50 @@ def stop_ribs():
     return ring
 
 
+def tongue_angles():
+    """The plate's two back tongues (scb-gz3): either side of the back split."""
+    back = 270.0 + P.SPLIT_TURN
+    return back - P.PLATE_TONGUE_SPREAD, back + P.PLATE_TONGUE_SPREAD
+
+
+def plate_tongues(grow=0.0, below=0.0):
+    """The tongues on the plate's back edge, from 1.0 inside it out PLATE_TONGUE
+    past it, from its underside up PLATE_TONGUE's thickness; grown by grow
+    all round and by below more underneath (the slots: plate_slots)."""
+    w, reach, t = P.PLATE_TONGUE
+    out = None
+    for ang in tongue_angles():
+        r = ell_r(plate_outline(), math.radians(ang))
+        r0, r1 = r - 1.0, r + reach + grow
+        z0 = PLATE_BOT - grow - below
+        b = Box(r1 - r0, w + 2 * grow, t + 2 * grow + below).moved(
+            Pos((r0 + r1) / 2, 0, z0 + (t + 2 * grow + below) / 2)).moved(Rot(0, 0, ang))
+        out = b if out is None else out + b
+    return out
+
+
+def plate_slots():
+    """The base wall's slots for the plate's tongues: FIT round each tongue,
+    PLATE_TONGUE_DROP under it. Their ceilings are flat, held at both ends and
+    at the back (a bridge, 6.4 x 0.9)."""
+    return plate_tongues(P.FIT, P.PLATE_TONGUE_DROP - P.FIT)
+
+
+def plate_tilt(part, deg):
+    """part turned deg about the line the plate tilts in on (scb-gz3): along
+    the back, where the tongues' roots meet the base wall, at the plate's
+    underside; positive lifts the front."""
+    back = 270.0 + P.SPLIT_TURN
+    a, b = tongue_angles()
+    r = ell_r(plate_cavity(), math.radians(a)) * math.cos(math.radians(P.PLATE_TONGUE_SPREAD))
+    c = Pos(r * math.cos(math.radians(back)), r * math.sin(math.radians(back)), PLATE_BOT)
+    ax = Rot(0, 0, back + 90)
+    return part.moved(c.inverse()).moved(ax.inverse()).moved(Rot(deg, 0, 0)).moved(ax).moved(c)
+
+
 def plate():
     p = extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_outline()), P.PLATE_CLIP_T)
+    p += plate_tongues()
     p -= Cylinder(P.CABLE_BORE / 2, 10).moved(Pos(0, 0, PLATE_TOP))
     for k in range(4):
         p -= key_cutouts(k, 4, PLATE_BOT - 1)
@@ -1940,9 +1984,6 @@ def head_checks():
                  f"the strip's bends: twist {P.LED_TWIST_L:g}, hairpin {P.LED_HAIRPIN_R - P.LED_STRIP_T / 2:.1f}, "
                  f"floor {P.LED_FLOOR_BEND_R - P.LED_STRIP_T / 2:.1f}, rounds {P.HEAD_R - P.HEAD_WALL - P.LED_STRIP_T - 0.05:.1f} "
                  f"inside (least {P.LED_BEND_MIN})")
-    least = min(P.LED_HAIRPIN_R, P.LED_FLOOR_BEND_R) - P.LED_STRIP_T / 2
-    if least < P.LED_BEND_MIN:
-        fails.append(f"the LED strip bends {least:.1f} inside, under LED_BEND_MIN {P.LED_BEND_MIN}")
     # nothing of the head in the stem, its spigot or the bore
     bore = bore_path(P.CABLE_BORE / 2).moved(TILT.inverse())
     for what, part in pieces:
@@ -1977,9 +2018,23 @@ def head_checks():
     return fails, notes
 
 
+def led_bend_fail():
+    """The strip's tightest bend in the head (the hairpin's, the floor's), or
+    None when both are at least LED_BEND_MIN inside. checks() runs it before
+    anything builds the strip (scb-1kd: with LED_HAIRPIN_R 3 the hairpin's
+    geometry raised in build123d before its check could say why)."""
+    least = min(P.LED_HAIRPIN_R, P.LED_FLOOR_BEND_R) - P.LED_STRIP_T / 2
+    if least < P.LED_BEND_MIN:
+        return f"the LED strip bends {least:.1f} inside, under LED_BEND_MIN {P.LED_BEND_MIN} (LED_HAIRPIN_R " \
+               f"{P.LED_HAIRPIN_R}, LED_FLOOR_BEND_R {P.LED_FLOOR_BEND_R}): nothing else is checked until it is"
+    return None
+
+
 def checks(fast=False):
     """Every one fails the build. Returns (fails, notes)."""
     fails, notes = [], []
+    if led_bend_fail():
+        return [led_bend_fail()], notes
     # stack-up
     sw_bottom = PLATE_TOP - P.MX_BELOW - P.MX_PINS - P.MX_SOLDER
     notes += [f"rim (hard stop) z {RIM_Z:.2f}; cap underside at rest z {CAP_U:.2f}",
@@ -2143,6 +2198,9 @@ def checks(fast=False):
         notes += n_
     if fast:
         return fails, notes
+    f_, n_ = plate_back_checks(b, pl)
+    fails += f_
+    notes += n_
     f_, n_ = stab_checks()
     fails += f_
     notes += n_
@@ -2303,6 +2361,50 @@ def lid_joint_checks():
              f"boss r {r_l:.2f} goes {h_l:.2f} up into a socket r {r_s:.2f}; it fits in no other turn (checked "
              f"every degree); the base's magnet drops into its boss from above, z {z_p:.2f} to {z_t:.2f}; "
              f"{thin:.2f} of wall outside them at the least"]
+    return fails, notes
+
+
+def plate_back_checks(b, pl):
+    """scb-gz3: the plate's back tongues. At rest they are clear of the base;
+    lifted FIT + 0.1, or dropped PLATE_TONGUE_DROP + 0.1, they meet their
+    slots, so the back is held both ways; the plate tilts in about the slots'
+    mouths, front up to TILT_IN degrees, clear of the base all the way; and at
+    TILT_IN, pulled forward out of the slots, it goes down past the lip clear.
+    Each slot keeps SLOT_WALL of the base wall outside it. Returns (fails, notes)."""
+    TILT_IN, SLOT_WALL = 10, 1.0
+    fails = []
+    tg = plate_tongues()
+    rest = vol(pl & b)
+    up = vol(tg.moved(Pos(0, 0, P.FIT + 0.1)) & b)
+    down = vol(tg.moved(Pos(0, 0, -(P.PLATE_TONGUE_DROP + 0.1))) & b)
+    if rest > 0.01 or up < 0.01 or down < 0.01:
+        fails.append(f"the plate's back tongues: {rest:.2f} mm3 in the base at rest, or not held lifted "
+                     f"({up:.2f}) or dropped ({down:.2f})")
+    worst = (0.0, 0)
+    for d in list(range(1, TILT_IN, 2)) + [TILT_IN]:
+        worst = max(worst, (vol(plate_tilt(pl, d) & b), d))
+    if worst[0] > 0.01:
+        fails.append(f"the plate cannot tilt in on its back tongues: at {worst[1]} degrees it meets the base "
+                     f"({worst[0]:.2f} mm3)")
+    w, reach, t = P.PLATE_TONGUE
+    back = math.radians(270.0 + P.SPLIT_TURN)
+    out = reach + P.FIT + 0.1
+    lowered = plate_tilt(pl, TILT_IN).moved(Pos(-out * math.cos(back), -out * math.sin(back), 0))
+    c_top = lip_top(lip_rs()[0])
+    drop = max((vol(lowered.moved(Pos(0, 0, k)) & b), k) for k in range(0, int(c_top - PLATE_BOT) + 8))
+    if drop[0] > 0.01:
+        fails.append(f"the plate cannot go down tilted {TILT_IN} degrees: {drop[1]} above its place it meets "
+                     f"the base ({drop[0]:.2f} mm3)")
+    sl = plate_slots().bounding_box()
+    least = min(outside_r(z, math.radians(a + da)) - (ell_r(plate_outline(), math.radians(a)) + reach + P.FIT)
+                for a in tongue_angles() for da in (-6, 0, 6) for z in (sl.min.Z, sl.max.Z))
+    if least < SLOT_WALL:
+        fails.append(f"the plate's tongue slots leave {least:.2f} of base wall outside them (need {SLOT_WALL})")
+    notes = [f"the plate's back (scb-gz3): tongues {w:g} x {reach:g} x {t:g} at "
+             f"{', '.join(f'{a:g}' for a in tongue_angles())} degrees in slots in the base wall, held "
+             f"{P.FIT:g} up and {P.PLATE_TONGUE_DROP:g} down; it tilts in to {TILT_IN} degrees clear "
+             f"(worst {worst[0]:.2f} mm3) and goes down tilted clear ({drop[0]:.2f}); {least:.2f} of wall outside "
+             f"the slots"]
     return fails, notes
 
 
@@ -2706,7 +2808,7 @@ def test_print():
         part = part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
         out.append((name, part))
     return out + [("test_led_channel", test_led_channel()), ("test_rocker_panel", test_rocker_panel())] \
-        + socket_ladder() + joint_coupons()
+        + socket_ladder() + joint_coupons() + magnet_coupons()
 
 
 def socket_ladder():
@@ -2766,6 +2868,48 @@ def joint_coupons():
     b2 -= mark(2, -(r_sl + P.SPIGOT_R + P.FIT - (sl_top - HEAD_Z0 - L - 0.5)) / 2, 0, sl_top, 90)
     return [("test_joint1_plate", laid(a1)), ("test_joint1_foot", laid(a2)),
             ("test_joint2_stem", laid(b1)), ("test_joint2_head", laid(b2))]
+
+
+def magnet_coupons():
+    """Test prints 7 (scb-fqf): the magnet joints, as little plastic as tests
+    them, each cut from the real part and laid as that part prints.
+    The lid's joint (at LID_MAG_ANGLES[0]): the lid's boss on a disc of its
+    floor, its 6 x 3 pocket opening on the bed; and the base's boss round it,
+    with the wall it stands in, from the base's foot to just over its pocket,
+    the socket's mouth on the bed. The head's pair (its first side pair): the
+    body's corbel with the wall under it, floor down, its 5 x 3 pocket opening
+    up; and the lid's boss, top down as the lid, its pocket opening up.
+    Returns [(name, laid solid)]."""
+    rp, (r_l, h_l), (r_s, d_s), r_b, (z_p, z_t) = lid_joint_sizes()
+    x, y = lid_joint_xy(P.LID_MAG_ANGLES[0])
+    R = r_b + 1.5
+    ld = lid()[0]
+    b = base()[0]
+    win_l = Cylinder(R, 20).moved(Pos(x, y, 9.0))
+    z1 = z_t + 0.6
+    win_b = Cylinder(R, z1 - P.LID_FLOOR + 1).moved(Pos(x, y, P.LID_FLOOR - 1 + (z1 - P.LID_FLOOR + 1) / 2))
+    c1, c2 = ld & win_l, b & win_b
+    md, mt = P.HEAD_MAGNET
+    a, o = P.HEAD_BOSS
+    zs = head_split_z()
+    hx, hy, ax, ay = head_magnets()[0]
+    hk = o + min(ax, ay)
+    body, hlid = head_local()
+    win_hb = Box(ax + 3, ay + 3, hk + 1.5).moved(Pos(hx, hy, zs - (hk + 1.5) / 2))
+    h_top = mt + P.MAGNET_FIT + 1.5
+    win_hl = Box(ax + 3, ay + 3, h_top + 3).moved(Pos(hx, hy, zs - 3 + (h_top + 3) / 2))
+    c3, c4 = body & win_hb, hlid & win_hl
+    # each window holds its joint whole: the part and the piece are the same round it
+    for what, part, piece, j in (
+            ("the lid's boss", ld, c1, Cylinder(r_l + 0.5, 8).moved(Pos(x, y, 3.0))),
+            ("the base's boss", b, c2, Cylinder(r_b, z_t - P.LID_FLOOR).moved(Pos(x, y, (z_t + P.LID_FLOOR) / 2))),
+            ("the head body's corbel", body, c3, Box(ax, ay, hk).moved(Pos(hx, hy, zs - hk / 2))),
+            ("the head lid's boss", hlid, c4, Box(ax, ay, mt + P.MAGNET_FIT + 0.5).moved(
+                Pos(hx, hy, zs + (mt + P.MAGNET_FIT + 0.5) / 2)))):
+        if abs(vol(part & j) - vol(piece & j)) > 0.01:
+            sys.exit(f"Test prints 7: the window cuts {what}")
+    return [("test_magnet_lid", laid(c1)), ("test_magnet_base", laid(c2)),
+            ("test_magnet_head_body", laid(c3)), ("test_magnet_head_lid", laid(c4.moved(Rot(180, 0, 0))))]
 
 
 def test_led_channel():
@@ -2858,8 +3002,13 @@ def print_parts():
     lid's side, its collar and rim up); the stem upright on its pole's foot,
     the socket opening on the bed and the tilted top with its spigot up."""
     body, lid_ = head_local()
+    # the switch plate bottom down, its spigot and stop ribs up; each cap on its
+    # flat underside, dome up, as test_cap (scb-iu4: neither had a print file).
+    # The four caps are one shape turned 90 degrees apart, so each file is the same.
+    c = laid(cap(0).moved(Rot(0, 0, -(P.SW_ANGLE + P.KEY_TURN - 90))))
     return [("base", laid(base()[0]), 0.02), ("stem", laid(stem()[0]), 0.01), ("lid", laid(lid()[0]), 0.02),
-            ("head_body", laid(body), 0.01), ("head_lid", laid(lid_.moved(Rot(180, 0, 0))), 0.01)]
+            ("head_body", laid(body), 0.01), ("head_lid", laid(lid_.moved(Rot(180, 0, 0))), 0.01),
+            ("switch_plate", laid(plate()[0]), 0.01)] + [(f"cap_{k + 1}", c, 0.01) for k in range(4)]
 
 
 def write_prints(folder=OUT):
@@ -2912,7 +3061,11 @@ PART_PRINTS = [
              "polarity marked"},
     {"name": "head_lid", "label": "Head lid", "file": "head_lid.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Top down. 4 magnets 5 x 3 into its bosses' pockets with epoxy, each facing its partner in the body"},
-]
+    {"name": "switch_plate", "label": "Switch plate", "file": "switch_plate.3mf",
+     "filament": {"material": "PLA", "colour": "white"},
+     "note": "Bottom down, the spigot and the stop ribs up. Four switches and eight stabilisers clip in from above"},
+] + [{"name": f"cap_{k}", "label": f"Key cap {k}", "file": f"cap_{k}.3mf", "filament": {"material": "PLA", "colour": "white"},
+      "note": "Underside down, dome up (the four caps are the same shape)"} for k in range(1, 5)]
 
 
 # Test pieces modelled but not printable yet: no print file, no plate, not in
@@ -2962,6 +3115,43 @@ TEST_PLATES += [{"name": "Test prints 6", "filament": BLACK,
                          "push in with a click, the key in its slot, and hold when pulled?"}]
 
 
+# Test prints 7 (scb-fqf, stage 16): the magnet joints, the lid's to the base and one of the head's pairs
+TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 7",
+                 "filament": BLACK, "note": note} for n, lab, note in (
+    ("test_magnet_lid", "Lid joint: the lid's boss",
+     "Underside down, as the lid: the 6 x 3 pocket opens on the bed. A magnet in from underneath, polarity marked"),
+    ("test_magnet_base", "Lid joint: the base's boss",
+     "Bottom down, as the base: the socket's mouth on the bed, the 6 x 3 pocket opening up. Push the lid's "
+     "boss up into the socket"),
+    ("test_magnet_head_body", "Head joint: the body's corbel",
+     "Floor down, as the head body: the 5 x 3 pocket opens up at the seam"),
+    ("test_magnet_head_lid", "Head joint: the lid's boss",
+     "Top down, as the head lid: the 5 x 3 pocket opens up. Face it onto the corbel's magnet"))]
+TEST_PLATES += [{"name": "Test prints 7", "filament": BLACK,
+                 "note": "The magnet joints, magnets glued in with epoxy, polarity marked: does each magnet "
+                         "push into its pocket, the lid's boss go up its socket, and each pair hold through its skins?"}]
+
+
+# Pairs of parts that overlap by design, as viewer.json's clash_ok: [pattern,
+# pattern] on the parts' own names, each with why. The build's own checks gate
+# each of these where it matters (the strip's path, the link's gap).
+CLASH_OK = [
+    # the original's meshes, shown for comparison, sit where our parts are
+    ["^Ref (stem|head) \\(Urban Circles\\)$", "."],
+    # parts inside the RevA board's STEP that touch as the maker drew them
+    # (the board and J1, C17 and D13, U7 and R17)
+    ["^PCB RevA ", "^PCB RevA "],
+    # the switch dummy's plate clips are drawn into its own housing
+    ["^Bottom housing and flange$", "^Plate clips$"],
+    # the strip rests on its channel's floor (touching, 0.000 mm3; 0.2 clear at
+    # each side; checked: the strip's path holds 0.000 mm3 of the base)
+    ["^Base shell$", "^LED strip base channel$"],
+    # the link's wires are soldered to the base strip's end pads and the stem
+    # strip's foot: the bundle starts inside each strip's end
+    ["^LED strip (base channel|up the stem)$", "^LED link wires"],
+]
+
+
 def test_group(pieces):
     """The test pieces as they lie on the bed, set beside the model (+x)."""
     kids = []
@@ -2982,11 +3172,12 @@ def assembly(press=0.0, test_pieces=None):
         if kids:
             groups.append(Compound(children=kids, label=name))
     (cx, cy, cz), (w, d, h) = head_box()
-    # the UC stem turned to face as ours, its top plane on ours; the UC head
-    # (refs.py stands it 3 below HEAD_Z0) on the plane and tilted as ours
+    # the UC stem turned to face as ours, its top plane on ours; the UC head as
+    # refs.py leaves it: its mesh already leans HEAD_TILT back, and refs.py lifts
+    # its underside onto our tilted top plane (scb-qee: TILT here leaned it twice)
     grp("References", [ref_mesh("Ref stem (Urban Circles)", "stem.stl",
                                 Pos(0, 0, HEAD_Z0 - P.UC_TOP_Z) * Rot(0, 0, 180)),
-                       ref_mesh("Ref head (Urban Circles)", "head.stl", TILT * Pos(0, 0, 3.0)), ref_printer()])
+                       ref_mesh("Ref head (Urban Circles)", "head.stl"), ref_printer()])
     grp("PCB RevA", ref_pcb())
     # the switch alone, beside the model, standing on the table
     grp("Components", [switch_look("Baby Kangaroo switch (MX, plate mount)", Pos(-90, 0, P.BK_BELOW + P.BK_PIN_L))])
@@ -3117,6 +3308,9 @@ def main():
               # the switch's clear top housing and metal pins (Adam, 9 Dec); Plynth
               # keeps the glb's 0.3 alpha for a clear part (at most 0.45)
               "finishes": [["^Top housing$", "clear"], ["^Pins$", "metal"]],
+              # overlaps by design, which Plynth lists as expected and does not count
+              # (stage 16, scb-sjd); the rocker's (scb-d5u, OPEN) stay counted
+              "clash_ok": CLASH_OK,
               "prints": TEST_PRINTS + PART_PRINTS,
               "plates": TEST_PLATES,
               "drawings": DRAWINGS,
