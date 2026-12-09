@@ -3335,7 +3335,7 @@ def magnet_pause_checks(b, ld):
     rp, _, _, _, (z_p, z_t) = lid_joint_sizes()
     z_bed = b.bounding_box().min.Z
     k = (z_t - z_bed) / P.LAYER_H
-    if abs(k - round(k)) > 1e-6:
+    if abs(k - round(k)) * P.LAYER_H > 1e-3:      # to a micron (a fused solid's box is loose by its tolerance)
         fails.append(f"magnets: the pockets' top is {z_t - z_bed:.3f} over the bed, not on a {P.LAYER_H:g} layer line")
     hi, lo = z_t - (z_p + mt + tol), z_t - (z_p + mt - tol)
     if hi < 0.1 - 1e-6 or lo > 0.2 + 1e-6:
@@ -3362,7 +3362,10 @@ def magnet_pause_checks(b, ld):
         if v > 0.001:
             fails.append(f"magnets: at {ang:g} degrees the pocket is not closed by {P.LID_MAGNET_CAP:g} of solid "
                          f"({v:.2f} mm3 open)")
-    ring = polarity_marks(0.3) - polarity_marks()
+    # round each mark 0.3 and over it 1.0, from the lid's underside up (the
+    # marks' boxes start 1 under it, to cut cleanly)
+    mk = polarity_marks()
+    ring = ((polarity_marks(0.3) - mk) + (mk.moved(Pos(0, 0, 1.0)) - mk)) & Box(200, 200, 10).moved(Pos(0, 0, 5))
     v = vol(ring - ld)
     if v > 0.01:
         fails.append(f"lid: a polarity mark has less than 0.3 of lid round it or 1.0 over it ({v:.2f} mm3)")
