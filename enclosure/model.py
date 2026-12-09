@@ -1553,7 +1553,7 @@ def test_print():
         part = part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
         out.append((name, part))
     return out + [("test_led_channel", test_led_channel()), ("test_rocker_panel", test_rocker_panel())] \
-        + socket_ladder()
+        + socket_ladder() + joint_coupons()
 
 
 def socket_ladder():
@@ -1576,6 +1576,43 @@ def socket_ladder():
         b -= txt.moved(Pos(0, -0.2, h - 0.4))      # centred: 0.8 of roof stays over the socket
         out.append((f"test_socket_{label}", laid(b)))
     return out
+
+
+def joint_coupons():
+    """Test prints 6 (scb-sjo): the stem's two snap joints, each as two short
+    pieces cut from the real parts, as little plastic as tests the click.
+    Joint 1, stem to base: the switch plate's spigot on a disc of the plate
+    (it prints as the plate does, flat, the spigot up), and the stem's foot cut
+    to a ring round its socket, SLEEVE_WALL past its groove and over its roof
+    (it prints as the stem does, upright, the socket's mouth on the bed).
+    Joint 2, stem to head: the stem's top from just under its tilted face
+    (upright, as the stem), and the head's sleeve on a disc of its floor, the
+    socket's mouth on the bed so its groove prints as the foot's does. Each
+    piece has its joint's number cut 0.4 into a top face.
+    Returns [(name, laid solid)]."""
+    from build123d import FontStyle, Text
+    L = P.STEM_SPIGOT_L
+    roof_top = L + 0.5 + P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2       # above the socket's mouth
+
+    def mark(n, x, y, z, turn=0.0):
+        txt = extrude(Text(str(n), font_size=4.5, font_style=FontStyle.BOLD), 0.4)
+        return txt.moved(Rot(0, 0, turn)).moved(Pos(x, y, z - 0.4))
+
+    r_disc = P.SPIGOT_R + 5.2
+    a1 = plate()[0] & Cylinder(r_disc, L + 10).moved(Pos(0, 0, PLATE_TOP + (L + 10) / 2 - 3))
+    a1 -= mark(1, -(P.SPIGOT_R + r_disc) / 2, 0, PLATE_TOP, 90)
+    z_top = PLATE_TOP + roof_top + P.SLEEVE_WALL
+    r_ring = P.SPIGOT_R + P.FIT + P.SNAP_HOOK + 0.2 + P.SLEEVE_WALL + 0.2
+    a2 = stem()[0] & Cylinder(r_ring, z_top - PLATE_TOP + 1).moved(Pos(0, 0, (z_top + PLATE_TOP - 1) / 2))
+    a2 -= mark(1, -(P.CABLE_BORE / 2 + 2.4), 0, z_top, 90)
+    b1 = stem()[0] & Box(80, 80, 60).moved(Pos(0, 0, HEAD_Z0 - 4.6 + 30))
+    b1 -= mark(2, 0, -12.9, HEAD_Z0, 90).moved(TILT)
+    sl_top = HEAD_Z0 + L + 2
+    r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
+    b2 = head()[0].moved(TILT.inverse()) & Cylinder(r_sl + 1, L + 4).moved(Pos(0, 0, HEAD_Z0 + (L + 4) / 2 - 1))
+    b2 -= mark(2, -(r_sl + P.SPIGOT_R + P.FIT - (sl_top - HEAD_Z0 - L - 0.5)) / 2, 0, sl_top, 90)
+    return [("test_joint1_plate", laid(a1)), ("test_joint1_foot", laid(a2)),
+            ("test_joint2_stem", laid(b1)), ("test_joint2_head", laid(b2))]
 
 
 def test_led_channel():
@@ -1738,6 +1775,25 @@ TEST_PRINTS = [{"name": f"test_socket_{round(f * 100):d}", "label": f"Socket fit
 TEST_PLATES = [{"name": "Test prints 4", "filament": TEAL,
                 "note": "The socket fit ladder (0.25 to 0.45), each tried on the switch's stem and a "
                         "stabiliser's: which grips without a wobble?"}]
+
+
+# the owner's black ELEGOO PLA+ (reel r5146944b, AMS slot 4), for Test prints 6
+BLACK = {"material": "PLA+", "colour": "Black", "hex": "#1A1A1A"}
+
+# Test prints 6 (scb-sjo): the stem's two snap joints, each a spigot and its socket
+TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 6",
+                 "filament": BLACK, "note": note} for n, lab, note in (
+    ("test_joint1_plate", "Joint 1, stem to base: the plate's spigot",
+     "Flat, the spigot up, as the switch plate. 1 on its disc. Push the piece marked 1 with the ring down onto it"),
+    ("test_joint1_foot", "Joint 1, stem to base: the stem's foot",
+     "Upright, the socket's mouth on the bed, as the stem. 1 on top"),
+    ("test_joint2_stem", "Joint 2, stem to head: the stem's top",
+     "Upright, as the stem, the tilted spigot up. 2 on its tilted face. Push it up into the piece marked 2"),
+    ("test_joint2_head", "Joint 2, stem to head: the head's sleeve",
+     "The socket's mouth on the bed. 2 on top"))]
+TEST_PLATES += [{"name": "Test prints 6", "filament": BLACK,
+                 "note": "The stem's two snap joints, 1 stem to base and 2 stem to head: does each spigot "
+                         "push in with a click, the key in its slot, and hold when pulled?"}]
 
 
 def test_group(pieces):
