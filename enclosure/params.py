@@ -143,16 +143,30 @@ BK_TIP_Z = BK_FACE_Z + BK_TIP_FROM_FACE       # DERIVED 10.2: the stem tip above
 BK_TOP_BASE = 14.6                # [guess] the top housing at its base, just above the flange;
                                   # straight sides from there up to BK_TOP_1MM
 BK_FLANGE_T = 0.8                 # [estimate] the flange's thickness
+BK_SKIRT_H = 1.0                  # [estimate] the top housing's upright skirt above the flange,
+                                  # BK_TOP_BASE wide; the taper starts above it
+BK_SHOULDER = 0.3                 # [estimate] the step in, a side, from the skirt to the taper
 BK_CORNER_R = (1.0, 0.6)          # [estimate] the top housing's corners in plan: base, top face
 BK_BOTTOM = 14.0                  # [estimate, Cherry's 14.0 hole] the bottom housing, square
 BK_BOTTOM_CORNER = 0.5            # [estimate] its corners in plan
-BK_CLIP = (3.8, 0.5, 1.6)         # [estimate] each plate clip: wide, out past BK_BOTTOM, tall
-                                  # (a wedge whose flat top catches the plate's underside)
+BK_BOTTOM_TAPER = (1.0, 0.4)      # [estimate] its lower edge: tapers over 1.0 tall, 0.4 in a side
+BK_CLIP = (5.5, 0.5, 4.6)         # [estimate, scaled from Cherry's drawing] each plate clip: the
+                                  # tab 5.5 wide and 4.6 tall (up from the housing's bottom), its
+                                  # catch 0.5 out with a flat top on the plate's underside
+BK_CLIP_RAMP = 3.0                # [estimate] the catch's ramp, from 0.5 out back to the face
+BK_CLIP_SLIT = 0.3                # [estimate] the slits down each side of the tab
 BK_CROSS = (4.0, 1.17)            # [estimate] the cross: each arm long, and thick
+BK_SLIDER_BASE = 6.1              # [estimate] the collar is a trapezoid seen from the side: 5.5
+                                  # at its top (measured), this at the top face
+BK_SLIDER_DEPTH = 1.2             # [estimate] the slider reaches this below the top face at rest
+BK_OPENING_DEPTH = 4.8            # [estimate] the top face's opening, this deep (the slider's
+                                  # 1.2 plus 3.4 travel plus 0.2); the real housing is hollow
 BK_SLIDER_SLOT = 0.15             # [estimate] the top face's opening round the collar, a side
-BK_POST = (4.0, 2.9)              # [estimate] the centre post: across, below the housing
+BK_POST = (4.0, 2.9, 0.5)         # [estimate] the centre post: across, below the housing, chamfer
 BK_PIN_D = 1.5                    # [estimate] the metal pins, across
+BK_PIN_TIP = (0.7, 0.5)           # [estimate] each pin's pointed tip: long, across at the end
 BK_PINS = ((-3.81, 2.54), (2.54, 5.08))  # [estimate, Cherry's footprint] the pins from the stem
+BK_PLATE = 1.5                    # [assumed: Cherry's plate is 1.5] the plate the clips catch
 BK_SOLDER_D = 2.5                 # [decision] a soldered wire round each pin, for the clash checks
 MX_ACTUATION = (2.0, 0.6)         # [standard] where it registers, +-
 MX_TRAVEL = 4.0                   # [the sofa: worst case; Baby Kangaroos travel 3.4]

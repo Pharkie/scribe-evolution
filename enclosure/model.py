@@ -30,7 +30,7 @@ from pathlib import Path
 from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, Location, Part, Plane, Vector,
                        Polyline, Pos, Rot, Spline, Line, Wire, export_gltf, export_stl,
                        fillet, import_step, import_stl, loft, make_face, revolve, Mesher, extrude,
-                       Cone, RectangleRounded)
+                       Cone, RectangleRounded, Rectangle)
 
 sys.path.insert(0, str(Path(__file__).parent))
 import params as P  # noqa: E402
@@ -633,31 +633,49 @@ def bk_switch(press=0.0, moving=True, turn=0.0, solder=False):
     rb, rt = P.BK_CORNER_R
     face_z = P.BK_FACE_Z
     sh = face_z - P.BK_TOP_ROUND_H                         # where the rounded edge starts
-    secs = [bk_section(P.BK_TOP_BASE, rb, t0)]
+    z_sk = t0 + P.BK_SKIRT_H                               # the skirt's top, where the taper starts
+    w_sh = P.BK_TOP_BASE - 2 * P.BK_SHOULDER
+    secs = [bk_section(w_sh, rb, z_sk)]
     n = 6
     for i in range(n + 1):                                 # the rounded top edge, a quarter ellipse
         a = math.radians(90 * i / n)
         half = P.BK_TOP_FACE / 2 + (P.BK_TOP_1MM - P.BK_TOP_FACE) / 2 * math.cos(a)
-        r = rb + (rt - rb) * (sh + P.BK_TOP_ROUND_H * math.sin(a) - t0) / (face_z - t0)
-        secs.append(bk_section(2 * half, r, sh + P.BK_TOP_ROUND_H * math.sin(a)))
+        z = sh + P.BK_TOP_ROUND_H * math.sin(a)
+        secs.append(bk_section(2 * half, rb + (rt - rb) * (z - z_sk) / (face_z - z_sk), z))
     sw = loft(secs, ruled=True)
+    sw += extrude(bk_section(P.BK_TOP_BASE, rb, t0), P.BK_SKIRT_H)
     sw += extrude(bk_section(P.BK_FLANGE, rb, 0), t0)
-    sw += extrude(bk_section(P.BK_BOTTOM, P.BK_BOTTOM_CORNER, -P.BK_BELOW), P.BK_BELOW)
-    sx, sy = P.BK_SLIDER
-    rot = Rot(0, 0, turn)
+    th, ti = P.BK_BOTTOM_TAPER
+    bc = P.BK_BOTTOM_CORNER
+    sw += extrude(bk_section(P.BK_BOTTOM, bc, -P.BK_BELOW + th), P.BK_BELOW - th)
+    sw += loft([bk_section(P.BK_BOTTOM - 2 * ti, bc, -P.BK_BELOW), bk_section(P.BK_BOTTOM, bc, -P.BK_BELOW + th)],
+               ruled=True)
     g = 2 * P.BK_SLIDER_SLOT
-    sw -= Box(sx + g, sy + g, 3.0).moved(rot).moved(Pos(0, 0, face_z - 1.5 + 0.01))
+    od = P.BK_OPENING_DEPTH
+    sw -= Box(P.BK_SLIDER[0] + g, P.BK_SLIDER_BASE + g, od + 0.02).moved(Rot(0, 0, turn)).moved(
+        Pos(0, 0, face_z - od / 2 + 0.01))
     cw, co, ch = P.BK_CLIP                                 # the plate clips, on the +-y faces
-    for sgn in (-1, 1):
-        y0 = sgn * P.BK_BOTTOM / 2
-        tri = Polyline((y0 - sgn * 0.2, -P.PLATE_CLIP_T), (y0 + sgn * co, -P.PLATE_CLIP_T),
-                       (y0, -P.PLATE_CLIP_T - ch), (y0 - sgn * 0.2, -P.PLATE_CLIP_T - ch),
-                       (y0 - sgn * 0.2, -P.PLATE_CLIP_T), close=True)
-        sw += extrude(Plane.YZ.offset(-cw / 2) * make_face(tri), cw)
-    pd, pl = P.BK_POST
-    sw += Cylinder(pd / 2, pl).moved(Pos(0, 0, -P.BK_BELOW - pl / 2))
+    y0 = P.BK_BOTTOM / 2
+    zc = -P.BK_PLATE
+    ramp = make_face(Polyline((y0 - 0.2, zc), (y0 + co, zc), (y0, zc - P.BK_CLIP_RAMP),
+                              (y0 - 0.2, zc - P.BK_CLIP_RAMP), (y0 - 0.2, zc), close=True))
+    clip = extrude(Plane.YZ.offset(-cw / 2) * ramp, cw)
+    slits = None
+    for sx_ in (-1, 1):                                   # the slits that free the tab
+        sl_ = Box(P.BK_CLIP_SLIT, 1.0, ch).moved(Pos(sx_ * (cw / 2 + P.BK_CLIP_SLIT / 2), y0 - 0.45,
+                                                    -P.BK_BELOW + ch / 2 - 0.01))
+        slits = sl_ if slits is None else slits + sl_
+    for r_ in (0, 180):
+        sw -= slits.moved(Rot(0, 0, r_))
+        sw += clip.moved(Rot(0, 0, r_))
+    pd, pl, pc = P.BK_POST
+    post = Cylinder(pd / 2, pl - pc).moved(Pos(0, 0, -P.BK_BELOW - (pl - pc) / 2))
+    post += Cone(pd / 2 - pc, pd / 2, pc).moved(Pos(0, 0, -P.BK_BELOW - pl + pc / 2))   # Cone is centred
+    sw += post
+    tl, td = P.BK_PIN_TIP
     for x, y in P.BK_PINS:
-        sw += Cylinder(P.BK_PIN_D / 2, P.BK_PIN_L).moved(Pos(x, y, -P.BK_BELOW - P.BK_PIN_L / 2))
+        sw += Cylinder(P.BK_PIN_D / 2, P.BK_PIN_L - tl).moved(Pos(x, y, -P.BK_BELOW - (P.BK_PIN_L - tl) / 2))
+        sw += Cone(td / 2, P.BK_PIN_D / 2, tl).moved(Pos(x, y, -P.BK_BELOW - P.BK_PIN_L + tl / 2))
         if solder:
             sw += Cylinder(P.BK_SOLDER_D / 2, P.MX_SOLDER).moved(
                 Pos(x, y, -P.BK_BELOW - P.BK_PIN_L - P.MX_SOLDER / 2))
@@ -667,10 +685,15 @@ def bk_switch(press=0.0, moving=True, turn=0.0, solder=False):
 
 
 def bk_moving(press=0.0, turn=0.0):
-    """The collar and the cross, which go down with the cap."""
+    """The collar (the slider's top, a trapezoid seen from the side) and the
+    cross, which go down with the cap."""
     sx, sy = P.BK_SLIDER
+    face = P.BK_FACE_Z - press
     z1 = P.BK_COLLAR_Z - press
-    st = Box(sx, sy, 2.5).moved(Rot(0, 0, turn)).moved(Pos(0, 0, z1 - 1.25))
+    sb = P.BK_SLIDER_BASE
+    st = Box(sx, sb, P.BK_SLIDER_DEPTH).moved(Pos(0, 0, face - P.BK_SLIDER_DEPTH / 2))
+    st += loft([Plane.XY.offset(face) * Rectangle(sx, sb), Plane.XY.offset(z1) * Rectangle(sx, sy)], ruled=True)
+    st = st.moved(Rot(0, 0, turn))
     cl, ct = P.BK_CROSS
     for a, b in ((cl, ct), (ct, cl)):
         st += Box(a, b, P.BK_CROSS_H).moved(Pos(0, 0, z1 + P.BK_CROSS_H / 2))
