@@ -47,6 +47,7 @@ COLOURS = {
     "printer": (0.25, 0.25, 0.28, 1), "white": (0.96, 0.96, 0.93, 1), "cap": (0.98, 0.97, 0.94, 1),
     "plate": (0.9, 0.9, 0.86, 1), "switch": (0.85, 0.2, 0.2, 1), "stab": (0.2, 0.2, 0.22, 1),
     "led": (0.2, 0.9, 1.0, 1), "screw": (0.6, 0.6, 0.65, 1), "test": (0.95, 0.6, 0.2, 1),
+    "bracket": (0.75, 0.85, 0.95, 0.35), "rocker": (0.9, 0.3, 0.1, 1), "tool": (0.95, 0.75, 0.1, 1),
 }
 
 
@@ -238,32 +239,126 @@ def head_split_z():
     return pz + ph / 2
 
 
-def printer_parts():
-    """The CSN-A4L as the maker's drawing has it (stage 13, scb-sjd: it was
-    drawn 0.4 under the port, which hid that the port was too small), seated:
-    the bezel's back on the head's front face. Head frame, untilted."""
+def screw_axes():
+    """Each side's screw axis, head frame: [(x, z)] from -x, and the panel's
+    back face (y), where each bracket's wide end presses (stage 17, scb-c8g)."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    x = P.PRN_BODY_WH[0] / 2 - P.PRN_SCREW_IN
+    return [(-x, cz), (x, cz)], cy + d / 2 - P.HEAD_WALL
+
+
+def bracket(s_, y_front):
+    """One side's clear wedge bracket (s_ -1 or 1), its wide end at y_front:
+    the trapezoid lying on the body's side, the U cut into its wide end, and
+    the block at its narrow end, in the groove round the screw. Head frame."""
+    (cx, cy, cz), _ = head_box()
+    bw = P.PRN_BODY_WH[0]
+    t, h0, h1, L = P.PRN_BRACKET
+    uh, ud = P.PRN_BRACKET_U
+    pts = [(bw / 2, y_front, cz - h0 / 2), (bw / 2, y_front, cz + h0 / 2),
+           (bw / 2, y_front - L, cz + h1 / 2), (bw / 2, y_front - L, cz - h1 / 2)]
+    wedge = extrude(make_face(Polyline(*pts, close=True)), amount=t, dir=(1, 0, 0))
+    u = Cylinder(uh / 2, 3 * t).moved(Rot(0, 90, 0)).moved(Pos(bw / 2 + t / 2, y_front - ud + uh / 2, cz))
+    u += Box(3 * t, ud - uh / 2 + 1.0, uh).moved(Pos(bw / 2 + t / 2, y_front - (ud - uh / 2) / 2 + 0.5, cz))
+    bh_, bi, bl = P.PRN_BRACKET_BLOCK
+    # the block: the groove's round section FIT smaller, bh_ tall, from bi inside the side face
+    gw, gd = P.PRN_GROOVE
+    y0 = y_front - L
+    block = Cylinder(gw / 2 - P.FIT, bl).moved(Rot(90, 0, 0)).moved(Pos(bw / 2 - gd + gw / 2, y0 + bl / 2, cz))
+    block &= Box(bi + t, bl + 1, bh_).moved(Pos(bw / 2 - bi + (bi + t) / 2, y0 + bl / 2, cz))
+    # the screw's tip goes into it from behind
+    xs = bw / 2 - P.PRN_SCREW_IN
+    hole = Cylinder(P.PRN_SCREW[0] / 2 + 0.1, 2 * P.PRN_SCREW_TIP).moved(Rot(90, 0, 0)).moved(Pos(xs, y0, cz))
+    s = (wedge - u) + block - hole
+    return s if s_ > 0 else s.mirror(Plane.YZ)
+
+
+def printer_parts(bracket_back=0.0):
+    """The CSN-A4L as it really mounts (stage 17, scb-c8g), seated: the
+    bezel's back on the head's front face. Head frame, untilted.
+    The bezel with rounded corners, the tear bar's slot along its top, the
+    door's finger notch at its bottom and the round feed button at its top
+    right (seen from the front); the body, with a round-bottomed groove down
+    the middle of each side from behind the boss at its front to its back,
+    and the groove's round notch through the back cover; in each groove an
+    M3 screw, its head at the back, and a clear wedge bracket on it, its
+    wide end on the panel's back face (bracket_back: that far back along the
+    screw, loosened); the plugs of the two leads in their sockets on the
+    back face. Stage 13 had boxes and guessed spring clips."""
     (cx, cy, cz), (w, d, h) = head_box()
     front = cy + d / 2
     bw, bh = P.PRN_BODY_WH
     L = P.PRN_BODY_L
+    zw, zh = P.PRN_BODY[0], P.PRN_BODY[1]
+    bt = P.PRN_BEZEL_T
+    y_back = front - L
     body = Box(bw, L, bh).moved(Pos(0, front - L / 2, cz))
-    bezel = Box(P.PRN_BODY[0], P.PRN_BEZEL_T, P.PRN_BODY[1]).moved(Pos(0, front + P.PRN_BEZEL_T / 2, cz))
-    co, cl, ch = P.PRN_CLIP
-    y1 = front - P.PRN_PANEL_T                      # each clip's catch on the panel's back face
-    clips = None
-    for s_ in (-1, 1):
-        c = Box(co + 0.5, y1 - (front - cl), ch).moved(Pos(s_ * (bw / 2 + (co - 0.5) / 2), (y1 + front - cl) / 2, cz))
-        clips = c if clips is None else clips + c
-    px, pz, pw, ph, pd = P.PRN_PLUGS
-    plugs = Box(pw, pd, ph).moved(Pos(px, front - L - pd / 2, cz + pz))
+    bezel = extrude(Plane.XZ.offset(-front) * Pos(0, cz) * RectangleRounded(zw, zh, P.PRN_BEZEL_R), amount=-bt)
+    bezel = fillet(bezel.edges().group_by(Axis.Y)[-1], P.PRN_BEZEL_EDGE)
     dw, dh, dt = P.PRN_DOOR
-    door = Box(dw, dt, dh).moved(Pos(0, front + P.PRN_BEZEL_T - dt / 2, cz))
-    return {"body": body, "bezel": bezel, "clips": clips, "plugs": plugs, "door": door}
+    nw, nh = P.PRN_DOOR_NOTCH
+    tw, tz = P.PRN_TEAR
+    bezel -= Box(nw, 1.0, nh).moved(Pos(0, front + bt, cz - dh / 2 + nh / 2 + 2.0))   # the door's finger notch
+    bezel -= Box(tw, 1.6, 1.2).moved(Pos(0, front + bt, cz + zh / 2 - tz))            # the paper's slot
+    door = Box(dw, dt, dh).moved(Pos(0, front + bt - dt / 2, cz))
+    bd, bx, bz = P.PRN_BUTTON
+    button = Cylinder(bd / 2, 1.0).moved(Rot(90, 0, 0)).moved(Pos(-bx, front + bt + 0.3, cz + bz))
+    gw, gd = P.PRN_GROOVE
+    sd, hd, hh = P.PRN_SCREW
+    (xl, _), (xr, _) = screw_axes()[0]
+    y_g = front - P.PRN_BOSS[1]
+    screws = None
+    for x in (xl, xr):
+        sx = 1 if x > 0 else -1
+        xc = sx * (bw / 2 - gd + gw / 2)
+        g = Cylinder(gw / 2, y_g - y_back + 1).moved(Rot(90, 0, 0)).moved(Pos(xc, (y_g + y_back - 1) / 2, cz))
+        g += Box(gw, y_g - y_back + 1, gw).moved(Pos(xc + sx * gw / 2, (y_g + y_back - 1) / 2, cz))
+        # the back cover's round notch, round the screw's head
+        g += Cylinder(hd / 2 + 0.5, L - P.PRN_SEAM_L + 1).moved(Rot(90, 0, 0)).moved(
+            Pos(x, y_back + (L - P.PRN_SEAM_L - 1) / 2, cz))
+        body -= g
+        # the shaft forward along the groove, its tip PRN_SCREW_TIP into the bracket's block;
+        # wound back (bracket_back) the whole screw comes back with the bracket
+        y_h = y_back + P.PRN_SCREW_HEAD_Y
+        sh_l = (front - P.HEAD_WALL - P.PRN_BRACKET[3] + P.PRN_SCREW_TIP) - (y_h + hh)
+        y_h -= bracket_back
+        sc = Cylinder(hd / 2, hh).moved(Rot(90, 0, 0)).moved(Pos(x, y_h + hh / 2, cz))
+        sc += Cylinder(sd / 2, sh_l).moved(Rot(90, 0, 0)).moved(Pos(x, y_h + hh + sh_l / 2, cz))
+        screws = sc if screws is None else screws + sc
+    _, y_f = screw_axes()
+    brackets = bracket(-1, y_f - bracket_back) + bracket(1, y_f - bracket_back)
+    plugs = None
+    for px, pz, pw, ph in (P.PRN_POWER, P.PRN_SERIAL):
+        p = Box(pw, P.PRN_PLUG_OUT, ph).moved(Pos(px, y_back - P.PRN_PLUG_OUT / 2, cz + pz))
+        plugs = p if plugs is None else plugs + p
+    ux, uz, uw, uh = P.PRN_USB
+    body -= Box(uw, 2.0, uh).moved(Pos(ux, y_back, cz + uz))
+    return {"body": body, "bezel": bezel, "door": door, "button": button, "screws": screws,
+            "brackets": brackets, "plugs": plugs}
+
+
+PRINTER_KEYS = ("body", "bezel", "button", "screws", "brackets", "plugs")
+
+
+def printer_solid(pr=None):
+    """The whole printer as one solid (its door is in the bezel)."""
+    pr = pr or printer_parts()
+    s = None
+    for k in PRINTER_KEYS:
+        s = pr[k] if s is None else s + pr[k]
+    return s
 
 
 def ref_printer():
+    """The printer for the viewer, each part named (its own group)."""
     p = printer_parts()
-    return named((p["body"] + p["bezel"] + p["clips"] + p["plugs"]).moved(TILT), "Ref printer CSN-A4L", "printer")
+    kids = [named(p["body"].moved(TILT), "Printer body (CSN-A4L)", "printer"),
+            named(p["bezel"].moved(TILT), "Printer bezel and door", "printer"),
+            named(p["button"].moved(TILT), "Printer feed button", "screw"),
+            named(p["screws"].moved(TILT), "Printer mounting screws (2, M3)", "screw"),
+            named(p["brackets"].moved(TILT), "Printer brackets (2, clear)", "bracket"),
+            named(p["plugs"].moved(TILT), "Printer leads' plugs (power, serial)", "comp")]
+    return kids
 
 
 # ---------------------------------------------------------------- the base
@@ -1558,9 +1653,11 @@ def led_ring(i0, i1, y0, y1):
 
 
 def led_floor_gap():
-    """Where the strip is off the floor round the socket: from its end (-x) to
-    where the hairpin's bend comes down onto the floor (+x)."""
-    return -16.0, 16.0
+    """Where the strip is off the floor round the socket: from its end (-x),
+    0.5 short of the socket's sleeve (stage 17, Adam: "a full circle of the
+    head unit"; until then -16), to where the hairpin's bend comes down onto
+    the floor (+x)."""
+    return -(P.SPIGOT_R + P.FIT + P.SLEEVE_WALL + 0.5), 16.0
 
 
 def led_z_twist():
@@ -1602,20 +1699,6 @@ def head_channel():
     return ch, g
 
 
-def head_magnets():
-    """The four magnet pairs as (x, y, along x, along y) of their corbels:
-    two on the side walls in front of the strip, two on the back wall."""
-    (cx, cy, cz), (w, d, h) = head_box()
-    t = P.HEAD_WALL
-    a, o = P.HEAD_BOSS
-    xi, yb = w / 2 - t, cy - d / 2 + t
-    out = []
-    for s_ in (-1, 1):
-        out.append((s_ * (xi - o / 2 + 0.5), P.HEAD_MAGNETS_AT[0], o + 1, a))
-        out.append((s_ * P.HEAD_MAGNETS_AT[1], yb + o / 2 - 0.5, a, o + 1))
-    return out
-
-
 def below(z):
     return Box(400, 400, 200).moved(Pos(0, 0, z - 100))
 
@@ -1637,12 +1720,12 @@ def head_local():
     pw, ph, pz = head_port()
     # the port, a notch open at the top; the lid's front wall is its top edge
     body -= Box(pw, 20, zs + 5 - (pz - ph / 2)).moved(Pos(0, front, (zs + 5 + pz - ph / 2) / 2))
-    # the panel beside it thinned from inside to PRN_PANEL_T, for the side clips
-    rw = P.PRN_CLIP[0] + P.PRN_CLIP_ROOM
-    for s_ in (-1, 1):
-        # (1.0 deeper than the wall, past the start of the inside corner's round)
-        body -= Box(rw, t - P.PRN_PANEL_T + 1.0, ph + 5).moved(
-            Pos(s_ * (pw / 2 + rw / 2), front - t + (t - P.PRN_PANEL_T) / 2 - 0.5, pz + 2.5))
+    # stage 17: the wall beside the port is the panel the brackets clamp, its full HEAD_WALL
+    # (stage 13 thinned it to 2.0 for guessed spring clips); a cradle each side for a bracket
+    blocks, slots = cradles()
+    body = body + blocks - slots
+    # the screwdriver holes through the back wall, each with its cover's step and pry notch
+    body -= screw_holes()
     # the socket for the stem's top spigot, its mouth on the bed (as Test prints 6)
     sl = Cylinder(P.SPIGOT_R + P.FIT + P.SLEEVE_WALL, P.STEM_SPIGOT_L + 2).moved(
         Pos(0, 0, HEAD_Z0 + (P.STEM_SPIGOT_L + 2) / 2))
@@ -1653,25 +1736,9 @@ def head_local():
     body += (ch & below(zs)) + guide
     lid += ch & above(zs)
     body -= socket_cut(HEAD_Z0, P.STEM_SPIGOT_L)
-    # the magnets: corbels in the body, their undersides rising at 45 degrees
-    # from the wall; bosses in the lid filling up to its round; a pocket in each
-    md, mt = P.HEAD_MAGNET
-    a, o = P.HEAD_BOSS
-    for x, y, ax, ay in head_magnets():
-        hk = o + min(ax, ay)                 # the pocket's depth of block, then the 45 degree underside
-        k = Box(ax, ay, hk).moved(Pos(x, y, zs - hk / 2))
-        if abs(x) > P.HEAD_MAGNETS_AT[1] + 1:   # on a side wall: the wall is at +-x
-            sx = 1 if x > 0 else -1
-            cut = Box(40, 40, 40).moved(Pos(0, 0, -20)).moved(Rot(0, sx * 45, 0)).moved(Pos(x - sx * ax / 2, y, zs - o))
-        else:                # on the back wall, at -y
-            cut = Box(40, 40, 40).moved(Pos(0, 0, -20)).moved(Rot(45, 0, 0)).moved(Pos(x, y + ay / 2, zs - o))
-        body += k - cut                      # 1.0 into the wall (a face on its inside left a fuse with holes)
-        lid += Box(ax, ay, 40).moved(Pos(x, y, zs + 20)) & inner
-        pocket = Cylinder(md / 2 + P.MAGNET_FIT / 2, 2 * (mt + P.MAGNET_FIT)).moved(Pos(x, y, zs))
-        body -= pocket
-        lid -= pocket
-    # the lid's locating lip, FIT inside the body's wall: the sides between the
-    # strip's channel and the front corbels, and the back between its corbels
+    # the top's locating lip, FIT inside the body's wall, glued: all round but
+    # where the strip's channel crosses the seam at the sides, and over the port
+    # (stage 13 to 16: between four pairs of magnets, the lid lifting off)
     lt, ld = P.HEAD_LID_LIP
 
     def plan(i, z0, hh, taper=0.0):        # the inside's plan, inset i, from z0 up hh
@@ -1683,16 +1750,122 @@ def head_local():
     ring = plan(P.FIT, zs - ld, ld + 0.5) - plan(k0, zs - ld - 1, ld + 2)
     ring += plan(-0.5, zs, k0 + k0 + 0.5) - plan(k0, zs - 1, k0 + 1) - plan(k0, zs + k0, k0 + 0.6, taper=-45)
     yc = led_y()
-    y_a, y_b = yc + P.LED_STRIP_W / 2 + P.LED_RIB[0] + 2.0, P.HEAD_MAGNETS_AT[0] - P.HEAD_BOSS[0] / 2 - 1.0
-    keep = Box(300, y_b - y_a, ld + 2).moved(Pos(0, (y_a + y_b) / 2, zs - ld / 2)) + \
-        Box(2 * (P.HEAD_MAGNETS_AT[1] - P.HEAD_BOSS[0] / 2 - 1.0), 10, ld + 2).moved(Pos(0, cy - d / 2 + t + 3, zs - ld / 2))
-    lid += ring & keep
+    band = P.LED_STRIP_W / 2 + P.LED_RIB[0] + 2.0
+    zd0, zd1 = zs - ld - 2, zs + 2 * k0 + 1          # the lip and the band above it on the top's wall
+    drop = Box(300, 2 * band, zd1 - zd0).moved(Pos(0, yc, (zd0 + zd1) / 2)) + \
+        Box(pw + 2.0, 20, zd1 - zd0).moved(Pos(0, front, (zd0 + zd1) / 2))
+    lid += ring - drop
     return body, lid
+
+
+# How the head goes together (stage 17, scb-c8g): the printer goes in from the
+# front and is screwed from behind; nothing comes off. head_checks() checks each step.
+HEAD_ASSEMBLY = [
+    "Glue the head top onto the head body (5-minute epoxy on the seam and the top's lip), at the bench.",
+    "Feed the LED strip and the printer's two leads up the stem's bore; push the head onto the stem's "
+    "spigot until it clicks (a permanent joint), the strip and leads coming up through the socket.",
+    "Through the port, with nothing in it: twist the strip at the riser, over the hairpin's guide and down, "
+    "and press it into its channel all round; a finger does all of it but the four rounds and beside "
+    "the socket and the guide, where a pencil's blunt end does.",
+    "Stand each clear bracket in its cradle behind the front wall, beside the port, its wide end on the "
+    "wall and its block towards the back (a dab of Blu-Tack holds it while the printer goes in).",
+    "Draw the two leads out through the port and plug them into the printer's back (the data plug top left "
+    "and the power plug top right, seen from behind), the printer outside.",
+    "Slide the printer in, back first, the leads going in ahead of it; its side grooves pass over the "
+    "brackets' blocks, and the bezel comes to rest on the head's front face.",
+    "From behind, through each screwdriver hole, put the screw in on a magnetised PH1 (shaft at least 45 "
+    "long) and turn it home in the printer's back: its tip pushes the bracket forward onto the wall's "
+    "back face, clamping the wall against the bezel.",
+    "Push the two covers into their holes, flush. To take the printer out: lift each cover with a blade "
+    "in its notch, undo both screws and draw them out through their holes, then slide the printer out "
+    "and unplug it; the brackets stay in their cradles.",
+]
 
 
 def head():
     body, lid = head_local()
-    return [named(body.moved(TILT), "Head body", "white"), named(lid.moved(TILT), "Head lid", "white")]
+    return [named(body.moved(TILT), "Head body", "white"), named(lid.moved(TILT), "Head top (glued on)", "white")] + \
+        [named(c.moved(TILT), f"Head screw cover {'left' if k == 0 else 'right'}", "white")
+         for k, c in enumerate(screw_covers())]
+
+
+def teardrop(r, flat):
+    """A hole's section, x across and z up: a circle r with a 45 degree point
+    on top, cut flat flat above the centre, so its roof prints (the guide)."""
+    s = Circle(r) + Pos(0, r / math.sqrt(2)) * Rot(0, 0, 45) * Rectangle(r, r)
+    return s & Pos(0, (flat - r - 1) / 2) * Rectangle(2 * r + 2, flat + r + 1)
+
+
+def screw_holes():
+    """The two screwdriver holes through the back wall, on the screws' axes
+    (stage 17, scb-c8g): the cover's teardrop SCREW_HOLE[0] across from the
+    outside, then SCREW_HOLE[1] for the last SCREW_HOLE[2], the step the cover
+    stops on; and a pry notch under each, to lift its cover out. Head frame."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    t = P.HEAD_WALL
+    y_out = cy - d / 2
+    d0, d1, st = P.SCREW_HOLE
+    out = None
+    for x, z in screw_axes()[0]:
+        a = extrude(Plane.XZ.offset(-(y_out - 1)) * Pos(x, z) * teardrop(d0 / 2, d0 / 2 + 0.6), amount=-(t - st + 1))
+        b = extrude(Plane.XZ.offset(-(y_out - 1)) * Pos(x, z) * teardrop(d1 / 2, d1 / 2 + 0.6), amount=-(t + 2))
+        notch = Box(1.6, 1.0 + 1, 1.0).moved(Pos(x, y_out, z - d0 / 2 - 0.3))
+        hole = a + b + notch
+        out = hole if out is None else out + hole
+    return out
+
+
+def screw_covers(bumps=True):
+    """Each hole's cover: the hole's teardrop FIT smaller, as long as the hole's
+    wide part, its face the head's own outside, with COVER_BUMP bumps round it
+    that press into the hole's wall. Pushed in flush; a blade in the notch
+    under it lifts it out. Head frame, in place."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    t = P.HEAD_WALL
+    y_out = cy - d / 2
+    d0, d1, st = P.SCREW_HOLE
+    bh, bw_, n = P.COVER_BUMP
+    r = d0 / 2 - P.FIT
+    L = t - st
+    out = []
+    for x, z in screw_axes()[0]:
+        c = extrude(Plane.XZ.offset(-(y_out - 1)) * Pos(x, z) * teardrop(r, d0 / 2 + 0.6 - P.FIT), amount=-(L + 1))
+        for k in range(n if bumps else 0):
+            a = 270 + 120 * k                  # one under it, two up its sides, none on the point
+            # from 0.3 inside its face (the rim shows no nub) to 0.5 short of its end (the lead-in)
+            bump = Box(bw_, L - 0.8, P.FIT + bh + 0.3).moved(Pos(0, 0, r + (P.FIT + bh - 0.3) / 2))
+            c += bump.moved(Rot(0, 90 - a, 0)).moved(Pos(x, y_out + 0.3 + (L - 0.8) / 2, z))
+        out.append(c & head_outer())
+    return out
+
+
+def head_covers_laid():
+    """Both covers face down on the bed, 10 apart (one print file)."""
+    a, b = (laid(c.moved(Rot(90, 0, 0))) for c in screw_covers())
+    return a.moved(Pos(-(a.bounding_box().size.X + 10) / 2, 0, 0)) + b.moved(Pos((b.bounding_box().size.X + 10) / 2, 0, 0))
+
+
+def cradles():
+    """A slot each side of the port, behind the front wall, for a bracket's
+    wide end (HEAD_CRADLE): set in through the port with the printer out, it
+    stands where the printer's groove passes over its block. Open towards
+    the port and at the back; its underside rises at 45 degrees from the wall
+    and its roof at 45 degrees towards the port, so both print. Head frame."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    bw = P.PRN_BODY_WH[0]
+    L, wt, ft = P.HEAD_CRADLE
+    bt, h0, _, _ = P.PRN_BRACKET
+    _, y_f = screw_axes()
+    x0, x1 = bw / 2 + P.PRN_PORT_FIT, bw / 2 + bt + ft + wt
+    zt, zb = cz + h0 / 2 + ft + wt + 2.5, cz - h0 / 2 - ft - wt
+    prof = [(x0, y_f + 0.5, zb - L - 0.5), (x0, y_f + 0.5, zt), (x0, y_f - L, zt), (x0, y_f - L, zb)]
+    blk = extrude(make_face(Polyline(*prof, close=True)), amount=x1 - x0, dir=(1, 0, 0))
+    xs = bw / 2 + bt + ft                      # the slot's outer side
+    slot = [(xs, zb + wt), (xs, cz + h0 / 2 + ft), (x0 - 0.01 - 3.0, cz + h0 / 2 + ft + 3.0 + (xs - x0)),
+            (x0 - 3.0, zb + wt)]
+    sl = extrude(make_face(Polyline(*[(x, y_f, z) for x, z in slot], close=True)), amount=L + 2, dir=(0, -1, 0))
+    # the slot is cut from the head's wall too, where the corner's round comes 0.07 into it
+    return blk + blk.mirror(Plane.YZ), sl + sl.mirror(Plane.YZ)
 
 
 def head_strip_local():
@@ -1726,19 +1899,32 @@ def head_strip_local():
     return up + twist + hp + leg + bend + loop
 
 
-def head_leads_local():
-    """The printer's two leads (J8's 5 and J9's 2) as one round bundle, from
-    the stem's bore beside the strip, up behind the printer, round to its plugs
-    and into them, every bend WIRE_BEND_MIN: head frame."""
+def lead_paths():
+    """The printer's two leads, each from the stem's bore beside the strip, up
+    behind the printer and into its plug from behind, every bend
+    WIRE_BEND_MIN (stage 17: to the real sockets, the data's at the top left
+    seen from behind and the power's at the top right; stage 13 had one
+    bundle to a guessed block). The power lead rises at x 30, clear of the
+    right screw's screwdriver (x 36.7) and of rocker candidate B (to x 26.5).
+    [(points, wires)], head frame."""
     (cx, cy, cz), (w, d, h) = head_box()
-    front = cy + d / 2
-    px, pz, pw, ph, pd = P.PRN_PLUGS
-    y_plug = front - P.PRN_BODY_L - pd
-    pts = [(-4.6, -2.6, HEAD_Z0 + 1), (-4.6, -2.6, HEAD_Z0 + 20), (px, y_plug - 7.3, HEAD_Z0 + 30),
-           (px, y_plug - 7.3, cz + pz), (px, y_plug, cz + pz)]
-    path = FilletPolyline(*pts, radius=P.WIRE_BEND_MIN)
-    r = bundle_d(7) / 2
-    return sweep(Plane(origin=pts[0], z_dir=(0, 0, 1)) * Circle(r), path=path)
+    y_plug = cy + d / 2 - P.PRN_BODY_L - P.PRN_PLUG_OUT
+    yb = y_plug - 10.0
+    sx, sz = P.PRN_SERIAL[:2]
+    px, pz = P.PRN_POWER[:2]
+    start = [(-4.6, -2.6, HEAD_Z0 + 1), (-4.6, -2.6, HEAD_Z0 + 20)]
+    return [(start + [(sx, yb, HEAD_Z0 + 32), (sx, yb, cz + sz), (sx, y_plug, cz + sz)], 5),
+            (start + [(30.0, yb, HEAD_Z0 + 32), (30.0, yb, cz + pz), (px, y_plug, cz + pz)], 2)]
+
+
+def head_leads_local():
+    """The two leads as round bundles along lead_paths(): head frame."""
+    out = None
+    for pts, n in lead_paths():
+        path = FilletPolyline(*pts, radius=P.WIRE_BEND_MIN)
+        s = sweep(Plane(origin=pts[0], z_dir=(0, 0, 1)) * Circle(bundle_d(n) / 2), path=path)
+        out = s if out is None else out + s
+    return out
 
 
 def head_leads():
@@ -1901,17 +2087,236 @@ def vol(s):
     return s.volume if s is not None else 0.0
 
 
+def screwdriver_paths(r=None):
+    """Each screw's screwdriver: a shaft r round (SCREWDRIVER_CHECK across
+    unless given) on the screw's axis, from 60 behind the head's back face to
+    the screw's head; and the screw's own way in, its head's round from
+    outside to where it sits. [(driver, screw's way)], head frame."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    y_out = cy - d / 2
+    r = P.SCREWDRIVER_CHECK / 2 if r is None else r
+    y_h = cy + d / 2 - P.PRN_BODY_L + P.PRN_SCREW_HEAD_Y
+    hd = P.PRN_SCREW[1]
+    out = []
+    for x, z in screw_axes()[0]:
+        drv = Cylinder(r, y_h - (y_out - 60)).moved(Rot(90, 0, 0)).moved(Pos(x, (y_h + y_out - 60) / 2, z))
+        way = Cylinder(hd / 2, y_h - (y_out - 1)).moved(Rot(90, 0, 0)).moved(Pos(x, (y_h + y_out - 1) / 2, z))
+        out.append((drv, way))
+    return out
+
+
+def screwdriver_look(k):
+    """The screwdriver for the pictures: a PH1's 3.0 shaft SCREWDRIVER[1]
+    long from the screw's head, its handle behind. Head frame."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    y_h = cy + d / 2 - P.PRN_BODY_L + P.PRN_SCREW_HEAD_Y
+    x, z = screw_axes()[0][k]
+    sd, sl = P.SCREWDRIVER
+    shaft = Cylinder(sd / 2, sl).moved(Rot(90, 0, 0)).moved(Pos(x, y_h - sl / 2, z))
+    handle = Cylinder(14.0, 90.0).moved(Rot(90, 0, 0)).moved(Pos(x, y_h - sl - 45.0, z))
+    return shaft + handle
+
+
+def rocker_candidate(spec):
+    """A rocker candidate in the head (not in the head's geometry): the body
+    through a ROCKER_PANEL panel and ROCKER_DEPTH behind it, and the bezel
+    ROCKER_BEZEL_T proud, square to the face. spec: ROCKER_HEAD's (face, x,
+    z or y, turn). Returns (body, bezel, pad), head frame; pad is the flat
+    the bezel needs (ROCKER_PAD_MARGIN past it), on the face."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    face, a, b, _ = spec
+    bw_, bh_ = P.ROCKER_BODY
+    zw, zh = P.ROCKER_BEZEL
+    m = P.ROCKER_PAD_MARGIN
+    deep = P.ROCKER_PANEL + P.ROCKER_DEPTH
+    if face == "back":
+        y_out = cy - d / 2
+        z = HEAD_Z0 + b
+        body = Box(bw_, deep, bh_).moved(Pos(a, y_out + deep / 2, z))
+        bezel = Box(zw, P.ROCKER_BEZEL_T, zh).moved(Pos(a, y_out - P.ROCKER_BEZEL_T / 2, z))
+        pad = Box(zw + 2 * m, 0.2, zh + 2 * m).moved(Pos(a, y_out + 0.1, z))
+    else:                                       # the underside: a at x, b at y
+        body = Box(bw_, bh_, deep).moved(Pos(a, b, HEAD_Z0 + deep / 2))
+        bezel = Box(zw, zh, P.ROCKER_BEZEL_T).moved(Pos(a, b, HEAD_Z0 - P.ROCKER_BEZEL_T / 2))
+        pad = Box(zw + 2 * m, zh + 2 * m, 0.2).moved(Pos(a, b, HEAD_Z0 + 0.1))
+    return body, bezel, pad
+
+
+def rocker_candidates_report():
+    """Each candidate's least gaps, in the head: to the printer, its plugs,
+    the strip and its channel, the leads, the screwdrivers' paths, the
+    socket's sleeve and the stem, the seam, and whether its pad is flat on the
+    face. Notes only: none is in the head until Adam picks (scb-d5u).
+    Returns {name: (ok, text)}."""
+    body, top = head_local()
+    pr = printer_parts()
+    ch, guide = head_channel()
+    strip = head_strip_local()
+    leads = head_leads_local()
+    st = stem()[0].moved(TILT.inverse())
+    drivers = None
+    for drv, _ in screwdriver_paths():
+        drivers = drv if drivers is None else drivers + drv
+    outer = head_outer()
+    zs = head_split_z()
+    sleeve = Cylinder(P.SPIGOT_R + P.FIT + P.SLEEVE_WALL, P.STEM_SPIGOT_L + 2).moved(
+        Pos(0, 0, HEAD_Z0 + (P.STEM_SPIGOT_L + 2) / 2))
+
+    def gap(a, b):
+        if vol(a & b) > 0.01:
+            return -1.0
+        return a.distance_to(b)
+    out = {}
+    for name, spec in P.ROCKER_HEAD.items():
+        rb, bz, pad = rocker_candidate(spec)
+        g = {"the printer": gap(rb, printer_solid(pr)), "the strip": gap(rb, strip),
+             "its channel": gap(rb, (ch & head_inner()) + guide), "the leads": gap(rb, leads),
+             "the screwdrivers' paths": gap(rb, drivers), "the socket's sleeve": gap(rb, sleeve),
+             "the stem": gap(rb + bz, st)}
+        flat = vol(pad & outer) / pad.volume          # 1.0: the pad's flat is all inside the face
+        bb = rb.bounding_box()
+        out_wall = vol(rb - outer)                    # the body poking out of the head elsewhere
+        under_seam = zs - max(bb.max.Z, (bz.bounding_box().max.Z + P.ROCKER_PAD_MARGIN))
+        bad = [k for k, v in g.items() if v < 0.5] + (["its pad is not flat on the face"] if flat < 0.99 else []) + \
+            ([f"its body comes out of the head ({out_wall:.0f} mm3)"] if out_wall > 1.0 else [])
+        txt = ", ".join(f"{k} {'CLASH' if v < 0 else f'{v:.1f}'}" for k, v in g.items())
+        txt += f"; pad on the face {100 * flat:.0f}% flat; {under_seam:.1f} under the seam"
+        out[name] = (not bad, txt if not bad else txt + "; FAILS: " + ", ".join(bad))
+    return out
+
+
+def hand_reach(r, reach, step=5.0):
+    """Can a straight finger (or stick) r round, through the port with the
+    printer out, press the strip into its channel all round? For each point
+    along the strip's loop (but the last 2.5 of it by the socket), it
+    looks for a line from the port's mouth to there whose round r stays in
+    the head's inside, through the port, and clear of the socket's sleeve,
+    the hairpin's guide and the cradles, its tip on the channel's ribs (LED_RIB
+    out from the wall) and at most reach past the head's front face. Done as
+    distances, not solids. Returns ([(x, z) not reached], worst reach)."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    t = P.HEAD_WALL
+    front = cy + d / 2
+    pw, ph, pz = head_port()
+    zs = head_split_z()
+    yc = led_y()
+    ri = P.HEAD_R - t
+    A, B_, C = w / 2 - t, d / 2 - t, h / 2 - t
+    r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
+    z_sl = HEAD_Z0 + P.STEM_SPIGOT_L + 2
+    x_leg = 2 * P.LED_HAIRPIN_R
+    rt = P.LED_RIB[0]
+    half = P.LED_STRIP_W / 2 + P.LED_CHANNEL_FIT / 2
+    g_top = led_z_twist() + P.LED_TWIST_L + 2.0
+    guide = (13.5, x_leg + P.LED_STRIP_T / 2 + 0.7, yc - half - rt, yc + half + rt, HEAD_Z0, g_top)
+    bw = P.PRN_BODY_WH[0]
+    Lc, wt, ft = P.HEAD_CRADLE
+    _, y_f = screw_axes()
+    boxes = [guide] + [(sg * (bw / 2 + P.PRN_PORT_FIT), sg * (bw / 2 + P.PRN_BRACKET[0] + ft + wt), y_f - Lc, front,
+                        cz - 40, cz + 25) for sg in (1, -1)]
+    boxes = [(min(b[0], b[1]), max(b[0], b[1])) + b[2:] for b in boxes]
+
+    # the inside, its front wall taken away (carried on 20 past the front face), as a rounded
+    # box's signed distance; the front wall is its own term below, with the port through it
+    yb_in = cy - B_
+    cy_e, B_e = (yb_in + front + 20) / 2, (front + 20 - yb_in) / 2
+
+    def inner_sdf(x, y, z):
+        qx, qy, qz = abs(x - cx) - (A - ri), abs(y - cy_e) - (B_e - ri), abs(z - cz) - (C - ri)
+        o = math.sqrt(max(qx, 0) ** 2 + max(qy, 0) ** 2 + max(qz, 0) ** 2)
+        return o + min(max(qx, qy, qz), 0.0) - ri
+
+    def wall_d(x, y, z):
+        """From (x, y, z) to the front wall, the port through it (open at the top to zs)."""
+        dy = max(front - t - y, 0.0, y - front)
+        d_in = min(pw / 2 - abs(x), z - (pz - ph / 2), zs - z)
+        return dy if d_in <= 0 else math.hypot(dy, d_in)
+
+    def box_d(b, x, y, z):
+        x0, x1, y0, y1, z0, z1 = b
+        dx, dy, dz = max(x0 - x, 0, x - x1), max(y0 - y, 0, y - y1), max(z0 - z, 0, z - z1)
+        return math.sqrt(dx * dx + dy * dy + dz * dz)
+
+    def clear(x, y, z):
+        if wall_d(x, y, z) < r - 1e-6:
+            return False
+        if y >= front - t:                            # in the port or in front of it
+            return True
+        sd_ = inner_sdf(x, y, z)
+        if sd_ > -r + 1e-6:
+            return False
+        # by the strip's plane the channel's ribs stand LED_RIB out from the wall: the tip
+        # touches them where it presses, and goes into them nowhere
+        if abs(y - yc) <= half + rt + r and sd_ + P.LED_RIB[1] > -r + 0.05:
+            return False
+        dr = math.hypot(x, y) - r_sl
+        dz = z - z_sl
+        if (dr < r and dz < 0) or (dr < 0 and dz < r) or (dr >= 0 and dz >= 0 and math.hypot(dr, dz) < r):
+            return False
+        return all(box_d(b, x, y, z) >= r for b in boxes)
+
+    # the points pressed: along the channel's ribs' tips (LED_RIB out from the wall) in the
+    # plane yc, the straights every step and the rounds' arcs every 10 degrees, but the floor's
+    # gap round the socket and the last 2.5 of the strip by its sleeve (pressed along from
+    # there); the tool's tip centre is r further in, square to the wall
+    e = P.LED_RIB[1]
+    a0, c0, rr = A - ri, C - ri, ri - e
+    g0, _ = led_floor_gap()
+    pts = [((sx * (A - e), cz + z_), (-sx, 0)) for sx in (-1, 1) for z_ in frange(-c0, c0, step)]
+    pts += [((x_, cz + C - e), (0, -1)) for x_ in frange(-a0, a0, step)]
+    pts += [((x_, cz - (C - e)), (0, 1)) for x_ in frange(-a0, a0, step)
+            if x_ <= g0 - 2.5 or x_ >= x_leg + P.LED_FLOOR_BEND_R]
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            for i in range(1, 9):
+                a = math.radians(10 * i)
+                pts.append(((sx * (a0 + rr * math.cos(a)), cz + sz * (c0 + rr * math.sin(a))),
+                            (-sx * math.cos(a), -sz * math.sin(a))))
+    # the port's mouth, a grid 1 outside the front face
+    ex = list(frange(-(pw / 2 - r), pw / 2 - r, 4.0))
+    ez = list(frange(pz - ph / 2 + r, zs - r, 4.0))
+    missed, worst = [], 0.0
+    for (px_, pz_), (nx, nz) in pts:
+        tx, tz = px_ + nx * r, pz_ + nz * r
+        best = None
+        for x0 in sorted(ex, key=lambda v: abs(v - tx)):
+            for z0 in sorted(ez, key=lambda v: abs(v - tz)):
+                L = math.dist((x0, front + 1, z0), (tx, yc, tz))
+                n = max(int(L / 1.0), 2)
+                if all(clear(x0 + (tx - x0) * i / n, front + 1 + (yc - front - 1) * i / n, z0 + (tz - z0) * i / n)
+                       for i in range(n + 1)):
+                    best = L * (front - yc) / (front + 1 - yc)
+                    break
+            if best is not None:
+                break
+        if best is None or best > reach:
+            missed.append((round(px_, 1), round(pz_ - HEAD_Z0, 1)))
+        else:
+            worst = max(worst, best)
+    return missed, worst, len(pts)
+
+
+def frange(a, b, step):
+    """From a to b (both in) about every step."""
+    n = max(int(math.ceil((b - a) / step)), 1)
+    return [a + (b - a) * i / n for i in range(n + 1)]
+
+
 def head_checks():
-    """Stage 13's checks on the head, its printer, the strip and the leads.
-    Each was seen to fail once (stage 13's notes). Returns (fails, notes)."""
+    """The head's checks (stage 13; stage 17, scb-c8g: the printer's real
+    mount, its brackets in cradles and screwed from behind, the top glued on,
+    the hand through the port). Each was seen to fail once. Returns (fails, notes)."""
     fails, notes = [], []
-    body, lid = head_local()
-    pieces = (("the head body", body), ("the head lid", lid))
+    body, top = head_local()
+    covers = screw_covers()
+    pieces = (("the head body", body), ("the head top", top))
     pr = printer_parts()
     strip = head_strip_local()
     leads = head_leads_local()
     (cx, cy, cz), (w, d, h) = head_box()
     front = cy + d / 2
+    y_out = cy - d / 2
+    zs = head_split_z()
     # the printer's body goes through its port: the port over the body, and
     # nothing of the head in the body's way from the front to fully in
     pw, ph, pz = head_port()
@@ -1926,18 +2331,43 @@ def head_checks():
         v = vol(path & part)
         if v > 0.01:
             fails.append(f"the printer: its body meets {what} on the way in, {v:.2f} mm3")
-    # fully in: nothing of the printer (body, bezel, clips, plugs) in the head
-    for k in ("body", "bezel", "clips", "plugs"):
+    # its grooves pass over the brackets' blocks, waiting in their cradles, all the way in
+    worst = 0.0
+    for s_ in frange(0.0, P.PRN_BODY_L + P.PRN_BEZEL_T, 3.0):
+        worst = max(worst, vol(pr["body"].moved(Pos(0, s_, 0)) & pr["brackets"]))
+    notes.append(f"the printer slides in over the brackets in their cradles, its grooves over their blocks: "
+                 f"{worst:.3f} mm3 in the way")
+    if worst > 0.01:
+        fails.append(f"the printer: going in, its body meets the brackets in their cradles ({worst:.2f} mm3)")
+    # fully in: nothing of the printer in the head; the screws and brackets in nothing of it
+    for k in PRINTER_KEYS:
         for what, part in pieces:
             v = vol(pr[k] & part)
             if v > 0.01:
-                fails.append(f"the printer: its {k} overlaps {what} by {v:.2f} mm3 when fully in")
-    # the clips catch the panel: it is PRN_PANEL_T thick where they are
-    probe = Box(0.5, 10, 4).moved(Pos(bw / 2 + P.PRN_CLIP[0] / 2, front - 5, cz))
-    t_panel = (probe & body).bounding_box().size.Y if vol(probe & body) > 0 else 0.0
-    notes.append(f"the printer's side clips grip a panel {t_panel:.2f} thick (PRN_PANEL_T {P.PRN_PANEL_T}, a guess)")
-    if abs(t_panel - P.PRN_PANEL_T) > 0.01:
-        fails.append(f"the printer: the panel at its clips is {t_panel:.2f}, not PRN_PANEL_T {P.PRN_PANEL_T}")
+                fails.append(f"the printer: its {k} overlap {what} by {v:.2f} mm3 when fully in")
+    for k in ("screws", "brackets"):
+        v = vol(pr[k] & pr["body"])
+        if v > 0.01:
+            fails.append(f"the printer: its {k} overlap its own body by {v:.2f} mm3 (the groove)")
+    # the brackets press the front wall's back face: touching, and the panel in their range
+    _, y_f = screw_axes()
+    panel = front - y_f
+    touch = vol(pr["brackets"].moved(Pos(0, 0.05, 0)) & body) / 0.05
+    lo, hi = P.PRN_PANEL_RANGE
+    notes.append(f"the brackets press the front wall's back face over {touch:.0f} mm2; the panel {panel:.1f} thick "
+                 f"(they take {lo:g} to {hi:g}, an estimate)")
+    if touch < 20.0 or not lo <= panel <= hi:
+        fails.append(f"the brackets: they press {touch:.0f} mm2 of the wall, or its {panel:.1f} is outside "
+                     f"PRN_PANEL_RANGE {lo:g} to {hi:g}")
+    # wound back as far as they go, nothing in their way
+    worst = 0.0
+    for b in frange(0.0, hi - panel, 2.0):
+        br = printer_parts(bracket_back=b)["brackets"]
+        for what, part in pieces:
+            worst = max(worst, vol(br & part))
+    notes.append(f"each bracket wound back {hi - panel:.1f} along its screw: {worst:.3f} mm3 of the head in its way")
+    if worst > 0.01:
+        fails.append(f"the brackets: wound back, they meet the head ({worst:.2f} mm3)")
     # its paper door opens to PRN_DOOR_OPEN, hinged on its top edge or its bottom
     dw, dh, dt = P.PRN_DOOR
     for edge, zh in (("top", cz + dh / 2), ("bottom", cz - dh / 2)):
@@ -1951,6 +2381,41 @@ def head_checks():
         if worst > 0.01:
             fails.append(f"the printer: its door, hinged at its {edge}, meets the head opening ({worst:.2f} mm3)")
     notes.append(f"the printer's door opens {P.PRN_DOOR_OPEN:g} degrees clear of the head, hinged top or bottom")
+    # the screwdriver: a SCREWDRIVER_CHECK shaft on each screw's axis from outside, through its
+    # hole (cover out), down the printer's notch to the screw's head, in nothing
+    others = list(pieces) + [("the printer", pr["body"] + pr["bezel"]), ("the brackets", pr["brackets"]),
+                             ("the plugs", pr["plugs"]), ("the LED strip", strip), ("the leads", leads)]
+    y_h = front - P.PRN_BODY_L + P.PRN_SCREW_HEAD_Y
+    for k, (drv, way) in enumerate(screwdriver_paths()):
+        side = "left" if k == 0 else "right"
+        for what, part in others:
+            v = vol(drv & part)
+            if v > 0.01:
+                fails.append(f"the {side} screw: a {P.SCREWDRIVER_CHECK:g} screwdriver meets {what} on the way to it ({v:.2f} mm3)")
+            if what in ("the head body", "the head top", "the printer"):
+                v = vol(way & part)
+                if v > 0.01:
+                    fails.append(f"the {side} screw: its head ({P.PRN_SCREW[1]:g} round) cannot pass {what} on its "
+                                 f"way in from behind ({v:.2f} mm3)")
+    sd, sl = P.SCREWDRIVER
+    need = y_h - y_out
+    notes.append(f"each screw: its head {need:.1f} in from the head's back face, on a clear line through its hole; "
+                 f"a {P.SCREWDRIVER_CHECK:g} shaft reaches it, the screw ({P.PRN_SCREW[1]:g} head) goes in the same way. "
+                 f"Driver: a PH1, shaft {sd:g} across, at least {math.ceil(need + 10):g} long (SCREWDRIVER {sl:g})")
+    if sl < need + 10:
+        fails.append(f"SCREWDRIVER's shaft {sl:g} is under the {need:.1f} to the screw and 10 to hold")
+    # the covers: flush, on their step, FIT clear but for their bumps
+    for k, (c, c0) in enumerate(zip(covers, screw_covers(bumps=False))):
+        side = "left" if k == 0 else "right"
+        v0 = vol(c0 & body)
+        grip = vol(c & body)
+        seat = vol(c0.moved(Pos(0, 0.05, 0)) & body)
+        flush = c0.bounding_box().min.Y - y_out
+        if v0 > 0.01 or grip < 0.05 or seat < 0.01 or abs(flush) > 0.01:
+            fails.append(f"the {side} cover: {v0:.2f} mm3 in its hole's wall but for its bumps, its bumps grip "
+                         f"{grip:.2f}, it sits on its step {seat:.3f}, its face {flush:.2f} from the back face")
+    notes.append(f"each screw hole's cover: flush, on its step, its {P.COVER_BUMP[2]} bumps {P.COVER_BUMP[0]:g} into "
+                 f"the hole's wall, {vol(covers[0] & body):.2f} mm3 each (a first draft: Test prints 8)")
     # the strip: one piece from the stem's riser round the head, in its
     # channel with LED_CHANNEL_FIT, and in nothing else
     riser = led_stem_strip().moved(TILT.inverse())
@@ -1975,13 +2440,20 @@ def head_checks():
                  f"lifted 0.6 off the floor it meets the lips ({lift:.1f} mm3)")
     if free > 0.01 or held < 0.01 or lift < 0.01:
         fails.append(f"the LED strip: the channel does not hold it with LED_CHANNEL_FIT ({free:.2f}, {held:.2f}, {lift:.2f})")
+    g0, _ = led_floor_gap()
+    notes.append(f"the LED loop: round the head's inside from the hairpin to {-g0:.1f} left of the stem's axis, "
+                 f"0.5 short of the socket's sleeve (stage 13 stopped at 16.0)")
     # the leads: from the bore to the plugs, in nothing
-    for what, part in pieces + (("the LED strip", strip), ("the printer's body", pr["body"]), ("the stem", stem()[0].moved(TILT.inverse()))):
+    drivers = [d_ for d_, _ in screwdriver_paths()]
+    for what, part in pieces + (("the LED strip", strip), ("the printer", printer_solid(pr) - pr["plugs"]),
+                                ("the stem", stem()[0].moved(TILT.inverse())),
+                                ("a screwdriver's path", drivers[0] + drivers[1])):
         v = vol(leads & part)
         if v > 0.01:
             fails.append(f"the printer's leads overlap {what} by {v:.2f} mm3")
-    notes.append(f"the printer's leads: a bundle {bundle_d(7):.2f} round, bends {P.WIRE_BEND_MIN} inside the head; "
-                 f"the strip's bends: twist {P.LED_TWIST_L:g}, hairpin {P.LED_HAIRPIN_R - P.LED_STRIP_T / 2:.1f}, "
+    notes.append(f"the printer's leads: data ({bundle_d(5):.2f} round) and power ({bundle_d(2):.2f}), bends "
+                 f"{P.WIRE_BEND_MIN} inside the head, {P.LEAD_SLACK:g} spare past the plugs to plug in outside the "
+                 f"port; the strip's bends: twist {P.LED_TWIST_L:g}, hairpin {P.LED_HAIRPIN_R - P.LED_STRIP_T / 2:.1f}, "
                  f"floor {P.LED_FLOOR_BEND_R - P.LED_STRIP_T / 2:.1f}, rounds {P.HEAD_R - P.HEAD_WALL - P.LED_STRIP_T - 0.05:.1f} "
                  f"inside (least {P.LED_BEND_MIN})")
     # nothing of the head in the stem, its spigot or the bore
@@ -1990,31 +2462,34 @@ def head_checks():
         v = vol(bore & part)
         if v > 0.01:
             fails.append(f"{what} is in the stem's bore, {v:.2f} mm3")
-    # the lid lifts straight off: nothing of it meets the body, the printer
-    # or the leads on the way (the strip's top run comes out of its lips)
+    # the top goes straight down onto the body (glued first, nothing else in),
+    # its lip inside the body's wall, and sits on it
     worst = 0.0
     for dz in (0.5, 2, 4, 8, 15, 25):
-        lm = lid.moved(Pos(0, 0, dz))
-        for part in (body, pr["body"], pr["bezel"], pr["clips"], pr["plugs"], leads):
-            worst = max(worst, vol(lm & part))
-    notes.append(f"the head lid lifts straight off its magnets: {worst:.2f} mm3 in the way")
-    if worst > 0.01:
-        fails.append(f"the head lid: lifting it off, it meets the body, the printer or the leads ({worst:.2f} mm3)")
-    # the magnets: each body pocket under a lid pocket, MAGNET_FIT deep over the magnet
-    md, mt = P.HEAD_MAGNET
-    zs = head_split_z()
-    for x, y, ax, ay in head_magnets():
-        mag = Cylinder(md / 2, mt).moved(Pos(x, y, zs - P.MAGNET_FIT - mt / 2))
-        v1, v2 = vol(mag & body), vol(mag.moved(Pos(0, 0, mt + 2 * P.MAGNET_FIT)) & lid)
-        rp = md / 2 + P.MAGNET_FIT / 2
-        ring = Cylinder(rp + 1.0, mt + P.MAGNET_FIT + 1.0) - Cylinder(rp + 0.01, 20)
-        short = max(ring.volume - vol(ring.moved(Pos(x, y, zs - (mt + P.MAGNET_FIT + 1.0) / 2)) & body),
-                    ring.volume - vol(ring.moved(Pos(x, y, zs + (mt + P.MAGNET_FIT + 1.0) / 2)) & lid))
-        if v1 > 0.01 or v2 > 0.01 or short > 0.05:
-            fails.append(f"the head's magnet at ({x:.1f}, {y:.1f}): its pockets are {v1:.2f}, {v2:.2f} mm3 short, "
-                         f"or {short:.2f} mm3 of the 1.0 round and under them is missing")
-    notes.append(f"the head: body and lid at z {zs:.2f} (the port's top edge), {len(head_magnets())} pairs of "
-                 f"{md:g} x {mt:g} magnets; the strip {abs(led_y() - (front - P.PRN_BODY_L)):.1f} behind the printer's back")
+        worst = max(worst, vol(top.moved(Pos(0, 0, dz)) & body))
+    sits = vol(top.moved(Pos(0, 0, -0.05)) & body) / 0.05
+    lip = vol(top & below(zs))
+    notes.append(f"the head top goes straight down onto the body ({worst:.2f} mm3 in the way), its lip "
+                 f"{lip:.0f} mm3 inside the wall, on {sits:.0f} mm2 of glued seam at z {zs - HEAD_Z0:.1f} up")
+    if worst > 0.01 or lip < 50 or sits < 100:
+        fails.append(f"the head top: lowering it meets the body ({worst:.2f} mm3), or its lip ({lip:.0f} mm3) or "
+                     f"its seam ({sits:.0f} mm2) is missing")
+    # the hand through the port, the printer out: the strip pressed into its channel all round
+    r, reach = P.HAND_FINGER[0] / 2, P.HAND_FINGER[1]
+    missed, worst, n_pts = hand_reach(r, reach)
+    stick, sworst, _ = hand_reach(P.HAND_STICK[0] / 2, P.HAND_STICK[1]) if missed else ([], 0.0, 0)
+    left = [m for m in missed if m in stick]
+    rounds = sum(1 for x_, z_ in missed if abs(x_) > 39.5 and (z_ < 15 or z_ > 74))
+    notes.append(f"a {2 * r:g} finger through the port (printer out) presses the strip into its channel at "
+                 f"{n_pts - len(missed)} of {n_pts} points, the furthest {worst:.0f} past the front face (reach "
+                 f"{reach:g}); it is too fat for {rounds} in the four rounds and {len(missed) - rounds} by the "
+                 f"socket and the hairpin's guide, where a {P.HAND_STICK[0]:g} stick (a pencil's end) reaches, "
+                 f"{sworst:.0f} in" + (f", but not {left}" if left else ""))
+    if left:
+        fails.append(f"the strip cannot be pressed in through the port at {left} (x, z up), finger or stick")
+    # the rocker's places in the head: notes for Adam, none in the head until he picks (scb-d5u)
+    for name, (ok, txt) in rocker_candidates_report().items():
+        notes.append(f"rocker candidate {name}: {'fits' if ok else 'does not fit'}: {txt}")
     return fails, notes
 
 
@@ -2156,7 +2631,7 @@ def checks(fast=False):
     # (stage 2's hooks sat 0.7 below their groove; seen to fail before the fix)
     st = stem()[0]
     hp = head()
-    for other, what in ((hp[0], "the head body"), (hp[1], "the head lid"), (plate()[0], "the switch plate")):
+    for other, what in ((hp[0], "the head body"), (hp[1], "the head top"), (plate()[0], "the switch plate")):
         v = vol(st & other)
         if v > 0.01:
             fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
@@ -2422,7 +2897,7 @@ def tip_check():
     for s in [base()[0], lid()[0], plate()[0], stem()[0]] + head() + caps():
         c = s.center(CenterOf.MASS)
         items.append((s.volume * g_mm3, (c.X, c.Y, c.Z)))
-    c = ref_printer().center(CenterOf.MASS)
+    c = printer_solid().moved(TILT).center(CenterOf.MASS)
     items.append((P.PRINTER_MASS, (c.X, c.Y, c.Z)))
     items.append((P.BOARD_MASS, (0.0, P.PCB_OFFSET_Y, BOARD_Z + 2.0)))
     for k in range(4):
@@ -2808,7 +3283,7 @@ def test_print():
         part = part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
         out.append((name, part))
     return out + [("test_led_channel", test_led_channel()), ("test_rocker_panel", test_rocker_panel())] \
-        + socket_ladder() + joint_coupons() + magnet_coupons()
+        + socket_ladder() + joint_coupons() + magnet_coupons() + cover_coupons()
 
 
 def socket_ladder():
@@ -2876,10 +3351,8 @@ def magnet_coupons():
     The lid's joint (at LID_MAG_ANGLES[0]): the lid's boss on a disc of its
     floor, its 6 x 3 pocket opening on the bed; and the base's boss round it,
     with the wall it stands in, from the base's foot to just over its pocket,
-    the socket's mouth on the bed. The head's pair (its first side pair): the
-    body's corbel with the wall under it, floor down, its 5 x 3 pocket opening
-    up; and the lid's boss, top down as the lid, its pocket opening up.
-    Returns [(name, laid solid)]."""
+    the socket's mouth on the bed. (The head's pair went in stage 17: its top
+    is glued on.) Returns [(name, laid solid)]."""
     rp, (r_l, h_l), (r_s, d_s), r_b, (z_p, z_t) = lid_joint_sizes()
     x, y = lid_joint_xy(P.LID_MAG_ANGLES[0])
     R = r_b + 1.5
@@ -2889,27 +3362,30 @@ def magnet_coupons():
     z1 = z_t + 0.6
     win_b = Cylinder(R, z1 - P.LID_FLOOR + 1).moved(Pos(x, y, P.LID_FLOOR - 1 + (z1 - P.LID_FLOOR + 1) / 2))
     c1, c2 = ld & win_l, b & win_b
-    md, mt = P.HEAD_MAGNET
-    a, o = P.HEAD_BOSS
-    zs = head_split_z()
-    hx, hy, ax, ay = head_magnets()[0]
-    hk = o + min(ax, ay)
-    body, hlid = head_local()
-    win_hb = Box(ax + 3, ay + 3, hk + 1.5).moved(Pos(hx, hy, zs - (hk + 1.5) / 2))
-    h_top = mt + P.MAGNET_FIT + 1.5
-    win_hl = Box(ax + 3, ay + 3, h_top + 3).moved(Pos(hx, hy, zs - 3 + (h_top + 3) / 2))
-    c3, c4 = body & win_hb, hlid & win_hl
     # each window holds its joint whole: the part and the piece are the same round it
     for what, part, piece, j in (
             ("the lid's boss", ld, c1, Cylinder(r_l + 0.5, 8).moved(Pos(x, y, 3.0))),
             ("the base's boss", b, c2, Cylinder(r_b, z_t - P.LID_FLOOR).moved(Pos(x, y, (z_t + P.LID_FLOOR) / 2))),
-            ("the head body's corbel", body, c3, Box(ax, ay, hk).moved(Pos(hx, hy, zs - hk / 2))),
-            ("the head lid's boss", hlid, c4, Box(ax, ay, mt + P.MAGNET_FIT + 0.5).moved(
-                Pos(hx, hy, zs + (mt + P.MAGNET_FIT + 0.5) / 2)))):
+            ):
         if abs(vol(part & j) - vol(piece & j)) > 0.01:
             sys.exit(f"Test prints 7: the window cuts {what}")
-    return [("test_magnet_lid", laid(c1)), ("test_magnet_base", laid(c2)),
-            ("test_magnet_head_body", laid(c3)), ("test_magnet_head_lid", laid(c4.moved(Rot(180, 0, 0))))]
+    return [("test_magnet_lid", laid(c1)), ("test_magnet_base", laid(c2))]
+
+
+def cover_coupons():
+    """Test prints 8 (stage 17, scb-c8g): the right screwdriver hole in a
+    piece of the head's back wall, floor down as the head prints, so its
+    teardrop's point is up as it is there; and its cover, face down. Returns
+    [(name, laid solid)]."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    y_out = cy - d / 2
+    x, z = screw_axes()[0][1]
+    body, _ = head_local()
+    win = Box(16, P.HEAD_WALL + 0.5, 16).moved(Pos(x - 1.5, y_out + (P.HEAD_WALL - 0.5) / 2, z))
+    piece = body & win
+    if abs(vol(screw_holes() & win & head_outer()) - vol(win & head_outer() - body)) > 0.5:
+        sys.exit("Test prints 8: the window cuts more than the hole out of the wall")
+    return [("test_cover_hole", laid(piece)), ("test_cover", laid(screw_covers()[1].moved(Rot(90, 0, 0))))]
 
 
 def test_led_channel():
@@ -3007,7 +3483,8 @@ def print_parts():
     # The four caps are one shape turned 90 degrees apart, so each file is the same.
     c = laid(cap(0).moved(Rot(0, 0, -(P.SW_ANGLE + P.KEY_TURN - 90))))
     return [("base", laid(base()[0]), 0.02), ("stem", laid(stem()[0]), 0.01), ("lid", laid(lid()[0]), 0.02),
-            ("head_body", laid(body), 0.01), ("head_lid", laid(lid_.moved(Rot(180, 0, 0))), 0.01),
+            ("head_body", laid(body), 0.01), ("head_top", laid(lid_.moved(Rot(180, 0, 0))), 0.01),
+            ("head_covers", head_covers_laid(), 0.01),
             ("switch_plate", laid(plate()[0]), 0.01)] + [(f"cap_{k + 1}", c, 0.01) for k in range(4)]
 
 
@@ -3057,10 +3534,14 @@ PART_PRINTS = [
      "note": "Underside down, the board's bosses up. Three 6 x 3 magnets go into it from underneath and three "
              "into the base's bosses from above, all marked for polarity first; six bumper feet in its recesses"},
     {"name": "head_body", "label": "Head body", "file": "head_body.3mf", "filament": {"material": "PLA", "colour": "white"},
-     "note": "Floor down, the socket's mouth on the bed. 4 magnets 5 x 3 into the corbels' pockets with epoxy, "
-             "polarity marked"},
-    {"name": "head_lid", "label": "Head lid", "file": "head_lid.3mf", "filament": {"material": "PLA", "colour": "white"},
-     "note": "Top down. 4 magnets 5 x 3 into its bosses' pockets with epoxy, each facing its partner in the body"},
+     "note": "Floor down, the socket's mouth on the bed. The top is glued onto it (5-minute epoxy on the seam "
+             "and its lip) before it goes on the stem"},
+    {"name": "head_top", "label": "Head top", "file": "head_top.3mf", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Top down, its lip up. Glued onto the head body for good: no magnets (stage 17)"},
+    {"name": "head_covers", "label": "Head screw covers (2)", "file": "head_covers.3mf",
+     "filament": {"material": "PLA", "colour": "white"},
+     "note": "Face down, both on one plate. Each pushes into a screwdriver hole in the head's back, its point up; "
+             "a blade in the notch under it lifts it out"},
     {"name": "switch_plate", "label": "Switch plate", "file": "switch_plate.3mf",
      "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down, the spigot and the stop ribs up. Four switches and eight stabilisers clip in from above"},
@@ -3115,21 +3596,29 @@ TEST_PLATES += [{"name": "Test prints 6", "filament": BLACK,
                          "push in with a click, the key in its slot, and hold when pulled?"}]
 
 
-# Test prints 7 (scb-fqf, stage 16): the magnet joints, the lid's to the base and one of the head's pairs
+# Test prints 7 (scb-fqf, stage 16): the magnet joints, the lid's to the base (stage 17: the head's
+# pair went with its magnets, the top now glued on)
 TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 7",
                  "filament": BLACK, "note": note} for n, lab, note in (
     ("test_magnet_lid", "Lid joint: the lid's boss",
      "Underside down, as the lid: the 6 x 3 pocket opens on the bed. A magnet in from underneath, polarity marked"),
     ("test_magnet_base", "Lid joint: the base's boss",
      "Bottom down, as the base: the socket's mouth on the bed, the 6 x 3 pocket opening up. Push the lid's "
-     "boss up into the socket"),
-    ("test_magnet_head_body", "Head joint: the body's corbel",
-     "Floor down, as the head body: the 5 x 3 pocket opens up at the seam"),
-    ("test_magnet_head_lid", "Head joint: the lid's boss",
-     "Top down, as the head lid: the 5 x 3 pocket opens up. Face it onto the corbel's magnet"))]
+     "boss up into the socket"))]
 TEST_PLATES += [{"name": "Test prints 7", "filament": BLACK,
-                 "note": "The magnet joints, magnets glued in with epoxy, polarity marked: does each magnet "
-                         "push into its pocket, the lid's boss go up its socket, and each pair hold through its skins?"}]
+                 "note": "The lid's magnet joint, magnets glued in with epoxy, polarity marked: does each magnet "
+                         "push into its pocket, the lid's boss go up its socket, and the pair hold through its skins?"}]
+
+# Test prints 8 (stage 17, scb-c8g): a screwdriver hole in the head's back wall and its cover
+TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 8",
+                 "filament": BLACK, "note": note} for n, lab, note in (
+    ("test_cover_hole", "Screwdriver hole: a piece of the head's back wall",
+     "Floor down, as the head body: the hole's teardrop point up"),
+    ("test_cover", "Screwdriver hole's cover",
+     "Face down. Push it into the hole, point to point, until it stops on the step"))]
+TEST_PLATES += [{"name": "Test prints 8", "filament": BLACK,
+                 "note": "A screwdriver hole and its cover: does the M3's head pass the hole, does the cover "
+                         "push in flush and stay, and does a blade in the notch lift it out?"}]
 
 
 # Pairs of parts that overlap by design, as viewer.json's clash_ok: [pattern,
@@ -3149,6 +3638,14 @@ CLASH_OK = [
     # the link's wires are soldered to the base strip's end pads and the stem
     # strip's foot: the bundle starts inside each strip's end
     ["^LED strip (base channel|up the stem)$", "^LED link wires"],
+    # each screwdriver hole's cover grips its hole by its bumps, COVER_BUMP into the wall
+    # (checked: the cover is FIT clear but for them)
+    ["^Head screw cover ", "^Head body$"],
+    # the rocker's candidates in the head go through its wall, where its opening would be cut
+    # once Adam picks one (none is in the head yet)
+    ["^Rocker candidate ", "^(Head body|Head top \\(glued on\\))$"],
+    # the screwdriver goes through the right screw's hole, its cover drawn in place
+    ["^Screwdriver ", "^Head screw cover right$"],
 ]
 
 
@@ -3177,7 +3674,8 @@ def assembly(press=0.0, test_pieces=None):
     # its underside onto our tilted top plane (scb-qee: TILT here leaned it twice)
     grp("References", [ref_mesh("Ref stem (Urban Circles)", "stem.stl",
                                 Pos(0, 0, HEAD_Z0 - P.UC_TOP_Z) * Rot(0, 0, 180)),
-                       ref_mesh("Ref head (Urban Circles)", "head.stl"), ref_printer()])
+                       ref_mesh("Ref head (Urban Circles)", "head.stl")])
+    grp("Printer CSN-A4L", ref_printer())
     grp("PCB RevA", ref_pcb())
     # the switch alone, beside the model, standing on the table
     grp("Components", [switch_look("Baby Kangaroo switch (MX, plate mount)", Pos(-90, 0, P.BK_BELOW + P.BK_PIN_L))])
@@ -3193,6 +3691,12 @@ def assembly(press=0.0, test_pieces=None):
     grp("Head", head())
     grp("LED path", led_path())
     grp("Cables", [head_leads()])
+    # stage 17: the rocker's places in the head, for Adam to pick (none is in the head), and
+    # the screwdriver at the right screw, through its hole (its cover shown in place)
+    grp("Rocker candidates (head)", [named(Compound(children=list(rocker_candidate(spec)[:2])).moved(TILT),
+                                           f"Rocker candidate {name}", "rocker")
+                                     for name, spec in P.ROCKER_HEAD.items()])
+    grp("Assembly aids", [named(screwdriver_look(1).moved(TILT), "Screwdriver PH1 at the right screw", "tool")])
     return Compound(children=groups, label="Scribe Evolution")
 
 
@@ -3229,6 +3733,9 @@ def main():
     fails, notes = checks(fast=a.fast or bool(a.only))
     for n in notes:
         print("  ", n)
+    print("   the head goes together:")
+    for k, step in enumerate(HEAD_ASSEMBLY):
+        print(f"     {k + 1}. {step}")
     for f in [f for f in fails if f.split(":")[0] in OPEN]:
         print(f"OPEN ({OPEN[f.split(':')[0]]}): {f}")
     fails = [f for f in fails if f.split(":")[0] not in OPEN]
@@ -3303,11 +3810,13 @@ def main():
         for k, v in deviations().items():
             print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")
     viewer = {"title": "Scribe Evolution enclosure, stage 6", "floor_z": -(P.FOOT[1] - P.FOOT_RECESS),   # on its feet
-              "hidden": ["References/Ref stem (Urban Circles)"],
+              "hidden": ["References/Ref stem (Urban Circles)", "Assembly aids/Screwdriver PH1 at the right screw"] +
+                        [f"Rocker candidates (head)/Rocker candidate {n}" for n in P.ROCKER_HEAD],
               "frame": "Base shell", "storage_prefix": "scribe-enclosure",
               # the switch's clear top housing and metal pins (Adam, 9 Dec); Plynth
               # keeps the glb's 0.3 alpha for a clear part (at most 0.45)
-              "finishes": [["^Top housing$", "clear"], ["^Pins$", "metal"]],
+              "finishes": [["^Top housing$", "clear"], ["^Pins$", "metal"],
+                           ["^Printer brackets", "clear"], ["^Printer mounting screws", "metal"]],
               # overlaps by design, which Plynth lists as expected and does not count
               # (stage 16, scb-sjd); the rocker's (scb-d5u, OPEN) stay counted
               "clash_ok": CLASH_OK,
