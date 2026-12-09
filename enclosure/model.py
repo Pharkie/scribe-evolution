@@ -927,13 +927,34 @@ def caps(press=0.0):
 # ---------------------------------------------------------------- the stem
 def stem_profile_pts():
     """(r, z) up the outside: the pole, then the original's foot flare from
-    where it is as wide as the pole down to its neck, r 9.3 [the original]."""
+    where it is as wide as the pole down to its neck, r 9.3 [the original],
+    squeezed to STEM_FLARE_H tall (scb-ah0, Adam 9 Dec: the stem looked
+    "quite chunky"; until then the flare was the original's own 31.1)."""
     foot = [(r, z) for z, r in P.UC_FOOT_FLARE]
     z_start = None
     for (r0, z0), (r1, z1) in zip(foot, foot[1:]):
         if r1 <= P.POLE_R <= r0:
             z_start = z0 + (P.POLE_R - r0) / (r1 - r0) * (z1 - z0)
-    return [(P.POLE_R, POLE_TOP)] + [(r, POLE_TOP + z - z_start) for r, z in foot if z > z_start]
+    k = P.STEM_FLARE_H / (foot[-1][1] - z_start)
+    return [(P.POLE_R, POLE_TOP)] + [(r, POLE_TOP + (z - z_start) * k) for r, z in foot if z > z_start]
+
+
+def foot_wall():
+    """The least wall between the stem's bottom socket (its sides, groove and
+    45 degree roof, up to where the roof meets the bore) and the stem's
+    outside, measured on the profile, which both are turned from (the key's
+    slot stays under the pole's top). Past the roof the bore has the neck's
+    own wall, NECK_WALL."""
+    flare = stem_profile_pts()
+    outside = [Line((P.POLE_R, 0, PLATE_TOP), (P.POLE_R, 0, POLE_TOP)), Spline(*[(r, 0, z) for r, z in flare]),
+               Line((flare[-1][0], 0, flare[-1][1]), (P.STEM_D / 2, 0, flare[-1][1] + 5))]
+    r = P.SPIGOT_R + P.FIT
+    top = PLATE_TOP + P.STEM_SPIGOT_L
+    rg, g_lo = r + P.SNAP_HOOK + 0.2, top - 2.9
+    rb = P.CABLE_BORE / 2
+    socket = Polyline((r, 0, PLATE_TOP), (r, 0, g_lo), (rg, 0, g_lo), (rg, 0, g_lo + 1.8), (r, 0, g_lo + 1.8 + rg - r),
+                      (r, 0, top + 0.5), (rb, 0, top + 0.5 + r - rb))
+    return min(socket.distance_to(e) for e in outside)
 
 
 def head_flare_z(z_uc):
@@ -1177,6 +1198,18 @@ def checks(fast=False):
         v = vol(st & other)
         if v > 0.01:
             fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
+    # the foot's wall over its socket (scb-ah0: the flare is squeezed down
+    # onto it), and the caps at rest clear the real stem, not just the pole
+    w = foot_wall()
+    notes.append(f"the stem's foot: pole to z {POLE_TOP:.2f}, flare {P.STEM_FLARE_H:g} to the neck at z "
+                 f"{POLE_TOP + P.STEM_FLARE_H:.2f}; socket {P.STEM_SPIGOT_L:.1f} deep, its roof to z "
+                 f"{PLATE_TOP + P.STEM_SPIGOT_L + 0.5 + P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2:.2f}; least wall {w:.2f}")
+    if w < P.SLEEVE_WALL - 1e-6:
+        fails.append(f"the stem's foot is {w:.2f} thick over its socket (need {P.SLEEVE_WALL})")
+    cs0 = min(cap(k).distance_to(st) for k in range(4))
+    notes.append(f"caps at rest to the stem: {cs0:.2f} at the least")
+    if cs0 < P.CAP_CLEAR - 1e-6:
+        fails.append(f"a cap at rest comes {cs0:.2f} from the stem (need {P.CAP_CLEAR})")
     # the bore is open end to end, in the print file's mesh and the viewer's
     # (scb-j1e: seen to fail on the stage 11 stem, a half moon and a triangle)
     for tol, what in ((0.01, "print file"), (0.001, "viewer")):

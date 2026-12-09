@@ -374,6 +374,10 @@ WIRE_OD = 1.1                     # [guess] a 26 AWG lead's insulation
 STEM_D = CABLE_BORE + 2 * NECK_WALL  # DERIVED 18.6 = the original's (UC_NECK_R 9.3)
 STEM_TOP_Z = 129.6                # [Fusion] neck reaches z 129.6
 STEM_KEY_W = 4.0                  # [decision, 3-5] key, so neither joint twists the strip
+STEM_FLARE_H = 10.0               # [decision, Adam 9 Dec: "a lot less height", 8-14] the foot's
+                                  # flare, from the pole's r 24.6 at the caps' top to the neck's
+                                  # 9.3: the original's curve squeezed to this height (was 31.1,
+                                  # as the original), so the stem is slim for longer
 NECK_R = STEM_D / 2               # ours, r 15
 NECK_OFFSET = NECK_R - UC_NECK_R  # DERIVED 5.7: the original's flares, moved out
 SPIGOT_R = 10.8                   # [decision, 10.5-11.5] spigot at each stem joint (stage 3:
