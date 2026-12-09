@@ -1940,9 +1940,6 @@ def head_checks():
                  f"the strip's bends: twist {P.LED_TWIST_L:g}, hairpin {P.LED_HAIRPIN_R - P.LED_STRIP_T / 2:.1f}, "
                  f"floor {P.LED_FLOOR_BEND_R - P.LED_STRIP_T / 2:.1f}, rounds {P.HEAD_R - P.HEAD_WALL - P.LED_STRIP_T - 0.05:.1f} "
                  f"inside (least {P.LED_BEND_MIN})")
-    least = min(P.LED_HAIRPIN_R, P.LED_FLOOR_BEND_R) - P.LED_STRIP_T / 2
-    if least < P.LED_BEND_MIN:
-        fails.append(f"the LED strip bends {least:.1f} inside, under LED_BEND_MIN {P.LED_BEND_MIN}")
     # nothing of the head in the stem, its spigot or the bore
     bore = bore_path(P.CABLE_BORE / 2).moved(TILT.inverse())
     for what, part in pieces:
@@ -1977,9 +1974,23 @@ def head_checks():
     return fails, notes
 
 
+def led_bend_fail():
+    """The strip's tightest bend in the head (the hairpin's, the floor's), or
+    None when both are at least LED_BEND_MIN inside. checks() runs it before
+    anything builds the strip (scb-1kd: with LED_HAIRPIN_R 3 the hairpin's
+    geometry raised in build123d before its check could say why)."""
+    least = min(P.LED_HAIRPIN_R, P.LED_FLOOR_BEND_R) - P.LED_STRIP_T / 2
+    if least < P.LED_BEND_MIN:
+        return f"the LED strip bends {least:.1f} inside, under LED_BEND_MIN {P.LED_BEND_MIN} (LED_HAIRPIN_R " \
+               f"{P.LED_HAIRPIN_R}, LED_FLOOR_BEND_R {P.LED_FLOOR_BEND_R}): nothing else is checked until it is"
+    return None
+
+
 def checks(fast=False):
     """Every one fails the build. Returns (fails, notes)."""
     fails, notes = [], []
+    if led_bend_fail():
+        return [led_bend_fail()], notes
     # stack-up
     sw_bottom = PLATE_TOP - P.MX_BELOW - P.MX_PINS - P.MX_SOLDER
     notes += [f"rim (hard stop) z {RIM_Z:.2f}; cap underside at rest z {CAP_U:.2f}",
