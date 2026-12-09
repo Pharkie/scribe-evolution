@@ -30,7 +30,7 @@ from pathlib import Path
 from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, Location, Part, Plane, Vector,
                        Polyline, Pos, Rot, Spline, Line, Wire, export_gltf, export_stl,
                        fillet, import_step, import_stl, loft, make_face, revolve, Mesher, extrude,
-                       Cone, RectangleRounded)
+                       Cone, Rectangle, RectangleRounded)
 
 sys.path.insert(0, str(Path(__file__).parent))
 import params as P  # noqa: E402
@@ -87,7 +87,7 @@ WALL = P.LED_COVER                                # the base wall everywhere but
 # the head's lean: about x through the stem's top on the axis, +z towards -y (the back)
 TILT = Pos(0, 0, HEAD_Z0) * Rot(P.HEAD_TILT, 0, 0) * Pos(0, 0, -HEAD_Z0)
 LED_W_THICK = P.LED_COVER + P.LED_STRIP_T + P.LED_CHANNEL_FIT + 1.2   # with the band's lip
-POCKET_D = P.MX_TOP_HOUSING[1] - (P.CAP_SEAT - P.REST_GAP) + P.POCKET_TOP_CLEAR
+PRESSED_U = P.CAP_SEAT - P.REST_GAP                # cap underside above the plate, fully pressed
 
 
 def ell_ab(z, rows=None):
@@ -753,7 +753,7 @@ def switch_dummies(press=0.0, stems=True, turn=0.0):
         st += Box(2 * P.STAB_OFFSET_2U, 2 * wr, 2 * wr).moved(Pos(0, P.SW_R + wy, PLATE_TOP + wz))
         if stems:
             for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
-                hh = P.MX_TOP_HOUSING[1]
+                hh = P.BK_COLLAR_Z             # the stab stem's foot, level with the switch's collar
                 st += Box(4.0, 4.0, P.MX_STEM_TOP - hh).moved(Pos(x, P.SW_R, PLATE_TOP + hh + (P.MX_STEM_TOP - hh) / 2 - press))
         out.append(named(sw_.moved(cap_frame(k)), f"Key switch {k + 1} (Baby Kangaroo, wired to J{3 + k})", "switch"))
         out.append(named(st.moved(cap_frame(k)), f"Key stabiliser {k + 1} (2U)", "stab"))
@@ -774,17 +774,80 @@ def cap_profile_face():
     return make_face(Wire(edges))
 
 
+def bk_half(z):
+    """Half the switch's top housing across its flat sides at z above the
+    plate (bk_parts: the taper from the skirt to the rounded top edge, then
+    that edge, a quarter ellipse up to the top face)."""
+    z_sk = P.BK_FLANGE_T + P.BK_SKIRT_H
+    sh = P.BK_FACE_Z - P.BK_TOP_ROUND_H
+    h_sk, h_1 = P.BK_TOP_BASE / 2 - P.BK_SHOULDER, P.BK_TOP_1MM / 2
+    if z <= sh:
+        return h_sk + (h_1 - h_sk) * (z - z_sk) / (sh - z_sk)
+    a = math.asin(min(1.0, (z - sh) / P.BK_TOP_ROUND_H))
+    return P.BK_TOP_FACE / 2 + (P.BK_TOP_1MM - P.BK_TOP_FACE) / 2 * math.cos(a)
+
+
+def pockets():
+    """The pockets under a cap, in its own frame (u along the chord, v out),
+    each (u, v, half u and half v at the mouth, the same at the flat top,
+    the flat top's height above the cap's underside). Stage 10: each has
+    sloped walls up to a small flat top, so nothing under the cap is a
+    ceiling over 100 mm2 (the 8 Dec cap's single 31.6 x 11.2 flat ceiling
+    printed as spaghetti). One over the switch, its walls at 45 degrees,
+    following its top housing's taper; one over each stabiliser's housing,
+    its walls at POCKET_STAB_WALL. Every wall is POCKET_SLOPE_CLEAR from its
+    housing, square to the wall, and each flat top POCKET_TOP_CLEAR over it,
+    with the cap fully pressed: pressing only brings the pocket closer.
+    A wall x = h0 - w / tan(t) is (h0 - x - w / tan(t)) sin(t) from a point (x, w)."""
+    def wall(pts, t):                               # the mouth's half-width over the points (x, w)
+        t = math.radians(t)
+        return max(x + w / math.tan(t) for x, w in pts) + P.POCKET_SLOPE_CLEAR / math.sin(t)
+    out = []
+    # the switch: its sides from the underside to the top face, at 45 degrees
+    ws = [(P.BK_FACE_Z - PRESSED_U) * i / 400 for i in range(401)]
+    h0 = wall([(bk_half(PRESSED_U + w), w) for w in ws], 45)
+    d = P.BK_FACE_Z - PRESSED_U + P.POCKET_TOP_CLEAR
+    out.append((0.0, P.SW_R, h0, h0, h0 - d, h0 - d, d))
+    # each stabiliser: a box, STAB_HOUSING wide, its top's long side shortened
+    # by 2; the box's top edge is the worst point
+    sw, sl, sa = P.STAB_HOUSING[0] / 2, (P.STAB_HOUSING[1] - 2) / 2, P.STAB_HOUSING[3]
+    w_t, t = sa - PRESSED_U, P.POCKET_STAB_WALL
+    d = w_t + P.POCKET_TOP_CLEAR
+    a, b = wall([(sw, w_t)], t), wall([(sl, w_t)], t)
+    run = d / math.tan(math.radians(t))
+    for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
+        out.append((x, P.SW_R, a, b, a - run, b - run, d))
+    return out
+
+
 def pocket_rects():
-    """The pocket under a cap, in its own frame (u along the chord, v out):
-    round the switch's top housing and each stabiliser's, POCKET_CLEAR clear.
-    Closed all round (stage 3), so its ceiling is a bridge held on every side;
-    stage 2's ran out through the cap's inner edge and printed as a floating
-    cantilever, and cut a flat spur off the cap at its split edge."""
-    c = P.POCKET_CLEAR
-    hw = P.MX_TOP_HOUSING[0] / 2 + c
-    sw, sl = P.STAB_HOUSING[0] / 2 + c, (P.STAB_HOUSING[1] - 2) / 2 + c
+    """Each pocket's mouth (its widest) as (u0, u1, v0, v1), for the checks."""
+    return [(u - a, u + a, v - b, v + b) for u, v, a, b, *_ in pockets()]
+
+
+def pocket_solid():
+    """The pockets as one solid to cut, in the cap's frame."""
+    out = None
+    for u, v, a, b, a1, b1, d in pockets():
+        e = 0.05                                   # start just below the underside, so the cut is clean
+        ea, eb = e * (a - a1) / d, e * (b - b1) / d
+        pk = loft([Plane.XY.offset(CAP_U - e) * Rectangle(2 * (a + ea), 2 * (b + eb)),
+                   Plane.XY.offset(CAP_U + d) * Rectangle(2 * a1, 2 * b1)], ruled=True)
+        out = pk.moved(Pos(u, v, 0)) if out is None else out + pk.moved(Pos(u, v, 0))
+    return out
+
+
+POCKET_D = max(p[-1] for p in pockets())            # the deepest pocket's flat top
+
+
+def boss_cyls(grow=0.0):
+    """Each socket's round boss in the cap's frame, from below the underside to
+    its pocket's flat top, with the fit its socket grips with."""
     o = P.STAB_OFFSET_2U
-    return [(-hw, hw, P.SW_R - hw, P.SW_R + hw), (-o - sw, o + sw, P.SW_R - sl, P.SW_R + sl)]
+    tops = {round(p[0], 3): p[-1] for p in pockets()}
+    return [(Cylinder(P.STEM_BOSS_D / 2 + grow, tops[round(x, 3)] + 1).moved(
+        Pos(x, P.SW_R, CAP_U + (tops[round(x, 3)] - 1) / 2)), fit)
+        for x, fit in ((0.0, P.STEM_FIT), (-o, P.STAB_STEM_FIT), (o, P.STAB_STEM_FIT))]
 
 
 def cap(k):
@@ -792,21 +855,16 @@ def cap(k):
     g = P.BTN_SPLIT_GAP / 2
     keep = Box(60, 60, 50).moved(Pos(30 + g, 30 + g, CAP_U))
     c = (ring & keep).moved(Rot(0, 0, 90 * k))
-    # the pocket over the switch and stabiliser housings, open to the inner edge
-    o = P.STAB_OFFSET_2U
-    pocket = None
-    for (u0, u1, v0, v1) in pocket_rects():
-        b_ = Box(u1 - u0, v1 - v0, POCKET_D).moved(Pos((u0 + u1) / 2, (v0 + v1) / 2, CAP_U + POCKET_D / 2 - 0.01))
-        pocket = b_ if pocket is None else pocket + b_
+    # the pockets over the switch and stabiliser housings, closed all round
     bosses = None
     sockets = None
-    for x, fit in ((0, P.STEM_FIT), (-o, P.STAB_STEM_FIT), (o, P.STAB_STEM_FIT)):
-        bz = Cylinder(P.STEM_BOSS_D / 2, POCKET_D).moved(Pos(x, P.SW_R, CAP_U + POCKET_D / 2))
+    for bz, fit in boss_cyls():
         bosses = bz if bosses is None else bosses + bz
+        x = bz.center().X
         for bx, by in P.STEM_CROSS:
             sk = Box(bx + fit, by + fit, P.STEM_DEPTH + 0.01).moved(Pos(x, P.SW_R, CAP_U + P.STEM_DEPTH / 2 - 0.01))
             sockets = sk if sockets is None else sockets + sk
-    c -= pocket.moved(cap_frame(k))
+    c -= pocket_solid().moved(cap_frame(k))
     c += (bosses.moved(cap_frame(k)) & revolve(cap_profile_face(), Axis.Z, 360))
     c -= sockets.moved(cap_frame(k))
     return c
@@ -1002,11 +1060,19 @@ def checks(fast=False):
                     fails.append(f"pocket corner ({u:.1f}, {v:.1f}) comes {edge - P.BTN_SPLIT_GAP / 2:.2f} from a split edge")
     notes.append("pocket closed: " + ", ".join(f"{math.hypot(0.0 if u0 <= 0 <= u1 else min(abs(u0), abs(u1)), v0) - P.BTN_R_IN:.2f}"
                                              for u0, u1, v0, v1 in pocket_rects()) + " from the inner edge")
-    r_po = max(math.hypot(max(abs(u0), abs(u1)), v1) for u0, u1, v0, v1 in pocket_rects())
-    roof = P.CAP_SKIRT + dome_h(r_po) - POCKET_D
-    notes.append(f"thinnest cap roof: over the pocket's outer corner (r {r_po:.1f}) {roof:.2f}")
+    # the roof over each pocket: up its outer corners' hips, from the mouth
+    # to the flat top, where the dome is lowest
+    roof, r_po = 99.0, 0.0
+    for u, v, a, b, a1, b1, d in pockets():
+        for i in range(21):
+            f = i / 20
+            w = d * f
+            r = math.hypot(abs(u) + a + (a1 - a) * f, v + b + (b1 - b) * f)
+            if P.CAP_SKIRT + dome_h(r) - w < roof:
+                roof, r_po = P.CAP_SKIRT + dome_h(r) - w, r
+    notes.append(f"thinnest cap roof: over a pocket's outer corner (r {r_po:.1f}) {roof:.2f}")
     if roof < P.CAP_ROOF:
-        fails.append(f"cap roof over the pocket's outer corner is {roof:.2f}, need {P.CAP_ROOF}")
+        fails.append(f"cap roof over a pocket's outer corner is {roof:.2f}, need {P.CAP_ROOF}")
     notes.append(f"LED channel: from {led_sector_right():.1f} degrees right of the back round the front to "
                  f"{P.LED_PORT_SECTOR:g} left of it, {led_channel_length():.0f} long along the LEDs "
                  f"({int(led_channel_length() // 6.25)} LEDs at 160 a metre)")
@@ -1071,7 +1137,7 @@ def checks(fast=False):
             mv = bk_moving(t, turn).moved(Pos(0, P.SW_R, PLATE_TOP)).moved(cap_frame(0))
             if vol(moved & mv) > 0.001:
                 fails.append(f"cap 1 pressed {t:.1f} runs into switch 1's collar or cross (collar turned {turn:g})")
-    notes.append("least gap over the travel (0 to 3, 5 steps): " + ", ".join(f"{w} {d:.2f}" for w, d in least.items()))
+    notes.append("least gap over the travel (0 to 3, 5 steps): " +", ".join(f"{w} {d:.2f}" for w, d in least.items()))
     # nothing below the plate hits the base, the board or the plate's neighbours
     pcb = ref_pcb()
     for d_ in switch_dummies(stems=False) + [rocker_dummy()]:

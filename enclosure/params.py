@@ -118,8 +118,7 @@ MX_STEM_CROSS = 3.72              # [the sofa] cross length
 MX_BELOW = 5.04                   # [the sofa] housing below the plate's top
 MX_PINS = 3.3                     # [standard] pins below the housing
 MX_SOLDER = 1.0                   # [decision] a wire soldered on a pin
-MX_TOP_HOUSING = (14.6, 6.6)      # [guess] the top housing above the plate: square, tall
-MX_STEM_WINDOW = 7.0              # [guess] the opening the cap's stem boss goes down into
+MX_STEM_WINDOW = 7.0              # [guess] the opening in a stabiliser's dummy the cap's boss goes into
 # --- THE BABY KANGAROO SWITCH, as a component (stage 9, 9 Dec 2026) -------
 # Its own frame: z = 0 the switch plate's top face, the stem on the z axis.
 # Sources: [measured, 9 Dec 2026] Adam's calipers on one switch; [Cherry]
@@ -211,7 +210,12 @@ REST_GAP = 3.0                    # [decision, 2.8-3.5] cap underside above the 
 CAP_SKIRT = 3.0                   # [decision, 2.8-3.4] the cap's vertical outer edge
                                   # under the dome (Fusion: a knife edge): the cap must be
                                   # CAP_ROOF thicker than the pocket over the switch
-POCKET_CLEAR = 0.5                # [decision, 0.4-0.6] pocket round the housing, a side
+POCKET_SLOPE_CLEAR = 0.3          # [decision, Adam's 0.3 floor, 9 Dec 2026] least gap, square to the
+                                  # face, from each pocket's 45 degree walls to its housing, with
+                                  # the cap fully pressed (stage 10: the walls were upright, 0.5 out)
+POCKET_STAB_WALL = 75.0            # [decision, 45-90] each stabiliser pocket's walls, degrees from
+                                  # level: at 45 its mouth's inner corner crossed the split edge
+                                  # (-0.27, need 2.0); at 75 it keeps 2.26
 POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above the housing
                                   # with the cap down on the rim (the hard stop, so this
                                   # gap is fixed); was 0.5, lowered to keep CAP_ROOF over
