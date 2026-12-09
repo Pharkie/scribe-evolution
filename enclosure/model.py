@@ -695,6 +695,7 @@ def base_shell():
     shell -= above_dome()
     shell -= wall_cuts()
     shell -= rocker_cuts()
+    shell -= plate_slots()                  # scb-gz3: the plate's back tongues
     return shell
 
 
@@ -705,7 +706,8 @@ def base():
                                         outside_r, wall_zs, plate_cavity, led_sector_right, oval,
                                         pcb_box, port_cut, port_openings, lid_bosses, lid_joint_sizes, lid_joint_xy,
                                         lid_sockets, ell_r, strip_path, board_boxes, corbel_rs, lid_lip_room,
-                                        insert_hole_depth))
+                                        insert_hole_depth, plate_slots, plate_tongues, tongue_angles,
+                                        plate_outline))
     return [named(shell, "Base shell", "white")]
 
 
@@ -927,8 +929,50 @@ def stop_ribs():
     return ring
 
 
+def tongue_angles():
+    """The plate's two back tongues (scb-gz3): either side of the back split."""
+    back = 270.0 + P.SPLIT_TURN
+    return back - P.PLATE_TONGUE_SPREAD, back + P.PLATE_TONGUE_SPREAD
+
+
+def plate_tongues(grow=0.0, below=0.0):
+    """The tongues on the plate's back edge, from 1.0 inside it out PLATE_TONGUE
+    past it, from its underside up PLATE_TONGUE's thickness; grown by grow
+    all round and by below more underneath (the slots: plate_slots)."""
+    w, reach, t = P.PLATE_TONGUE
+    out = None
+    for ang in tongue_angles():
+        r = ell_r(plate_outline(), math.radians(ang))
+        r0, r1 = r - 1.0, r + reach + grow
+        z0 = PLATE_BOT - grow - below
+        b = Box(r1 - r0, w + 2 * grow, t + 2 * grow + below).moved(
+            Pos((r0 + r1) / 2, 0, z0 + (t + 2 * grow + below) / 2)).moved(Rot(0, 0, ang))
+        out = b if out is None else out + b
+    return out
+
+
+def plate_slots():
+    """The base wall's slots for the plate's tongues: FIT round each tongue,
+    PLATE_TONGUE_DROP under it. Their ceilings are flat, held at both ends and
+    at the back (a bridge, 6.4 x 0.9)."""
+    return plate_tongues(P.FIT, P.PLATE_TONGUE_DROP - P.FIT)
+
+
+def plate_tilt(part, deg):
+    """part turned deg about the line the plate tilts in on (scb-gz3): along
+    the back, where the tongues' roots meet the base wall, at the plate's
+    underside; positive lifts the front."""
+    back = 270.0 + P.SPLIT_TURN
+    a, b = tongue_angles()
+    r = ell_r(plate_cavity(), math.radians(a)) * math.cos(math.radians(P.PLATE_TONGUE_SPREAD))
+    c = Pos(r * math.cos(math.radians(back)), r * math.sin(math.radians(back)), PLATE_BOT)
+    ax = Rot(0, 0, back + 90)
+    return part.moved(c.inverse()).moved(ax.inverse()).moved(Rot(deg, 0, 0)).moved(ax).moved(c)
+
+
 def plate():
     p = extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_outline()), P.PLATE_CLIP_T)
+    p += plate_tongues()
     p -= Cylinder(P.CABLE_BORE / 2, 10).moved(Pos(0, 0, PLATE_TOP))
     for k in range(4):
         p -= key_cutouts(k, 4, PLATE_BOT - 1)
@@ -2154,6 +2198,9 @@ def checks(fast=False):
         notes += n_
     if fast:
         return fails, notes
+    f_, n_ = plate_back_checks(b, pl)
+    fails += f_
+    notes += n_
     f_, n_ = stab_checks()
     fails += f_
     notes += n_
@@ -2314,6 +2361,50 @@ def lid_joint_checks():
              f"boss r {r_l:.2f} goes {h_l:.2f} up into a socket r {r_s:.2f}; it fits in no other turn (checked "
              f"every degree); the base's magnet drops into its boss from above, z {z_p:.2f} to {z_t:.2f}; "
              f"{thin:.2f} of wall outside them at the least"]
+    return fails, notes
+
+
+def plate_back_checks(b, pl):
+    """scb-gz3: the plate's back tongues. At rest they are clear of the base;
+    lifted FIT + 0.1, or dropped PLATE_TONGUE_DROP + 0.1, they meet their
+    slots, so the back is held both ways; the plate tilts in about the slots'
+    mouths, front up to TILT_IN degrees, clear of the base all the way; and at
+    TILT_IN, pulled forward out of the slots, it goes down past the lip clear.
+    Each slot keeps SLOT_WALL of the base wall outside it. Returns (fails, notes)."""
+    TILT_IN, SLOT_WALL = 10, 1.0
+    fails = []
+    tg = plate_tongues()
+    rest = vol(pl & b)
+    up = vol(tg.moved(Pos(0, 0, P.FIT + 0.1)) & b)
+    down = vol(tg.moved(Pos(0, 0, -(P.PLATE_TONGUE_DROP + 0.1))) & b)
+    if rest > 0.01 or up < 0.01 or down < 0.01:
+        fails.append(f"the plate's back tongues: {rest:.2f} mm3 in the base at rest, or not held lifted "
+                     f"({up:.2f}) or dropped ({down:.2f})")
+    worst = (0.0, 0)
+    for d in list(range(1, TILT_IN, 2)) + [TILT_IN]:
+        worst = max(worst, (vol(plate_tilt(pl, d) & b), d))
+    if worst[0] > 0.01:
+        fails.append(f"the plate cannot tilt in on its back tongues: at {worst[1]} degrees it meets the base "
+                     f"({worst[0]:.2f} mm3)")
+    w, reach, t = P.PLATE_TONGUE
+    back = math.radians(270.0 + P.SPLIT_TURN)
+    out = reach + P.FIT + 0.1
+    lowered = plate_tilt(pl, TILT_IN).moved(Pos(-out * math.cos(back), -out * math.sin(back), 0))
+    c_top = lip_top(lip_rs()[0])
+    drop = max((vol(lowered.moved(Pos(0, 0, k)) & b), k) for k in range(0, int(c_top - PLATE_BOT) + 8))
+    if drop[0] > 0.01:
+        fails.append(f"the plate cannot go down tilted {TILT_IN} degrees: {drop[1]} above its place it meets "
+                     f"the base ({drop[0]:.2f} mm3)")
+    sl = plate_slots().bounding_box()
+    least = min(outside_r(z, math.radians(a + da)) - (ell_r(plate_outline(), math.radians(a)) + reach + P.FIT)
+                for a in tongue_angles() for da in (-6, 0, 6) for z in (sl.min.Z, sl.max.Z))
+    if least < SLOT_WALL:
+        fails.append(f"the plate's tongue slots leave {least:.2f} of base wall outside them (need {SLOT_WALL})")
+    notes = [f"the plate's back (scb-gz3): tongues {w:g} x {reach:g} x {t:g} at "
+             f"{', '.join(f'{a:g}' for a in tongue_angles())} degrees in slots in the base wall, held "
+             f"{P.FIT:g} up and {P.PLATE_TONGUE_DROP:g} down; it tilts in to {TILT_IN} degrees clear "
+             f"(worst {worst[0]:.2f} mm3) and goes down tilted clear ({drop[0]:.2f}); {least:.2f} of wall outside "
+             f"the slots"]
     return fails, notes
 
 

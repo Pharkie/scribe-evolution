@@ -253,6 +253,16 @@ PLATE_SCREW = "M3 x 6 into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] 3, o
                                   # SPLIT_TURN, is over the barrel jack J12, 2.2 under the plate)
 CORBEL_SPLITS = (0, 90, 180)      # [decision] the splits (before SPLIT_TURN) with a corbel and screw
 PLATE_SCREW_L = 6.0               # [decision] the plate screws' length under the head
+# The plate's back (scb-gz3, stage 16): no screw can go at the fourth split, so two tongues on
+# the plate's back edge, PLATE_TONGUE_SPREAD either side of it, go into slots in the base wall.
+# The plate goes in tilted, back down: tongues into their slots, then the front down onto its
+# corbels and the three screws. A slot holds its tongue FIT above and PLATE_TONGUE_DROP below,
+# the room it dips by as the plate tilts in, so the back can neither lift nor sag past that.
+PLATE_TONGUE = (6.0, 1.0, 1.0)    # [decision, w 5-8, reach 0.9-1.2, t 1.0] along the wall,
+                                  # out past the plate's edge, and thick, from its underside
+PLATE_TONGUE_SPREAD = 18.0        # [decision, 15-20] degrees each side of the back split: clear
+                                  # of the barrel jack's opening, which reaches the plate there
+PLATE_TONGUE_DROP = 0.4           # [decision, 0.35-0.5] the slot's floor under the tongue
 INSERT_OD = 4.5                   # [decision] the M3 x 4 insert's knurl, across (make not chosen)
 INSERT_WALL = 1.5                 # [decision, the brief's floor, 1.5-2.0] plastic all round an
                                   # insert, its whole length: the inner face, the sides and, at
