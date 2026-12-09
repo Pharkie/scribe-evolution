@@ -647,13 +647,13 @@ def bk_parts(press=0.0, moving=True, turn=0.0, solder=False):
     top = loft(secs, ruled=True)
     top += extrude(bk_section(P.BK_TOP_BASE, rb, t0), P.BK_SKIRT_H)
     fl, fw = P.BK_FLANGE
-    top += extrude(bk_section(fw, rb, 0, fl), t0)          # 15.9 along y
+    flange = extrude(bk_section(fw, rb, 0, fl), t0)        # 15.9 along y; white, with the bottom housing
     g = 2 * P.BK_SLIDER_SLOT
     od = P.BK_OPENING_DEPTH
     top -= Box(P.BK_SLIDER[0] + g, P.BK_SLIDER[1] + g, od + 0.02).moved(Pos(0, 0, face_z - od / 2 + 0.01))
     th, ti = P.BK_BOTTOM_TAPER
     bc = P.BK_BOTTOM_CORNER
-    bot = extrude(bk_section(P.BK_BOTTOM, bc, -P.BK_BELOW + th), P.BK_BELOW - th)
+    bot = extrude(bk_section(P.BK_BOTTOM, bc, -P.BK_BELOW + th), P.BK_BELOW - th) + flange
     bot += loft([bk_section(P.BK_BOTTOM - 2 * ti, bc, -P.BK_BELOW), bk_section(P.BK_BOTTOM, bc, -P.BK_BELOW + th)],
                 ruled=True)
     cw, co, ch = P.BK_CLIP                                 # the plate clips, on the +-y faces
@@ -684,7 +684,7 @@ def bk_parts(press=0.0, moving=True, turn=0.0, solder=False):
             pn += Cylinder(P.BK_SOLDER_D / 2, P.MX_SOLDER).moved(
                 Pos(x, y, -P.BK_BELOW - P.BK_PIN_L - P.MX_SOLDER / 2))
         pins = pn if pins is None else pins + pn
-    parts = {"Top housing": top, "Bottom housing": bot, "Plate clips": clips, "Pins": pins}
+    parts = {"Bottom housing and flange": bot, "Plate clips": clips, "Top housing": top, "Pins": pins}
     if moving:
         parts["Stem and collar"] = bk_moving(press)
     return {k: v.moved(Rot(0, 0, turn)) for k, v in parts.items()}
@@ -710,6 +710,25 @@ def bk_moving(press=0.0, turn=0.0):
     for a, b in ((cl, ct), (ct, cl)):
         st += Box(a, b, P.BK_CROSS_H).moved(Pos(0, 0, z1 + P.BK_CROSS_H / 2))
     return st
+
+
+# the switch's materials, as Adam described his (9 Dec): opaque white up to the
+# flange, a clear top housing, a baby-green stem; the pins are metal [guess]
+BK_LOOK = {"Bottom housing and flange": (0.949, 0.949, 0.933, 1), "Plate clips": (0.949, 0.949, 0.933, 1),
+           "Top housing": (0.80, 0.85, 0.90, 0.3), "Pins": (0.78, 0.66, 0.38, 1),
+           "Stem and collar": (0.62, 0.90, 0.79, 1)}
+
+
+def switch_look(label, loc=Location(), press=0.0):
+    """The switch as a group of its pieces, each in its own material, for
+    showing (the checks use bk_switch's one solid)."""
+    kids = []
+    for name, solid in bk_parts(press).items():
+        solid = solid.moved(loc)
+        solid.label = name
+        solid.color = Color(*BK_LOOK[name])
+        kids.append(solid)
+    return Compound(children=kids, label=label)
 
 
 def switch_component():
@@ -1392,12 +1411,12 @@ def assembly(press=0.0, test_pieces=None):
                        ref_mesh("Ref head (Urban Circles)", "head.stl", TILT * Pos(0, 0, 3.0)), ref_printer()])
     grp("PCB RevA", ref_pcb())
     # the switch alone, beside the model, standing on the table
-    sc_ = switch_component()
-    grp("Components", [named(sc_.moved(Pos(-90, 0, -sc_.bounding_box().min.Z)), sc_.label, "switch")])
+    grp("Components", [switch_look("Baby Kangaroo switch (MX, plate mount)", Pos(-90, 0, P.BK_BELOW + P.BK_PIN_L))])
     grp("Base", base() + lid() + plate() + [rocker_dummy()])
     sd = switch_dummies()
     grp("Keys", [Compound(children=caps(press), label="Key caps"),
-                 Compound(children=sd[0::2], label="Key switches"),
+                 Compound(children=[switch_look(s_.label, cap_frame(k) * Pos(0, P.SW_R, PLATE_TOP), press)
+                                    for k, s_ in enumerate(sd[0::2])], label="Key switches"),
                  Compound(children=sd[1::2], label="Key stabilisers")])
     if test_pieces:
         groups.append(test_group(test_pieces))
@@ -1514,6 +1533,9 @@ def main():
     viewer = {"title": "Scribe Evolution enclosure, stage 6", "floor_z": 0,
               "hidden": ["References/Ref stem (Urban Circles)"],
               "frame": "Base shell", "storage_prefix": "scribe-enclosure",
+              # the switch's clear top housing and metal pins (Adam, 9 Dec); Plynth
+              # keeps the glb's 0.3 alpha for a clear part (at most 0.45)
+              "finishes": [["^Top housing$", "clear"], ["^Pins$", "metal"]],
               "prints": TEST_PRINTS + PART_PRINTS,
               "plates": TEST_PLATES,
               "drawings": DRAWINGS,
