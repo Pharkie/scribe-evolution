@@ -60,7 +60,7 @@ def cached(name, fn, deps=()):
     import hashlib
     import inspect
     from build123d import export_brep, import_brep
-    h = hashlib.sha1((HERE / "params.py").read_bytes())
+    h = hashlib.sha1((HERE / "params.py").read_bytes() + (HERE / "pcb_reva.json").read_bytes())
     for f in (fn, *deps):
         h.update(inspect.getsource(f).encode())
     path = OUT / "cache" / f"{name}-{h.hexdigest()[:12]}.brep"
@@ -141,19 +141,60 @@ def pcb_xy(x, y):
     return x, y + P.PCB_OFFSET_Y
 
 
+PCB = json.loads((HERE / "pcb_reva.json").read_text())   # scb-1k8: the real RevA (pcb_step.py)
+
+
+def pcb_box(ref):
+    """A board part's box in the world: (x0, y0, z0, x1, y1, z1)."""
+    x0, y0, z0, x1, y1, z1 = next(p for p in PCB["parts"] if p["ref"] == ref)["box"]
+    return x0, y0 + P.PCB_OFFSET_Y, BOARD_Z + z0, x1, y1 + P.PCB_OFFSET_Y, BOARD_Z + z1
+
+
+_PCB_PARTS = []
+
+
+def pcb_parts():
+    """Every part on the board as its solid, world frame: [(ref, body, solid)].
+    A box round its body in the STEP, or an electrolytic's can on a box for
+    its base and legs (pcb_reva.json)."""
+    if not _PCB_PARTS:
+        for p in PCB["parts"]:
+            x0, y0, z0, x1, y1, z1 = pcb_box(p["ref"])
+            c = Pos((x0 + x1) / 2, (y0 + y1) / 2, 0)
+            if "cyl" in p:
+                bh = p["cyl"]["base_h"]
+                s = Cylinder(p["cyl"]["d"] / 2, z1 - z0).moved(Pos(0, 0, (z0 + z1) / 2)) + \
+                    Box(x1 - x0, y1 - y0, bh).moved(Pos(0, 0, z0 + bh / 2))
+            else:
+                s = Box(x1 - x0, y1 - y0, z1 - z0).moved(Pos(0, 0, (z0 + z1) / 2))
+            if "rot" in p:                  # a part turned off the axes, its box turned with it
+                s = s.moved(Rot(0, 0, p["rot"]))
+            _PCB_PARTS.append((p["ref"], p["body"], s.moved(c)))
+    return _PCB_PARTS
+
+
 def ref_pcb():
+    """The real RevA board (scb-1k8): its outline, holes and every part from
+    pcb_reva.json, and the pins under it (PCB_PIN_FIELDS, the KiCad pads)."""
     board = Cylinder(P.PCB_R, P.PCB_T, align=None).moved(Pos(0, 0, 0))
     board -= Box(100, 50, 10).moved(Pos(0, P.PCB_FLAT + 25, 0))
     for hx, hy in P.PCB_HOLES.values():
         board -= Cylinder(P.PCB_HOLE_D / 2, 10).moved(Pos(hx, hy, 0))
     board = board.moved(Pos(0, P.PCB_OFFSET_Y, BOARD_Z))
     parts = [named(board, "PCB RevA board", "pcb")]
-    for n, (x, y, w, d, h) in P.PCB_PARTS.items():
-        bx, by = pcb_xy(x, y)
-        parts.append(named(Box(w, d, h).moved(Pos(bx, by, BOARD_TOP + h / 2)), f"PCB RevA {n}", "comp"))
+    for ref, body, s in pcb_parts():
+        parts.append(named(s, f"PCB RevA {ref} {body}", "comp"))
     for n, f in P.PCB_PIN_FIELDS.items():
         parts.append(named(pin_field(f, 0.0, BOARD_Z - P.PCB_UNDER_MAX, P.PCB_UNDER_MAX), f"PCB RevA pins {n}", "comp"))
     return parts
+
+
+def near(a, b, g=0.0):
+    """Whether two shapes' boxes come within g of each other (a cheap test
+    before a boolean or a distance)."""
+    A, B = a.bounding_box(), b.bounding_box()
+    return (A.min.X - g <= B.max.X and B.min.X - g <= A.max.X and A.min.Y - g <= B.max.Y and
+            B.min.Y - g <= A.max.Y and A.min.Z - g <= B.max.Z and B.min.Z - g <= A.max.Z)
 
 
 def pin_field(f, grow, z0, h):
@@ -279,15 +320,54 @@ def corbel_xy(ang):
     return r * math.cos(t), r * math.sin(t)
 
 
+def port_cut(xc, w, z0, z_sh, r_bottom=0.0):
+    """An opening through the back wall, along y: w wide, straight sides from
+    z0 up to z_sh, then a 45 degree roof to a flat PORT_TOP_FLAT wide, so the
+    base prints bottom down with nothing under the opening's top (scb-0md:
+    their flat tops were cantilevers Bambu would support). r_bottom rounds
+    the bottom corners."""
+    f = P.PORT_TOP_FLAT
+    z_top = z_sh + (w - f) / 2
+    pts = [(-w / 2, z0), (w / 2, z0), (w / 2, z_sh), (f / 2, z_top), (-f / 2, z_top), (-w / 2, z_sh)]
+    c = extrude(make_face(Polyline(*[(x, 0, z) for x, z in pts], close=True)), 20, dir=(0, 1, 0))
+    if r_bottom:
+        c = fillet(sorted(c.edges().filter_by(Axis.Y), key=lambda e: e.center().Z)[:2], r_bottom)
+    return c.moved(Pos(xc, -60, 0))
+
+
+def port_openings():
+    """USB-C's and the barrel jack's openings, round the real J1 and J12
+    (scb-1k8): {name: (x centre, width, bottom, shoulder, top)}. USB-C: the
+    Fusion opening's width and bottom (USB_CUT), centred on J1; its roof
+    clears the plug's overmold (USB_PLUG, rounded) by PORT_CLEAR. The barrel
+    jack: J12's face plus PORT_CLEAR all round, its sides up past J12's top,
+    because J12's nose sits in the wall (the wall leans in over it)."""
+    out = {}
+    x0, _, z0, x1, _, z1 = pcb_box("J1")
+    xc, zc = (x0 + x1) / 2, (z0 + z1) / 2
+    uw, uh, _ = P.USB_CUT
+    pw, ph, pr = P.USB_PLUG
+    c = P.PORT_CLEAR
+    # the 45 degree roof x + z = k tangent to the overmold's top corner (its
+    # arc, pr round, grown by c), and where it meets the opening's side
+    k = (pw / 2 - pr) + (ph / 2 - pr) + (pr + c) * math.sqrt(2)
+    z_sh = zc + k - uw / 2
+    out["USB-C"] = (xc, uw, zc - uh / 2, z_sh, z_sh + (uw - P.PORT_TOP_FLAT) / 2)
+    x0, _, z0, x1, _, z1 = pcb_box("J12")
+    w = x1 - x0 + 2 * c
+    out["barrel jack"] = ((x0 + x1) / 2, w, z0 - c, z1 + c, z1 + c + (w - P.PORT_TOP_FLAT) / 2)
+    return out
+
+
 def wall_cuts():
-    """USB-C and the barrel jack through the back wall (-y). The rocker has its
-    own pad and opening (rocker_pad(), rocker_cuts())."""
-    uw, uh, ur = P.USB_CUT
-    usb = fillet(Box(uw, 20, uh).edges().filter_by(Axis.Y), ur).moved(
-        Pos(pcb_xy(5.3, 0)[0], -50, BOARD_TOP + 3.4 / 2))
-    bw, bh = P.BARREL_CUT
-    barrel = Box(bw, 20, bh).moved(Pos(pcb_xy(-8.9, 0)[0], -50, BOARD_TOP + 6.5))
-    return usb + barrel
+    """USB-C and the barrel jack through the back wall (-y), each with a 45
+    degree roof (port_cut). The rocker has its own pad and opening
+    (rocker_pad(), rocker_cuts())."""
+    o = port_openings()
+    xc, w, z0, z_sh, _ = o["USB-C"]
+    usb = port_cut(xc, w, z0, z_sh, P.USB_CUT[2])
+    xc, w, z0, z_sh, _ = o["barrel jack"]
+    return usb + port_cut(xc, w, z0, z_sh)
 
 
 # ---------------------------------------------------------------- the rocker
@@ -487,6 +567,8 @@ def base_shell():
     shell += led_band()
     shell += corbels()
     shell += rocker_pad(inner)
+    shell += lid_bosses()                   # scb-8mc: the lid's magnet joints
+    shell -= lid_sockets()
     shell -= extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_cavity()), RIM_Z + 10 - PLATE_BOT)
     shell -= above_dome()
     shell -= wall_cuts()
@@ -498,7 +580,9 @@ def base():
     shell = cached("base", base_shell, (ell_ab, ell_loft, led_band, port_sector, corbels, corbel_xy,
                                         wall_cuts, rocker_z, pcb_xy, lip_rs, lip_top, dome_h, taper_fit, taper_ab, above_dome, rocker_frame,
                                         rocker_box, rocker_prism, rocker_pad_wh, rocker_pad, rocker_cuts,
-                                        outside_r, wall_zs, plate_cavity, led_sector_right, oval))
+                                        outside_r, wall_zs, plate_cavity, led_sector_right, oval,
+                                        pcb_box, port_cut, port_openings, lid_bosses, lid_joint_sizes, lid_joint_xy,
+                                        lid_sockets, ell_r))
     return [named(shell, "Base shell", "white")]
 
 
@@ -1120,7 +1204,17 @@ def lid():
     outer = ell_loft([0.0, 2.05, 4.0], 0.0) & Box(200, 200, P.LID_FLOOR).moved(Pos(0, 0, P.LID_FLOOR / 2))
     lip_z1 = 4.5
     lip = ell_loft([P.LID_FLOOR, lip_z1], WALL + P.FIT) - ell_loft([P.LID_FLOOR - 1, lip_z1 + 1], WALL + P.FIT + 2.0)
+    # the magnet joints (scb-8mc): the lip let out round each of the base's
+    # bosses, and a boss on the floor that goes up into its socket, with the
+    # magnet in it from underneath, LID_MAGNET_SKIN under its top
+    rp, (r_l, h_l), _, r_b, _ = lid_joint_sizes()
+    for ang in P.LID_MAG_ANGLES:
+        x, y = lid_joint_xy(ang)
+        lip -= Cylinder(r_b + P.FIT, 10).moved(Pos(x, y, P.LID_FLOOR + 2))
     plate_ = outer + lip
+    for ang in P.LID_MAG_ANGLES:
+        x, y = lid_joint_xy(ang)
+        plate_ += Cylinder(r_l, h_l + 0.5).moved(Pos(x, y, P.LID_FLOOR + (h_l - 0.5) / 2))
     bosses = None
     for n, (hx, hy) in P.PCB_HOLES.items():
         x, y = pcb_xy(hx, hy)
@@ -1139,7 +1233,100 @@ def lid():
         x, y = pcb_xy(hx, hy)
         d = insert_hole_depth()
         plate_ -= Cylinder(P.INSERT_HOLE_D / 2, d + 1).moved(Pos(x, y, BOARD_Z - d + (d + 1) / 2))
+    # the magnets' pockets, from underneath, and the feet's recesses (scb-wza)
+    mt = P.LID_MAGNET[1] + 0.05
+    for ang in P.LID_MAG_ANGLES:
+        x, y = lid_joint_xy(ang)
+        plate_ -= Cylinder(rp, mt + 1).moved(Pos(x, y, (mt - 1) / 2))
+    for ang in P.FOOT_ANGLES:
+        x, y = foot_xy(ang)
+        plate_ -= Cylinder(P.FOOT[0] / 2 + 0.2, P.FOOT_RECESS + 1).moved(Pos(x, y, (P.FOOT_RECESS - 1) / 2))
     return [named(plate_, "Lid with PCB bosses", "white")]
+
+
+def lid_hardware():
+    """The six magnets and the feet, for the viewer and the checks: the base's
+    magnets in their pockets over the sockets, the lid's in theirs from
+    underneath, and each bumper in its recess."""
+    md, mt = P.LID_MAGNET
+    _, _, _, _, (z_p, _) = lid_joint_sizes()
+    mags = None
+    for ang in P.LID_MAG_ANGLES:
+        x, y = lid_joint_xy(ang)
+        for z in (z_p, 0.0):
+            m = Cylinder(md / 2, mt).moved(Pos(x, y, z + mt / 2))
+            mags = m if mags is None else mags + m
+    feet = None
+    fd, fh = P.FOOT
+    for ang in P.FOOT_ANGLES:
+        x, y = foot_xy(ang)
+        f = Cylinder(fd / 2, fh).moved(Pos(x, y, P.FOOT_RECESS - fh / 2))
+        feet = f if feet is None else feet + f
+    return [named(mags, f"Lid magnets ({len(P.LID_MAG_ANGLES)} pairs, {md:g} x {mt:g})", "screw"),
+            named(feet, f"Feet ({len(P.FOOT_ANGLES)} bumpers, {fd:g} x {fh:g}, to buy)", "comp")]
+
+
+def lid_joint_sizes():
+    """The lid's magnet joints (scb-8mc): the pocket's radius, the lid's boss
+    (radius, height above the lid's top), the base's socket (radius, depth),
+    the base's boss radius, and the heights of the base magnet's pocket
+    (bottom, top: the boss's top, where the pocket opens)."""
+    md, mt = P.LID_MAGNET
+    rp = (md + P.LID_MAGNET_FIT) / 2
+    r_l = rp + P.LID_MAG_WALL
+    h_l = mt + 0.05 + P.LID_MAGNET_SKIN - P.LID_FLOOR       # the lid's magnet, from below, under its skin
+    r_s, d_s = r_l + P.FIT, h_l + P.LID_SOCKET_ROOM
+    r_b = r_s + P.LID_MAG_WALL
+    z_p = P.LID_FLOOR + d_s + P.LID_MAGNET_SKIN
+    return rp, (r_l, h_l), (r_s, d_s), r_b, (z_p, z_p + mt + 0.05)
+
+
+def lid_joint_xy(ang):
+    """A joint's centre: the base's boss LID_MAG_WALL into the wall at the foot."""
+    r_b = lid_joint_sizes()[3]
+    t = math.radians(ang)
+    r = ell_r(ell_ab(P.LID_FLOOR), t) - WALL - r_b + P.LID_MAG_WALL
+    return r * math.cos(t), r * math.sin(t)
+
+
+def lid_bosses():
+    """What the lid's joints add to the base: at each LID_MAG_ANGLES a boss in
+    the wall at its foot, a socket in it opening down for the lid's boss (its
+    ceiling a small round bridge), and a pocket for the magnet opening up at
+    its top, LID_MAGNET_SKIN over the socket. Kept inside the base's outside
+    (the wall leans in over it)."""
+    rp, _, (r_s, d_s), r_b, (z_p, z_t) = lid_joint_sizes()
+    z0 = P.LID_FLOOR
+    out = None
+    for ang in P.LID_MAG_ANGLES:
+        x, y = lid_joint_xy(ang)
+        b = Cylinder(r_b, z_t - z0).moved(Pos(x, y, (z0 + z_t) / 2))
+        b -= Cylinder(r_s, d_s + 1).moved(Pos(x, y, z0 + (d_s - 1) / 2))
+        b -= Cylinder(rp, z_t - z_p + 1).moved(Pos(x, y, z_p + (z_t - z_p + 1) / 2))
+        out = b if out is None else out + b
+    return out & ell_loft([z0, z_t + 1], 0.0)
+
+
+def lid_sockets():
+    """The sockets and magnet pockets again, to cut from the whole base: the
+    wall leans in over each boss, and would otherwise fill a little of the
+    socket (where the lid's boss goes) and of the pocket (stage 14's first
+    full build: 3.3 mm3 of lid in the base)."""
+    rp, _, (r_s, d_s), r_b, (z_p, z_t) = lid_joint_sizes()
+    z0 = P.LID_FLOOR
+    out = None
+    for ang in P.LID_MAG_ANGLES:
+        x, y = lid_joint_xy(ang)
+        c = Cylinder(r_s, d_s + 1).moved(Pos(x, y, z0 + (d_s - 1) / 2))
+        c += Cylinder(rp, z_t - z_p + 1).moved(Pos(x, y, z_p + (z_t - z_p + 1) / 2))
+        out = c if out is None else out + c
+    return out
+
+
+def foot_xy(ang):
+    t = math.radians(ang)
+    r = ell_r(ell_ab(0.0), t) - P.FOOT_RIM - P.FOOT[0] / 2 - 0.2
+    return r * math.cos(t), r * math.sin(t)
 
 
 def LID_FLOOR_PLAIN_GAP():
@@ -1163,7 +1350,8 @@ def checks(fast=False):
     notes += [f"rim (hard stop) z {RIM_Z:.2f}; cap underside at rest z {CAP_U:.2f}",
               f"switch plate z {PLATE_BOT:.2f} to {PLATE_TOP:.2f}; MX housing to z {PLATE_TOP - P.MX_BELOW:.2f}, "
               f"pins and solder to z {sw_bottom:.2f}",
-              f"board z {BOARD_Z:.2f} to {BOARD_TOP:.2f}; tallest part (J12) top z {BOARD_TOP + 10.8:.2f}",
+              f"board z {BOARD_Z:.2f} to {BOARD_TOP:.2f} (the real RevA, {len(PCB['parts'])} parts); tallest part "
+              f"(J12) top z {pcb_box('J12')[5]:.2f}",
               f"cap: outer edge z {CAP_U + P.CAP_SKIRT:.2f}, inner top z {POLE_TOP:.2f}; pocket {POCKET_D:.2f} deep",
               f"travel to the rim {P.REST_GAP:.2f}; actuation {P.MX_ACTUATION[0]} +- {P.MX_ACTUATION[1]}",
               f"Baby Kangaroo: top face z {PLATE_TOP + P.BK_FACE_Z:.2f}, collar top {PLATE_TOP + P.BK_COLLAR_Z:.2f} "
@@ -1185,8 +1373,13 @@ def checks(fast=False):
         fails.append(f"lip: its inside r {r_i:.2f} is not the plate's cavity {cav:.2f}")
     if P.REST_GAP < sum(P.MX_ACTUATION) + 0.3:
         fails.append(f"rim stops the cap at {P.REST_GAP} before a late switch actuates ({sum(P.MX_ACTUATION)} + 0.3)")
-    if BOARD_TOP + 10.8 > PLATE_BOT - 0.5:
-        fails.append(f"barrel jack top {BOARD_TOP + 10.8:.2f} within 0.5 of the plate's underside {PLATE_BOT:.2f}")
+    top, ref = max((s.bounding_box().max.Z, r) for r, _, s in pcb_parts())
+    if top > PLATE_BOT - 0.5:
+        fails.append(f"board: {ref}'s top {top:.2f} within 0.5 of the plate's underside {PLATE_BOT:.2f}")
+    # the lid's magnet joints (scb-8mc): its key, and the pull's numbers
+    f_, n_ = lid_joint_checks()
+    fails += f_
+    notes += n_
     # the board's pins clear the lid by PIN_CLEAR, under every connector (stage
     # 6: the board is 1.15 lower, and the old check knew no pins' places)
     ld = lid()[0]
@@ -1357,20 +1550,50 @@ def checks(fast=False):
         notes += n_
     notes.append("least gap over the travel (0 to 3, 5 steps): " +", ".join(f"{w} {d:.2f}" for w, d in least.items()))
     # nothing below the plate hits the base, the board or the plate's neighbours
+    # (scb-1k8: against the real RevA, every part where it is; each pair only
+    # where their boxes meet, so 139 parts stay quick)
     pcb = ref_pcb()
     for d_ in switch_dummies(stems=False) + [rocker_dummy()]:
         if vol(d_ & b) > 0.01:
             fails.append(f"{d_.label} hits the base shell ({vol(d_ & b):.1f} mm3)")
         for p_ in pcb:
-            if vol(d_ & p_) > 0.01:
-                fails.append(f"{d_.label} hits {p_.label}")
+            if near(d_, p_) and vol(d_ & p_) > 0.01:
+                pre = "rocker clash: " if d_.label.startswith("Rocker") else ""
+                fails.append(f"{pre}{d_.label} hits {p_.label} ({vol(d_ & p_):.1f} mm3)")
     for p_ in pcb:
-        if vol(p_ & b) > 0.01:
-            fails.append(f"{p_.label} hits the base shell ({vol(p_ & b):.1f} mm3)")
+        if near(p_, b) and vol(p_ & b) > 0.01:
+            fails.append(f"{p_.label} hits the base shell ({vol(p_ & b):.2f} mm3)")
     pl = plate()[0]
     for p_ in pcb:
-        if vol(p_ & pl) > 0.01:
+        if near(p_, pl) and vol(p_ & pl) > 0.01:
             fails.append(f"{p_.label} hits the switch plate")
+    ld_ = lid()[0]
+    v = vol(ld_ & b)
+    notes.append(f"the lid inside the base: {v:.3f} mm3 of one in the other")
+    if v > 0.01:
+        fails.append(f"the lid and the base overlap {v:.2f} mm3 (its lip, bosses or the base's joints)")
+    # the board goes in from below on the lid (scb-1k8): each part swept up
+    # from 30 under its place meets nothing of the base, J12's nose included
+    # (it sits in the wall, which leans in over it)
+    lb = lid_bosses()
+    for r_, body_, s in pcb_parts():
+        # the part and its footprint drawn 30 down (a turned part keeps its own
+        # outline; an electrolytic's base covers its can)
+        sweep = s + extrude(s.faces().sort_by(Axis.Z)[0], 30, dir=(0, 0, -1))
+        if near(sweep, b) and vol(sweep & b) > 0.01:
+            fails.append(f"board: {r_} cannot go in from below, it meets the base ({vol(sweep & b):.2f} mm3)")
+        if near(s, lb, 1.0) and s.distance_to(lb) < 1.0:
+            fails.append(f"board: {r_} comes {s.distance_to(lb):.2f} from a lid joint's boss (need 1.0)")
+    gb = min(ref_pcb()[0].distance_to(lb), 99)
+    notes.append(f"the lid joints' bosses to the board: {gb:.2f}")
+    if gb < 1.0:
+        fails.append(f"a lid joint's boss comes {gb:.2f} from the board (need 1.0)")
+    for name, (xc, w, z0, z_sh, z_t) in port_openings().items():
+        notes.append(f"{name} opening: {w:.1f} wide at x {xc:.2f}, z {z0:.2f} to {z_sh:.2f}, its 45 degree roof "
+                     f"to a {P.PORT_TOP_FLAT:g} flat at z {z_t:.2f}")
+    f_, n_ = tip_check()
+    fails += f_
+    notes += n_
     # the plate drops in square from above the lip to its seat (stage 5
     # found it 90.3 along y through a rim opening of 89.0)
     c_top = lip_top(lip_rs()[0])
@@ -1384,12 +1607,108 @@ def checks(fast=False):
     # 4's dummy sat 424 mm3 inside key 4's switch and nothing looked)
     body = rocker_dummy(body_only=True)
     gaps = sorted((body.distance_to(o), o.label.replace("PCB RevA ", ""))
-                  for o in switch_dummies(stems=False) + pcb + [pl])
+                  for o in switch_dummies(stems=False) + pcb + [pl] if near(body, o, 3.0))
     notes.append("rocker body (" + " x ".join(f"{v:g}" for v in P.ROCKER_BODY) + f", {P.ROCKER_DEPTH:g} deep) "
                  f"at x {P.ROCKER_X:g}, z {rocker_z():.2f}: " + ", ".join(f"{w} {g:.2f}" for g, w in gaps[:6]))
     for g, w in gaps:
         if g < P.ROCKER_CLEAR - 1e-6:
             fails.append(f"rocker clash: its body comes {g:.2f} from {w} (need {P.ROCKER_CLEAR})")
+    return fails, notes
+
+
+def lid_joint_checks():
+    """scb-8mc: the lid goes on one way round only (turned any whole degree
+    from its place, some boss of it lands off its socket), the magnets'
+    skins, and the joints clear of the feet. Returns (fails, notes)."""
+    fails = []
+    rp, (r_l, h_l), (r_s, d_s), r_b, (z_p, z_t) = lid_joint_sizes()
+    js = [lid_joint_xy(a) for a in P.LID_MAG_ANGLES]
+    play = r_s - r_l
+    fits = []
+    for d in range(1, 360):
+        c, s = math.cos(math.radians(d)), math.sin(math.radians(d))
+        if all(min(math.hypot(x * c - y * s - u, x * s + y * c - v) for u, v in js) <= play for x, y in js):
+            fits.append(d)
+    if fits:
+        fails.append(f"lid key: the lid also goes on turned {fits[:5]} degrees")
+    # each socket and pocket keeps a wall to the base's outside (they are cut
+    # from the wall too, where it leans in over them)
+    thin = 99.0
+    for ang in P.LID_MAG_ANGLES:
+        x, y = lid_joint_xy(ang)
+        t = math.atan2(y, x)
+        for z, r in ((P.LID_FLOOR, r_s), (P.LID_FLOOR + d_s, r_s), (z_p, rp), (z_t, rp)):
+            thin = min(thin, ell_r(ell_ab(z), t) - math.hypot(x, y) - r)
+    if thin < 1.0:
+        fails.append(f"lid joints: a socket or magnet pocket comes {thin:.2f} from the base's outside (need 1.0)")
+    gap = P.LID_SOCKET_ROOM
+    sep = 2 * P.LID_MAGNET_SKIN + gap
+    for ang in P.LID_MAG_ANGLES:
+        x, y = lid_joint_xy(ang)
+        for fa in P.FOOT_ANGLES:
+            fx, fy = foot_xy(fa)
+            g = math.hypot(x - fx, y - fy) - rp - P.FOOT[0] / 2 - 0.2
+            if g < 1.0:
+                fails.append(f"lid: the magnet at {ang:g} degrees comes {g:.2f} from the foot at {fa:g} (need 1.0)")
+    notes = [f"lid joints: {len(js)} pairs of {P.LID_MAGNET[0]:g} x {P.LID_MAGNET[1]:g} magnets at "
+             f"{', '.join(f'{a:g}' for a in P.LID_MAG_ANGLES)} degrees, {sep:.2f} apart through two skins; the lid's "
+             f"boss r {r_l:.2f} goes {h_l:.2f} up into a socket r {r_s:.2f}; it fits in no other turn (checked "
+             f"every degree); the base's magnet drops into its boss from above, z {z_p:.2f} to {z_t:.2f}; "
+             f"{thin:.2f} of wall outside them at the least"]
+    return fails, notes
+
+
+def tip_check():
+    """scb-wza: does Scribe Evolution stand up when paper is torn off at the
+    printer? Masses from the parts' own volumes (PLA_DENSITY x PRINT_SOLID)
+    and the bought parts (PRINTER_MASS, BOARD_MASS, KEY_MASS), each at its
+    centre; the feet's centres are the support. A level force F at the paper
+    exit, h above the table, tips it when F h passes W times the distance
+    from the centre of mass to the feet's outline in F's direction. Checked
+    every 5 degrees round. Returns (fails, notes)."""
+    from build123d import CenterOf
+    g_mm3 = P.PLA_DENSITY * P.PRINT_SOLID / 1000.0
+    items = []
+    for s in [base()[0], lid()[0], plate()[0], stem()[0], head()[0]] + caps():
+        c = s.center(CenterOf.MASS)
+        items.append((s.volume * g_mm3, (c.X, c.Y, c.Z)))
+    c = ref_printer().center(CenterOf.MASS)
+    items.append((P.PRINTER_MASS, (c.X, c.Y, c.Z)))
+    items.append((P.BOARD_MASS, (0.0, P.PCB_OFFSET_Y, BOARD_Z + 2.0)))
+    for k in range(4):
+        p = (cap_frame(k) * Pos(0, P.SW_R, PLATE_TOP - 2.0)).position
+        items.append((P.KEY_MASS, (p.X, p.Y, p.Z)))
+    m = sum(w for w, _ in items)
+    cx, cy = (sum(w * p[i] for w, p in items) / m for i in range(2))
+    cz = sum(w * p[2] for w, p in items) / m
+    lift = P.FOOT[1] - P.FOOT_RECESS                    # the table is under the feet
+    (hx, hy, hz), _ = head_box()
+    ex = (TILT * Pos(0, hy + P.HEAD_BOX[1] / 2 + 2.0, hz + P.PRN_BODY[1] / 2)).position
+    h = ex.Z + lift
+    feet = [foot_xy(a) for a in P.FOOT_ANGLES]
+    W = m / 1000.0 * 9.81
+    worst = (1e9, 0)
+    for d in range(0, 360, 5):
+        ux, uy = math.cos(math.radians(d)), math.sin(math.radians(d))
+        t = 1e9
+        for (x0, y0), (x1, y1) in zip(feet, feet[1:] + feet[:1]):
+            ex_, ey_ = x1 - x0, y1 - y0
+            den = ux * ey_ - uy * ex_
+            if abs(den) < 1e-12:
+                continue
+            s_ = ((x0 - cx) * ey_ - (y0 - cy) * ex_) / den
+            q = ((x0 - cx) * uy - (y0 - cy) * ux) / den
+            if s_ > 0 and 0 <= q <= 1:
+                t = min(t, s_)
+        worst = min(worst, (W * t / h, d))
+    notes = [f"tip: {m:.0f} g in all ({sum(w for w, _ in items[:-5 - 1]):.0f} printed at {P.PRINT_SOLID:g} solid, "
+             f"printer {P.PRINTER_MASS:g}), centre of mass ({cx:.1f}, {cy:.1f}) at {cz + lift:.0f} above the table; "
+             f"paper exit {h:.0f} up; on {len(feet)} feet it tips at {worst[0]:.2f} N level at the exit, towards "
+             f"{worst[1]} degrees (tear force taken {P.TEAR_FORCE:g} N)"]
+    fails = []
+    if worst[0] < P.TEAR_FORCE:
+        fails.append(f"tip: a {P.TEAR_FORCE:g} N tear at the paper exit tips it over (it tips at {worst[0]:.2f} N, "
+                     f"towards {worst[1]} degrees)")
     return fails, notes
 
 
@@ -1490,7 +1809,7 @@ def deviations():
     # nor through USB-C's and the barrel jack's openings, which move with the
     # board (stage 6: 1.15 lower, so a ray at z 19 met our wall where the
     # original has its barrel jack's hole, and read 9.7)
-    ports = [(pcb_xy(5.3, 0)[0], P.USB_CUT[0]), (pcb_xy(-8.9, 0)[0], P.BARREL_CUT[0])]
+    ports = [(xc, w) for xc, w, *_ in port_openings().values()]
 
     def by_a_port(a):
         x, y = 50 * math.cos(math.radians(a)), 50 * math.sin(math.radians(a))
@@ -1704,7 +2023,7 @@ def print_parts():
     """The parts' print files, each laid as it prints: the base bottom down (the
     lid's side, its collar and rim up); the stem upright on its pole's foot,
     the socket opening on the bed and the tilted top with its spigot up."""
-    return [("base", laid(base()[0]), 0.02), ("stem", laid(stem()[0]), 0.01)]
+    return [("base", laid(base()[0]), 0.02), ("stem", laid(stem()[0]), 0.01), ("lid", laid(lid()[0]), 0.02)]
 
 
 def write_prints(folder=OUT):
@@ -1731,14 +2050,16 @@ def write_prints(folder=OUT):
 # OPEN with its reason instead of stopping the build. Take a key out once he
 # has chosen, so the check gates again.
 OPEN = {
+    "rocker clash": "scb-d5u, the owner's call: against the real RevA board (scb-1k8) the rocker fits nowhere "
+                    "on the base wall; it stays at his R1 until he chooses",
+    "tip": "scb-wa6, the owner's call: a hand on the base when tearing, or weight; no ballast that fits "
+           "makes much difference",
 }
 
 
+# (scb-0md, 9 Dec 2026: base.stl was here from stage 4 for its two back-wall
+# openings' flat tops; their 45 degree roofs print, and it is gated again)
 NOT_GATED = {
-    "base.stl": "needs support at the tops of two back-wall openings (USB-C, barrel jack): flat "
-                "ceilings held on two sides only, which Bambu bridges with support off. Their shape is "
-                "the owner's call. The rocker's opening, through its 2.0 panel, passes since stage 5. "
-                "The LED shelf's ledge is fixed (scb-bni.2) and gated: any large overhang in the base fails",
 }
 
 
@@ -1747,6 +2068,9 @@ PART_PRINTS = [
      "note": "Bottom down, the collar up"},
     {"name": "stem", "label": "Stem", "file": "stem.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Upright on its foot, the tilted top and its spigot up"},
+    {"name": "lid", "label": "Lid", "file": "lid.3mf", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Underside down, the board's bosses up. Three 6 x 3 magnets go into it from underneath and three "
+             "into the base's bosses from above, all marked for polarity first; six bumper feet in its recesses"},
 ]
 
 
@@ -1825,7 +2149,7 @@ def assembly(press=0.0, test_pieces=None):
     grp("PCB RevA", ref_pcb())
     # the switch alone, beside the model, standing on the table
     grp("Components", [switch_look("Baby Kangaroo switch (MX, plate mount)", Pos(-90, 0, P.BK_BELOW + P.BK_PIN_L))])
-    grp("Base", base() + lid() + plate() + [rocker_dummy()])
+    grp("Base", base() + lid() + plate() + [rocker_dummy()] + lid_hardware())
     sd = switch_dummies()
     grp("Keys", [Compound(children=caps(press), label="Key caps"),
                  Compound(children=[switch_look(s_.label, cap_frame(k) * Pos(0, P.SW_R, PLATE_TOP), press)
@@ -1943,7 +2267,7 @@ def main():
     if not a.fast:
         for k, v in deviations().items():
             print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")
-    viewer = {"title": "Scribe Evolution enclosure, stage 6", "floor_z": 0,
+    viewer = {"title": "Scribe Evolution enclosure, stage 6", "floor_z": -(P.FOOT[1] - P.FOOT_RECESS),   # on its feet
               "hidden": ["References/Ref stem (Urban Circles)"],
               "frame": "Base shell", "storage_prefix": "scribe-enclosure",
               # the switch's clear top housing and metal pins (Adam, 9 Dec); Plynth

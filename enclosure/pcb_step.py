@@ -20,6 +20,7 @@ from their pads, at a height from the package's standard (marked guess).
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 
@@ -92,6 +93,23 @@ def main():
         z0 = b.min.Z if b.min.Z >= 0 else board_t(s)
         p = {"ref": ref, "body": n.label, "box": [round(v, 3) for v in (x0, y0, z0, x1, y1, b.max.Z)],
              "under": round(min(0.0, b.min.Z), 3), "src": "STEP"}
+        rot = next((f[4] for f in fps if f[0] == ref), 0.0)
+        if round(rot) % 90 != 0:
+            # turned off the axes (L1 at 45 degrees): the box is the body's
+            # own, turned with it, or its corners stand out past the board
+            from build123d import Pos, Rot
+            c = b.center()
+            best = None
+            for a in (rot, -rot):
+                bb = n.moved(Pos(c.X, c.Y, 0) * Rot(0, 0, -a) * Pos(-c.X, -c.Y, 0)).bounding_box()
+                if best is None or bb.size.X * bb.size.Y < best[0]:
+                    best = (bb.size.X * bb.size.Y, a, bb)
+            _, a, bb = best
+            ox, oy, t = bb.center().X - c.X, bb.center().Y - c.Y, math.radians(a)
+            wx, wy = c.X + ox * math.cos(t) - oy * math.sin(t) - CX, c.Y + ox * math.sin(t) + oy * math.cos(t) + CY
+            p["rot"] = round(a, 3)
+            p["box"] = [round(v, 3) for v in (wx - bb.size.X / 2, wy - bb.size.Y / 2, z0,
+                                              wx + bb.size.X / 2, wy + bb.size.Y / 2, b.max.Z)]
         if n.label.startswith("CP_Elec_"):
             d = float(n.label.split("_")[2].split("x")[0])
             p["cyl"] = {"d": d, "base_h": 2.0}
