@@ -1483,15 +1483,22 @@ PART_PRINTS = [
 # Test pieces modelled but not printable yet: no print file, no plate, not in
 # the slicecheck. Take the key out once the owner has decided.
 TEST_HELD = {
-    "test_cap": "its flat pocket ceiling is a large overhang that no shape inside the cap can "
-                "remove without a measurement or support; the owner decides how it prints (scb-06o)",
 }
 
 
+# the owner's teal green ELEGOO Matte PLA (reel r7a68e1ea, AMS slot 3), for the
+# stage 10 button test, so it is told apart from the earlier white prints
+TEAL = {"material": "PLA", "colour": "Teal green", "hex": "#00897B"}
+
 TEST_PRINTS = [
     {"name": "test_switch_plate", "label": "Button test: switch plate piece", "file": "test_switch_plate.3mf",
-     "test": True, "plate": "Test prints 2", "filament": {"material": "PLA", "colour": "white"},
-     "note": "Top face down. Switch hole 14.30 (was 14.10). Fit one Baby Kangaroo and one 2U Gateron stabiliser"},
+     "test": True, "plate": "Test prints 3", "filament": TEAL,
+     "note": "Top face down. Switch hole 14.30, confirmed on 9 Dec. Fit one Baby Kangaroo and one 2U "
+             "Gateron stabiliser"},
+    {"name": "test_cap", "label": "Button test: cap 1", "file": "test_cap.3mf",
+     "test": True, "plate": "Test prints 3", "filament": TEAL,
+     "note": "Underside down, dome up, as the real caps. Socket STEM_FIT 0.4 (was 0.2); pockets with "
+             "sloped walls, no large flat ceiling. Push it onto the switch in the plate piece"},
     {"name": "test_led_channel", "label": "LED channel test: an arc of the base wall", "file": "test_led_channel.3mf",
      "test": True, "plate": "Test prints 2", "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down, as the base. Push the 5.0 x 2.6 strip into the channel and light it"},
@@ -1501,10 +1508,13 @@ TEST_PRINTS = [
 ]
 
 
-TEST_PLATES = [{"name": "Test prints 2", "filament": {"material": "PLA", "colour": "white"},
-                "note": "Button test, switch plate only (the switch hole now 14.30: does the switch's action "
-                        "feel free?) and the LED channel test with its shelf at 45 degrees (does the strip "
-                        "still slide in). The cap waits for scb-06o; the rocker panel is printed already"}]
+TEST_PLATES = [{"name": "Test prints 3", "filament": TEAL,
+                "note": "Button test, stage 10: the switch plate piece and cap 1. Does the cap's socket take "
+                        "the switch's cross, does the cap press fully down without touching the switch, and "
+                        "is its underside clean (no spaghetti)?"},
+               {"name": "Test prints 2", "filament": {"material": "PLA", "colour": "white"},
+                "note": "The LED channel test with its shelf at 45 degrees (does the strip still slide in). "
+                        "The rocker panel is printed already"}]
 
 
 def test_group(pieces):
