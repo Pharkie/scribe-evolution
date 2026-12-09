@@ -934,10 +934,58 @@ def switch_component():
     return named(bk_switch(), "Baby Kangaroo switch (MX, plate mount)", "switch")
 
 
+def stab_wire_angle(press=0.0):
+    """The wire's arm, pivot to end, against level, with its end (in its stem)
+    pressed down by press: (angle in radians, the arm's length)."""
+    py, pz, _ = P.STAB_WIRE
+    ey, ez = P.STAB_WIRE_END
+    L = math.hypot(ey - py, ez - pz)
+    return math.asin(max(-1.0, min(1.0, (ez - press - pz) / L))), L
+
+
+def stab_wire(press=0.0):
+    """A 2U stabiliser's wire (stage 15, scb-vpz; until then a square bar), in
+    the key's frame: its long run under the plate on the pivot (STAB_WIRE),
+    held in the housings' clips, and an arm at each housing's centre up through
+    the plate's opening to its end in the stem (STAB_WIRE_END), turned about
+    the pivot so the end goes down with the stem."""
+    from build123d import Sphere
+    py, pz, wr = P.STAB_WIRE
+    a, L = stab_wire_angle(press)
+    o = P.STAB_OFFSET_2U
+    y0, z0 = P.SW_R + py, PLATE_TOP + pz
+    w = Cylinder(wr, 2 * o).moved(Rot(0, 90, 0)).moved(Pos(0, y0, z0))
+    for x in (-o, o):
+        w += Sphere(wr).moved(Pos(x, y0, z0))
+        w += Cylinder(wr, L).moved(Pos(0, 0, L / 2)).moved(Rot(math.degrees(a) - 90, 0, 0)).moved(Pos(x, y0, z0))
+    return w
+
+
+def stab_stems(press=0.0):
+    """Each stabiliser's stem in the key's frame (stage 15, scb-vpz; until then
+    a 4 x 4 square, 46 mm3 inside the cap's socket): an MX cross (STAB_CROSS)
+    from its shoulder, the cap's seat, up to MX_STEM_TOP, on its slider
+    (STAB_SLIDER), which holds the wire's arm end; all down by press."""
+    cl, ct = P.STAB_CROSS
+    ey = P.STAB_WIRE_END[1]
+    wr = P.STAB_WIRE[2]
+    z_sh = PLATE_TOP + P.CAP_SEAT - press
+    z_lo = PLATE_TOP + ey - wr - 0.5 - press
+    h = P.MX_STEM_TOP - P.CAP_SEAT
+    out = None
+    for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
+        s = Box(P.STAB_SLIDER, P.STAB_SLIDER, z_sh - z_lo).moved(Pos(x, P.SW_R, (z_sh + z_lo) / 2))
+        for a, b in ((cl, ct), (ct, cl)):
+            s += Box(a, b, h).moved(Pos(x, P.SW_R, z_sh + h / 2))
+        out = s if out is None else out + s
+    return out
+
+
 def switch_dummies(press=0.0, stems=True, turn=0.0):
     """The Baby Kangaroo switches (stage 9: the real shape, bk_switch) and the
-    plate-mount stabilisers, as boxes: housing below the plate, top housing
-    above it, stems (moved down by press)."""
+    plate-mount stabilisers: their housings as boxes below and above the plate
+    (STAB_HOUSING, a guess), the wire (stab_wire), and with stems, their stems
+    (stab_stems), all moved down by press."""
     out = []
     sw, sl, sb, sa = P.STAB_HOUSING
     for k in range(4):
@@ -947,12 +995,9 @@ def switch_dummies(press=0.0, stems=True, turn=0.0):
         for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
             st += Box(sw, sl - 2, sa).moved(Pos(x, P.SW_R, PLATE_TOP + sa / 2)) - \
                 Box(P.MX_STEM_WINDOW, P.MX_STEM_WINDOW, 9).moved(Pos(x, P.SW_R, PLATE_TOP + sa))
-        wy, wz, wr = P.STAB_WIRE
-        st += Box(2 * P.STAB_OFFSET_2U, 2 * wr, 2 * wr).moved(Pos(0, P.SW_R + wy, PLATE_TOP + wz))
+        st += stab_wire(press)
         if stems:
-            for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
-                hh = P.BK_COLLAR_Z             # the stab stem's foot, level with the switch's collar
-                st += Box(4.0, 4.0, P.MX_STEM_TOP - hh).moved(Pos(x, P.SW_R, PLATE_TOP + hh + (P.MX_STEM_TOP - hh) / 2 - press))
+            st += stab_stems(press)
         out.append(named(sw_.moved(cap_frame(k)), f"Key switch {k + 1} (Baby Kangaroo, wired to J{3 + k})", "switch"))
         out.append(named(st.moved(cap_frame(k)), f"Key stabiliser {k + 1} (2U)", "stab"))
     return out
@@ -1401,6 +1446,9 @@ def checks(fast=False):
         notes += n_
     if fast:
         return fails, notes
+    f_, n_ = stab_checks()
+    fails += f_
+    notes += n_
     # each cap clears its neighbours, the pole and the lip all through its
     # travel, and never runs into the base (the plate's stop rib stops it at REST_GAP)
     cs = [cap(k) for k in range(4)]
@@ -1615,6 +1663,44 @@ def corbel_checks(b, ld):
     if v > 0.001:
         fails.append(f"the lid and the base overlap {v:.2f} mm3")
     return fails, notes
+
+
+def stab_checks(steps=(0.0, 1.0, 2.0, P.REST_GAP)):
+    """Stage 15 (scb-vpz): each switch clears its own stabilisers' housings
+    and wire, at rest and pressed; each cap clears the stabilisers' stems (MX
+    crosses, scb-vpz: the 4 x 4 squares sat 46 mm3 in the sockets); and the
+    wire's arms stay inside the plate's stabiliser opening all through the
+    travel (the sofa's stab_wire_margin). Returns (fails, notes)."""
+    fails, gaps = [], []
+    for t in (0.0, P.REST_GAP):
+        sd = switch_dummies(press=t, stems=True)
+        for k in range(4):
+            v = vol(sd[2 * k] & sd[2 * k + 1])
+            gaps.append(sd[2 * k].distance_to(sd[2 * k + 1]))
+            if v > 0.001:
+                fails.append(f"stabiliser: key {k + 1}'s switch, pressed {t:g}, runs into its stabiliser ({v:.3f} mm3)")
+    worst = 0.0
+    for k in range(4):
+        ck = cap(k)
+        for t in steps:
+            v = vol(ck.moved(Pos(0, 0, -t)) & stab_stems(t).moved(cap_frame(k)))
+            worst = max(worst, v)
+            if v > 0.001:
+                fails.append(f"stabiliser: cap {k + 1} pressed {t:g} runs into a stabiliser's stem ({v:.3f} mm3)")
+    py, pz, wr = P.STAB_WIRE
+    lo, hi = -P.STAB_SLOT[1] - P.MX_HOLE_FIT / 2, P.STAB_N + P.MX_HOLE_FIT / 2
+    m = 99.0
+    for i in range(31):
+        a, L = stab_wire_angle(P.REST_GAP * i / 30)
+        for j in range(201):
+            y, z = py + L * math.cos(a) * j / 200, pz + L * math.sin(a) * j / 200
+            if -P.PLATE_CLIP_T - wr <= z <= wr:
+                m = min(m, y - wr - lo, hi - y - wr)
+    if m < 0.0:
+        fails.append(f"stabiliser wire: an arm comes {m:.2f} outside the plate's opening as it turns")
+    return fails, [f"stabilisers: switch to its stabilisers' housings and wire {min(gaps):.3f} at the least "
+                   f"(the switch's back clip, BK_CLIP an estimate); caps to the stabilisers' stems {worst:.3f} mm3 "
+                   f"over 0 to {P.REST_GAP:g}; the wire's arms {m:.2f} inside the plate's opening"]
 
 
 def guesses():

@@ -196,6 +196,13 @@ STAB_LUG = (8.4, -0.35, 2.45)     # [the sofa] wedge notches: across, from, to
 STAB_CHANNEL = 5.1                # [the sofa: fitted] the wire's slot, across
 STAB_OFFSET_2U = 11.938           # [standard] each stab housing from the switch
 STAB_WIRE = (-8.0, -3.47, 0.8)    # [the sofa, from the model] wire pivot y, z, radius
+STAB_WIRE_END = (1.2, 2.36)       # [the sofa, from the model] each arm's end in its stem, y and z
+                                  # above the plate's top at rest; it goes down with the stem, the
+                                  # arm turning about the pivot (stage 15: the wire was a box)
+STAB_CROSS = BK_CROSS             # [estimate] the stabiliser's stem cross, taken as the switch's
+                                  # (Adam's socket ladder fitted both at 0.25); not measured
+STAB_SLIDER = 5.0                 # [estimate] the stabiliser's slider under its cross, square;
+                                  # its top is the shoulder the cap's boss sits on (CAP_SEAT)
 STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [guess] housing: wide, long, below plate, above plate
 STEM_BOSS_D = 5.5                 # [the sofa's STEM_D, KeyV2] the socket boss
 STEM_CROSS = ((4.03, 1.25), (1.15, 4.23))  # [the sofa, KeyV2] the socket's bars
