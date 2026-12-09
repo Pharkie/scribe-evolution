@@ -2229,7 +2229,8 @@ HEAD_ASSEMBLY = [
     "bracket forward onto the front wall's back face, clamping the wall against the bezel.",
     "The rocker: push it into the lid from outside, body first, until its clips snap behind the panel. "
     "Solder a 2-pin XH header on two short wires to its tabs, along the tabs, heat-shrink over each; push "
-    "J2's housing onto the crimped wires from the stem and plug it onto the header.",
+    "a second XH-2 housing onto the crimped ends of the wires from the stem (their other ends are in J2's "
+    "housing, on the board) and plug it onto the header.",
     "Fold the wires' slack into the back, behind the printer's leads, set the lid in its opening and press "
     "it home, top edge then bottom: each of its four hooks clicks behind its rib.",
     "To take the lid off: a coin or a fingernail in the notch under its bottom edge, lever it out, then "
