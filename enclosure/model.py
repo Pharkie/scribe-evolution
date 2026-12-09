@@ -540,44 +540,50 @@ def key_cutouts(k, t, z0):
 def spigot(z0, length, name_fit=0.0):
     """A keyed spigot r SPIGOT_R pointing up from z0, bore through, with two
     moulded snap arms (the guide's pattern) at its top. Each arm is a curved
-    piece of the spigot's wall, SNAP_T thick, free at its tip, its underside
-    rising at 45 degrees from its root so it prints without support and bends
-    sideways along its layers. A hook at the tip clicks into a groove."""
+    piece of the spigot's wall, SNAP_T thick and SNAP_ARC long, held at its
+    root and free at its tip, so it bends inwards along its print layers. Its
+    underside rises at 45 degrees from the root, in steps of 0.4 along for 0.4
+    up, so each layer of the arm stands on the one below; the slit under it
+    follows SNAP_SLIT lower, and SNAP_BACK opens behind it. A hook at the tip,
+    a 45 degree lead-in on top and a square underside, clicks into the
+    socket's groove (socket_cut).
+
+    scb-sjo (9 Dec 2026): until then 9.6 of a 14 mm arm hung flat over its
+    slit, held at the root alone, and the lead-in's chamfer missed the hook by
+    0.8, so the hook met the socket's mouth square and could not go in."""
     r = P.SPIGOT_R
+    if length < P.SNAP_FLOOR + P.SNAP_SLIT + P.SNAP_ARC + P.SNAP_H - 1e-6:
+        sys.exit(f"spigot: {length} is too short for a 45 degree arm {P.SNAP_ARC} long")
     s = Cylinder(r, length).moved(Pos(0, 0, z0 + length / 2))
     s += Box(P.STEM_KEY_W, 1.2, length).moved(Pos(0, r + 0.4, z0 + length / 2)).moved(Rot(0, 0, P.KEY_ANGLE - 90))  # the key
     top = z0 + length
+    r_back = r - P.SNAP_T - P.SNAP_BACK
+    n = math.ceil(P.SNAP_ARC / 0.4 - 1e-6)
+
+    def sector(r0, r1, t0, t1, z_lo, z_hi):
+        return extrude(Plane.XY.offset(z_lo) * make_face(Polyline(
+            (r0 * math.cos(t0), r0 * math.sin(t0)), (r1 * math.cos(t0), r1 * math.sin(t0)),
+            (r1 * math.cos(t1), r1 * math.sin(t1)), (r0 * math.cos(t1), r0 * math.sin(t1)), close=True)), z_hi - z_lo)
+
     for side in P.SNAP_ANGLES:
-        arc = P.SNAP_ARC / r                       # radians
-        a0 = math.radians(side) - arc / 2
-        # slit behind the arm (vertical walls: 0.6), and the end gap (1.0)
+        a0 = math.radians(side) - (P.SNAP_ARC + P.SNAP_END) / r / 2    # the root
         slit = None
-        steps = 14
-        for i in range(steps):
-            t0, t1 = a0 + arc * i / steps, a0 + arc * (i + 1) / steps
-            s_mid = P.SNAP_ARC * (i + 0.5) / steps
-            under = top - P.SNAP_H - (P.SNAP_ARC - s_mid)     # 45 degrees from the root
-            z_lo = max(z0 + 0.6, under - P.SNAP_SLIT)
-            h = top - z_lo + 1
-            seg = extrude(Plane.XY.offset(z_lo) * make_face(Polyline(
-                ((r - P.SNAP_T - 0.6) * math.cos(t0), (r - P.SNAP_T - 0.6) * math.sin(t0)),
-                ((r + 2) * math.cos(t0), (r + 2) * math.sin(t0)),
-                ((r + 2) * math.cos(t1), (r + 2) * math.sin(t1)),
-                ((r - P.SNAP_T - 0.6) * math.cos(t1), (r - P.SNAP_T - 0.6) * math.sin(t1)), close=True)), h)
-            arm = extrude(Plane.XY.offset(max(z_lo + P.SNAP_SLIT, z0)) * make_face(Polyline(
-                ((r - P.SNAP_T) * math.cos(t0), (r - P.SNAP_T) * math.sin(t0)),
-                (r * math.cos(t0), r * math.sin(t0)), (r * math.cos(t1), r * math.sin(t1)),
-                ((r - P.SNAP_T) * math.cos(t1), (r - P.SNAP_T) * math.sin(t1)), close=True)),
-                top - max(z_lo + P.SNAP_SLIT, z0))
-            cut = seg - arm if i < steps - 1 else seg  # the last step is the end gap
+        for i in range(n + 1):
+            s0, s1 = (P.SNAP_ARC * i / n, P.SNAP_ARC * (i + 1) / n) if i < n else (P.SNAP_ARC, P.SNAP_ARC + P.SNAP_END)
+            t0, t1 = a0 + s0 / r, a0 + s1 / r
+            under = top - P.SNAP_H - (P.SNAP_ARC - min(s0, P.SNAP_ARC))   # 45 degrees from the root
+            cut = sector(r_back, r + 2, t0, t1, under - P.SNAP_SLIT, top + 1)
+            if i < n:                                   # the last step is the gap at the tip
+                cut -= sector(r - P.SNAP_T, r + 0.01, t0, t1, under, top + 1)
             slit = cut if slit is None else slit + cut
         s -= slit
-        # the hook: at the tip, 45 degree lead-in on top, square underside
-        ta = a0 + arc * (steps - 1.5) / steps
-        # (stage 4: it reached only 0.005 into the arm, whose outside is flat
-        # chords 0.01 inside r, so each hook was a loose solid; now 0.3 in)
-        hook = Box(2.0, P.SNAP_HOOK + 0.3, 1.6).moved(Pos(0, r + P.SNAP_HOOK / 2 - 0.15, top - 1.2 - 0.8))
-        hook -= Box(4, 2, 2).moved(Rot(45, 0, 0)).moved(Pos(0, r + P.SNAP_HOOK + 0.7, top - 0.4 + 0.7))
+        # the hook, centred 1.2 back from the arm's tip, 0.3 into the arm (stage
+        # 4: at 0.005 into it, each hook was a loose solid)
+        ta = a0 + (P.SNAP_ARC - 1.2) / r
+        h = P.SNAP_HOOK
+        hook = extrude(Plane.YZ * make_face(Polyline(
+            (r - 0.3, top - 2.8), (r + h, top - 2.8), (r + h, top - 1.2 - h), (r, top - 1.2), (r - 0.3, top - 1.2),
+            close=True)), 1.0, both=True)
         s += hook.moved(Rot(0, 0, math.degrees(ta) - 90))
     s -= Cylinder(P.CABLE_BORE / 2, length * 3).moved(Pos(0, 0, z0 + length / 2))
     return s
@@ -629,6 +635,49 @@ def bore_passes():
     return out
 
 
+def bore_blocked(part, tol):
+    """Light down the bore (scb-j1e): rays along its path through the part's
+    mesh at tolerance tol (0.01 is the print file's, 0.001 the viewer's), on
+    rings out to 0.3 inside the bore's wall. Up the axis from under the socket
+    to the plane that halves the head's lean, then along the tilted axis past
+    the spigot's top. Returns (rays, the rays that meet a triangle). The B-rep
+    was clear when Adam saw the half moon; only its mesh was not, so the mesh
+    is what is checked."""
+    import numpy as np
+    vs, ts = part.tessellate(tol, 0.1)
+    V = np.array([(v.X, v.Y, v.Z) for v in vs])
+    T = V[np.array(ts)]
+    a, e1, e2 = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+    R = P.CABLE_BORE / 2 - 0.3
+    pts = [(0.0, 0.0)] + [(rr * math.cos(t), rr * math.sin(t)) for rr in (R / 3, 2 * R / 3, R)
+                          for t in np.linspace(0, 2 * math.pi, int(8 * rr) + 6, endpoint=False)]
+    k = math.tan(math.radians(P.HEAD_TILT / 2))
+    c, s = math.cos(math.radians(P.HEAD_TILT)), math.sin(math.radians(P.HEAD_TILT))
+
+    def tilt(x, y, z):                     # TILT: about x through (0, 0, HEAD_Z0)
+        return np.array([x, y * c - (z - HEAD_Z0) * s, HEAD_Z0 + y * s + (z - HEAD_Z0) * c])
+
+    blocked, n = [], 0
+    for x, y in pts:
+        for p0, p1 in ((np.array([x, y, PLATE_TOP - 1]), np.array([x, y, HEAD_Z0 + y * k])),
+                       (tilt(x, y, HEAD_Z0 - y * k), tilt(x, y, HEAD_Z0 + P.STEM_SPIGOT_L + 5))):
+            n += 1
+            d = p1 - p0                    # Moller-Trumbore, every triangle at once
+            pv = np.cross(d, e2)
+            det = (e1 * pv).sum(1)
+            ok = np.abs(det) > 1e-12
+            inv = np.where(ok, 1 / np.where(ok, det, 1), 0)
+            tv = p0 - a
+            u = (tv * pv).sum(1) * inv
+            qv = np.cross(tv, e1)
+            v = (qv * d).sum(1) * inv
+            t = (qv * e2).sum(1) * inv
+            hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-6) & (t < 1 - 1e-6)
+            if hit.any():
+                blocked.append((tuple(p0.round(2)), tuple((p0 + d * t[hit].min()).round(2))))
+    return n, blocked
+
+
 def plate_margins():
     """For each key: the least plate between its cutouts (MX hole, both
     stabilisers' openings and the wire's slot) and the plate's edge, and the
@@ -644,8 +693,9 @@ def plate_margins():
 
 def snap_strain():
     """Most strain in a snap arm going in, with the socket printed 0.1 tight:
-    a cantilever, 1.5 t y / L^2 (the sofa's check_seam). L is the free arc
-    above where its 45 degree underside meets the spigot's foot."""
+    a cantilever, 1.5 t y / L^2 (the sofa's check_seam), L its free length
+    SNAP_ARC. The arm is taller towards its root (its 45 degree underside),
+    which only lowers the strain there, so this is the upper bound."""
     y = P.SNAP_HOOK + 0.1
     L = P.SNAP_ARC
     return 1.5 * P.SNAP_T * y / L ** 2
@@ -939,13 +989,43 @@ def caps(press=0.0):
 # ---------------------------------------------------------------- the stem
 def stem_profile_pts():
     """(r, z) up the outside: the pole, then the original's foot flare from
-    where it is as wide as the pole down to its neck, r 9.3 [the original]."""
+    where it is as wide as the pole down to its neck, r 9.3 [the original],
+    squeezed to STEM_FLARE_H tall (scb-ah0, Adam 9 Dec: the stem looked
+    "quite chunky"; until then the flare was the original's own 31.1)."""
     foot = [(r, z) for z, r in P.UC_FOOT_FLARE]
     z_start = None
     for (r0, z0), (r1, z1) in zip(foot, foot[1:]):
         if r1 <= P.POLE_R <= r0:
             z_start = z0 + (P.POLE_R - r0) / (r1 - r0) * (z1 - z0)
-    return [(P.POLE_R, POLE_TOP)] + [(r, POLE_TOP + z - z_start) for r, z in foot if z > z_start]
+    k = P.STEM_FLARE_H / (foot[-1][1] - z_start)
+    return [(P.POLE_R, POLE_TOP)] + [(r, POLE_TOP + (z - z_start) * k) for r, z in foot if z > z_start]
+
+
+def stem_top_gap(st):
+    """mm3 of a ring 0.6 deep under the stem's tilted top, from the bore out
+    to 1.0 past the spigot, that the stem does not fill."""
+    ring = Cylinder(P.SPIGOT_R + 1.0, 0.6).moved(Pos(0, 0, HEAD_Z0 - 0.31)) - \
+        Cylinder(P.CABLE_BORE / 2 + 0.2, 2).moved(Pos(0, 0, HEAD_Z0))
+    ring = ring.moved(TILT)
+    return vol(ring) - vol(ring & st)
+
+
+def foot_wall():
+    """The least wall between the stem's bottom socket (its sides, groove and
+    45 degree roof, up to where the roof meets the bore) and the stem's
+    outside, measured on the profile, which both are turned from (the key's
+    slot stays under the pole's top). Past the roof the bore has the neck's
+    own wall, NECK_WALL."""
+    flare = stem_profile_pts()
+    outside = [Line((P.POLE_R, 0, PLATE_TOP), (P.POLE_R, 0, POLE_TOP)), Spline(*[(r, 0, z) for r, z in flare]),
+               Line((flare[-1][0], 0, flare[-1][1]), (P.STEM_D / 2, 0, flare[-1][1] + 5))]
+    r = P.SPIGOT_R + P.FIT
+    top = PLATE_TOP + P.STEM_SPIGOT_L
+    rg, g_lo = r + P.SNAP_HOOK + 0.2, top - 2.9
+    rb = P.CABLE_BORE / 2
+    socket = Polyline((r, 0, PLATE_TOP), (r, 0, g_lo), (rg, 0, g_lo), (rg, 0, g_lo + 1.8), (r, 0, g_lo + 1.8 + rg - r),
+                      (r, 0, top + 0.5), (rb, 0, top + 0.5 + r - rb))
+    return min(socket.distance_to(e) for e in outside)
 
 
 def head_flare_z(z_uc):
@@ -962,7 +1042,10 @@ def stem():
     keyed snap spigot standing square to it."""
     flare = stem_profile_pts()
     r_n = P.STEM_D / 2
-    z_neck_top = head_flare_z(P.UC_HEAD_FLARE[0][0]) + 2.0
+    # the neck ends where the head flare's loft starts, on the loft's own first
+    # section, made the neck's circle (the original's is r 9.3, 0.03 off the
+    # axis): two cylinders 0.03 apart left the mesh open there (91 edges)
+    z_neck_top = head_flare_z(P.UC_HEAD_FLARE[0][0])
     edges = [Line((0, 0, PLATE_TOP), (P.POLE_R, 0, PLATE_TOP)),
              Line((P.POLE_R, 0, PLATE_TOP), (P.POLE_R, 0, POLE_TOP)),
              Spline(*[(r, 0, z) for r, z in flare]),
@@ -970,13 +1053,29 @@ def stem():
              Line((r_n, 0, z_neck_top), (0, 0, z_neck_top)),
              Line((0, 0, z_neck_top), (0, 0, PLATE_TOP))]
     s = revolve(make_face(Wire(edges)), Axis.Z, 360)
-    secs = [Pos(0, -c, head_flare_z(z)) * Circle(r) for z, r, c in P.UC_HEAD_FLARE]
+    secs = [Pos(0, 0, z_neck_top) * Circle(r_n)] + \
+        [Pos(0, -c, head_flare_z(z)) * Circle(r) for z, r, c in P.UC_HEAD_FLARE[1:]]
     s += loft(secs, ruled=False)
     s &= Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
-    s -= Cylinder(P.CABLE_BORE / 2, 400).moved(Pos(0, 0, 150))
     s -= socket_cut(PLATE_TOP, P.STEM_SPIGOT_L)
     s += spigot(HEAD_Z0, P.STEM_SPIGOT_L).moved(TILT)
+    s -= bore_path(P.CABLE_BORE / 2)
     return [named(s, "Stem", "white")]
+
+
+def bore_path(r, z_lo=None):
+    """The cable bore, r round, as it runs (scb-j1e): up the axis to the plane
+    that halves the head's lean, then along the tilted top's axis through the
+    spigot. Both cylinders cut that plane in the same ellipse, a mitre, so the
+    bore bends with no ledge. (Stages 3 to 11 cut it straight up and let the
+    spigot bring its own tilted bore: where they met on the tilted plane they
+    left two crescents 0.11 wide, which the mesh drew straight across the bore,
+    a half moon and a triangle; Adam saw both in Plynth, 9 Dec.)"""
+    z_lo = PLATE_TOP - 1 if z_lo is None else z_lo
+    below = Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT / 2, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
+    up = Cylinder(r, HEAD_Z0 + 20 - z_lo).moved(Pos(0, 0, (HEAD_Z0 + 20 + z_lo) / 2)) & below
+    top = Cylinder(r, P.STEM_SPIGOT_L + 25).moved(Pos(0, 0, HEAD_Z0 + (P.STEM_SPIGOT_L + 5) / 2)).moved(TILT) - below
+    return up + top
 
 
 # ---------------------------------------------------------------- the head (block-out)
@@ -1168,6 +1267,8 @@ def checks(fast=False):
     notes.append(f"snap strain going in {100 * s:.2f}% (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
     if s > P.SNAP_STRAIN_MAX:
         fails.append(f"snap strain {s:.4f} over {P.SNAP_STRAIN_MAX}")
+    if P.SNAP_BACK < P.SNAP_HOOK + 0.1:
+        fails.append(f"a snap arm bends {P.SNAP_HOOK + 0.1:.1f} going in, into a gap {P.SNAP_BACK} behind it")
     # each spigot seats in its socket: nothing of one inside the other
     # (stage 2's hooks sat 0.7 below their groove; seen to fail before the fix)
     st = stem()[0]
@@ -1175,6 +1276,33 @@ def checks(fast=False):
         v = vol(st & other)
         if v > 0.01:
             fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
+    # the stem is solid under its tilted top all round the spigot's foot, so
+    # the spigot and the head's floor sit on it (scb-j1e: the front of the
+    # top was the head flare loft's flat end, up to 0.9 under the plane)
+    v = stem_top_gap(st)
+    notes.append(f"the stem under its tilted top, round the spigot: {v:.3f} mm3 missing")
+    if v > 0.01:
+        fails.append(f"the stem's tilted top is not flat round the spigot: {v:.2f} mm3 missing under it")
+    # the foot's wall over its socket (scb-ah0: the flare is squeezed down
+    # onto it), and the caps at rest clear the real stem, not just the pole
+    w = foot_wall()
+    notes.append(f"the stem's foot: pole to z {POLE_TOP:.2f}, flare {P.STEM_FLARE_H:g} to the neck at z "
+                 f"{POLE_TOP + P.STEM_FLARE_H:.2f}; socket {P.STEM_SPIGOT_L:.1f} deep, its roof to z "
+                 f"{PLATE_TOP + P.STEM_SPIGOT_L + 0.5 + P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2:.2f}; least wall {w:.2f}")
+    if w < P.SLEEVE_WALL - 1e-6:
+        fails.append(f"the stem's foot is {w:.2f} thick over its socket (need {P.SLEEVE_WALL})")
+    cs0 = min(cap(k).distance_to(st) for k in range(4))
+    notes.append(f"caps at rest to the stem: {cs0:.2f} at the least")
+    if cs0 < P.CAP_CLEAR - 1e-6:
+        fails.append(f"a cap at rest comes {cs0:.2f} from the stem (need {P.CAP_CLEAR})")
+    # the bore is open end to end, in the print file's mesh and the viewer's
+    # (scb-j1e: seen to fail on the stage 11 stem, a half moon and a triangle)
+    for tol, what in ((0.01, "print file"), (0.001, "viewer")):
+        n, blocked = bore_blocked(st, tol)
+        notes.append(f"the stem's bore, {what}'s mesh: {n - len(blocked)} of {n} rays pass "
+                     f"(r {P.CABLE_BORE / 2 - 0.3:.1f}, bent {P.HEAD_TILT / 2:g} degrees at each side of the mitre)")
+        for p0, hit in blocked[:3]:
+            fails.append(f"the stem's bore is closed in the {what}'s mesh: a ray from {p0} meets a triangle at {hit}")
     if fast:
         return fails, notes
     # each cap clears its neighbours, the pole and the lip all through its
@@ -1425,7 +1553,7 @@ def test_print():
         part = part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
         out.append((name, part))
     return out + [("test_led_channel", test_led_channel()), ("test_rocker_panel", test_rocker_panel())] \
-        + socket_ladder()
+        + socket_ladder() + joint_coupons()
 
 
 def socket_ladder():
@@ -1448,6 +1576,43 @@ def socket_ladder():
         b -= txt.moved(Pos(0, -0.2, h - 0.4))      # centred: 0.8 of roof stays over the socket
         out.append((f"test_socket_{label}", laid(b)))
     return out
+
+
+def joint_coupons():
+    """Test prints 6 (scb-sjo): the stem's two snap joints, each as two short
+    pieces cut from the real parts, as little plastic as tests the click.
+    Joint 1, stem to base: the switch plate's spigot on a disc of the plate
+    (it prints as the plate does, flat, the spigot up), and the stem's foot cut
+    to a ring round its socket, SLEEVE_WALL past its groove and over its roof
+    (it prints as the stem does, upright, the socket's mouth on the bed).
+    Joint 2, stem to head: the stem's top from just under its tilted face
+    (upright, as the stem), and the head's sleeve on a disc of its floor, the
+    socket's mouth on the bed so its groove prints as the foot's does. Each
+    piece has its joint's number cut 0.4 into a top face.
+    Returns [(name, laid solid)]."""
+    from build123d import FontStyle, Text
+    L = P.STEM_SPIGOT_L
+    roof_top = L + 0.5 + P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2       # above the socket's mouth
+
+    def mark(n, x, y, z, turn=0.0):
+        txt = extrude(Text(str(n), font_size=4.5, font_style=FontStyle.BOLD), 0.4)
+        return txt.moved(Rot(0, 0, turn)).moved(Pos(x, y, z - 0.4))
+
+    r_disc = P.SPIGOT_R + 5.2
+    a1 = plate()[0] & Cylinder(r_disc, L + 10).moved(Pos(0, 0, PLATE_TOP + (L + 10) / 2 - 3))
+    a1 -= mark(1, -(P.SPIGOT_R + r_disc) / 2, 0, PLATE_TOP, 90)
+    z_top = PLATE_TOP + roof_top + P.SLEEVE_WALL
+    r_ring = P.SPIGOT_R + P.FIT + P.SNAP_HOOK + 0.2 + P.SLEEVE_WALL + 0.2
+    a2 = stem()[0] & Cylinder(r_ring, z_top - PLATE_TOP + 1).moved(Pos(0, 0, (z_top + PLATE_TOP - 1) / 2))
+    a2 -= mark(1, -(P.CABLE_BORE / 2 + 2.4), 0, z_top, 90)
+    b1 = stem()[0] & Box(80, 80, 60).moved(Pos(0, 0, HEAD_Z0 - 4.6 + 30))
+    b1 -= mark(2, 0, -12.9, HEAD_Z0, 90).moved(TILT)
+    sl_top = HEAD_Z0 + L + 2
+    r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
+    b2 = head()[0].moved(TILT.inverse()) & Cylinder(r_sl + 1, L + 4).moved(Pos(0, 0, HEAD_Z0 + (L + 4) / 2 - 1))
+    b2 -= mark(2, -(r_sl + P.SPIGOT_R + P.FIT - (sl_top - HEAD_Z0 - L - 0.5)) / 2, 0, sl_top, 90)
+    return [("test_joint1_plate", laid(a1)), ("test_joint1_foot", laid(a2)),
+            ("test_joint2_stem", laid(b1)), ("test_joint2_head", laid(b2))]
 
 
 def test_led_channel():
@@ -1574,11 +1739,6 @@ NOT_GATED = {
                 "ceilings held on two sides only, which Bambu bridges with support off. Their shape is "
                 "the owner's call. The rocker's opening, through its 2.0 panel, passes since stage 5. "
                 "The LED shelf's ledge is fixed (scb-bni.2) and gated: any large overhang in the base fails",
-    "stem.stl": "needs support under its top spigot's two snap arms: each arm's underside is a flat "
-                "ceiling over its slit for most of its length (14 mm of arm on a 10 mm spigot leaves no "
-                "room for a 45 degree underside). Its mesh is also open (91 edges) where the neck meets the "
-                "head flare's loft, whose first section is the neck's own circle 0.03 off centre. Both fixes "
-                "go with the head's joint",
 }
 
 
@@ -1616,6 +1776,25 @@ TEST_PRINTS = [
 TEST_PLATES = [{"name": "Test prints 5", "filament": TEAL,
                 "note": "Cap 1, centred, at socket fit 0.25: does it sit square and press evenly on the "
                         "switch and both stabilisers?"}]
+
+
+# the owner's black ELEGOO PLA+ (reel r5146944b, AMS slot 4), for Test prints 6
+BLACK = {"material": "PLA+", "colour": "Black", "hex": "#1A1A1A"}
+
+# Test prints 6 (scb-sjo): the stem's two snap joints, each a spigot and its socket
+TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 6",
+                 "filament": BLACK, "note": note} for n, lab, note in (
+    ("test_joint1_plate", "Joint 1, stem to base: the plate's spigot",
+     "Flat, the spigot up, as the switch plate. 1 on its disc. Push the piece marked 1 with the ring down onto it"),
+    ("test_joint1_foot", "Joint 1, stem to base: the stem's foot",
+     "Upright, the socket's mouth on the bed, as the stem. 1 on top"),
+    ("test_joint2_stem", "Joint 2, stem to head: the stem's top",
+     "Upright, as the stem, the tilted spigot up. 2 on its tilted face. Push it up into the piece marked 2"),
+    ("test_joint2_head", "Joint 2, stem to head: the head's sleeve",
+     "The socket's mouth on the bed. 2 on top"))]
+TEST_PLATES += [{"name": "Test prints 6", "filament": BLACK,
+                 "note": "The stem's two snap joints, 1 stem to base and 2 stem to head: does each spigot "
+                         "push in with a click, the key in its slot, and hold when pulled?"}]
 
 
 def test_group(pieces):
