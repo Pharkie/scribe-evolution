@@ -59,16 +59,48 @@ def named(shape, name, colour):
     return shape
 
 
-def cached(name, fn, deps=()):
-    """fn() from out/cache/ when params.py and the source of fn and deps are
-    unchanged since it was last built (the lofted base takes 2.5 minutes)."""
+def cache_key(fn):
+    """What fn() is built from, hashed (scb-vlv): params.py and pcb_reva.json
+    whole, build123d's version, and the source of every top-level function,
+    class and assignment in model.py that fn reaches by name, through each
+    other as far as they go. So a module constant (WALL, LED_W_THICK, RIM_Z)
+    or a function reached through another (pcb_parts through board_boxes) is
+    in the key with no list to keep by hand. (key, [names reached])."""
+    import ast
     import hashlib
-    import inspect
+    import build123d
+    src = (HERE / "model.py").read_text()
+    defs = {}
+    for node in ast.parse(src).body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            names = [node.name]
+        elif isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+            names = [n.id for t in (node.targets if isinstance(node, ast.Assign) else [node.target])
+                     for n in ast.walk(t) if isinstance(n, ast.Name)]
+        else:
+            continue
+        for n in names:
+            defs.setdefault(n, []).append(node)
+    seen, todo = set(), [fn.__name__]
+    while todo:
+        n = todo.pop()
+        if n in seen or n not in defs:
+            continue
+        seen.add(n)
+        todo += [m.id for node in defs[n] for m in ast.walk(node) if isinstance(m, ast.Name)]
+    h = hashlib.sha1((HERE / "params.py").read_bytes() + (HERE / "pcb_reva.json").read_bytes() +
+                     build123d.__version__.encode())
+    for n in sorted(seen):
+        for node in defs[n]:
+            h.update(ast.get_source_segment(src, node).encode())
+    return h.hexdigest()[:12], sorted(seen)
+
+
+def cached(name, fn):
+    """fn() from out/cache/ when nothing it is built from has changed since it
+    was last built (cache_key; the lofted base takes 2.5 minutes)."""
     from build123d import export_brep, import_brep
-    h = hashlib.sha1((HERE / "params.py").read_bytes() + (HERE / "pcb_reva.json").read_bytes())
-    for f in (fn, *deps):
-        h.update(inspect.getsource(f).encode())
-    path = OUT / "cache" / f"{name}-{h.hexdigest()[:12]}.brep"
+    path = OUT / "cache" / f"{name}-{cache_key(fn)[0]}.brep"
     if path.exists():
         return import_brep(str(path))
     shape = fn()
@@ -815,15 +847,7 @@ def base_shell():
 
 
 def base():
-    shell = cached("base", base_shell, (ell_ab, ell_loft, led_band, port_sector, port_gap_x, band_reliefs, near,
-                                        pcb_parts, corbels, corbel_xy,
-                                        wall_cuts, pcb_xy, lip_rs, lip_top, dome_h, taper_fit, taper_ab, above_dome,
-                                        outside_r, wall_zs, plate_cavity, oval,
-                                        pcb_box, port_cut, port_openings, base_catches, base_snap_heights, wall_r,
-                                        catch_r, base_snap_at, snap_hook_profile, ell_r, strip_path, board_boxes,
-                                        corbel_rs, lid_lip_room,
-                                        insert_hole_depth, plate_slots, plate_tongues, tongue_angles,
-                                        plate_outline))
+    shell = cached("base", base_shell)
     return [named(shell, "Base shell", "white")]
 
 
@@ -4395,9 +4419,29 @@ def stab_checks(steps=(0.0, 1.0, 2.0, P.REST_GAP)):
                    f"over 0 to {P.REST_GAP:g}; the wire's arms {m:.2f} inside the plate's opening"]
 
 
+SOFT_TAGS = ("guess", "estimate", "assumed", "scaled")   # the sources that are not yet known
+
+
 def guesses():
-    src = (HERE / "params.py").read_text()
-    return [m.group(1) for m in re.finditer(r"^([A-Z_0-9, ]+?)\s*=.*\[guess", src, re.M)]
+    """params.py's soft numbers, so nobody forgets which they are (scb-vlv):
+    {tag: [names]}, each top-level assignment whose own lines, or the indented
+    comment lines under it, carry one of SOFT_TAGS ([guess, [estimate ...)."""
+    import ast
+    lines = (HERE / "params.py").read_text().splitlines()
+    out = {t: [] for t in SOFT_TAGS}
+    for node in ast.parse("\n".join(lines)).body:
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue
+        end = node.end_lineno
+        while end < len(lines) and re.match(r"\s+#", lines[end]):
+            end += 1
+        text = "\n".join(lines[node.lineno - 1:end])
+        names = [n.id for t in (node.targets if isinstance(node, ast.Assign) else [node.target])
+                 for n in ast.walk(t) if isinstance(n, ast.Name)]
+        for t in SOFT_TAGS:
+            if re.search(r"\[" + t + r"\b", text):
+                out[t] += names
+    return out
 
 
 # ---------------------------------------------------------------- deviation from the original
@@ -4778,6 +4822,34 @@ TEST_HELD = {
 }
 
 
+def waiting_checks(failed, full):
+    """OPEN, NOT_GATED and TEST_HELD each wait on something, named by its
+    bead (scb-vlv: the tip's reason went on citing scb-wa6 after it closed).
+    Each bead they cite must still be open, read with bd from BEADS_DIR, and
+    in a full build each OPEN key's check must still fail, or it comes out of
+    OPEN. failed: the keys of the checks that failed. [failure, ...]"""
+    import os
+    cites = {}
+    for where, d in (("OPEN", OPEN), ("NOT_GATED", NOT_GATED), ("TEST_HELD", TEST_HELD)):
+        for k, why in d.items():
+            for b in re.findall(r"\bscb-[a-z0-9]+(?:\.[0-9]+)*", str(why)):
+                cites.setdefault(b, []).append(f"{where} {k!r}")
+    out = []
+    if cites:
+        if not os.environ.get("BEADS_DIR"):
+            return [f"beads: BEADS_DIR is not set, so {', '.join(sorted(cites))} cannot be read"]
+        r = subprocess.run(["bd", "show", *sorted(cites), "--json"], capture_output=True, text=True)
+        if r.returncode:
+            return [f"beads: bd show {' '.join(sorted(cites))} failed: {r.stderr.strip()[:300]}"]
+        for b in json.loads(r.stdout):
+            if b["status"] == "closed":
+                out.append(f"beads: {', '.join(cites[b['id']])} cites {b['id']}, which is closed; "
+                           "say what it waits on now")
+    if full:
+        out += [f"OPEN: {k!r}'s check passes now; take it out of OPEN" for k in OPEN if k not in failed]
+    return out
+
+
 # the owner's teal green ELEGOO Matte PLA (reel r7a68e1ea, AMS slot 3), for the
 # stage 10 button test, so it is told apart from the earlier white prints
 TEAL = {"material": "PLA", "colour": "Teal green", "hex": "#00897B"}
@@ -4985,12 +5057,16 @@ def main():
         print(f"     {k + 1}. {step}")
     for f in [f for f in fails if f.split(":")[0] in OPEN]:
         print(f"OPEN ({OPEN[f.split(':')[0]]}): {f}")
-    fails = [f for f in fails if f.split(":")[0] not in OPEN]
+    failed = {f.split(":")[0] for f in fails}
+    fails = [f for f in fails if f.split(":")[0] not in OPEN] + waiting_checks(failed, full=not (a.fast or a.only))
     for f in fails:
         print("CHECK FAILED:", f)
     for k, why in RETIRED.items():
         print(f"RETIRED ({k}): {why}")
-    print("still a guess:", ", ".join(guesses()))
+    said = {"guess": "still a guess", "estimate": "still an estimate", "assumed": "assumed, not checked",
+            "scaled": "scaled, not measured"}
+    for tag, names in guesses().items():
+        print(f"{said[tag]}:", ", ".join(names))
     if fails:
         sys.exit(1)
     OUT.mkdir(exist_ok=True)
