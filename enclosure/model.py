@@ -1500,21 +1500,20 @@ TEST_PRINTS = [
      "note": "Underside down, dome up, as the real caps. Socket STEM_FIT 0.4 (was 0.2); pockets with "
              "sloped walls, no large flat ceiling. Push it onto the switch in the plate piece"},
     {"name": "test_led_channel", "label": "LED channel test: an arc of the base wall", "file": "test_led_channel.3mf",
-     "test": True, "plate": "Test prints 2", "filament": {"material": "PLA", "colour": "white"},
+     "test": True, "plate": "Test prints 3", "filament": TEAL,
      "note": "Bottom down, as the base. Push the 5.0 x 2.6 strip into the channel and light it"},
     {"name": "test_rocker_panel", "label": "Rocker panel test: the pad, opening and panel", "file": "test_rocker_panel.3mf",
-     "test": True, "filament": {"material": "PLA", "colour": "white"},
+     "test": True, "plate": "Test prints 3", "filament": TEAL,
      "note": "Bottom down on its foot, as the base. Push the rocker in from outside"},
 ]
 
 
+# one print that tests everything testable at stage 10 (the owner, 9 Dec)
 TEST_PLATES = [{"name": "Test prints 3", "filament": TEAL,
-                "note": "Button test, stage 10: the switch plate piece and cap 1. Does the cap's socket take "
-                        "the switch's cross, does the cap press fully down without touching the switch, and "
-                        "is its underside clean (no spaghetti)?"},
-               {"name": "Test prints 2", "filament": {"material": "PLA", "colour": "white"},
-                "note": "The LED channel test with its shelf at 45 degrees (does the strip still slide in). "
-                        "The rocker panel is printed already"}]
+                "note": "Every test, stage 10. Button: does cap 1's socket take the switch's cross, does the "
+                        "cap press fully down without touching the switch, is its underside clean? Rocker: "
+                        "does the new housing take the rocker? LED channel: does the strip slide in under "
+                        "the 45 degree shelf?"}]
 
 
 def test_group(pieces):
