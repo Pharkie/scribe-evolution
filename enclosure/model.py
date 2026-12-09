@@ -1358,8 +1358,8 @@ def socket_ladder():
         for bx, by in P.STEM_CROSS:                  # as cap(): each bar plus the fit
             b -= Box(bx + fit, by + fit, P.STEM_DEPTH + 0.01).moved(Pos(0, 0, P.STEM_DEPTH / 2 - 0.01))
         label = f"{round(fit * 100):d}"
-        txt = extrude(Text(label, font_size=6.0, font_style=FontStyle.BOLD), 0.4)
-        b -= txt.moved(Pos(0, w / 4 + 0.5, h - 0.4))
+        txt = extrude(Text(label, font_size=7.0, font_style=FontStyle.BOLD), 0.4)
+        b -= txt.moved(Pos(0, -0.2, h - 0.4))      # centred: 0.8 of roof stays over the socket
         out.append((f"test_socket_{label}", laid(b)))
     return out
 
