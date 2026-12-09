@@ -586,6 +586,49 @@ def bore_passes():
     return out
 
 
+def bore_blocked(part, tol):
+    """Light down the bore (scb-j1e): rays along its path through the part's
+    mesh at tolerance tol (0.01 is the print file's, 0.001 the viewer's), on
+    rings out to 0.3 inside the bore's wall. Up the axis from under the socket
+    to the plane that halves the head's lean, then along the tilted axis past
+    the spigot's top. Returns (rays, the rays that meet a triangle). The B-rep
+    was clear when Adam saw the half moon; only its mesh was not, so the mesh
+    is what is checked."""
+    import numpy as np
+    vs, ts = part.tessellate(tol, 0.1)
+    V = np.array([(v.X, v.Y, v.Z) for v in vs])
+    T = V[np.array(ts)]
+    a, e1, e2 = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+    R = P.CABLE_BORE / 2 - 0.3
+    pts = [(0.0, 0.0)] + [(rr * math.cos(t), rr * math.sin(t)) for rr in (R / 3, 2 * R / 3, R)
+                          for t in np.linspace(0, 2 * math.pi, int(8 * rr) + 6, endpoint=False)]
+    k = math.tan(math.radians(P.HEAD_TILT / 2))
+    c, s = math.cos(math.radians(P.HEAD_TILT)), math.sin(math.radians(P.HEAD_TILT))
+
+    def tilt(x, y, z):                     # TILT: about x through (0, 0, HEAD_Z0)
+        return np.array([x, y * c - (z - HEAD_Z0) * s, HEAD_Z0 + y * s + (z - HEAD_Z0) * c])
+
+    blocked, n = [], 0
+    for x, y in pts:
+        for p0, p1 in ((np.array([x, y, PLATE_TOP - 1]), np.array([x, y, HEAD_Z0 + y * k])),
+                       (tilt(x, y, HEAD_Z0 - y * k), tilt(x, y, HEAD_Z0 + P.STEM_SPIGOT_L + 5))):
+            n += 1
+            d = p1 - p0                    # Moller-Trumbore, every triangle at once
+            pv = np.cross(d, e2)
+            det = (e1 * pv).sum(1)
+            ok = np.abs(det) > 1e-12
+            inv = np.where(ok, 1 / np.where(ok, det, 1), 0)
+            tv = p0 - a
+            u = (tv * pv).sum(1) * inv
+            qv = np.cross(tv, e1)
+            v = (qv * d).sum(1) * inv
+            t = (qv * e2).sum(1) * inv
+            hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-6) & (t < 1 - 1e-6)
+            if hit.any():
+                blocked.append((tuple(p0.round(2)), tuple((p0 + d * t[hit].min()).round(2))))
+    return n, blocked
+
+
 def plate_margins():
     """For each key: the least plate between its cutouts (MX hole, both
     stabilisers' openings and the wire's slot) and the plate's edge, and the
@@ -900,7 +943,10 @@ def stem():
     keyed snap spigot standing square to it."""
     flare = stem_profile_pts()
     r_n = P.STEM_D / 2
-    z_neck_top = head_flare_z(P.UC_HEAD_FLARE[0][0]) + 2.0
+    # the neck ends where the head flare's loft starts, on the loft's own first
+    # section, made the neck's circle (the original's is r 9.3, 0.03 off the
+    # axis): two cylinders 0.03 apart left the mesh open there (91 edges)
+    z_neck_top = head_flare_z(P.UC_HEAD_FLARE[0][0])
     edges = [Line((0, 0, PLATE_TOP), (P.POLE_R, 0, PLATE_TOP)),
              Line((P.POLE_R, 0, PLATE_TOP), (P.POLE_R, 0, POLE_TOP)),
              Spline(*[(r, 0, z) for r, z in flare]),
@@ -908,13 +954,29 @@ def stem():
              Line((r_n, 0, z_neck_top), (0, 0, z_neck_top)),
              Line((0, 0, z_neck_top), (0, 0, PLATE_TOP))]
     s = revolve(make_face(Wire(edges)), Axis.Z, 360)
-    secs = [Pos(0, -c, head_flare_z(z)) * Circle(r) for z, r, c in P.UC_HEAD_FLARE]
+    secs = [Pos(0, 0, z_neck_top) * Circle(r_n)] + \
+        [Pos(0, -c, head_flare_z(z)) * Circle(r) for z, r, c in P.UC_HEAD_FLARE[1:]]
     s += loft(secs, ruled=False)
     s &= Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
-    s -= Cylinder(P.CABLE_BORE / 2, 400).moved(Pos(0, 0, 150))
     s -= socket_cut(PLATE_TOP, P.STEM_SPIGOT_L)
     s += spigot(HEAD_Z0, P.STEM_SPIGOT_L).moved(TILT)
+    s -= bore_path(P.CABLE_BORE / 2)
     return [named(s, "Stem", "white")]
+
+
+def bore_path(r, z_lo=None):
+    """The cable bore, r round, as it runs (scb-j1e): up the axis to the plane
+    that halves the head's lean, then along the tilted top's axis through the
+    spigot. Both cylinders cut that plane in the same ellipse, a mitre, so the
+    bore bends with no ledge. (Stages 3 to 11 cut it straight up and let the
+    spigot bring its own tilted bore: where they met on the tilted plane they
+    left two crescents 0.11 wide, which the mesh drew straight across the bore,
+    a half moon and a triangle; Adam saw both in Plynth, 9 Dec.)"""
+    z_lo = PLATE_TOP - 1 if z_lo is None else z_lo
+    below = Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT / 2, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
+    up = Cylinder(r, HEAD_Z0 + 20 - z_lo).moved(Pos(0, 0, (HEAD_Z0 + 20 + z_lo) / 2)) & below
+    top = Cylinder(r, P.STEM_SPIGOT_L + 25).moved(Pos(0, 0, HEAD_Z0 + (P.STEM_SPIGOT_L + 5) / 2)).moved(TILT) - below
+    return up + top
 
 
 # ---------------------------------------------------------------- the head (block-out)
@@ -1106,6 +1168,14 @@ def checks(fast=False):
         v = vol(st & other)
         if v > 0.01:
             fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
+    # the bore is open end to end, in the print file's mesh and the viewer's
+    # (scb-j1e: seen to fail on the stage 11 stem, a half moon and a triangle)
+    for tol, what in ((0.01, "print file"), (0.001, "viewer")):
+        n, blocked = bore_blocked(st, tol)
+        notes.append(f"the stem's bore, {what}'s mesh: {n - len(blocked)} of {n} rays pass "
+                     f"(r {P.CABLE_BORE / 2 - 0.3:.1f}, bent {P.HEAD_TILT / 2:g} degrees at each side of the mitre)")
+        for p0, hit in blocked[:3]:
+            fails.append(f"the stem's bore is closed in the {what}'s mesh: a ray from {p0} meets a triangle at {hit}")
     if fast:
         return fails, notes
     # each cap clears its neighbours, the pole and the collar all through its
@@ -1489,9 +1559,8 @@ NOT_GATED = {
                 "The LED shelf's ledge is fixed (scb-bni.2) and gated: any large overhang in the base fails",
     "stem.stl": "needs support under its top spigot's two snap arms: each arm's underside is a flat "
                 "ceiling over its slit for most of its length (14 mm of arm on a 10 mm spigot leaves no "
-                "room for a 45 degree underside). Its mesh is also open (91 edges) where the neck meets the "
-                "head flare's loft, whose first section is the neck's own circle 0.03 off centre. Both fixes "
-                "go with the head's joint",
+                "room for a 45 degree underside). (Its open mesh, 91 edges where the neck met the head "
+                "flare's loft, is closed since scb-j1e)",
 }
 
 
