@@ -2207,7 +2207,8 @@ BUILDERS = {"test": None, "key_section": None, "prints": None, "drawing": None, 
             "stem": stem, "head": head}
 
 
-DRAWINGS = [{"file": "drawing_switch.svg", "title": "Baby Kangaroo switch (MX)"}]
+DRAWINGS = [{"file": "drawing_switch.svg", "title": "Baby Kangaroo switch (MX)"},
+            {"file": "drawing_printer.svg", "title": "CSN-A4L printer: what to measure"}]
 
 
 def write_drawing(folder=OUT):
@@ -2216,6 +2217,7 @@ def write_drawing(folder=OUT):
     path = folder / DRAWINGS[0]["file"]
     path.write_text(drawing.sheet(bk_switch(), P.CAP_SEAT - P.BK_COLLAR_Z,
                                   P.CAP_SEAT + P.STEM_DEPTH - P.BK_TIP_Z))
+    (folder / DRAWINGS[1]["file"]).write_text(drawing.printer_sheet())   # stage 13
     return path
 
 
