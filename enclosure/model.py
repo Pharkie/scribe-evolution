@@ -1368,9 +1368,9 @@ def pockets():
     housing, square to the wall, and each flat top POCKET_TOP_CLEAR over it,
     with the cap fully pressed: pressing only brings the pocket closer.
     A wall x = h0 - w / tan(t) is (h0 - x - w / tan(t)) sin(t) from a point (x, w)."""
-    def wall(pts, t):                               # the mouth's half-width over the points (x, w)
+    def wall(pts, t, clear=P.POCKET_SLOPE_CLEAR):   # the mouth's half-width over the points (x, w)
         t = math.radians(t)
-        return max(x + w / math.tan(t) for x, w in pts) + P.POCKET_SLOPE_CLEAR / math.sin(t)
+        return max(x + w / math.tan(t) for x, w in pts) + clear / math.sin(t)
     out = []
     # the switch: its sides from the underside to the top face, at 45 degrees
     ws = [(P.BK_FACE_Z - PRESSED_U) * i / 400 for i in range(401)]
@@ -1378,11 +1378,12 @@ def pockets():
     d = P.BK_FACE_Z - PRESSED_U + P.POCKET_TOP_CLEAR
     out.append((0.0, P.SW_R, h0, h0, h0 - d, h0 - d, d))
     # each stabiliser: a box, STAB_HOUSING wide, its top's long side shortened
-    # by 2; the box's top edge is the worst point
+    # by 2; the box's top edge is the worst point. POCKET_STAB_MARGIN over
+    # both clearances, the box being a guess (scb-ps2)
     sw, sl, sa = P.STAB_HOUSING[0] / 2, (P.STAB_HOUSING[1] - 2) / 2, P.STAB_HOUSING[3]
-    w_t, t = sa - PRESSED_U, P.POCKET_STAB_WALL
-    d = w_t + P.POCKET_TOP_CLEAR
-    a, b = wall([(sw, w_t)], t), wall([(sl, w_t)], t)
+    w_t, t, m = sa - PRESSED_U, P.POCKET_STAB_WALL, P.POCKET_STAB_MARGIN
+    d = w_t + P.POCKET_TOP_CLEAR + m
+    a, b = wall([(sw, w_t)], t, P.POCKET_SLOPE_CLEAR + m), wall([(sl, w_t)], t, P.POCKET_SLOPE_CLEAR + m)
     run = d / math.tan(math.radians(t))
     for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
         out.append((x, P.SW_R, a, b, a - run, b - run, d))

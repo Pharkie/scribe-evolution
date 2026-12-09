@@ -243,6 +243,12 @@ POCKET_SLOPE_CLEAR = 0.3          # [decision, Adam's 0.3 floor, 9 Dec 2026] lea
 POCKET_STAB_WALL = 75.0            # [decision, 45-90] each stabiliser pocket's walls, degrees from
                                   # level: at 45 its mouth's inner corner crossed the split edge
                                   # (-0.27, need 2.0); at 75 it keeps 2.26
+POCKET_STAB_MARGIN = 0.2          # [decision, stage 20, scb-ps2: 0.1-0.3] added to a stabiliser
+                                  # pocket's clearances (POCKET_SLOPE_CLEAR, POCKET_TOP_CLEAR), as
+                                  # its housing is a guess (STAB_HOUSING): a housing up to 0.2
+                                  # bigger still keeps Adam's 0.3. The switch's pocket has none: its
+                                  # housing is measured, so its 0.3 is the floor itself, and its
+                                  # mouth is 1.01 from the cap's inner edge (CAP_INNER_WALL 0.9)
 POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above the housing
                                   # with the cap down on the rim (the hard stop, so this
                                   # gap is fixed); was 0.5, lowered to keep CAP_ROOF over
@@ -507,7 +513,7 @@ ANTENNA_L = 6.5                   # [guess, the module's drawing class] the ante
 # --- cable and strip up the stem --------------------------------------------
 # J8 (PH 5-pin) + J9 (XH 2-pin) go to the printer; J7 (XH 3-pin) to the LEDs
 # (firmware: strip data GPIO14, strip eFuse GPIO10). A PH-5 housing is
-# 12 x 4.5 [guess from JST's drawing class]; the bore lets it through.
+# 11.8 x 4.5 (PH5_HOUSING, from JST's datasheet since stage 18); the bore lets it through.
 # Stage 3 (Adam: the 30 mm stem "changes the whole look"): the neck is the
 # original's 18.6, with a round bore. What passes: the printer's data (J8, PH
 # 5-pin) and power (J9, XH 2-pin) leads, each with its PCB-end housing on, one
