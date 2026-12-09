@@ -272,6 +272,12 @@ PLATE_TONGUE = (6.0, 1.0, 1.0)    # [decision, w 5-8, reach 0.9-1.2, t 1.0] alon
 PLATE_TONGUE_SPREAD = 18.0        # [decision, 15-20] degrees each side of the back split: clear
                                   # of the barrel jack's opening, which reaches the plate there
 PLATE_TONGUE_DROP = 0.4           # [decision, 0.35-0.5] the slot's floor under the tongue
+INSERT_L = 4.0                    # [standard] the M3 x 4 insert's length
+INSERT_HOLE_D = 4.0               # [decision, 3.9-4.2] for an M3x4x4.5 insert
+INSERT_ROOM = 0.75                # [decision, 0.5-1.0] the insert's hole deeper than the
+                                  # insert, for the plastic it pushes down and the screw's tip
+LID_SKIN = 0.6                    # [decision, 0.6-1.0] least floor under an insert's hole
+                                  # (three layers)
 INSERT_OD = 4.5                   # [decision] the M3 x 4 insert's knurl, across (make not chosen)
 INSERT_WALL = 1.5                 # [decision, the brief's floor, 1.5-2.0] plastic all round an
                                   # insert, its whole length: the inner face, the sides and, at
@@ -424,16 +430,29 @@ BOSS_H = 3.35                     # [decision, Adam 2026-12-07: rocker option R1
 LID_RELIEF = 0.6                  # [decision, 0.5-0.8] the lid's floor recessed under the
                                   # board, so the pins clear it by PIN_CLEAR
 BOSS_D = 7.0                      # [decision, 6-8]
-SCREW = "M3 x 6 pan head into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] was M3 x 8,
-                                  # which would poke 1.05 out of the lid's underside now
-SCREW_L = 6.0                     # [decision, 5-6] the board screws' length under the head
-INSERT_L = 4.0                    # [standard] the M3 x 4 insert's length
-INSERT_HOLE_D = 4.0               # [decision, 3.9-4.2] for an M3x4x4.5 insert
-INSERT_ROOM = 0.75                # [decision, 0.5-1.0] the insert's hole deeper than the
-                                  # insert, for the plastic it pushes down and the screw's tip
+# The board's fixing (stage 21, scb-aeh; Adam, 9 Dec: "if the whole thing could just fit together
+# without fixtures that would be much better"): no screws or inserts. A printed peg on each boss
+# goes up through the board's hole (H1 to H4), a light push fit, so the board cannot shift; four
+# hooks on the lid, the one hook (HOOK_*), click over its edge and hold it down on the bosses by
+# HOOK_PRELOAD, so it cannot rattle. Nothing above the board could press it instead: the base
+# reaches over its edge only at two corbels and the band's shelf, and pressing from the base
+# would set the lid's seat on its foot by the board's thickness and the bosses' print (0.1 to
+# 0.2 either way). With the lid off, push each hook out with a thumbnail and lift the board off.
+PEG_D = 3.10                      # [decision, 3.00-3.20: Test prints 10's peg ladder will tell] each
+                                  # peg across, in the board's 3.2 hole: a light push fit
+PEG_TIP = 1.0                     # [decision] the peg over the board's top
+PEG_CHAMFER = 0.4                 # [decision] its tip's 45 degree chamfer, to find the hole
+PEG_FILLET = 0.4                  # [decision] its root's round, in a groove let into the boss's
+                                  # top, so the board still sits flat on the boss
+BOARD_HOOKS = (("arc", 36.0, -1), ("arc", 144.0, 1), ("flat", -13.0, 1), ("flat", 13.0, -1))
+                                  # [decision] each hook's middle on the board's edge: on its
+                                  # round edge by board-frame degrees (0 = +x, the flat at 90), or
+                                  # on the flat by x; and which way its arm runs from its root to
+                                  # its tip (+1 anticlockwise, or +x). The round edge has room for
+                                  # an arm under the LED band's shelf only in front of H1 and H2;
+                                  # the flat's middle is the module's antenna, which overhangs it
+BOARD_HOOK_TOP = 9.6              # [decision] each arm's top over the bed: over its hook's lead-in
 LID_FLOOR = 2.0                   # [decision, Adam 2026-12-07: rocker option R1, 2-3] was 2.5
-LID_SKIN = 0.6                    # [decision, 0.6-1.0] least floor under an insert's hole
-                                  # (three layers)
 PIN_CLEAR = 1.5                   # [decision, 1.2-2] the board's pins to the lid
 
 # --- the one snap hook (stage 21, scb-fa4) -------------------------------------
@@ -557,7 +576,7 @@ BALLAST_FILLS = {"steel balls in epoxy": 4.7,  # [estimate] 1.5 mm carbon steel 
                  "tungsten putty": 10.0}       # [estimate] the sellers give no density
 BALLAST_FILL = "steel balls in epoxy"  # [decision, scb-qog: not chosen] the filler the tip check counts
 BALLAST_WALL = 1.2                # [decision, 1.2-1.6] a pocket's raised wall (three lines)
-BALLAST_FLOOR = 0.6               # [decision, LID_SKIN] the pocket's floor over the bed, and over a
+BALLAST_FLOOR = 0.6               # [decision, three layers] the pocket's floor over the bed, and over a
                                   # foot's recess
 BALLAST_BOARD_CLEAR = 1.0         # [decision, scb-qog: the putty may conduct] the pockets' rim and the
                                   # filler under the board (0.5 until stage 19)

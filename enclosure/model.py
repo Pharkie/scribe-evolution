@@ -558,15 +558,16 @@ def strip_path():
 def board_boxes():
     """What stands on the board, as (x0, y0, x1, y1, top z), world frame:
     its parts (the real RevA's, pcb_parts(): a part turned off the axes as the
-    box round it) and its four screws' pan heads (ISO 7045 M3: 5.6 across,
-    2.4 tall [standard])."""
+    box round it) and the lid's four pegs' tips (stage 21: until then the
+    screws' pan heads, 5.6 across and 2.4 tall)."""
     out = []
     for _, _, s in pcb_parts():
         bb = s.bounding_box()
         out.append((bb.min.X, bb.min.Y, bb.max.X, bb.max.Y, bb.max.Z))
+    r = P.PEG_D / 2
     for hx, hy in P.PCB_HOLES.values():
         bx, by = pcb_xy(hx, hy)
-        out.append((bx - 2.8, by - 2.8, bx + 2.8, by + 2.8, BOARD_TOP + 2.4))
+        out.append((bx - r, by - r, bx + r, by + r, BOARD_TOP + P.PEG_TIP))
     return out
 
 
@@ -2490,11 +2491,12 @@ def lid():
     for f in P.PCB_PIN_FIELDS.values():
         plate_ -= pin_field(f, P.LID_RELIEF_MARGIN, P.LID_FLOOR - P.LID_RELIEF, P.LID_RELIEF + 1.6) - bosses
     plate_ -= fill                          # the pockets, open upwards (they print so)
-    # the inserts' holes: the insert and INSERT_ROOM below it, LID_SKIN of floor under
-    for hx, hy in P.PCB_HOLES.values():
-        x, y = pcb_xy(hx, hy)
-        d = insert_hole_depth()
-        plate_ -= Cylinder(P.INSERT_HOLE_D / 2, d + 1).moved(Pos(x, y, BOARD_Z - d + (d + 1) / 2))
+    # the board's fixing (stage 21, scb-aeh): a peg on each boss, in a groove for its root's
+    # round, and four hooks over its edge in their slots (until then a screw into an insert)
+    pg, grooves = pegs()
+    plate_ = plate_ - grooves + pg
+    arms_b, slots_b = board_hooks()
+    plate_ = plate_ - slots_b + arms_b
     # the feet's recesses (scb-wza)
     for ang in P.FOOT_ANGLES:
         x, y = foot_xy(ang)
@@ -2593,6 +2595,110 @@ def base_lid_hooks():
     for snap in base_snap_at():
         hk = base_hook(snap[2])
         out = hk if out is None else out + hk
+    return out
+
+
+def pegs():
+    """The board's pegs (stage 21, scb-aeh): one on each boss, PEG_D across,
+    from the boss's top up through the board's hole to PEG_TIP over the
+    board, its tip a PEG_CHAMFER 45 degree chamfer, its root a PEG_FILLET
+    round in a groove as wide and deep let into the boss's top, so the board
+    sits flat on the boss. They print standing. Returns (pegs, grooves)."""
+    from build123d import Torus
+    r, f, c = P.PEG_D / 2, P.PEG_FILLET, P.PEG_CHAMFER
+    z0, z1 = BOARD_Z - f, BOARD_TOP + P.PEG_TIP
+    pegs_ = grooves = None
+    for hx, hy in P.PCB_HOLES.values():
+        x, y = pcb_xy(hx, hy)
+        g = Cylinder(r + f, f + 0.01).moved(Pos(x, y, BOARD_Z - f / 2 + 0.005))
+        pg = Cylinder(r, z1 - c - z0).moved(Pos(x, y, z0 + (z1 - c - z0) / 2))
+        pg += Cone(r, r - c, c).moved(Pos(x, y, z1 - c / 2))
+        pg += Cylinder(r + f, f).moved(Pos(x, y, z0 + f / 2)) - Torus(r + f, f).moved(Pos(x, y, BOARD_Z))
+        pegs_ = pg if pegs_ is None else pegs_ + pg
+        grooves = g if grooves is None else grooves + g
+    return pegs_, grooves
+
+
+def board_hook_at():
+    """The board's hooks (stage 21, scb-aeh), from BOARD_HOOKS, in the board's
+    frame (its centre at the origin): for each, (kind, (the arm's inner face,
+    out from the centre or the flat's y), and the arm's span along the edge:
+    (its tip, root, post's far end, the slot's end), radians on the round
+    edge or x on the flat; the hook's middle; its turn)."""
+    out = []
+    for kind, at, sd in P.BOARD_HOOKS:
+        if kind == "arc":
+            a_in = P.PCB_R + P.HOOK_FIT
+            u = 1.0 / a_in
+            ph = math.radians(at)
+        else:
+            a_in = P.PCB_FLAT + P.HOOK_FIT
+            u = 1.0
+            ph = at
+        tip = ph + sd * P.HOOK_W / 2 * u
+        root = tip - sd * P.HOOK_ARM * u
+        out.append((kind, a_in, (tip, root, root - sd * P.HOOK_POST * u, tip + sd * P.SNAP_END * u), ph, sd))
+    return out
+
+
+def board_hook_band(kind, t0, t1, r0, r1, z0, z1):
+    """A band of the board's edge (stage 21), board frame then moved to the
+    world: between t0 and t1 along the edge (radians round it, or x along
+    the flat) and r0 to r1 out (from its centre, or y)."""
+    if kind == "arc":
+        s = arc_band(t0, t1, r0, r1, z0, z1)
+    else:
+        lo, hi = min(t0, t1), max(t0, t1)
+        s = Box(hi - lo, r1 - r0, z1 - z0).moved(Pos((lo + hi) / 2, (r0 + r1) / 2, (z0 + z1) / 2))
+    return s.moved(Pos(*pcb_xy(0, 0), 0))
+
+
+def board_hook(kind, a_in, ph):
+    """The one hook on a board hook's arm, HOOK_W wide round ph, over the
+    board's edge: its back face, 45 degrees from the push, an underside as
+    the lid prints, leaves the arm HOOK_FIT + HOOK_PRELOAD under the board's
+    top, so with the arm bent the preload it lies on the board's top edge
+    and holds it down. World frame."""
+    y0 = BOARD_TOP - P.HOOK_FIT - P.HOOK_PRELOAD
+    prof = [(a_in - o, z) for o, z in hook_profile(0.0, y0)]
+    w = P.HOOK_W
+    if kind == "arc":
+        hk = extrude(make_face(Polyline(*[(r, 0, z) for r, z in prof], close=True)), amount=w / 2, both=True,
+                     dir=(0, 1, 0)).moved(Rot(0, 0, math.degrees(ph)))
+    else:
+        hk = extrude(make_face(Polyline(*[(ph - w / 2, y, z) for y, z in prof], close=True)), amount=w,
+                     dir=(1, 0, 0))
+    return hk.moved(Pos(*pcb_xy(0, 0), 0))
+
+
+def board_hooks(hooks=True):
+    """The lid's four hooks over the board's edge (stage 21, scb-aeh): each
+    arm HOOK_T thick, HOOK_FIT outside the board's edge, HOOK_ARM from its
+    root to its tip, standing on the bed to BOARD_HOOK_TOP in a slot through
+    the floor, from BASE_SNAP_OUT under the board's edge to HOOK_ROOM behind
+    the arm, and on HOOK_POST past its root on the floor. World frame.
+    Returns (arms with their hooks, slots)."""
+    arms = slots = None
+    for kind, a_in, (tip, root, post, end), ph, sd in board_hook_at():
+        a_out = a_in + P.HOOK_T
+        arm = board_hook_band(kind, post, tip, a_in, a_out, 0.0, P.BOARD_HOOK_TOP)
+        if hooks:
+            arm += board_hook(kind, a_in, ph)
+        sl = board_hook_band(kind, root, end, a_in - P.BASE_SNAP_OUT, a_out + P.HOOK_ROOM, -1.0,
+                             P.LID_FLOOR + 0.01)
+        arms = arm if arms is None else arms + arm
+        slots = sl if slots is None else slots + sl
+    return arms, slots
+
+
+def board_hook_rooms():
+    """Each board hook's arm, post, slot and the room behind it, from the bed
+    up to BOARD_HOOK_TOP: what the ballast pockets keep clear of (stage 21)."""
+    out = None
+    for kind, a_in, (tip, root, post, end), ph, sd in board_hook_at():
+        r = board_hook_band(kind, post, end, a_in - P.BASE_SNAP_OUT, a_in + P.HOOK_T + P.HOOK_ROOM, 0.0,
+                            P.BOARD_HOOK_TOP)
+        out = r if out is None else out + r
     return out
 
 
@@ -2721,6 +2827,11 @@ def ballast_faces():
         room = arc_face(post, end, arm_back, 70.0)
         keep_void.append(offset(room, w))
         keep_wall.append(room)
+    for face_ in board_hook_rooms().faces().filter_by(Axis.Z):      # stage 21: the board's hooks
+        if face_.center().Z < 0.01:
+            room = face_
+            keep_void.append(offset(room, w))
+            keep_wall.append(room)
     x0, y0, x1, y1 = antenna_box()
     keep_void.append(offset(Pos((x0 + x1) / 2, (y0 + y1) / 2) * Rectangle(x1 - x0, y1 - y0), P.ANTENNA_KEEPOUT))
     void = offset(region, -w)
@@ -3592,17 +3703,10 @@ def checks(fast=False):
         col = pin_field(f, 0.0, BOARD_Z - P.PCB_UNDER_MAX - P.PIN_CLEAR, P.PIN_CLEAR + P.PCB_UNDER_MAX)
         if vol(col & ld) > 0.001:
             fails.append(f"pins: {n}'s pins come within {P.PIN_CLEAR} of the lid ({vol(col & ld):.2f} mm3)")
-    # the inserts' holes and the board screws
-    d = insert_hole_depth()
-    below = P.SCREW_L - P.PCB_T
-    notes.append(f"board screws M3 x {P.SCREW_L:g}: {below:.2f} below the board, {min(below, P.INSERT_L):.2f} in the "
-                 f"insert; insert hole {d:.2f} deep, {BOARD_Z - d:.2f} of floor under it")
-    if BOARD_Z - d < P.LID_SKIN - 1e-6:
-        fails.append(f"insert hole: {BOARD_Z - d:.2f} of floor under it, need {P.LID_SKIN}")
-    if below > d - 0.2:
-        fails.append(f"insert hole: an M3 x {P.SCREW_L:g} reaches {below:.2f} below the board, the hole is {d:.2f} deep")
-    if min(below, P.INSERT_L) < 3.0:
-        fails.append(f"board screws: M3 x {P.SCREW_L:g} takes only {min(below, P.INSERT_L):.2f} of the insert's thread")
+    # the board's fixing (stage 21, scb-aeh): pegs and hooks, no screws
+    f_, n_ = board_hold_checks()
+    fails += f_
+    notes += n_
     # the cap is thick enough over each socket and the pocket
     o = P.STAB_OFFSET_2U
     for x in (0, o):
@@ -4060,6 +4164,61 @@ def lead_checks(b, pl, st, ld):
         lens.append(f"{name} to {to}: {n} x {max(ls):.0f}" + (" (to the bore's mouth)" if ref in ("J2", "J8", "J9") else ""))
     notes.append(f"leads' lengths in the base (cut each {LEAD_SERVICE:g} longer, so the lid comes down to unplug it): "
                  + "; ".join(lens))
+    return fails, notes
+
+
+def board_hold_checks():
+    """Stage 21 (scb-aeh): the board on its pegs, held by the lid's four
+    hooks. Each peg goes through its hole with room round it, and the board
+    sits flat on the bosses. Home, the hooks press the board's top edge by
+    the preload; lifted 0.5 unbent, each is held. Hooks aside, the board goes
+    straight down onto the lid clear of it. Each arm's room to bend out is
+    clear of the lid, and each hook keeps 0.5 from every part on the board.
+    Strain and forces. Returns (fails, notes)."""
+    fails = []
+    ld = lid()[0]
+    board = ref_pcb()[0]
+    parts_ = [s for _, _, s in pcb_parts()]
+    arms, _ = board_hooks()
+    plain, _ = board_hooks(hooks=False)
+    hooks = arms - plain
+    pg, _ = pegs()
+    holes = vol(pg & board)
+    gap = P.PCB_HOLE_D / 2 - P.PEG_D / 2
+    sits = vol(ld & board.moved(Pos(0, 0, -0.05)))
+    held = vol(hooks & board)
+    lifted = vol(hooks & board.moved(Pos(0, 0, 0.5)))
+    n = len(P.BOARD_HOOKS)
+    bite = n * P.HOOK_W * P.HOOK_PRELOAD ** 2 / 2        # the board's square corner in a 45 degree face
+    worst = max(vol((ld - hooks) & board.moved(Pos(0, 0, dz))) for dz in (0.5, 1.0, 2.0, 3.0, 5.0))
+    bend = P.HOOK_PROUD - P.HOOK_FIT + 0.1
+    room = None
+    for kind, a_in, (tip, root, post, end), ph, sd in board_hook_at():
+        a_out = a_in + P.HOOK_T
+        r_ = board_hook_band(kind, root, tip, a_out + 0.01, a_out + bend, 0.0, P.BOARD_HOOK_TOP)
+        room = r_ if room is None else room + r_
+    in_lid = vol(room & ld) + vol(room & base()[0])
+    near_part = min([hooks.distance_to(s) for s in parts_ if near(hooks, s, 1.0)] + [99.0])
+    if holes > 0.001 or sits < 0.01 or not 0.3 * bite < held < 2.0 * bite or lifted < held + 0.1 or \
+            worst > 0.01 or in_lid > 0.001 or near_part < 0.5:
+        fails.append(f"the board's hold: its pegs in the board {holes:.3f} mm3, on the bosses {sits:.3f} (pushed "
+                     f"0.05 down); the hooks press it {held:.3f} mm3 (about {bite:.2f}), lifted 0.5 {lifted:.3f}; "
+                     f"going on it meets the lid {worst:.3f}; an arm's room to bend has {in_lid:.3f} of the lid or the base; "
+                     f"a hook comes {near_part:.2f} from a part (need 0.5)")
+    s_, k_, p_, pull, push, home = hook_forces(lambda s: P.BOARD_HOOK_TOP)
+    if s_ > P.SNAP_STRAIN_MAX:
+        fails.append(f"the board's hooks: {100 * s_:.2f}% strain going on (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
+    where = ", ".join(f"{at:g} degrees" if kind == "arc" else f"the flat at x {at:+g}" for kind, at, _ in P.BOARD_HOOKS)
+    notes = [f"the board (stage 21, scb-aeh): on a peg in each hole, {P.PEG_D:g} in the {P.PCB_HOLE_D:g} hole "
+             f"({gap:.2f} a side, Test prints 10's ladder will set it), {P.PEG_TIP:g} over the board; held down by "
+             f"{n} of the one hook (HOOK_*) on arms {P.BOARD_HOOK_TOP:g} tall, at {where} (board frame): home they "
+             f"press its top edge {held:.3f} mm3 ({n * home:.1f} N down onto the bosses: no rattle), lifted 0.5 "
+             f"{lifted:.3f}: held; going on, the board meets the lid {worst:.3f}; each arm's room ({bend:.1f}) "
+             f"{in_lid:.3f} of the lid or the base; the hooks keep {near_part:.2f} from the board's parts. Each arm bends "
+             f"{P.HOOK_PROUD - P.HOOK_FIT:.1f}, {100 * s_:.2f}% strain with the board 0.1 wide; about {p_:.0f} N at "
+             f"its hook's near end ({k_:.0f} N/mm), so {push:.0f} N a hook to push the board on ({n * push:.0f} N "
+             f"all at once), {pull:.0f} N a hook to pull it off ({n * pull:.0f} N straight up): push each hook "
+             f"out with a thumbnail and lift instead"]
     return fails, notes
 
 
@@ -5241,9 +5400,10 @@ PART_PRINTS = [
     {"name": "stem", "label": "Stem", "file": "stem.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Upright on its foot, the tilted top and its spigot up"},
     {"name": "lid", "label": "Lid", "file": "lid.3mf", "filament": {"material": "PLA", "colour": "white"},
-     "note": "Underside down, the board's bosses up, its four snap arms standing on the bed in their slots; "
-             "no supports. Six bumper feet in its recesses. It goes on one way round only and snaps up into "
-             "the base; a coin in the notch at the back levers it off. Ballast (scb-qog, not chosen yet: steel "
+     "note": "Underside down, the board's bosses and pegs up, its eight snap arms standing on the bed in their "
+             "slots; no supports. Six bumper feet in its recesses. Press the board down onto the pegs until its "
+             "four hooks click over its edge (push each out with a thumbnail to lift it off). It goes on one way "
+             "round only and snaps up into the base; a coin in the notch at the back levers it off. Ballast (scb-qog, not chosen yet: steel "
              "balls set in epoxy, or tungsten putty pressed in): fill the pockets level with their rims, which "
              "stop 1.0 under the board"},
     {"name": "head_body", "label": "Head body", "file": "head_body.3mf", "filament": {"material": "PLA", "colour": "white"},
@@ -5378,6 +5538,8 @@ CLASH_OK = [
     ["^Lid with PCB bosses$", "^Ballast filler"],
     # the base's lid's hooks press its catches by HOOK_PRELOAD (stage 19; base_snap_checks gates it)
     ["^Lid with PCB bosses$", "^Base shell$"],
+    # the lid's hooks press the board's edge down by HOOK_PRELOAD (stage 21; board_hold_checks gates it)
+    ["^Lid with PCB bosses$", "^PCB RevA board$"],
     # the lid's hooks press the ribs' lips by HOOK_PRELOAD and its crush ribs bite the
     # opening's sides by LID_CRUSH (stage 17c; head_checks gates both)
     ["^Head lid", "^Head body$"],
