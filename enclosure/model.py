@@ -4700,14 +4700,9 @@ def write_test_print(folder=OUT):
     files = []
     pieces = test_print()
     folder.mkdir(parents=True, exist_ok=True)
-    for name in TESTS_RETIRED:
-        for old in folder.glob(f"{name}.*"):
-            old.unlink()
     for name, part in pieces:
         if name in TEST_HELD:
             print(f"HELD: {name} is not written as a print file: {TEST_HELD[name]}")
-            for old in folder.glob(f"{name}.*"):
-                old.unlink()
             continue
         stl = folder / f"{name}.stl"
         export_stl(part, str(stl), tolerance=0.01, angular_tolerance=0.1)
@@ -4741,8 +4736,25 @@ def print_parts():
             ("switch_plate", laid(plate()[0]), 0.01)] + [(f"cap_{k + 1}", c, 0.01) for k in range(4)]
 
 
+def prune_prints(folder, keep):
+    """Delete each print file in folder (its own STL and 3MF files, not its
+    subfolders') that is not one of keep, the names the build has just
+    written (scb-bli): a part or test piece taken out of the model leaves no
+    old file behind to be printed by mistake. [file name, ...]"""
+    gone = sorted(p.name for p in (*folder.glob("*.stl"), *folder.glob("*.3mf")) if p.stem not in keep)
+    for n in gone:
+        (folder / n).unlink()
+    return gone
+
+
+def written_tests(pieces):
+    """The test pieces write_test_print wrote a print file for."""
+    return {n for n, _ in pieces if n not in TEST_HELD}
+
+
 def write_prints(folder=OUT):
-    """STL and 3MF for each part in folder, slicechecked. Returns the slicecheck's output."""
+    """STL and 3MF for each part in folder, slicechecked. Returns the names
+    written and the slicecheck's output."""
     files = []
     for name, part, tol in print_parts():
         stl = folder / f"{name}.stl"
@@ -4758,7 +4770,7 @@ def write_prints(folder=OUT):
         files.append(stl)
     r = subprocess.run([sys.executable, str(HERE / "slicecheck.py")] + [str(f) for f in files],
                        capture_output=True, text=True)
-    return r.stdout.strip()
+    return [f.stem for f in files], r.stdout.strip()
 
 
 # Checks that fail today and wait for the owner (stage 5): each is printed as
@@ -4781,8 +4793,9 @@ RETIRED = {
                    "pause's layer) and Test prints 7 went with them. base_snap_checks keys the lid now",
 }
 
-# Test pieces taken out with what they tested: their old print files are removed
-TESTS_RETIRED = ("test_magnet_lid", "test_magnet_base")     # Test prints 7, the magnet joints (stage 19)
+# Test pieces taken out with what they tested (Test prints 7, the magnet joints,
+# in stage 19) need no list: prune_prints deletes every print file the build
+# no longer writes (scb-bli).
 
 
 # (scb-0md, 9 Dec 2026: base.stl was here from stage 4 for its two back-wall
@@ -5074,6 +5087,8 @@ def main():
         T = OUT / "test"
         pieces, sc = write_test_print(T)
         print(sc)
+        for n in prune_prints(T, written_tests(pieces)):
+            print(f"   removed {T.name}/{n}: the build no longer makes it")
         export_gltf(Compound(children=[test_group(pieces)], label="Test prints"), str(T / "assembly.glb"), binary=True)
         (T / "viewer.json").write_text(json.dumps({
             "title": "Scribe Evolution test prints", "floor_z": 0, "storage_prefix": "scribe-button-test",
@@ -5086,7 +5101,7 @@ def main():
         print("wrote", write_drawing())
         return
     if a.only == "prints":
-        sc = write_prints()
+        sc = write_prints()[1]
         print(sc)
         if "BAD" in sc:
             sys.exit(sc_fail(sc))
@@ -5124,8 +5139,11 @@ def main():
         print("wrote", OUT / f"{a.only}.glb")
         return
     pieces, sc = write_test_print()
-    sc += "\n" + write_prints()
+    parts, psc = write_prints()
+    sc += "\n" + psc
     print(sc)
+    for n in prune_prints(OUT, written_tests(pieces) | set(parts)):
+        print(f"   removed {n}: the build no longer makes it")
     export_gltf(assembly(test_pieces=pieces), str(OUT / "assembly.glb"), binary=True)
     # Every print file is gated: a part may go in NOT_GATED only with its known
     # findings, while a fix waits for the owner (empty since scb-0md).
