@@ -5015,11 +5015,15 @@ def test_led_channel():
 
 
 def write_test_print(folder=OUT):
-    """STL and 3MF for each test piece in folder, slicechecked. Returns the
-    pieces and the slicecheck's output. Still meshed as build123d asks
-    (relative, the first mesh kept), not afresh at PRINT_MESH as the parts
-    are (scb-7hy): Test prints 9's files must not change while it prints."""
-    files = []
+    """STL and 3MF for each test piece in folder, meshed afresh at PRINT_MESH
+    as the parts are (write_prints), the 3MF the STL's mesh, each checked
+    true to its solid at a quarter, half and three quarters of its height,
+    and slicechecked (scb-m84: until stage 21 they were meshed as build123d
+    asks, so Test prints 9's files stayed as printed). Returns the pieces,
+    the slicecheck's output and the failures."""
+    import trimesh
+    files, fails, true = [], [], []
+    tol, ang = P.PRINT_MESH
     pieces = test_print()
     folder.mkdir(parents=True, exist_ok=True)
     for name, part in pieces:
@@ -5027,14 +5031,22 @@ def write_test_print(folder=OUT):
             print(f"HELD: {name} is not written as a print file: {TEST_HELD[name]}")
             continue
         stl = folder / f"{name}.stl"
-        export_stl(part, str(stl), tolerance=0.01, angular_tolerance=0.1)
-        m = Mesher()
-        m.add_shape(part)
-        m.write(str(folder / f"{name}.3mf"))
+        mesh_afresh(part, tol, ang)
+        export_stl(part, str(stl), tolerance=tol, angular_tolerance=ang)
+        trimesh.load(str(stl)).export(str(folder / f"{name}.3mf"))
         files.append(stl)
+        bb = part.bounding_box()
+        zs = [round(bb.min.Z + (bb.max.Z - bb.min.Z) * f, 2) for f in (0.25, 0.5, 0.75)]
+        for fn, worst, at in print_file_true(part, [stl, folder / f"{name}.3mf"], zs):
+            true.append(f"{fn} {worst:.3f}")
+            if worst > P.PRINT_TRUE:
+                fails.append(f"test print file: {fn} is {worst:.3f} off its solid at (z, x, y) {at}, "
+                             f"more than PRINT_TRUE {P.PRINT_TRUE}")
+    print(f"   test print files true to their solids (scb-m84, worst of 3 sections each; need "
+          f"{P.PRINT_TRUE:g}): " + ", ".join(true))
     r = subprocess.run([sys.executable, str(HERE / "slicecheck.py")] + [str(f) for f in files],
                        capture_output=True, text=True)
-    return pieces, r.stdout.strip()
+    return pieces, r.stdout.strip(), fails
 
 
 def mesh_afresh(shape, tol, ang):
@@ -5490,8 +5502,10 @@ def main():
     OUT.mkdir(exist_ok=True)
     if a.only == "test":
         T = OUT / "test"
-        pieces, sc = write_test_print(T)
+        pieces, sc, tfails = write_test_print(T)
         print(sc)
+        if tfails:
+            sys.exit("\n".join(tfails))
         for n in prune_prints(T, written_tests(pieces)):
             print(f"   removed {T.name}/{n}: the build no longer makes it")
         export_gltf(Compound(children=[test_group(pieces)], label="Test prints"), str(T / "assembly.glb"), binary=True)
@@ -5547,12 +5561,12 @@ def main():
         export_gltf(Compound(children=BUILDERS[a.only](), label=a.only), str(OUT / f"{a.only}.glb"), binary=True)
         print("wrote", OUT / f"{a.only}.glb")
         return
-    pieces, sc = write_test_print()
+    pieces, sc, tfails = write_test_print()
     parts, psc, pfails = write_prints()
     sc += "\n" + psc
     print(sc)
-    if pfails:
-        sys.exit("\n".join(pfails))
+    if tfails + pfails:
+        sys.exit("\n".join(tfails + pfails))
     for n in prune_prints(OUT, written_tests(pieces) | set(parts)):
         print(f"   removed {n}: the build no longer makes it")
     export_gltf(assembly(test_pieces=pieces), str(OUT / "assembly.glb"), binary=True)
