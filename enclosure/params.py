@@ -73,7 +73,6 @@ HEAD_TILT = 10.0                  # [the original] the stem's angled top, fitted
 UC_NECK_R = 9.3                   # [the original]
 
 # --- the button ring -------------------------------------------------------
-BTN_R_OUT = 47.5                  # [Fusion] button bodies' bbox reach +-47.5
 BTN_R_IN = 25.3                   # [decision, Adam 2026-12-07: plate option C] caps start
                                   # at r 25.3 (Fusion 27): 1.7 further in, with SW_R, so
                                   # the switch's top housing stays under the caps
@@ -84,20 +83,31 @@ POLE_R = 24.6                     # [decision, Adam 2026-12-07: plate option C] 
 BTN_SPLIT_GAP = 1.0               # [decision, 0.8-1.2] between caps (Fusion 0.4: the
                                   # travel check fails at 0.4, seen 7 Dec 2026)
 CAP_CLEAR = 0.5                   # [decision, 0.4-0.6] least gap from a cap to a
-                                  # neighbour, the pole or the collar, all through its travel
-# The collar (Adam, 7 Dec 2026: "Collar on the base"). With the cap at rest the
-# 3 mm travel gap between its underside and the rim showed the switches. A skirt
-# hanging from each cap cannot print: the cap prints on its flat underside, where
-# its three socket bosses end (0.08 above the switch's top housing at rest), so
-# nothing may hang below it. So the base's rim grows a round lip just outside
-# the caps, and the caps slide down inside it.
-COLLAR_CLEAR = 0.5                # [decision, 0.4-0.6] the caps' round outer edge
-                                  # (BTN_R_OUT) to the lip's inside; held all through
-                                  # the travel by the checks (CAP_CLEAR)
-COLLAR_T = 1.2                    # [decision, 1.2-1.6] the lip, three 0.42 lines
-COLLAR_ABOVE = 0.5                # [decision, 0.3-1.0] the lip's top above the cap's
-                                  # underside at rest, so the gap is hidden from the side
-                                  # and every view from above
+                                  # neighbour, the pole or the lip, all through its travel
+# The lip (stage 11, Adam 9 Dec 2026: "I prefer it if the base had a clean line
+# up and then the buttons ... go inside a lip and the buttons are smaller as a
+# result"). It replaces stage 4's collar, which stood 1.7 out from the original
+# with a 45 degree shelf under it. Stage 11b (Adam: "continue the tapering all
+# the way from the base to the top of the side rather than stopping at one point
+# and then going straight"): the base's outside is one loft from the foot to the
+# lip's top, its taper carried on past the original rim (r 47.5, a circle at
+# z 25) by LIP_TAPER, and the lip's top follows the caps' dome. The lip's inside
+# is the plate's cavity, straight up, so the plate still drops in square; that
+# and LIP_WALL_MIN are what stop the taper going further (the original's own
+# slope along y, 0.25 a mm, would leave 0.3 of wall at the top). The caps are
+# LIP_GAP inside it, their dome the original's cut off at BTN_R_OUT, and their
+# upright edge (CAP_SKIRT) sits hidden in the lip. Their underside no longer
+# reaches the rim, so the hard stop is a rib on the plate (STOP_RIB).
+BTN_R_DOME = 47.5                 # [Fusion] button bodies' bbox reach +-47.5: where CAP_DOME starts
+LIP_WALL_MIN = 1.0                # [decision, Adam's floor 1.0, 9 Dec 2026; 1.0-1.6] the lip's wall
+                                  # at its thinnest: its top, along y, where the taper has gone furthest
+LIP_GAP = 0.5                     # [decision, 0.4-0.6] the cap's outer edge to the lip's inside,
+                                  # the same all through the travel (both upright); under
+                                  # CAP_CLEAR (0.5) it would rub a cap that wobbles, over 0.6
+                                  # it reads as a dark ring
+STOP_RIB = (1.6, 0.4, 4.0)        # [decision] the plate's stop rib under each cap: wide, in
+                                  # from the cap's outer edge, and its ends this far from each
+                                  # split's line (the plate's screws sit under the splits)
 BTN_T = 5.0                       # [Fusion] button_layer_thickness
 BTN_Z0 = 27.0                     # [Fusion] cap underside (deck top 25 + button_travel 2)
 BTN_TRAVEL = 2.0                  # [Fusion] button_travel; concept keeps 2 at the switch
@@ -212,7 +222,8 @@ SW_R = 34.0                       # [decision, Adam 2026-12-07: plate option C, 
 CAP_INNER_WALL = 0.9              # [decision, 0.85-1.2] least wall between the pocket and
                                   # the cap's inner edge (two 0.42 lines and a bit)
 REST_GAP = 3.0                    # [decision, 2.8-3.5] cap underside above the base rim
-                                  # at rest; the rim is the hard stop, past actuation
+                                  # at rest; the stop rib, level with the rim, is the hard
+                                  # stop, past actuation
 CAP_SKIRT = 3.0                   # [decision, 2.8-3.4] the cap's vertical outer edge
                                   # under the dome (Fusion: a knife edge): the cap must be
                                   # CAP_ROOF thicker than the pocket over the switch
@@ -234,6 +245,9 @@ PLATE_WALL = 1.6                  # [decision, Adam 2026-12-07: plate option C, 
                                   # straight up from the plate to the rim, so the plate
                                   # drops in square; the thinnest wall is where the
                                   # collar's shelf meets the flank, about z 23.5
+BTN_R_OUT = BTN_R_DOME - PLATE_WALL - LIP_GAP   # DERIVED 45.4: the caps' outer edge (stage 10:
+                                  # 47.5), LIP_GAP inside the lip, whose inside is the plate's
+                                  # cavity (PLATE_WALL inside the original rim)
 PLATE_MARGIN_MIN = 3.0            # [decision, 2.5-4: the stage 5 brief, "about 3"] least
                                   # plate past any key cutout. The first button test print
                                   # (stage 3's) broke where it was 0.13 (a stabiliser's far corner)
@@ -248,8 +262,8 @@ TEST_SKIRT_T = 1.6                # [decision] four 0.42 lines
 TEST_FOOT_CLEAR = 1.0             # [decision] under the switch's pins, standing on the table
 # The LED channel test (stage 6): an arc of the real base at the LED band.
 TEST_LED_ARC = 60.0               # [decision, 60-80] along the wall, at the strip: 9 LEDs at
-                                  # 6.25. Centred at 45 degrees, between the corbels at 0
-                                  # and 90 (70 would reach them)
+                                  # 6.25. Centred between two corbels (45 + SPLIT_TURN, so 35
+                                  # since stage 11), 70 would reach them
 # The rocker panel test (stage 6): the real base round the rocker's pad.
 TEST_ROCKER_FRAME = 3.0           # [decision, 2-5] wall kept past the pad each side and above
 TEST_FOOT = (12.0, 1.6)           # [decision] a flat foot inwards from the coupon's foot:
@@ -261,10 +275,17 @@ TEST_FOOT = (12.0, 1.6)           # [decision] a flat foot inwards from the coup
 # (The tactile-switch, hinge and two-post concepts are in commit 32550b8.)
 SW_ANGLE = 45.0                   # [decision] each switch at the middle of its quarter
 KEY_TURN = -10.0                  # [decision, -9 to -12] every key turned this far
-                                  # round from its cap's middle (6 mm at the switch),
-                                  # the same on all four so the caps are one print.
+                                  # round from the middle of its quarter (6 mm at the
+                                  # switch), the same on all four so the caps are one print.
                                   # Under -9, key 3's stabiliser housing sits on the
-                                  # barrel jack J12 (checked at 0, -5, -7, +5, +8)
+                                  # barrel jack J12 (checked at 0, -5, -7, +5, +8), and at
+                                  # 0 key 4's switch touches the rocker (stage 11)
+SPLIT_TURN = KEY_TURN             # [decision, Adam 9 Dec 2026: "Yes, turn the caps"] the caps'
+                                  # split lines (Fusion's BTN_SPLIT_DEG, on the axes) turned
+                                  # with the keys, so every switch sits in the middle of its
+                                  # cap with its stabilisers square to the arc and the load
+                                  # centred (scb-s7i). The corbels, the plate's screws and its
+                                  # stop rib turn with the splits
 
 # --- the deck and walls (LED band rules) ------------------------------------
 DECK_T = 2.5                      # [decision, 2-3]
