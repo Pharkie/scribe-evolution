@@ -191,7 +191,10 @@ STEM_FIT = 0.30                   # [measured, 9 Dec 2026 test prints, 0.2-0.4] 
                                   # did not go in (our caps print underside down, so the socket's
                                   # mouth is the squashed first layer; the sofa's print face down).
                                   # At 0.4 Adam: "the cross goes in easily but ... doesn't grip it
-                                  # and the keycap wobbles"
+                                  # and the keycap wobbles". TEST_SOCKET_FITS checks either side
+TEST_SOCKET_FITS = (0.25, 0.30, 0.35)  # [decision] the socket fit ladder, one piece each
+TEST_SOCKET_BLOCK = (12.0, 1.2)   # [decision] each ladder piece: square, and its roof over the
+                                  # socket (CAP_ROOF's range), so it is held and pushed like a cap
 STAB_STEM_FIT = 0.3               # [the sofa: verified on a Gateron stab stem]
 STEM_DEPTH = 4.0                  # [standard] socket depth
 CAP_SEAT = MX_STEM_TOP - min(STEM_DEPTH, MX_STEM_CROSS)   # DERIVED 6.68: cap underside above plate
