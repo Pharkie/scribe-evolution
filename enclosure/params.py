@@ -648,7 +648,17 @@ SNAP_T = 1.2                      # [decision, 1.2-1.6] arm thickness, three lin
 SNAP_H = 3.2                      # [decision, 3-5] the arm's height at its tip, 0.4 under
                                   # the hook (was 4.0)
 SNAP_HOOK = 0.6                   # [decision, the sofa's] hook proud of the spigot
-STEM_HOOK_W = 2.0                 # [decision] the hook along its arm
+STEM_HOOK_W = 2.0                 # [decision] the hook along its arm, flush with its tip (stage
+                                  # 21: its middle was 1.2 back, which put its near end 6.2 out
+                                  # and the arm at 2.00% strain)
+STEM_RELEASE = (45.0, 35.0)       # [decision] each stem joint's hooks' release face, degrees from
+                                  # the push: joint 1 (the plate's spigot in the stem's foot) and
+                                  # joint 2 (the stem's top in the head). Stage 21 (scb-z2i; Adam, 9
+                                  # Dec: "I assumed that all joints were reversible"): until then
+                                  # square, so a joint never came apart. Joint 2's spigot leans 10
+                                  # degrees as the stem prints, so 35 keeps both hooks' faces 45 or
+                                  # more off the bed. Each groove's floor is the matching cone, 0.1
+                                  # under the face
 SNAP_SLIT = 1.0                   # [the guide] the gap under an arm (an overhang side)
 SNAP_BACK = 0.8                   # [decision, 0.7-1.0] the gap behind an arm, more than it
                                   # bends going in (SNAP_HOOK + 0.1); was 0.6
