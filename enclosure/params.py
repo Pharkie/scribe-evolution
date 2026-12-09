@@ -655,14 +655,15 @@ HEAD_CRADLE = (12.0, 1.6, 0.3)     # [decision] the slot back from the wall, its
 HAND_FINGER = (16.0, 95.0)        # [guess] a finger with its tip, across, and how far past the port's
                                   # mouth a hand reaches (finger 75, the knuckles part way in)
 HAND_STICK = (7.0, 150.0)         # [guess] a pencil's blunt end, for where the finger is too fat
-# The rocker's places in the head (scb-d5u, Adam 9 Dec: "it doesn't fit" on the base): each
-# a face and where on it, its body square to the face, through HEAD_WALL (inside 1-3 for its
-# clips). Candidates only, not in the head, until he picks: (face, x, z above the floor, turn).
-ROCKER_HEAD = {
-    "A underside, behind the stem": ("under", 0.0, -18.7, 0.0),
-    "B back face, x +20, 55 up": ("back", 20.0, 55.0, 0.0),
-    "C back face, middle, 62 up": ("back", 0.0, 62.0, 0.0),
-}
+# The power rocker in the head (scb-k49). It fits nowhere on the base (scb-d5u); of stage
+# 17's three places in the head Adam picked C, "centred high", 9 Dec: centred on the back
+# face between the two screw covers, its body square to the face, through the back wall
+# thinned from inside to ROCKER_PANEL round its opening. A (the underside) hit the stem.
+ROCKER_HEAD_AT = (0.0, 62.0)      # [decision, Adam 2026-12-09] x, and its centre's height
+                                  # above the head's floor (head frame)
+ROCKER_LEAD_X = -9.0              # [decision, -6 to -12] where its two wires run down: left of the
+                                  # strip's riser and hairpin (x -2.5 to 18), right of the data plug
+LED_BEAM = 60.0                   # [guess, 50-70] a strip LED's light, degrees off the way it faces
 LED_RIB = (1.2, 3.8)              # [decision] the channel's ribs: thick, and out from the wall; the
                                   # lips, 0.8 over the strip in two 0.4 steps, from 3.0 out
 LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to twist 90 degrees
