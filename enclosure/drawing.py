@@ -141,13 +141,17 @@ def sheet(switch, cap_gap, tip_short):
     fr.plate()
     fr.label("FRONT (from -y)", title_v)
     # sizes across, above the part
-    fr.hdim(-P.BK_TOP_BASE / 2, P.BK_TOP_BASE / 2, z_sk, tip + 6.4, f"{f(P.BK_TOP_BASE)} skirt (guess)", "estimate")
-    fr.hdim(-cl / 2, cl / 2, tip - 0.8, tip - 0.8, "", "estimate")
-    fr.text(*fr.xy(cl / 2 + 0.3, tip - 1.4), f"{f(cl)} cross", E, "start")
-    fr.hdim(-P.BK_TOP_FACE / 2, P.BK_TOP_FACE / 2, face, tip + 3.4, f"{f(P.BK_TOP_FACE)} top face", "measured")
-    fr.hdim(-sx / 2, sx / 2, collar, tip + 1.4, f"{f(sx)} collar", "measured")
-    fr.hdim(-P.BK_TOP_1MM / 2, P.BK_TOP_1MM / 2, sh, sh, "", "measured")
-    fr.text(*fr.xy(-6.4, sh - 0.35), f"{f(P.BK_TOP_1MM)}", M, "end")
+
+    fr.hdim(-cl / 2, cl / 2, tip, tip + 5.0, "", "estimate")
+    fr.text(*fr.xy(cl / 2 + 0.4, tip + 4.8), f"{f(cl)} cross", E, "start")
+    fr.hdim(-P.BK_TOP_FACE / 2, P.BK_TOP_FACE / 2, face, tip + 3.4, "", "measured")
+    fr.text(*fr.xy(P.BK_TOP_FACE / 2 + 0.4, tip + 3.2), f"{f(P.BK_TOP_FACE)} top face", M, "start")
+    fr.hdim(-sx / 2, sx / 2, collar, tip + 1.4, "", "measured")
+    fr.text(*fr.xy(P.BK_TOP_FACE / 2 + 0.4, tip + 1.2), f"{f(sx)} collar", M, "start")
+    w1 = P.BK_TOP_1MM / 2                                  # 11.5, arrows from outside, at 1 below the face
+    fr.arrow_line(fr.xy(-w1 - 2.6, sh), fr.xy(-w1, sh), M)
+    fr.arrow_line(fr.xy(w1 + 2.6, sh), fr.xy(w1, sh), M)
+    fr.text(*fr.xy(-w1 - 0.3, sh + 0.35), f"{f(P.BK_TOP_1MM)}", M, "end")
     # sizes across, below the part
     fr.hdim(-pd / 2, pd / 2, below - pl, below - pl - 1.0, f"post {f(pd)}", "estimate")
     fr.hdim(-P.BK_BOTTOM / 2, P.BK_BOTTOM / 2, below + P.BK_BOTTOM_TAPER[0], below - 5.6, f"{f(P.BK_BOTTOM)} bottom housing", "estimate")
@@ -163,7 +167,7 @@ def sheet(switch, cap_gap, tip_short):
     # heights, right of the view
     fr.vdim(collar, tip, cl / 2, 9.8, f"{f(P.BK_CROSS_H)} cross", "measured")
     fr.vdim(face, tip, P.BK_TOP_FACE / 2, 14.0, f"{f(P.BK_TIP_FROM_FACE)}", "measured")
-    fr.text(*fr.xy(14.24, (face + tip) / 2 - 0.7), "face to tip", M, "start", 2.6)
+    fr.text(*fr.xy(14.24, (face + tip) / 2 - 0.9), "face to tip", M, "start")
     fr.vdim(sh, face, P.BK_TOP_1MM / 2, 9.8, f"{f(P.BK_TOP_ROUND_H)} rounded edge", "measured")
     fr.vdim(t0, z_sk, P.BK_TOP_BASE / 2, 9.8, f"{f(P.BK_SKIRT_H)} skirt", "estimate")
     fr.vdim(0, t0, P.BK_FLANGE / 2, 9.8, f"{f(t0)} flange", "estimate")
@@ -171,58 +175,62 @@ def sheet(switch, cap_gap, tip_short):
     fr.vdim(below, below - pl, pd / 2, 9.8, f"{f(pl)} post", "estimate")
     fr.vdim(0, collar, sx / 2, 16.4, f"({f(collar)})", "derived")
     fr.vdim(0, tip, 0.6, 19.4, f"({f(tip)})", "derived")
-    # the slider inside the housing
-    hx = -(sx / 2 + P.BK_SLIDER_SLOT)
-    fr.leader(hx, face - P.BK_SLIDER_DEPTH, *fr.xy(-18.4, tip + 3.4), "inside (estimates): the stem's slider,", "estimate")
-    fr.text(*fr.xy(-18.2, tip + 2.5), f"{f(P.BK_SLIDER_DEPTH)} below the top face, in an opening", E, "start")
-    fr.text(*fr.xy(-18.2, tip + 1.6), f"{f(P.BK_OPENING_DEPTH)} deep for its travel", E, "start")
+    # the slider and its opening inside the housing, each its own outline and size
+    hx = sx / 2 + P.BK_SLIDER_SLOT
+    fr.vdim(face, face - P.BK_OPENING_DEPTH, -hx, -2.6, f"{f(P.BK_OPENING_DEPTH)} opening", "estimate")
+    fr.vdim(face, face - P.BK_SLIDER_DEPTH, sx / 2, 2.4, "", "estimate")
+    fr.leader(2.4, face - P.BK_SLIDER_DEPTH / 2, *fr.xy(7.6, 2.8), f"{f(P.BK_SLIDER_DEPTH)} slider", "estimate")
+
 
     # ---- side: from +x, y to the right
     sd = View(svg, 245, 128)
     sd.edges(switch, (100, 0, 0), (0, 0, 1))
     sd.plate()
     sd.label("SIDE (from +x)", title_v)
-    sd.hdim(-ct / 2, ct / 2, tip - 0.8, tip - 0.8, "", "estimate")
-    sd.text(*sd.xy(2.3, tip - 1.4), f"{f(ct)} cross bar", E, "start")
-    sd.hdim(-sy / 2, sy / 2, collar, tip + 1.6, f"{f(sy)} collar top", "measured")
+    sd.hdim(-ct / 2, ct / 2, tip, tip + 3.4, "", "estimate")
+    sd.hdim(-P.BK_TOP_BASE / 2, P.BK_TOP_BASE / 2, z_sk, tip + 5.6, f"{f(P.BK_TOP_BASE)} skirt (guess)", "estimate")
+    sd.text(*sd.xy(ct / 2 + 0.4, tip + 3.2), f"{f(ct)} cross bar", E, "start")
+    sd.hdim(-sy / 2, sy / 2, collar, tip + 1.6, "", "measured")
+    sd.text(*sd.xy(sy / 2 + 0.4, tip + 1.4), f"{f(sy)} collar top", M, "start")
     sd.hdim(-P.BK_SLIDER_BASE / 2, P.BK_SLIDER_BASE / 2, face, face - 0.01, "", "estimate")
-    sd.leader(P.BK_SLIDER_BASE / 2, face + 0.1, *sd.xy(7.0, collar + 0.3), f"{f(P.BK_SLIDER_BASE)} at its foot", "estimate")
+    sd.leader(P.BK_SLIDER_BASE / 2, face + 0.1, *sd.xy(7.8, collar + 0.3), f"{f(P.BK_SLIDER_BASE)} at its foot", "estimate")
     yc = P.BK_BOTTOM / 2
     sd.leader(yc + co, -pt - 0.05, *sd.xy(9.0, -pt + 1.6), f"catch {f(co)} out", "estimate")
     sd.vdim(-pt, -pt - P.BK_CLIP_RAMP, yc + co, 10.2, f"ramp {f(P.BK_CLIP_RAMP)}", "estimate")
-    sd.vdim(below, below + P.BK_BOTTOM_TAPER[0], yc, 10.2, f"taper {f(P.BK_BOTTOM_TAPER[0])}, {f(P.BK_BOTTOM_TAPER[1])} in", "estimate")
+    sd.vdim(below, below + P.BK_BOTTOM_TAPER[0], yc, 10.2, f"taper {f(P.BK_BOTTOM_TAPER[0])} x {f(P.BK_BOTTOM_TAPER[1])}", "estimate")
     sd.leader(P.BK_TOP_BASE / 2 - P.BK_SHOULDER, z_sk, *sd.xy(9.4, 3.4), f"shoulder {f(P.BK_SHOULDER)}", "estimate")
-    sd.leader(-0.6, pin_end + 0.3, *sd.xy(-12.0, pin_end - 1.0), f"tips {f(P.BK_PIN_TIP[0])} long", "estimate", "end")
+    sd.leader(P.BK_PINS[1][1], pin_end + 0.3, *sd.xy(8.6, pin_end - 0.6), f"pin tips {f(P.BK_PIN_TIP[0])} long", "estimate")
     sd.leader(-pd / 2 + pc / 2, below - pl + pc / 2, *sd.xy(-12.0, below - pl + 1.0), f"chamfer {f(pc)}", "estimate", "end")
 
     # ---- top: from above, x right, y up
     tp = View(svg, 355, 95)
     tp.edges(switch, (0, 0, 100), (0, 1, 0))
-    tp.label("TOP", P.BK_FLANGE / 2 + 3.6)
+    tp.label("TOP (from +z)", (95 - 34.0) / SCALE)
     tp.hdim(-P.BK_FLANGE / 2, P.BK_FLANGE / 2, P.BK_FLANGE / 2, P.BK_FLANGE / 2 + 1.4, f"{f(P.BK_FLANGE)} square", "cherry")
     tp.vdim(-sy / 2, sy / 2, sx / 2, 9.8, f"{f(sy)}", "measured")
     tp.hdim(-sx / 2, sx / 2, -sy / 2, -P.BK_FLANGE / 2 - 1.4, f"{f(sx)}", "measured")
     (x0, y0), (x1, y1) = P.BK_PINS
-    tp.leader(x0 - P.BK_PIN_D / 2, y0, *tp.xy(-6.4, -10.6), "pins and post, hidden", "estimate")
-    tp.leader(-P.BK_TOP_BASE / 2 + 0.35, -P.BK_TOP_BASE / 2 + 0.35, *tp.xy(-6.4, -12.0),
+    tp.leader(x0 - P.BK_PIN_D / 2, y0, *tp.xy(-10.0, 4.4), "pin, hidden", "estimate", "end")
+    tp.leader(x1 + P.BK_PIN_D / 2, y1, *tp.xy(10.0, 6.8), "pin", "estimate")
+    tp.leader(0.7 * pd / 2, -0.7 * pd / 2, *tp.xy(10.0, -4.8), "post", "estimate")
+    tp.leader(-P.BK_TOP_BASE / 2 + 0.35, -P.BK_TOP_BASE / 2 + 0.35, *tp.xy(-6.4, -10.8),
               f"corners r {f(P.BK_CORNER_R[0])}, r {f(P.BK_CORNER_R[1])} at the face", "estimate")
-    tp.leader(-sx / 2 - P.BK_SLIDER_SLOT, -sy / 2 - P.BK_SLIDER_SLOT, *tp.xy(-6.4, -13.4),
-              f"opening {f(P.BK_SLIDER_SLOT)} a side round the collar", "estimate")
+    tp.leader(hx, -sy / 2 - P.BK_SLIDER_SLOT, *tp.xy(4.6, -12.4), f"opening {f(P.BK_SLIDER_SLOT)} a side", "estimate")
 
     # ---- bottom: from below (x mirrored)
     bt = View(svg, 355, 230)
     bt.edges(switch, (0, 0, -100), (0, 1, 0))
-    bt.label("BOTTOM (from below)", P.BK_FLANGE / 2 + 3.6)
+    bt.label("BOTTOM (from -z)", P.BK_FLANGE / 2 + 3.6)
     u0, u1 = -x0, -x1                                      # seen from below, x is mirrored
     bt.hdim(0, u0, 0, -9.0, f"{f(abs(x0))}", "estimate")
-    bt.text(*bt.xy(u0 + 0.6, -9.6), "pins from the stem", E, "start", 2.6)
+    bt.text(*bt.xy(u0 + 0.6, -9.6), "pins from the stem", E, "start")
     bt.hdim(0, u1, 0, -10.6, f"{f(abs(x1))}", "estimate")
     bt.vdim(0, y0, u0, 9.4, f"{f(y0)}", "estimate")
     bt.vdim(0, y1, u1, -9.4, f"{f(y1)}", "estimate")
     bt.leader(u1 - 0.5, y1 + 0.5, *bt.xy(-9.6, 6.8), f"pins {f(P.BK_PIN_D)} across", "estimate", "end")
     bt.leader(0.7 * pd / 2, -0.7 * pd / 2, *bt.xy(8.8, -6.0), f"post {f(pd)}", "estimate")
     bt.hdim(-cw / 2, cw / 2, P.BK_BOTTOM / 2, P.BK_BOTTOM / 2 + 1.0, "", "estimate")
-    bt.text(*bt.xy(cw / 2 + 0.5, P.BK_BOTTOM / 2 + 0.8), f"clip {f(cw)} wide", E, "start")
+    bt.text(*bt.xy(cw / 2 + 0.8, P.BK_BOTTOM / 2 + 1.3), f"clip {f(cw)} wide", E, "start")
 
     # ---- heading, key, notes
     head = [f'<rect x="0" y="0" width="{W}" height="{H}" fill="white"/>',
@@ -242,6 +250,7 @@ def sheet(switch, cap_gap, tip_short):
         "Not recorded: which way the 7.9 x 5.5 collar lies. Drawn with 7.9 across the front;",
         "the build's travel check runs with it both ways. The collar goes down with the stem.",
         "Which side is the front is not known for the pins: drawn to Cherry's footprint.",
+        "Inside the housing (estimates): the slider, and the opening it travels down.",
         f"In the enclosure the cap's underside sits {f(cap_gap)} over the collar at rest, and the",
         f"cross's tip stops {f(tip_short)} short of the cap socket's floor (the sofa's tip was 10.4).",
     ]
