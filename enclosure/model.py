@@ -1,12 +1,14 @@
 """Scribe Evolution enclosure: MX buttons, the original's curves, head block-out.
 
-    HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build uv run -q --with build123d --with trimesh \\
-        --with scipy --with networkx --with lxml --with rtree python enclosure/model.py
+    HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build uv run -q \\
+        --with-requirements enclosure/requirements.txt python enclosure/model.py
     ... python enclosure/model.py --fast         (skips the travel, clash and deviation checks)
     ... python enclosure/model.py --only test    (just the test prints)
 
-networkx, lxml and rtree are for the deviation check: trimesh needs the first two
-to read the Fusion 3MF meshes it compares against, and rtree to cast rays at them.
+enclosure/requirements.txt pins build123d (0.14.0 since 9 Dec 2026; upgrading
+is the owner's call) and the deviation check's packages: trimesh needs networkx
+and lxml to read the Fusion 3MF meshes it compares against, and rtree to cast
+rays at them.
 
 Writes enclosure/out/assembly.glb and viewer.json for Plynth, and the print
 files in enclosure/out/ (the button test also in out/test/). The reference bodies are extracted first

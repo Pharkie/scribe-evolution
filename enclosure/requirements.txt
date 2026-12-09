@@ -1,0 +1,14 @@
+# The enclosure model's Python packages, pinned (the modelling guide: never
+# --with build123d unpinned; a new release can change the geometry under the
+# checks). Run from the repo's root:
+#   HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build uv run -q --with-requirements enclosure/requirements.txt python enclosure/model.py
+# Upgrading build123d is Adam's call (~/.claude/bin/build123d-upgrade-check says
+# when PyPI has a newer one). The rest are what uv resolved on 9 Dec 2026:
+# trimesh, networkx and lxml read the Fusion 3MF meshes for the deviation check,
+# rtree casts its rays, scipy is trimesh's.
+build123d==0.14.0
+trimesh==5.2.3
+scipy==1.18.1
+networkx==3.7
+lxml==6.2.1
+rtree==1.4.1
