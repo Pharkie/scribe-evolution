@@ -2808,7 +2808,7 @@ def test_print():
         part = part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
         out.append((name, part))
     return out + [("test_led_channel", test_led_channel()), ("test_rocker_panel", test_rocker_panel())] \
-        + socket_ladder() + joint_coupons()
+        + socket_ladder() + joint_coupons() + magnet_coupons()
 
 
 def socket_ladder():
@@ -2868,6 +2868,48 @@ def joint_coupons():
     b2 -= mark(2, -(r_sl + P.SPIGOT_R + P.FIT - (sl_top - HEAD_Z0 - L - 0.5)) / 2, 0, sl_top, 90)
     return [("test_joint1_plate", laid(a1)), ("test_joint1_foot", laid(a2)),
             ("test_joint2_stem", laid(b1)), ("test_joint2_head", laid(b2))]
+
+
+def magnet_coupons():
+    """Test prints 7 (scb-fqf): the magnet joints, as little plastic as tests
+    them, each cut from the real part and laid as that part prints.
+    The lid's joint (at LID_MAG_ANGLES[0]): the lid's boss on a disc of its
+    floor, its 6 x 3 pocket opening on the bed; and the base's boss round it,
+    with the wall it stands in, from the base's foot to just over its pocket,
+    the socket's mouth on the bed. The head's pair (its first side pair): the
+    body's corbel with the wall under it, floor down, its 5 x 3 pocket opening
+    up; and the lid's boss, top down as the lid, its pocket opening up.
+    Returns [(name, laid solid)]."""
+    rp, (r_l, h_l), (r_s, d_s), r_b, (z_p, z_t) = lid_joint_sizes()
+    x, y = lid_joint_xy(P.LID_MAG_ANGLES[0])
+    R = r_b + 1.5
+    ld = lid()[0]
+    b = base()[0]
+    win_l = Cylinder(R, 20).moved(Pos(x, y, 9.0))
+    z1 = z_t + 0.6
+    win_b = Cylinder(R, z1 - P.LID_FLOOR + 1).moved(Pos(x, y, P.LID_FLOOR - 1 + (z1 - P.LID_FLOOR + 1) / 2))
+    c1, c2 = ld & win_l, b & win_b
+    md, mt = P.HEAD_MAGNET
+    a, o = P.HEAD_BOSS
+    zs = head_split_z()
+    hx, hy, ax, ay = head_magnets()[0]
+    hk = o + min(ax, ay)
+    body, hlid = head_local()
+    win_hb = Box(ax + 3, ay + 3, hk + 1.5).moved(Pos(hx, hy, zs - (hk + 1.5) / 2))
+    h_top = mt + P.MAGNET_FIT + 1.5
+    win_hl = Box(ax + 3, ay + 3, h_top + 3).moved(Pos(hx, hy, zs - 3 + (h_top + 3) / 2))
+    c3, c4 = body & win_hb, hlid & win_hl
+    # each window holds its joint whole: the part and the piece are the same round it
+    for what, part, piece, j in (
+            ("the lid's boss", ld, c1, Cylinder(r_l + 0.5, 8).moved(Pos(x, y, 3.0))),
+            ("the base's boss", b, c2, Cylinder(r_b, z_t - P.LID_FLOOR).moved(Pos(x, y, (z_t + P.LID_FLOOR) / 2))),
+            ("the head body's corbel", body, c3, Box(ax, ay, hk).moved(Pos(hx, hy, zs - hk / 2))),
+            ("the head lid's boss", hlid, c4, Box(ax, ay, mt + P.MAGNET_FIT + 0.5).moved(
+                Pos(hx, hy, zs + (mt + P.MAGNET_FIT + 0.5) / 2)))):
+        if abs(vol(part & j) - vol(piece & j)) > 0.01:
+            sys.exit(f"Test prints 7: the window cuts {what}")
+    return [("test_magnet_lid", laid(c1)), ("test_magnet_base", laid(c2)),
+            ("test_magnet_head_body", laid(c3)), ("test_magnet_head_lid", laid(c4.moved(Rot(180, 0, 0))))]
 
 
 def test_led_channel():
@@ -3071,6 +3113,23 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
 TEST_PLATES += [{"name": "Test prints 6", "filament": BLACK,
                  "note": "The stem's two snap joints, 1 stem to base and 2 stem to head: does each spigot "
                          "push in with a click, the key in its slot, and hold when pulled?"}]
+
+
+# Test prints 7 (scb-fqf, stage 16): the magnet joints, the lid's to the base and one of the head's pairs
+TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 7",
+                 "filament": BLACK, "note": note} for n, lab, note in (
+    ("test_magnet_lid", "Lid joint: the lid's boss",
+     "Underside down, as the lid: the 6 x 3 pocket opens on the bed. A magnet in from underneath, polarity marked"),
+    ("test_magnet_base", "Lid joint: the base's boss",
+     "Bottom down, as the base: the socket's mouth on the bed, the 6 x 3 pocket opening up. Push the lid's "
+     "boss up into the socket"),
+    ("test_magnet_head_body", "Head joint: the body's corbel",
+     "Floor down, as the head body: the 5 x 3 pocket opens up at the seam"),
+    ("test_magnet_head_lid", "Head joint: the lid's boss",
+     "Top down, as the head lid: the 5 x 3 pocket opens up. Face it onto the corbel's magnet"))]
+TEST_PLATES += [{"name": "Test prints 7", "filament": BLACK,
+                 "note": "The magnet joints, magnets glued in with epoxy, polarity marked: does each magnet "
+                         "push into its pocket, the lid's boss go up its socket, and each pair hold through its skins?"}]
 
 
 def test_group(pieces):
