@@ -354,28 +354,19 @@ LED_LINK_D = 2.2                  # [decision] the link as a round bundle (bundl
 # --- the PCB RevA ------------------------------------------------------------
 PCB_R = 40.0                      # [KiCad] Edge.Cuts arc, centre (141.2, 93.0)
 PCB_FLAT = 35.2                   # [KiCad] flat 38 wide at y +35.2 from centre
-PCB_T = 1.6                       # [guess] standard; Fusion's board body is 1.5
+PCB_T = 1.51                      # [STEP] the RevA STEP: the board body is 1.51 (was a 1.6
+                                  # guess); its parts stand on 1.595 (the mask and paste)
 PCB_OFFSET_Y = -8.0               # [Fusion] board centre 8 off the axis, flat towards +y,
                                   # so USB-C and the barrel jack reach the -y wall
 # Board frame (mm from its centre, +y to the flat). [KiCad] footprint origins.
 PCB_HOLES = {"H1": (-31.8, 15.8), "H2": (32.3, 15.5), "H3": (-30.25, -19.2), "H4": (13.05, -29.5)}
 PCB_HOLE_D = 3.2                  # [KiCad] MountingHole_3.2mm_M3
-PCB_PARTS = {                     # name: (x, y, w, d, h above top) [KiCad] place, [Fusion] size
-    "J1_usbc": (5.3, -34.75, 9.0, 7.5, 3.4),
-    "J12_barrel": (-8.9, -26.25, 9.0, 14.0, 10.8),
-    "J8_printer_data_PH5": (0.55, -1.85, 11.9, 4.5, 6.1),
-    "J9_printer_pwr_XH2": (16.75, -3.7, 7.4, 5.7, 7.1),
-    "J7_led_XH3": (-10.2, -2.5, 9.9, 5.8, 7.1),
-    "J2_rocker_XH2": (-2.95, -19.8, 7.4, 5.7, 7.1),
-    "J3_btn1_XH2": (-13.25, 5.7, 7.4, 5.7, 7.1),
-    "J4_btn2_XH2": (-4.65, 5.7, 7.4, 5.7, 7.1),
-    "J5_btn3_XH2": (3.95, 5.7, 7.4, 5.7, 7.1),
-    "J6_btn4_XH2": (12.55, 5.7, 7.4, 5.7, 7.1),
-    "J10_header_2x8": (-0.4, 15.0, 20.5, 5.0, 8.3),
-    "C_caps_tallest": (21.8, 4.75, 6.6, 6.6, 7.7),
-    "U5_esp32s3": (0.0, 29.95, 15.4, 20.5, 2.4),
-}
-PCB_UNDER_MAX = 2.4               # [Fusion] THT pins reach 2.4 below the board (header, JSTs)
+# The board's parts are pcb_reva.json (scb-1k8, 9 Dec 2026), written by pcb_step.py from
+# the RevA STEP: every part's body where it really is, as a box (the electrolytics a
+# cylinder on their base). Until then they were PCB_PARTS here, boxes centred on each
+# footprint's origin, not its body (J12 was 6.8 off), and three electrolytics, J11, J13 and
+# the inductors were missing.
+PCB_UNDER_MAX = 2.42              # [STEP] J10's pins reach 2.415 below the board (was 2.4, Fusion)
 # Where they are (stage 6): each connector's through-hole pads, as the box of
 # their centres and the largest pad's half-size, board frame. [KiCad] RevA,
 # Production files 11Oct25 (U7 and U8's thermal vias left out: nothing pokes out)
@@ -413,6 +404,43 @@ LID_FLOOR = 2.0                   # [decision, Adam 2026-12-07: rocker option R1
 LID_SKIN = 0.6                    # [decision, 0.6-1.0] least floor under an insert's hole
                                   # (three layers)
 PIN_CLEAR = 1.5                   # [decision, 1.2-2] the board's pins to the lid
+
+# --- the lid's fixing (scb-8mc, 9 Dec 2026) -------------------------------------
+# Until then the lid was held by nothing. Now three pairs of magnets (the guide: magnets
+# first, for a part that comes apart: the lid carries the board out for service). Each
+# joint: a boss inside the base's wall at its foot, with a socket opening down and a magnet
+# above it (dropped in from above before the board goes in), and on the lid a boss that
+# goes up into that socket, with a magnet in it from underneath. Each magnet presses on a
+# LID_MAGNET_SKIN of plastic towards its pair, so the pull never rests on glue (a drop of
+# epoxy only stops it rattling). The joints are spaced unevenly: their bosses fit the
+# sockets in one turn only, which is the lid's key.
+LID_MAGNET = (6.0, 3.0)           # [decision] a 6 x 3 mm neodymium disc, N35 or stronger: six
+                                  # in all, marked for polarity before fitting (the guide)
+LID_MAGNET_FIT = 0.1              # [the guide] each pocket over the magnet's diameter
+LID_MAGNET_SKIN = 0.6             # [decision, 0.6-0.8] plastic between a magnet and the joint (3 layers)
+LID_MAG_WALL = 1.0                # [decision, 0.85-1.2] round each pocket and socket
+LID_MAG_ANGLES = (25.0, 95.0, 145.0)  # [decision] the joints, polar degrees (0 = +x, 90 = the front):
+                                  # uneven, so the lid goes on one way round; all in front of the
+                                  # board's back edge, clear of the board, its parts and the feet
+LID_SOCKET_ROOM = 0.15            # [decision] the socket deeper than the lid's boss, so the base's
+                                  # foot, not the bosses, sits on the lid
+
+# --- feet (scb-wza) ----------------------------------------------------------------
+FOOT = (10.0, 3.0)                # [guess: to buy] self-adhesive rubber bumper feet, across and tall
+FOOT_RECESS = 0.6                 # [decision, 0.4-0.8] each sits in a recess in the lid's underside
+FOOT_ANGLES = (0.0, 60.0, 120.0, 180.0, 240.0, 300.0)  # [decision] six round the rim
+FOOT_RIM = 1.2                    # [decision] the recess's edge inside the lid's rim
+
+# --- standing up to a paper tear (scb-wza) ------------------------------------------
+TEAR_FORCE = 3.0                  # [guess] N, level, at the paper exit, in the worst direction:
+                                  # tearing 57 mm thermal paper on the printer's edge
+PLA_DENSITY = 1.24                # [standard] g/cm3
+PRINT_SOLID = 0.8                 # [guess] share of a printed part that is plastic: its 3 mm walls
+                                  # are mostly perimeters
+PRINTER_MASS = 160.0              # [guess] g, the CSN-A4L with a full roll (the manual gives none):
+                                  # Adam to weigh it
+BOARD_MASS = 25.0                 # [guess] g, RevA with its parts
+KEY_MASS = 6.0                    # [guess] g, a switch and its stabilisers, each of four keys
 
 # --- cable and strip up the stem --------------------------------------------
 # J8 (PH 5-pin) + J9 (XH 2-pin) go to the printer; J7 (XH 3-pin) to the LEDs
@@ -580,8 +608,17 @@ ROCKER_X = 40.5                   # [decision, Adam 2026-12-07: rocker option R1
 ROCKER_CLEAR = 0.5                # [decision, 0.3-1.0] least gap from the rocker's body to
                                   # the board, its parts, the keys' switches and stabilisers
                                   # and the plate; also its height over the board
-USB_CUT = (14.0, 9.0, 3.0)        # [Fusion] "DC USB holes": USB-C opening w, h, r
-BARREL_CUT = (11.0, 11.0)         # [guess] the barrel jack's opening
+USB_CUT = (14.0, 9.0, 3.0)        # [Fusion] "DC USB holes": USB-C opening w, h, r. Since
+                                  # scb-0md its width, bottom and bottom corners; its top is a roof
+# The openings' tops (scb-0md, 9 Dec 2026): flat, they were cantilevers Bambu would support
+# (4.0 and 5.0 out over the hole, the wall being curved), ungated since stage 4. Now each
+# rises at 45 degrees from its sides to a small flat, which reaches PORT_TOP_FLAT / 2 from
+# where it is held. A first draft: the shape is the owner's call.
+PORT_TOP_FLAT = 4.0               # [decision, 3-5] the flat at the top of each opening's roof
+PORT_CLEAR = 0.5                  # [decision, 0.4-0.6] round J12's face, and round USB-C's plug
+USB_PLUG = (12.4, 6.6, 2.5)       # [guess: USB-C's largest overmold, w x h, corners round] J1's
+                                  # face is 4.4 inside the outside, so the plug's overmold goes ~2
+                                  # into the opening before its shell seats; the roof clears it
 
 # Per-part filament (one table, drives the viewer's colours).
 FILAMENT = {
