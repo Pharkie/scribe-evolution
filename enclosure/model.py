@@ -1338,7 +1338,30 @@ def test_print():
         bb = part.bounding_box()
         part = part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
         out.append((name, part))
-    return out + [("test_led_channel", test_led_channel()), ("test_rocker_panel", test_rocker_panel())]
+    return out + [("test_led_channel", test_led_channel()), ("test_rocker_panel", test_rocker_panel())] \
+        + socket_ladder()
+
+
+def socket_ladder():
+    """The socket fit ladder (9 Dec, after Test prints 3): for each fit in
+    TEST_SOCKET_FITS, a square block with cap 1's switch socket cut up into
+    it from the underside, STEM_DEPTH deep, as the cap has it. It prints the
+    way the cap does, underside down, so the socket's mouth is the first
+    layer. The fit is cut 0.4 into its top face ("25" is 0.25), so it reads
+    from above. Returns [(name, laid solid)]."""
+    from build123d import FontStyle, Text
+    w, roof = P.TEST_SOCKET_BLOCK
+    h = P.STEM_DEPTH + roof
+    out = []
+    for fit in P.TEST_SOCKET_FITS:
+        b = Box(w, w, h).moved(Pos(0, 0, h / 2))
+        for bx, by in P.STEM_CROSS:                  # as cap(): each bar plus the fit
+            b -= Box(bx + fit, by + fit, P.STEM_DEPTH + 0.01).moved(Pos(0, 0, P.STEM_DEPTH / 2 - 0.01))
+        label = f"{round(fit * 100):d}"
+        txt = extrude(Text(label, font_size=7.0, font_style=FontStyle.BOLD), 0.4)
+        b -= txt.moved(Pos(0, -0.2, h - 0.4))      # centred: 0.8 of roof stays over the socket
+        out.append((f"test_socket_{label}", laid(b)))
+    return out
 
 
 def test_led_channel():
@@ -1490,30 +1513,24 @@ TEST_HELD = {
 # stage 10 button test, so it is told apart from the earlier white prints
 TEAL = {"material": "PLA", "colour": "Teal green", "hex": "#00897B"}
 
+# Printed on Test prints 3 (9 Dec) and passed: the switch plate piece (14.30
+# hole), the rocker panel and the LED channel. Their print files are still
+# written and slicechecked, but they are on no plate.
 TEST_PRINTS = [
-    {"name": "test_switch_plate", "label": "Button test: switch plate piece", "file": "test_switch_plate.3mf",
-     "test": True, "plate": "Test prints 3", "filament": TEAL,
-     "note": "Top face down. Switch hole 14.30, confirmed on 9 Dec. Fit one Baby Kangaroo and one 2U "
-             "Gateron stabiliser"},
     {"name": "test_cap", "label": "Button test: cap 1", "file": "test_cap.3mf",
-     "test": True, "plate": "Test prints 3", "filament": TEAL,
-     "note": "Underside down, dome up, as the real caps. Socket STEM_FIT 0.4 (was 0.2); pockets with "
-             "sloped walls, no large flat ceiling. Push it onto the switch in the plate piece"},
-    {"name": "test_led_channel", "label": "LED channel test: an arc of the base wall", "file": "test_led_channel.3mf",
-     "test": True, "plate": "Test prints 3", "filament": TEAL,
-     "note": "Bottom down, as the base. Push the 5.0 x 2.6 strip into the channel and light it"},
-    {"name": "test_rocker_panel", "label": "Rocker panel test: the pad, opening and panel", "file": "test_rocker_panel.3mf",
-     "test": True, "plate": "Test prints 3", "filament": TEAL,
-     "note": "Bottom down on its foot, as the base. Push the rocker in from outside"},
-]
+     "test": True, "plate": "Test prints 4", "filament": TEAL,
+     "note": "Underside down, dome up, as the real caps. Socket fit 0.30 (0.4 wobbled, 0.2 would not go "
+             "on). Try it with the stabilisers fitted"},
+] + [{"name": f"test_socket_{round(f * 100):d}", "label": f"Socket fit ladder: {f:.2f}",
+      "file": f"test_socket_{round(f * 100):d}.3mf", "test": True, "plate": "Test prints 4", "filament": TEAL,
+      "note": f"Underside down, as the cap. The cap's switch socket at fit {f:.2f}; the number on top is "
+              "the fit. Push it onto a switch's cross: which grips without a wobble?"}
+     for f in P.TEST_SOCKET_FITS]
 
 
-# one print that tests everything testable at stage 10 (the owner, 9 Dec)
-TEST_PLATES = [{"name": "Test prints 3", "filament": TEAL,
-                "note": "Every test, stage 10. Button: does cap 1's socket take the switch's cross, does the "
-                        "cap press fully down without touching the switch, is its underside clean? Rocker: "
-                        "does the new housing take the rocker? LED channel: does the strip slide in under "
-                        "the 45 degree shelf?"}]
+TEST_PLATES = [{"name": "Test prints 4", "filament": TEAL,
+                "note": "Cap 1 at socket fit 0.30, to try with the stabilisers, and the socket fit ladder "
+                        "(0.25, 0.30, 0.35): which grips the switch's cross without a wobble?"}]
 
 
 def test_group(pieces):
