@@ -1,0 +1,233 @@
+"""The Baby Kangaroo switch's drawing sheet (stage 9): front, side, top and
+bottom views of model.bk_switch(), projected with hidden lines, and every
+size dimensioned in the colour of where it came from (params.py's tags), so
+Adam can check each one against the switch in his hand.
+
+Written by model.py's build as out/drawing_switch.svg, an A3 sheet in mm at
+5:1; viewer.json lists it for Plynth's Drawings panel.
+"""
+from __future__ import annotations
+
+import math
+
+import params as P
+
+SCALE = 5.0
+SHEET = (420.0, 297.0)
+SRC = {  # category: (colour, key text)
+    "measured": ("#15803d", "measured by Adam, calipers, 9 Dec 2026"),
+    "cherry": ("#1d4ed8", "Cherry MX datasheet"),
+    "estimate": ("#c2410c", "estimate (after Cherry's drawing) or guess: please check"),
+    "derived": ("#6b7280", "derived from the others, in brackets"),
+}
+LINE = "#111827"
+HIDDEN = "#9ca3af"
+PLATE = "#64748b"
+
+
+def edge_pts(e, n=24):
+    ts = (0.0, 1.0) if e.geom_type.name == "LINE" else [i / n for i in range(n + 1)]
+    return [(e @ t).X for t in ts], [(e @ t).Y for t in ts]
+
+
+def f(v):
+    return f"{v:.2f}".rstrip("0").rstrip(".")
+
+
+class View:
+    """A view: world points (u, v) in the view's plane, drawn at (ox, oy) on
+    the sheet, the stem's axis and the plate's top face at (u, v) = 0."""
+
+    def __init__(self, svg, ox, oy):
+        self.svg, self.ox, self.oy = svg, ox, oy
+
+    def xy(self, u, v):
+        return self.ox + SCALE * u, self.oy - SCALE * v
+
+    def edges(self, shape, viewpoint, up):
+        vis, hid = shape.drawing_view(viewpoint, up, look_at=(0, 0, 0))
+        for edges, col, dash in ((hid, HIDDEN, ' stroke-dasharray="1.2 0.8"'), (vis, LINE, "")):
+            for e in edges:
+                us, vs = edge_pts(e)
+                pts = " ".join("{:.3f},{:.3f}".format(*self.xy(u, v)) for u, v in zip(us, vs))
+                self.svg.append(f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-width="0.3"{dash}/>')
+
+    def label(self, text, v):
+        x, y = self.xy(0, v)
+        self.svg.append(f'<text x="{x:.2f}" y="{y:.2f}" font-size="4.2" font-weight="bold" '
+                        f'text-anchor="middle" fill="{LINE}">{text}</text>')
+
+    def line(self, u0, v0, u1, v1, col=HIDDEN, w=0.25, dash=""):
+        (x0, y0), (x1, y1) = self.xy(u0, v0), self.xy(u1, v1)
+        d = f' stroke-dasharray="{dash}"' if dash else ""
+        self.svg.append(f'<line x1="{x0:.2f}" y1="{y0:.2f}" x2="{x1:.2f}" y2="{y1:.2f}" stroke="{col}" '
+                        f'stroke-width="{w}"{d}/>')
+
+    def text(self, x, y, s, col, anchor="middle", size=3.2):
+        self.svg.append(f'<text x="{x:.2f}" y="{y:.2f}" font-size="{size}" text-anchor="{anchor}" '
+                        f'fill="{col}">{s}</text>')
+
+    def plate(self, half=11.0):
+        for v in (0.0, -P.PLATE_CLIP_T):
+            self.line(-half, v, half, v, PLATE, 0.2, "3 1 0.6 1")
+
+    def hdim(self, u0, u1, v_from, v_at, text, src):
+        """A horizontal size from u0 to u1, its line at v_at, extension lines from v_from."""
+        col = SRC[src][0]
+        if abs(v_at - v_from) > 0.05:
+            for u in (u0, u1):
+                self.line(u, v_from, u, v_at + math.copysign(0.4, v_at - v_from), col, 0.18)
+        self.arrow_line(self.xy(u0, v_at), self.xy(u1, v_at), col)
+        if text:
+            x, y = self.xy((u0 + u1) / 2, v_at)
+            self.text(x, y - 1.0, text, col)
+
+    def vdim(self, v0, v1, u_from, u_at, text, src):
+        col = SRC[src][0]
+        for v in (v0, v1):
+            self.line(u_from, v, u_at + math.copysign(0.4, u_at - u_from), v, col, 0.18)
+        self.arrow_line(self.xy(u_at, v0), self.xy(u_at, v1), col)
+        if text:
+            x, y = self.xy(u_at, (v0 + v1) / 2)
+            left = u_at < u_from
+            self.text(x + (-1.2 if left else 1.2), y + 1.1, text, col, "end" if left else "start")
+
+    def arrow_line(self, p0, p1, col):
+        (x0, y0), (x1, y1) = p0, p1
+        self.svg.append(f'<line x1="{x0:.2f}" y1="{y0:.2f}" x2="{x1:.2f}" y2="{y1:.2f}" stroke="{col}" '
+                        f'stroke-width="0.25"/>')
+        L = math.hypot(x1 - x0, y1 - y0)
+        if L < 1e-6:
+            return
+        dx, dy = (x1 - x0) / L, (y1 - y0) / L
+        a = min(2.0, L / 2.5)
+        for (px, py), s in (((x0, y0), 1), ((x1, y1), -1)):
+            bx, by = px + s * dx * a, py + s * dy * a
+            self.svg.append(f'<polygon points="{px:.2f},{py:.2f} {bx - dy * a * 0.3:.2f},{by + dx * a * 0.3:.2f} '
+                            f'{bx + dy * a * 0.3:.2f},{by - dx * a * 0.3:.2f}" fill="{col}"/>')
+
+    def leader(self, u, v, x, y, text, src, anchor="start"):
+        col = SRC[src][0]
+        px, py = self.xy(u, v)
+        self.svg.append(f'<line x1="{px:.2f}" y1="{py:.2f}" x2="{x:.2f}" y2="{y:.2f}" stroke="{col}" stroke-width="0.2"/>')
+        self.svg.append(f'<circle cx="{px:.2f}" cy="{py:.2f}" r="0.5" fill="{col}"/>')
+        self.text(x + (1 if anchor == "start" else -1), y + 1.0, text, col, anchor)
+
+
+def sheet(switch, cap_gap, tip_short):
+    """The SVG text of the sheet, for bk_switch() (the collar's 7.9 along x).
+    cap_gap and tip_short: the cap's underside over the collar top at rest,
+    and the cross tip short of the socket's floor, for the notes."""
+    W, H = SHEET
+    svg = []
+    face, collar, tip = P.BK_FACE_Z, P.BK_COLLAR_Z, P.BK_TIP_Z
+    below = -P.BK_BELOW
+    sh = face - P.BK_TOP_ROUND_H
+    t0 = P.BK_FLANGE_T
+    sx, sy = P.BK_SLIDER
+    cl, ct = P.BK_CROSS
+    pd, pl = P.BK_POST
+    cw, co, ch = P.BK_CLIP
+    pin_end = below - P.BK_PIN_L
+    M, C, E, D = (SRC[k][0] for k in ("measured", "cherry", "estimate", "derived"))
+
+    # ---- front: from -y, x to the right
+    fr = View(svg, 95, 128)
+    fr.edges(switch, (0, -100, 0), (0, 0, 1))
+    fr.plate()
+    fr.text(*fr.xy(11.4, -1.0), f"plate, {f(P.PLATE_CLIP_T)}", PLATE, "start", 2.6)
+    fr.hdim(-P.BK_TOP_FACE / 2, P.BK_TOP_FACE / 2, face, tip + 2.8, f"{f(P.BK_TOP_FACE)} top face", "measured")
+    fr.hdim(-sx / 2, sx / 2, collar, tip + 1.0, "", "measured")
+    fr.text(*fr.xy(sx / 2 + 0.3, tip + 0.6), f"{f(sx)} collar", M, "start")
+    fr.hdim(-cl / 2, cl / 2, tip, tip + 4.6, f"{f(cl)} cross", "estimate")
+    fr.hdim(-P.BK_TOP_1MM / 2, P.BK_TOP_1MM / 2, sh, sh, "", "measured")
+    fr.text(*fr.xy(-6.3, sh - 0.35), f"{f(P.BK_TOP_1MM)}", M, "end")
+    fr.hdim(-P.BK_TOP_BASE / 2, P.BK_TOP_BASE / 2, t0, t0 + 0.05, "", "estimate")
+    fr.text(*fr.xy(0, t0 + 0.3), f"{f(P.BK_TOP_BASE)} guess", E)
+    fr.hdim(-P.BK_FLANGE / 2, P.BK_FLANGE / 2, -P.PLATE_CLIP_T, -P.PLATE_CLIP_T - 0.05, "", "cherry")
+    fr.text(*fr.xy(0, -P.PLATE_CLIP_T - 0.75), f"{f(P.BK_FLANGE)} flange", C)
+    fr.hdim(-P.BK_BOTTOM / 2, P.BK_BOTTOM / 2, below, below + 0.05, "", "estimate")
+    fr.text(*fr.xy(0, below + 0.3), f"{f(P.BK_BOTTOM)} bottom housing", E)
+    fr.hdim(-pd / 2, pd / 2, below - pl, below - pl - 1.8, f"post {f(pd)}", "estimate")
+    # heights, left of the view
+    fr.vdim(below, collar, -P.BK_FLANGE / 2, -13.4, f"{f(P.BK_BOTTOM_TO_COLLAR)}", "cherry")
+    fr.vdim(below, 0, -P.BK_BOTTOM / 2, -10.0, f"{f(P.BK_BELOW)}", "cherry")
+    fr.vdim(0, face, -P.BK_FLANGE / 2, -10.0, f"({f(face)})", "derived")
+    fr.vdim(face, collar, -sx / 2, -10.0, f"({f(P.BK_SLIDER_H)})", "derived")
+    fr.vdim(below, pin_end, -3.81, -10.0, f"{f(P.BK_PIN_L)} pins", "cherry")
+    # heights, right of the view
+    fr.vdim(collar, tip, cl / 2, 9.8, f"{f(P.BK_CROSS_H)} cross", "measured")
+    fr.vdim(face, tip, P.BK_TOP_FACE / 2, 13.6, f"{f(P.BK_TIP_FROM_FACE)}", "measured")
+    fr.text(*fr.xy(13.0, tip + 0.6), "face to tip", M, "start", 2.8)
+    fr.vdim(sh, face, P.BK_TOP_1MM / 2, 9.8, f"{f(P.BK_TOP_ROUND_H)} rounded edge", "measured")
+    fr.vdim(0, t0, P.BK_FLANGE / 2, 9.8, f"{f(t0)} flange", "estimate")
+    fr.vdim(below, below - pl, pd / 2, 9.8, f"{f(pl)} post", "estimate")
+    fr.vdim(0, tip, 0.6, 17.0, f"({f(tip)})", "derived")
+    fr.label("FRONT (from -y)", tip + 7.6)
+
+    # ---- side: from +x, y to the right
+    sd = View(svg, 240, 128)
+    sd.edges(switch, (100, 0, 0), (0, 0, 1))
+    sd.plate()
+    sd.hdim(-sy / 2, sy / 2, collar, tip + 1.6, f"{f(sy)} collar", "measured")
+    sd.hdim(-ct / 2, ct / 2, tip, tip + 4.6, f"{f(ct)} cross bar", "estimate")
+    yc = P.BK_BOTTOM / 2
+    sd.hdim(yc, yc + co, -P.PLATE_CLIP_T, -P.PLATE_CLIP_T + 2.4, "", "estimate")
+    sd.text(*sd.xy(yc + co + 0.6, -P.PLATE_CLIP_T + 2.0), f"clip {f(co)} out", E, "start")
+    sd.vdim(-P.PLATE_CLIP_T, -P.PLATE_CLIP_T - ch, yc + co, 10.0, f"clip {f(ch)} tall", "estimate")
+    sd.label("SIDE (from +x)", tip + 7.6)
+
+    # ---- top: from above, x right, y up
+    tp = View(svg, 352, 95)
+    tp.edges(switch, (0, 0, 100), (0, 1, 0))
+    tp.hdim(-P.BK_FLANGE / 2, P.BK_FLANGE / 2, P.BK_FLANGE / 2, P.BK_FLANGE / 2 + 1.4, f"{f(P.BK_FLANGE)} square", "cherry")
+    tp.vdim(-sy / 2, sy / 2, sx / 2, 9.8, f"{f(sy)}", "measured")
+    tp.hdim(-sx / 2, sx / 2, -sy / 2, -sy / 2 - 0.05, "", "measured")
+    tp.text(*tp.xy(0, -sy / 2 - 0.85), f"{f(sx)}", M)
+    tp.leader(-P.BK_TOP_BASE / 2 + 0.35, -P.BK_TOP_BASE / 2 + 0.35, *tp.xy(-9.0, -9.4),
+              f"corners r {f(P.BK_CORNER_R[0])} at the base, r {f(P.BK_CORNER_R[1])} at the top face", "estimate")
+    tp.leader(-sx / 2 - P.BK_SLIDER_SLOT, -sy / 2 - P.BK_SLIDER_SLOT, *tp.xy(-9.0, -10.8),
+              f"opening {f(P.BK_SLIDER_SLOT)} a side round the collar", "estimate")
+    tp.label("TOP", P.BK_FLANGE / 2 + 3.6)
+
+    # ---- bottom: from below (x mirrored)
+    bt = View(svg, 352, 210)
+    bt.edges(switch, (0, 0, -100), (0, 1, 0))
+    (x0, y0), (x1, y1) = P.BK_PINS
+    u0, u1 = -x0, -x1                                      # seen from below, x is mirrored
+    bt.hdim(0, u0, 0, -9.0, f"{f(abs(x0))}", "estimate")
+    bt.hdim(0, u1, 0, -10.6, f"{f(abs(x1))}", "estimate")
+    bt.vdim(0, y0, u0, 9.4, f"{f(y0)}", "estimate")
+    bt.vdim(0, y1, u1, -9.4, f"{f(y1)}", "estimate")
+    bt.text(*bt.xy(6.4, -12.2), "pins from the stem", E, "start", 2.6)
+    bt.leader(u1 - 0.5, y1 + 0.5, *bt.xy(-9.6, 9.6), f"pins {f(P.BK_PIN_D)} across", "estimate", "end")
+    bt.leader(-0.7 * pd / 2, -0.7 * pd / 2, *bt.xy(-9.6, -5.0), f"post {f(pd)} across", "estimate", "end")
+    bt.hdim(-cw / 2, cw / 2, P.BK_BOTTOM / 2, P.BK_BOTTOM / 2 + 1.0, f"clip {f(cw)} wide", "estimate")
+    bt.label("BOTTOM (from below)", -P.BK_FLANGE / 2 - 4.6)
+
+    # ---- heading, key, notes
+    head = [f'<rect x="0" y="0" width="{W}" height="{H}" fill="white"/>',
+            f'<rect x="5" y="5" width="{W - 10}" height="{H - 10}" fill="none" stroke="{LINE}" stroke-width="0.5"/>',
+            f'<text x="12" y="17" font-size="7" font-weight="bold" fill="{LINE}">Baby Kangaroo switch (MX, plate mount): '
+            f'the model, to check against the switch</text>',
+            f'<text x="12" y="24.5" font-size="3.6" fill="{LINE}">Scribe Evolution enclosure, stage 9, 9 Dec 2026. '
+            f"mm, drawn at 5:1. The plate's top face is 0. Every size is coloured by where it came from. "
+            f'Grey dashed: hidden edges. Dash-dot: the switch plate.</text>']
+    ky = 236
+    head.append(f'<text x="14" y="{ky}" font-size="4" font-weight="bold" fill="{LINE}">Key</text>')
+    for i, (col, txt) in enumerate(SRC.values()):
+        y = ky + 7 + 6.2 * i
+        head.append(f'<rect x="14" y="{y - 3.4}" width="8" height="4" fill="{col}"/>')
+        head.append(f'<text x="25" y="{y}" font-size="3.6" fill="{col}">{txt}</text>')
+    notes = [
+        "Not recorded: which way the 7.9 x 5.5 collar lies. Drawn with 7.9 across the front; the",
+        "build's travel check runs with it both ways. The collar is drawn going down with the stem.",
+        "Which side is the front is not known for the pins: drawn to Cherry's footprint.",
+        f"In the enclosure the cap's underside sits {f(cap_gap)} over the collar at rest, and the cross's",
+        f"tip stops {f(tip_short)} short of the cap socket's floor (the sofa's 10.40 tip; this one is {f(tip)}).",
+    ]
+    for i, n in enumerate(notes):
+        head.append(f'<text x="128" y="{ky + 4 + 5.4 * i}" font-size="3.2" fill="{LINE}">{n}</text>')
+    body = "\n".join(head + svg)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}" '
+            f'font-family="Helvetica, Arial, sans-serif">\n{body}\n</svg>\n')
