@@ -1067,14 +1067,47 @@ def plate_margins():
     return out
 
 
+def beam(a, t, height, y, n=600):
+    """A snap arm as a cantilever, t thick, height(s) tall s from its root,
+    bent y at a from its root by a load there (stage 21, scb-fa4): (its
+    stiffness there N/mm, the force N, the most strain along it). E SNAP_E.
+    The load is where the catch bears going in: the hook's near end, as the
+    hook runs along the arm and the catch covers it, so the hook's near end
+    must clear the catch first."""
+    ds = a / n
+    ss = [(i + 0.5) * ds for i in range(n)]
+    c = sum((a - s) ** 2 / (P.SNAP_E * height(s) * t ** 3 / 12) * ds for s in ss)
+    k = 1 / c
+    f = k * y
+    return k, f, max(6 * f * (a - s) / (P.SNAP_E * height(s) * t * t) for s in [0.0] + ss)
+
+
+def slide(deg, mu=None, back=False):
+    """The force along the push, per N the arm presses square to its face, on
+    a face deg from the push (stage 21): pushing past it, (tan + mu) / (1 - mu
+    tan); with back, the push it gives back when the arm springs home over it,
+    (tan - mu) / (1 + mu tan). Square (90) never slides: None."""
+    mu = P.SNAP_MU if mu is None else mu
+    t = math.tan(math.radians(deg))
+    if back:
+        return (t - mu) / (1 + mu * t)
+    return None if mu * t >= 1 else (t + mu) / (1 - mu * t)
+
+
+def stem_hook_span():
+    """The stem's hook along its arm (stage 21): (its near end, its far end)
+    from the arm's root, its middle 1.2 back from the tip."""
+    return P.SNAP_ARC - 1.2 - P.STEM_HOOK_W / 2, P.SNAP_ARC - 1.2 + P.STEM_HOOK_W / 2
+
+
 def snap_strain():
-    """Most strain in a snap arm going in, with the socket printed 0.1 tight:
-    a cantilever, 1.5 t y / L^2 (the sofa's check_seam), L its free length
-    SNAP_ARC. The arm is taller towards its root (its 45 degree underside),
-    which only lowers the strain there, so this is the upper bound."""
-    y = P.SNAP_HOOK + 0.1
-    L = P.SNAP_ARC
-    return 1.5 * P.SNAP_T * y / L ** 2
+    """Most strain in a stem snap arm going in, with the socket printed 0.1
+    tight: beam() bent SNAP_HOOK - FIT + 0.1 at the hook's near end, the arm
+    taller towards its root (its 45 degree underside). Until stage 21 this
+    was 1.5 t y / L^2 over SNAP_ARC, the arm's whole length, which said 1.79%
+    where its hook's near end, 6.2 out, made it 2.00% (scb-fa4)."""
+    return beam(stem_hook_span()[0], P.SNAP_T, lambda s: P.SNAP_H + P.SNAP_ARC - s,
+                P.SNAP_HOOK - P.FIT + 0.1)[2]
 
 
 def stop_ribs():
@@ -2084,69 +2117,80 @@ def hairpin_guide():
 
 def lid_snap_sizes():
     """The lid's snaps along y and out from the head's middle (stage 17c,
-    scb-2aw): (y_p the lid's inside face, y_top each arm's top, A the rib's
-    lip's inner face, B the rib's inner face over the printer, a_out each
-    arm's outer face, y_g where the lip's 45 degree back face meets its inner
-    face). An arm's hook spans y_top - 2.8 to y_top - 0.76: its back face
-    rises 45 degrees out from the arm, SNAP_HOOK proud, then its tip 0.4, then
-    a 30 degree lead-in back to the arm. With the arm bent LID_SNAP_PRELOAD,
-    its back face lies on the lip's. Head frame."""
+    scb-2aw; stage 21 the one hook, scb-fa4): (y_p the lid's inside face,
+    y_top each arm's top, A the rib's lip's inner face, B the rib's inner
+    face over the printer, a_out each arm's outer face, y_g where the lip's
+    45 degree back face meets its inner face). The hook's back face starts
+    0.2 over the arm's underside at its tip (lid_hook_y0) and rises HOOK_BACK
+    out, HOOK_PROUD proud, then its tip, then the lead-in back to the arm.
+    With the arm bent HOOK_PRELOAD, its back face lies on the lip's. The lip
+    is HOOK_PROUD + 0.2 deep, so the hook's tip clears the rib behind it by
+    0.3 with the arm straight. Head frame."""
     hx, hz, y_out = head_seam()
     y_p = y_out + P.HEAD_WALL
-    y_top = y_p + P.SNAP_SLIT + P.SNAP_ARC + P.SNAP_H
+    y_top = y_p + P.SNAP_SLIT + P.HOOK_ARM + P.SNAP_H
     B = P.PRN_BODY_WH[1] / 2 + P.LID_RIB[1]
-    A = B - (P.SNAP_HOOK + 0.2)
-    a_out = A - P.LID_SNAP_FIT
-    y_g = y_top - 2.8 + P.LID_SNAP_FIT + P.LID_SNAP_PRELOAD
+    A = B - (P.HOOK_PROUD + 0.2)
+    a_out = A - P.HOOK_FIT
+    y_g = y_top - P.SNAP_H + 0.2 + P.HOOK_FIT + P.HOOK_PRELOAD
     return y_p, y_top, A, B, a_out, y_g
+
+
+def lid_hook_y0():
+    """Where each lid hook's back face leaves its arm, y (stage 21)."""
+    return lid_snap_sizes()[1] - P.SNAP_H + 0.2
 
 
 def lid_snap_at():
     """Each snap: (sx, sz, the hook's middle x, the arm's root x, its tip x),
     the top pair then the bottom pair. Each arm runs outwards from its root,
-    its hook 1.2 back from its tip, as the stem's."""
+    its hook at its tip (stage 21: the one hook, HOOK_W flush with the tip)."""
     out = []
     for sz in (1, -1):
         for sx in (-1, 1):
             xh = sx * P.LID_SNAP_X
-            xt = xh + sx * 1.2
-            out.append((sx, sz, xh, xt - sx * P.SNAP_ARC, xt))
+            xt = xh + sx * P.HOOK_W / 2
+            out.append((sx, sz, xh, xt - sx * P.HOOK_ARM, xt))
     return out
 
 
-def snap_hook_profile(a_out, y0):
-    """17c's hook in section, as (out, along the arm's height): from the
-    arm's outer face a_out, its back face rising 45 degrees out SNAP_HOOK from
-    y0, its tip 0.4, then a 30 degree lead-in back to the arm; 0.3 into the
-    arm. The head's lid and (stage 19) the base's lid."""
-    h = P.SNAP_HOOK
-    lead = h / math.tan(math.radians(30.0))
-    return [(a_out - 0.3, y0), (a_out, y0), (a_out + h, y0 + h), (a_out + h, y0 + h + 0.4),
-            (a_out, y0 + h + 0.4 + lead), (a_out - 0.3, y0 + h + 0.4 + lead)]
+def hook_profile(a_out, y0, back=None):
+    """The one hook in section (stage 21, scb-fa4), as (out, along the push):
+    from the arm's outer face a_out, its back face leaving the arm at y0 and
+    going HOOK_PROUD out at back degrees from the push (HOOK_BACK), its tip
+    HOOK_TIP, then the HOOK_LEAD lead-in back to the arm; 0.3 into the arm.
+    Until stage 21 this was 17c's hook: SNAP_HOOK (0.6) proud, 45 and 30."""
+    h = P.HOOK_PROUD
+    b = P.HOOK_BACK if back is None else back
+    y1 = y0 + (h / math.tan(math.radians(b)) if b < 89.99 else 0.0)
+    lead = h / math.tan(math.radians(P.HOOK_LEAD))
+    return [(a_out - 0.3, y0), (a_out, y0), (a_out + h, y1), (a_out + h, y1 + P.HOOK_TIP),
+            (a_out, y1 + P.HOOK_TIP + lead), (a_out - 0.3, y1 + P.HOOK_TIP + lead)]
 
 
 def lid_hook(sx, sz, xh):
-    """One arm's hook (its back face 45 degrees, its lead-in 30), 2.0 wide,
-    0.3 into the arm. Head frame."""
+    """One arm's hook, HOOK_W wide round xh, 0.3 into the arm. Head frame."""
     (cx, cy, cz), _ = head_box()
     y_p, y_top, A, B, a_out, y_g = lid_snap_sizes()
-    prof = snap_hook_profile(a_out, y_top - 2.8)
-    return extrude(make_face(Polyline(*[(xh - 1.0, y, cz + sz * o) for o, y in prof], close=True)), amount=2.0, dir=(1, 0, 0))
+    prof = hook_profile(a_out, lid_hook_y0())
+    w = P.HOOK_W
+    return extrude(make_face(Polyline(*[(xh - w / 2, y, cz + sz * o) for o, y in prof], close=True)), amount=w,
+                   dir=(1, 0, 0))
 
 
 def lid_arms(hooks=True):
-    """The lid's four snap arms on their posts (stage 17c, scb-2aw), as the
-    stem's: each SNAP_T thick, SNAP_ARC long from its root to its tip, its
-    underside rising 45 degrees from SNAP_SLIT over the lid at the root, SNAP_H
-    tall at the tip; its post LID_SNAP_POST along the edge and thick, standing
-    on the lid; the hook at its tip. Head frame."""
+    """The lid's four snap arms on their posts (stage 17c, scb-2aw; stage 21
+    the one hook's arm): each HOOK_T thick, HOOK_ARM long from its root to its
+    tip, its underside rising 45 degrees from SNAP_SLIT over the lid at the
+    root, SNAP_H tall at the tip; its post HOOK_POST along the edge and
+    thick, standing on the lid; the hook at its tip. Head frame."""
     (cx, cy, cz), _ = head_box()
     y_p, y_top, A, B, a_out, y_g = lid_snap_sizes()
-    t, ps = P.SNAP_T, P.LID_SNAP_POST
+    t, ps = P.HOOK_T, P.HOOK_POST
     out = None
     for sx, sz, xh, xr, xt in lid_snap_at():
         y_u = y_p + P.SNAP_SLIT
-        prof = [(xr, y_u), (xt, y_u + P.SNAP_ARC), (xt, y_top), (xr - sx * 0.01, y_top), (xr - sx * 0.01, y_u)]
+        prof = [(xr, y_u), (xt, y_u + P.HOOK_ARM), (xt, y_top), (xr - sx * 0.01, y_top), (xr - sx * 0.01, y_u)]
         o0 = a_out - t
         arm = extrude(make_face(Polyline(*[(x, y, cz + sz * o0) for x, y in prof], close=True)), amount=t, dir=(0, 0, sz))
         post = Box(ps, y_top - y_p + 0.01, ps).moved(Pos(xr - sx * ps / 2, (y_top + y_p - 0.01) / 2, cz + sz * (a_out - ps / 2)))
@@ -2167,33 +2211,31 @@ def lid_hooks():
 
 
 def lid_snap_forces():
-    """The head's lid's snaps (stage 17c): snap_forces() for an arm whose
-    height falls from SNAP_ARC + SNAP_H at the root to SNAP_H at the tip
-    (the 45 degree underside)."""
-    return snap_forces(lambda s: P.SNAP_H + P.SNAP_ARC - s)
+    """The head's lid's snaps: hook_forces() for an arm whose height falls
+    from HOOK_ARM + SNAP_H at the root to SNAP_H at the tip (the 45 degree
+    underside)."""
+    return hook_forces(lambda s: P.SNAP_H + P.HOOK_ARM - s)
 
 
-def snap_forces(height):
-    """A lid's snaps (stage 17c; stage 19 the base's lid too): (strain going
-    past the lip, the arm's stiffness at its hook N/mm, the force there N, to
-    pull a hook off N, to push it on N). Strain as the stem's snap_strain():
-    the arm bent SNAP_HOOK - LID_SNAP_FIT and 0.1 for a tight print, over
-    SNAP_ARC, an upper bound. Force: the arm as a cantilever to its hook,
-    SNAP_T thick, height(s) tall s from its root, E SNAP_E. A 45 degree face
-    with friction SNAP_MU takes (mu + 1) / (1 - mu) of that along the pull;
-    the 30 degree lead-in (mu + tan 30) / (1 - mu tan 30)."""
-    t, L = P.SNAP_T, P.SNAP_ARC
-    dfl = P.SNAP_HOOK - P.LID_SNAP_FIT
-    strain = 1.5 * t * (dfl + 0.1) / L ** 2
-    a = L - 1.2
-    n = 400
-    c = sum((a - s) ** 2 / (P.SNAP_E * height(s) * t ** 3 / 12) * (a / n)
-            for s in ((i + 0.5) * a / n for i in range(n)))
-    k = 1 / c
-    f = k * dfl
-    mu = P.SNAP_MU
-    t30 = math.tan(math.radians(30.0))
-    return strain, k, f, f * (mu + 1) / (1 - mu), f * (mu + t30) / (1 - mu * t30)
+def hook_forces(height, back=None):
+    """The one hook on an arm height(s) tall s from its root (stage 21,
+    scb-fa4): (strain going in, the arm's stiffness at the hook's near end
+    N/mm, the force there with the arm bent its overlap N, to pull a hook off
+    N, to push it on N, the pull-in its preload gives home N). Going in, the
+    arm bends HOOK_PROUD - HOOK_FIT and 0.1 for a catch printed tight, at the
+    hook's near end (beam()). Pulled off, the back face (HOOK_BACK, friction
+    SNAP_MU) slides over the catch with the arm bent its overlap; pushed on,
+    the lead-in (HOOK_LEAD). A square back face does not slide: its pull is
+    None. Until stage 21 (snap_forces) the strain was taken over the arm's
+    whole length and the force at the hook's middle, 1.0 further out."""
+    b = P.HOOK_BACK if back is None else back
+    a = P.HOOK_ARM - P.HOOK_W
+    over = P.HOOK_PROUD - P.HOOK_FIT
+    strain = beam(a, P.HOOK_T, height, over + 0.1)[2]
+    k, f, _ = beam(a, P.HOOK_T, height, over)
+    r = slide(b)
+    return (strain, k, f, None if r is None else f * r, f * slide(P.HOOK_LEAD),
+            k * P.HOOK_PRELOAD * slide(b, back=True))
 
 
 def lid_crush_ribs():
@@ -2216,7 +2258,7 @@ def snap_ribs():
     """The body's four ribs the lid's hooks click behind (stage 17c, scb-2aw):
     each LID_RIB[0] wide round its hook, rising from the front wall LID_RIB[1]
     over the printer's top (under its bottom) to the lid's inside, where its
-    end is the lid's stop. Its back end is a lip SNAP_HOOK + 0.2 deeper,
+    end is the lid's stop. Its back end is a lip HOOK_PROUD + 0.2 deeper,
     which the hook passes, its back face 45 degrees (an overhang as the body
     prints front down). Out from the middle it stops LID_RIB[2] short of the
     strip pocket's skin, and joins the wall in front of the LED rib's gusset.
@@ -2416,10 +2458,17 @@ def led_path():
             named(led_link(), "LED link wires (base strip's end to the stem strip)", "led")]
 
 
-def lid():
+def lid_floor_and_lip():
+    """The lid's floor, the base's outside from the bed to LID_FLOOR, and its
+    lip, a ring from WALL + FIT to 2.0 further in, up to z 4.5: (floor, lip)."""
     outer = ell_loft([0.0, 2.05, 4.0], 0.0) & Box(200, 200, P.LID_FLOOR).moved(Pos(0, 0, P.LID_FLOOR / 2))
     lip_z1 = 4.5
     lip = ell_loft([P.LID_FLOOR, lip_z1], WALL + P.FIT) - ell_loft([P.LID_FLOOR - 1, lip_z1 + 1], WALL + P.FIT + 2.0)
+    return outer, lip
+
+
+def lid():
+    outer, lip = lid_floor_and_lip()
     plate_ = outer + lip
     bosses = None
     for n, (hx, hy) in P.PCB_HOLES.items():
@@ -2464,12 +2513,12 @@ def base_snap_heights():
     """The base's lid's snaps' heights (stage 19, scb-yx3): (z_g, h0, z_lead).
     Each catch's face rises from the base's foot to z_g, then its top goes 45
     degrees back into the wall; each hook's back face starts at h0 on the
-    arm's outer face, LID_SNAP_FIT + LID_SNAP_PRELOAD under z_g, so with the
-    arm bent the preload it lies on the catch's top (17c's y_g); its lead-in
+    arm's outer face, HOOK_FIT + HOOK_PRELOAD under z_g, so with the arm
+    bent the preload it lies on the catch's top (17c's y_g); its lead-in
     meets the arm again at z_lead."""
     z_g = P.LID_FLOOR + P.BASE_CATCH[2]
-    h0 = z_g - P.LID_SNAP_FIT - P.LID_SNAP_PRELOAD
-    return z_g, h0, snap_hook_profile(0.0, h0)[-1][1]
+    h0 = z_g - P.HOOK_FIT - P.HOOK_PRELOAD
+    return z_g, h0, hook_profile(0.0, h0)[-1][1]
 
 
 def wall_r(z, phi):
@@ -2481,7 +2530,7 @@ def wall_r(z, phi):
 def catch_r(phi):
     """A catch's face at polar angle phi (radians): BASE_CATCH[1] inside the
     wall's inside at the hook's top, where the wall leans in most over the
-    hook. The arm's outer face is LID_SNAP_FIT inside it."""
+    hook. The arm's outer face is HOOK_FIT inside it."""
     return wall_r(base_snap_heights()[2], phi) - P.BASE_CATCH[1]
 
 
@@ -2489,14 +2538,15 @@ def base_snap_at():
     """Each snap (stage 19): (degrees, turn, then radians: its hook's middle,
     the arm's tip, its root, its post's far end, the slot's end SNAP_END past
     the tip), from BASE_SNAP_ANGLES and BASE_SNAP_TURN, along the arm's outer
-    face. As 17c's arms, the hook's middle is 1.2 back from the tip."""
+    face. The one hook (stage 21): HOOK_W flush with the tip, HOOK_ARM from
+    the root."""
     out = []
     for ang, sd in zip(P.BASE_SNAP_ANGLES, P.BASE_SNAP_TURN):
         ph = math.radians(ang)
-        r = catch_r(ph) - P.LID_SNAP_FIT
-        tip = ph + sd * 1.2 / r
-        root = tip - sd * P.SNAP_ARC / r
-        out.append((ang, sd, ph, tip, root, root - sd * P.LID_SNAP_POST / r, tip + sd * P.SNAP_END / r))
+        r = catch_r(ph) - P.HOOK_FIT
+        tip = ph + sd * P.HOOK_W / 2 / r
+        root = tip - sd * P.HOOK_ARM / r
+        out.append((ang, sd, ph, tip, root, root - sd * P.HOOK_POST / r, tip + sd * P.SNAP_END / r))
     return out
 
 
@@ -2519,20 +2569,21 @@ def arc_band(t0, t1, r_in, r_out, z0, z1):
 
 
 def arm_out(t):
-    """A base lid's arm's outer face at polar angle t: LID_SNAP_FIT inside its catch's."""
-    return catch_r(t) - P.LID_SNAP_FIT
+    """A base lid's arm's outer face at polar angle t: HOOK_FIT inside its catch's."""
+    return catch_r(t) - P.HOOK_FIT
 
 
 def arm_back(t):
-    """The room behind an arm, SNAP_BACK inside it: where the slot and the lip's gap start."""
-    return arm_out(t) - P.SNAP_T - P.SNAP_BACK
+    """The room behind an arm, HOOK_ROOM inside it: where the slot and the lip's gap start."""
+    return arm_out(t) - P.HOOK_T - P.HOOK_ROOM
 
 
 def base_hook(ph):
-    """17c's hook on the arm at polar angle ph (radians), 2.0 wide."""
+    """The one hook on the arm at polar angle ph (radians), HOOK_W wide."""
     h0 = base_snap_heights()[1]
-    prof = snap_hook_profile(arm_out(ph), h0)
-    hk = extrude(make_face(Polyline(*[(r, 0, z) for r, z in prof], close=True)), amount=1.0, both=True, dir=(0, 1, 0))
+    prof = hook_profile(arm_out(ph), h0)
+    hk = extrude(make_face(Polyline(*[(r, 0, z) for r, z in prof], close=True)), amount=P.HOOK_W / 2, both=True,
+                 dir=(0, 1, 0))
     return hk.moved(Rot(0, 0, math.degrees(ph)))
 
 
@@ -2546,14 +2597,15 @@ def base_lid_hooks():
 
 
 def base_lid_arms(hooks=True):
-    """The base's lid's four snap arms (stage 19, scb-yx3): each a piece of
-    the lid's lip, SNAP_T thick, LID_SNAP_FIT inside its catch's face, SNAP_ARC
-    from its root to its tip; it stands on the bed in its slot through the
-    floor, up to BASE_SNAP_TOP, and goes on LID_SNAP_POST past its root as
-    its post, on the floor and against the lip's end; 17c's hook at its tip."""
+    """The base's lid's four snap arms (stage 19, scb-yx3; stage 21 the one
+    hook's): each a piece of the lid's lip, HOOK_T thick, HOOK_FIT inside its
+    catch's face, HOOK_ARM from its root to its tip; it stands on the bed in
+    its slot through the floor, up to BASE_SNAP_TOP, and goes on HOOK_POST
+    past its root as its post, on the floor and against the lip's end; the
+    hook at its tip."""
     out = None
     for ang, sd, ph, tip, root, post, end in base_snap_at():
-        s = arc_band(post, tip, lambda t: arm_out(t) - P.SNAP_T, arm_out, 0.0, P.BASE_SNAP_TOP)
+        s = arc_band(post, tip, lambda t: arm_out(t) - P.HOOK_T, arm_out, 0.0, P.BASE_SNAP_TOP)
         if hooks:
             s += base_hook(ph)
         out = s if out is None else out + s
@@ -2562,7 +2614,7 @@ def base_lid_arms(hooks=True):
 
 def base_snap_rooms():
     """(slots, rooms): what is cut from the lid round each arm (stage 19). The
-    slot through the floor, from SNAP_BACK inside the arm to BASE_SNAP_OUT
+    slot through the floor, from HOOK_ROOM inside the arm to BASE_SNAP_OUT
     outside it, from its root to SNAP_END past its tip, so the arm stands on
     the bed free but at its root; and the lip over the same span, from the
     room behind the arm outwards, where the catch comes down past the arm."""
@@ -3316,9 +3368,9 @@ def head_checks():
     y_p, y_top, A, B, a_out, y_g = lid_snap_sizes()
     back = None                                    # the room each arm bends into, behind it
     for sx, sz, xh, xr, xt in lid_snap_at():
-        o0 = a_out - P.SNAP_T - (P.SNAP_HOOK - P.LID_SNAP_FIT + 0.1)
-        bk = Box(abs(xt - xr), y_top - y_p - P.SNAP_SLIT, a_out - P.SNAP_T - o0).moved(
-            Pos((xr + xt) / 2, (y_top + y_p + P.SNAP_SLIT) / 2, cz + sz * (o0 + a_out - P.SNAP_T) / 2))
+        o0 = a_out - P.HOOK_T - (P.HOOK_PROUD - P.HOOK_FIT + 0.1)
+        bk = Box(abs(xt - xr), y_top - y_p - P.SNAP_SLIT, a_out - P.HOOK_T - o0).moved(
+            Pos((xr + xt) / 2, (y_top + y_p + P.SNAP_SLIT) / 2, cz + sz * (o0 + a_out - P.HOOK_T) / 2))
         back = bk if back is None else back + bk
     worst, worst_r, worst_b = 0.0, 0.0, 0.0
     for dy in (0.0, 0.5, 2, 5, 10, 13, 20, 40):
@@ -3330,7 +3382,7 @@ def head_checks():
                  f"opening, its face {flush:+.2f} from the back face's, on the four ribs' ends over {sits:.0f} mm2; "
                  f"its hooks bent in, it comes straight off backwards with {worst:.3f} mm3 of the body in its way "
                  f"and, the rocker going with it, {worst_r:.3f} of the body, the strip, the printer and its leads; "
-                 f"each arm's room to bend in ({P.SNAP_HOOK - P.LID_SNAP_FIT + 0.1:.1f}) has {worst_b:.3f} mm3 "
+                 f"each arm's room to bend in ({P.HOOK_PROUD - P.HOOK_FIT + 0.1:.1f}) has {worst_b:.3f} mm3 "
                  f"of the body in it all the way in")
     if abs(flush) > 0.01 or sits < 4 * 10 or worst > 0.01 or worst_r > 0.01 or worst_b > 0.01:
         fails.append(f"the lid: its face {flush:+.2f} off the back face's, on the ribs over {sits:.0f} mm2, or "
@@ -3340,18 +3392,19 @@ def head_checks():
     held = vol(hooks & body)
     pulled = vol(hooks.moved(Pos(0, -0.5, 0)) & body)
     crush = vol(lid_crush_ribs() & body)
-    s_, k_, p_, pull, push = lid_snap_forces()
-    notes.append(f"the lid's four snaps, the stem's arms (SNAP_ARC {P.SNAP_ARC:g}, SNAP_T {P.SNAP_T:g}, "
-                 f"SNAP_HOOK {P.SNAP_HOOK:g}): home, the hooks press the ribs' lips {held:.3f} mm3 (the "
-                 f"{P.LID_SNAP_PRELOAD:g} preload); pulled back 0.5 unbent, {pulled:.2f} mm3: held. Each arm bends "
-                 f"{P.SNAP_HOOK - P.LID_SNAP_FIT:.1f} past its lip, {100 * s_:.2f}% strain (limit "
-                 f"{100 * P.SNAP_STRAIN_MAX:.1f}%); it takes about {p_:.0f} N at its hook ({k_:.0f} N/mm, its "
-                 f"45 degree underside and SNAP_E {P.SNAP_E / 1000:g} GPa [estimate]), so about {pull:.0f} N a hook to "
-                 f"pull off (45 degree back faces, friction {P.SNAP_MU:g} [estimate]): {2 * pull:.0f} N for the "
-                 f"bottom pair at the pry notch, {4 * pull:.0f} N pulled straight; {push:.0f} N a hook to push on "
-                 f"(30 degree lead-in); the crush ribs bite {crush:.3f} mm3")
-    # the preload's bite: about 4 hooks x 2.0 wide x SNAP_HOOK x the preload, the faces parallel
-    bite = 4 * 2.0 * P.SNAP_HOOK * P.LID_SNAP_PRELOAD
+    s_, k_, p_, pull, push, home = lid_snap_forces()
+    notes.append(f"the lid's four snaps, the one hook (stage 21: HOOK_ARM {P.HOOK_ARM:g}, HOOK_T {P.HOOK_T:g}, "
+                 f"HOOK_PROUD {P.HOOK_PROUD:g}, HOOK_W {P.HOOK_W:g}): home, the hooks press the ribs' lips "
+                 f"{held:.3f} mm3 (the {P.HOOK_PRELOAD:g} preload, {4 * home:.1f} N pulling the lid onto the ribs' "
+                 f"ends); pulled back 0.5 unbent, {pulled:.2f} mm3: held. Each arm bends "
+                 f"{P.HOOK_PROUD - P.HOOK_FIT:.1f} past its lip, {100 * s_:.2f}% strain with the lip 0.1 tight (limit "
+                 f"{100 * P.SNAP_STRAIN_MAX:.1f}%); it takes about {p_:.0f} N at its hook's near end ({k_:.0f} N/mm, "
+                 f"its 45 degree underside and SNAP_E {P.SNAP_E / 1000:g} GPa [estimate]), so about {pull:.0f} N a "
+                 f"hook to pull off (45 degree back faces, friction {P.SNAP_MU:g} [estimate]): {2 * pull:.0f} N for "
+                 f"the bottom pair at the pry notch, {4 * pull:.0f} N pulled straight; {push:.0f} N a hook to push "
+                 f"on ({P.HOOK_LEAD:g} degree lead-in), {4 * push:.0f} N in all; the crush ribs bite {crush:.3f} mm3")
+    # the preload's bite: about 4 hooks x HOOK_W x HOOK_PROUD x the preload, the faces parallel
+    bite = 4 * P.HOOK_W * P.HOOK_PROUD * P.HOOK_PRELOAD
     if not 0.5 * bite < held < 1.5 * bite or pulled < held + 0.1 or s_ > P.SNAP_STRAIN_MAX or crush < 0.001:
         fails.append(f"the lid's snaps: home they press {held:.3f} mm3, pulled back {pulled:.3f}, strain "
                      f"{100 * s_:.2f}%, or the crush ribs bite {crush:.3f} mm3")
@@ -3616,11 +3669,24 @@ def checks(fast=False):
     if w < P.PLATE_WALL - 0.01:
         fails.append(f"the base wall beside the plate is {w:.2f} at z {wz}, {wd} degrees (need {P.PLATE_WALL})")
     s = snap_strain()
-    notes.append(f"snap strain going in {100 * s:.2f}% (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
+    notes.append(f"the stem's snap strain going in {100 * s:.2f}% at its hook's near end, "
+                 f"{stem_hook_span()[0]:.1f} from the root (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
     if s > P.SNAP_STRAIN_MAX:
         fails.append(f"snap strain {s:.4f} over {P.SNAP_STRAIN_MAX}")
     if P.SNAP_BACK < P.SNAP_HOOK + 0.1:
         fails.append(f"a snap arm bends {P.SNAP_HOOK + 0.1:.1f} going in, into a gap {P.SNAP_BACK} behind it")
+    # the one hook (stage 21, scb-fa4): what is left of its overlap after the part's float,
+    # 0.1 of print error and the preload, and the room behind its arm
+    over = P.HOOK_PROUD - P.HOOK_FIT
+    held = over - P.HOOK_PRELOAD - P.HOOK_FLOAT - 0.1
+    notes.append(f"the one hook (HOOK_*): {P.HOOK_PROUD:g} proud, {P.HOOK_W:g} wide at a {P.HOOK_ARM:g} arm's tip, "
+                 f"{P.HOOK_LEAD:g} degree lead-in, {P.HOOK_BACK:g} degree back face; it overlaps its catch {over:.1f} "
+                 f"with the arm straight, {over - P.HOOK_PRELOAD:.1f} home, {held:.2f} after {P.HOOK_FLOAT:g} of float "
+                 f"and 0.1 of print error (need {P.HOOK_HELD:g}); {P.HOOK_ROOM:g} behind its arm, which bends "
+                 f"{over + 0.1:.1f} going in")
+    if held < P.HOOK_HELD - 1e-9 or P.HOOK_ROOM < over + 0.1 + 0.5 - 1e-9:
+        fails.append(f"the one hook: {held:.2f} of overlap left after the float, print error and preload (need "
+                     f"{P.HOOK_HELD}), or {P.HOOK_ROOM} behind its arm for {over + 0.1:.1f} of bend and 0.5 open")
     # each spigot seats in its socket: nothing of one inside the other
     # (stage 2's hooks sat 0.7 below their groove; seen to fail before the fix)
     st = stem()[0]
@@ -3789,7 +3855,7 @@ def base_snap_checks(b, ld):
     """Stage 19 (scb-yx3): the base's lid's snaps, checked as 17c's head
     lid's. Home, each hook presses its catch by the preload; pulled down 0.5
     unbent, each is held. Its hooks aside, the lid goes straight up into the
-    base clear of it, and each arm's room to bend in (SNAP_HOOK - LID_SNAP_FIT
+    base clear of it, and each arm's room to bend in (HOOK_PROUD - HOOK_FIT
     + 0.1 behind it) is clear of the lid and of the base all the way in. The
     key: turned any half degree from its place, some catch lands on the lid's
     lip (by the gaps' angles, and by the solids one degree each way). The
@@ -3803,13 +3869,13 @@ def base_snap_checks(b, ld):
     held = vol(hooks & b_low)
     pulled = vol(hooks.moved(Pos(0, 0, -0.5)) & b_low)
     n = len(P.BASE_SNAP_ANGLES)
-    bite = n * 2.0 * P.SNAP_HOOK * P.LID_SNAP_PRELOAD               # 17c's measure, the faces parallel
+    bite = n * P.HOOK_W * P.HOOK_PROUD * P.HOOK_PRELOAD             # 17c's measure, the faces parallel
     dzs = (0.0, 0.5, 1.0, 2.0, 3.5, 6.0)
     worst = max(vol(plain.moved(Pos(0, 0, -dz)) & b_low) for dz in dzs)
-    bend = P.SNAP_HOOK - P.LID_SNAP_FIT + 0.1
+    bend = P.HOOK_PROUD - P.HOOK_FIT + 0.1
     room = None
     for ang, sd, ph, tip, root, post, end in base_snap_at():
-        r_ = arc_band(root, tip, lambda t: arm_out(t) - P.SNAP_T - bend, lambda t: arm_out(t) - P.SNAP_T - 0.01,
+        r_ = arc_band(root, tip, lambda t: arm_out(t) - P.HOOK_T - bend, lambda t: arm_out(t) - P.HOOK_T - 0.01,
                       0.0, P.BASE_SNAP_TOP)
         room = r_ if room is None else room + r_
     in_lid = vol(room & ld)
@@ -3845,9 +3911,9 @@ def base_snap_checks(b, ld):
     gl = min([arms.distance_to(s) for _, ref, s in lead_solids() if ref] + [99.0])
     if gl < LEAD_GAP:
         fails.append(f"the base's lid: a snap arm comes {gl:.2f} from a lead (need {LEAD_GAP})")
-    # strain and forces (17c's estimate, the arm SNAP_T x BASE_SNAP_TOP all along); the hold
-    # against the lid, the board and the heaviest filler hanging from it
-    s_, k_, p_, pull, push = snap_forces(lambda s: P.BASE_SNAP_TOP)
+    # strain and forces (the arm HOOK_T x BASE_SNAP_TOP all along); the hold against the lid,
+    # the board and the heaviest filler hanging from it
+    s_, k_, p_, pull, push, home = hook_forces(lambda s: P.BASE_SNAP_TOP)
     if s_ > P.SNAP_STRAIN_MAX:
         fails.append(f"the base's lid's snaps: {100 * s_:.2f}% strain going on (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
     m_lid = ld.volume * P.PLA_DENSITY * P.PRINT_SOLID / 1000.0
@@ -3865,14 +3931,16 @@ def base_snap_checks(b, ld):
                      f"under it, or it stops {-reach:.2f} short of the wall's inside")
     z_g, h0, z_lead = base_snap_heights()
     notes = [f"the base's lid (stage 19, scb-yx3): {n} snaps at {', '.join(f'{a_:g}' for a_ in P.BASE_SNAP_ANGLES)} "
-             f"degrees, the stem's arms (SNAP_ARC {P.SNAP_ARC:g}, SNAP_T {P.SNAP_T:g}, SNAP_HOOK {P.SNAP_HOOK:g}) in "
-             f"its lip, each standing on the bed to z {P.BASE_SNAP_TOP:g} in its slot, its hook z {h0:.2f} to "
-             f"{z_lead:.2f} over a catch on the base's wall (its face to z {z_g:.2f}, then 45 degrees); home the "
-             f"hooks press the catches {held:.3f} mm3 (the {P.LID_SNAP_PRELOAD:g} preload, which pulls the lid up "
-             f"onto the base's foot: no rattle), pulled down 0.5 unbent {pulled:.3f}: held. Going on, the lid meets "
-             f"the base {worst:.3f} mm3 and each arm's room to bend in ({bend:.1f}) {in_base:.3f}. Each arm bends "
-             f"{P.SNAP_HOOK - P.LID_SNAP_FIT:.1f}, {100 * s_:.2f}% strain (limit {100 * P.SNAP_STRAIN_MAX:.1f}%); "
-             f"about {p_:.0f} N at its hook ({k_:.0f} N/mm, SNAP_E {P.SNAP_E / 1000:g} GPa [estimate]), so about "
+             f"degrees, the one hook (stage 21: HOOK_ARM {P.HOOK_ARM:g}, HOOK_T {P.HOOK_T:g}, HOOK_PROUD "
+             f"{P.HOOK_PROUD:g}, HOOK_W {P.HOOK_W:g}) in its lip, each standing on the bed to z {P.BASE_SNAP_TOP:g} "
+             f"in its slot, its hook z {h0:.2f} to {z_lead:.2f} over a catch on the base's wall (its face to z "
+             f"{z_g:.2f}, then 45 degrees); home the hooks press the catches {held:.3f} mm3 (the "
+             f"{P.HOOK_PRELOAD:g} preload, {n * home:.1f} N pulling the lid up onto the base's foot: no rattle), "
+             f"pulled down 0.5 unbent {pulled:.3f}: held. Going on, the lid meets the base {worst:.3f} mm3 and each "
+             f"arm's room to bend in ({bend:.1f}) {in_base:.3f}. Each arm bends {P.HOOK_PROUD - P.HOOK_FIT:.1f}, "
+             f"{100 * s_:.2f}% strain with the catch 0.1 tight (limit {100 * P.SNAP_STRAIN_MAX:.1f}%); "
+             f"about {p_:.0f} N at its hook's near end ({k_:.0f} N/mm, SNAP_E {P.SNAP_E / 1000:g} GPa [estimate]), "
+             f"so about "
              f"{pull:.0f} N a hook to pull off (45 degree faces, friction {P.SNAP_MU:g} [estimate]), {n * pull:.0f} N "
              f"pulled straight, against {hang:.1f} N of lid, board and {m_fill:.0f} g of the heaviest filler hanging "
              f"when it is lifted by the head ({n * pull / hang:.0f} times); {push:.0f} N a hook to push on (30 degree "
@@ -4730,7 +4798,7 @@ def test_print():
     # (stage 18: the rocker panel test, printed and passed on Test prints 3, left
     # with the rocker's pad; the head will need its own if it takes the rocker)
     return out + [("test_led_channel", test_led_channel())] + socket_ladder() + joint_coupons() \
-        + lid_snap_coupons() + base_snap_coupons()
+        + head_lid_test() + base_lid_test()
 
 
 def socket_ladder():
@@ -4797,61 +4865,126 @@ def joint_coupons():
             ("test_joint2_stem", laid(b1)), ("test_joint2_head", laid(b2.moved(Rot(-90, 0, 0))))]
 
 
-def base_snap_coupons():
-    """Test prints 9 (stage 19, scb-yx3): the base's lid's first snap
-    (BASE_SNAP_ANGLES[0]) as two pieces cut from the real parts, as 17c's
-    head lid's. The lid's rim with its arm, post, hook and slot, and the lip
-    either side, underside down as the lid prints, the arm standing on the
-    bed; and the base's foot with its catch, bottom down as the base prints,
-    up to the LED band's shelf. Push the lid piece up into the base piece
-    until it clicks: the hook over the catch, the lid's rim on the base's
-    foot. (It replaces Test prints 7, the magnet joints, retired with them.)
+def mark(text, size, x, y, z, turn=0.0, deep=0.4):
+    """A mark to cut into a test piece's top face at z (stage 21): text, size
+    tall, bold, centred on (x, y), turned turn degrees, deep into it."""
+    from build123d import FontStyle, Text
+    txt = extrude(Text(text, font_size=size, font_style=FontStyle.BOLD), deep)
+    return txt.moved(Rot(0, 0, turn)).moved(Pos(x, y, z - deep))
+
+
+# Each test pair as it goes together, in the model's frame, filled by the test pieces' builders
+# (stage 21): {pair: [(label, solid, the way it pulls off), ...]}
+TEST_MATED = {}
+
+
+def write_test_pairs(folder):
+    """Each test pair mated and pulled apart, for the instructions' pictures
+    (stage 21): a group "<pair> mated" and "<pair> apart" each, the first
+    piece orange and the second white. plynth shot --isolate draws one."""
+    folder.mkdir(parents=True, exist_ok=True)
+    groups = []
+    x = 0.0
+    for key, pieces in TEST_MATED.items():
+        bb = Compound(children=[q for _, q, _ in pieces]).bounding_box()
+        dx = x - bb.min.X
+        for state, k in (("mated", 0.0), ("apart", 1.0)):
+            kids = []
+            for i, (lab, q, (px, py, pz)) in enumerate(pieces):
+                kids.append(named(q.moved(Pos(dx + k * px, k * py + (0 if k == 0 else bb.size.Y + 60),
+                                              k * pz)), f"{lab} ({state})", "test" if i == 0 else "white"))
+            groups.append(Compound(children=kids, label=f"{key} {state}"))
+        x += bb.size.X + 40
+    export_gltf(Compound(children=groups, label="Test pairs"), str(folder / "assembly.glb"), binary=True)
+    (folder / "viewer.json").write_text(json.dumps({"title": "Scribe Evolution test pairs", "floor_z": 0,
+                                                    "storage_prefix": "scribe-test-pairs"}))
+
+
+def mark_on(text, size, origin, x_dir, normal, deep=0.4):
+    """A mark cut deep into a face whose outward normal is normal, centred
+    on origin, its text running along x_dir (stage 21)."""
+    from build123d import FontStyle, Text
+    pl = Plane(origin=origin, x_dir=x_dir, z_dir=normal)
+    txt = pl * Text(text, font_size=size, font_style=FontStyle.BOLD)
+    return extrude(txt, amount=deep, dir=tuple(-c for c in normal))
+
+
+def biggest(shape):
+    """The largest solid of shape (a window cut from a part can leave crumbs)."""
+    return max(shape.solids(), key=lambda q: q.volume)
+
+
+def base_lid_test():
+    """Test prints 10, B (stage 21, scb-fa4): the base's lid's snaps whole, as
+    the guide asks after Test prints 9's lone hooks slid apart. The lid's rim
+    all round: its floor whole TEST_RIM in from the outside, TEST_WEB thick
+    inside that (the lid's whole floor keeps it round), the lip, the four arms
+    in their slots and the pry notch; underside down as the lid prints. And
+    the base's foot all round, up to the LED band's shelf at its full
+    thickness, which stiffens the ring as it does the base: its wall, its
+    four catches and the corbels' feet, the back's openings closed so the
+    ring is whole; bottom down as the base prints. B is cut into each at 135
+    degrees, the rim's on its floor inside the lip, the band's on its top:
+    set the two marks together and the arms meet their catches.
     Returns [(name, laid solid)]."""
-    ang, sd, ph, tip, root, post, end = base_snap_at()[0]
-    r = arm_out(ph)
-    t0, t1 = min(post, end) - 3.0 / r, max(post, end) + 3.0 / r
-    ld = lid()[0]
-    b = base()[0]
-    win_l = arc_band(t0, t1, lambda t: arm_back(t) - 1.5, 70.0, -1.0, 6.0)
-    win_b = arc_band(t0, t1, lambda t: catch_r(t) - 1.5, 70.0, P.LID_FLOOR - 1.0, 5.5)
-    a, c = ld & win_l, b & win_b
-    # each window holds its snap whole: the arm, its post and hook; the catch
-    near_ = arc_band(min(post, end) - 0.5 / r, max(post, end) + 0.5 / r, 30.0, 70.0, -1.0, 10.0)
-    if vol((base_lid_arms() & near_) - win_l) > 0.001 or vol((base_catches() & near_) - win_b) > 0.001:
-        sys.exit("Test prints 9: a window cuts the base's lid's snap")
-    turn = Rot(0, 0, 90.0 - ang)                    # the snap towards +y on the bed
-    return [("test_base_snap_lid", laid(a.moved(turn))), ("test_base_snap_base", laid(c.moved(turn)))]
+    outer, lip = lid_floor_and_lip()
+    a, b_ = ell_ab(P.LID_FLOOR)
+    r = P.TEST_RIM
+    rim = outer - extrude(Plane.XY.offset(P.TEST_WEB) * Ellipse(a - r, b_ - r), 5.0) + lip
+    slots, rooms = base_snap_rooms()
+    rim = rim - slots - rooms + base_lid_arms() - base_pry_notch()
+    z_top = P.LED_BAND_Z[0] - 1.2                     # the channel floor's underside: the shelf in full
+    band = base()[0] & Box(200, 200, z_top - P.LID_FLOOR).moved(Pos(0, 0, (z_top + P.LID_FLOOR) / 2))
+    zs = [P.LID_FLOOR + i * (z_top - P.LID_FLOOR) / 4 for i in range(5)]
+    band += (ell_loft(zs, 0.0) - ell_loft([P.LID_FLOOR - 1] + zs[1:-1] + [z_top + 1], WALL)) & \
+        port_sector(P.LID_FLOOR, z_top)
+    band = biggest(band)
+    TEST_MATED["B"] = [("B: the lid's rim", rim, (0, 0, -25)), ("B: the base's foot", band, (0, 0, 0))]
+    t = math.radians(135.0)
+    w_in = WALL + P.FIT + 2.0                          # the lip's inner face, in from the outside
+    r_m = ell_r((a - (w_in + r) / 2, b_ - (w_in + r) / 2), t)
+    rim -= mark("B", 5.5, r_m * math.cos(t), r_m * math.sin(t), P.LID_FLOOR, 45.0)
+    a9, b9 = ell_ab(z_top)
+    r_b = ell_r((a9 - LED_W_THICK / 2, b9 - LED_W_THICK / 2), t)
+    band -= mark("B", 7.0, r_b * math.cos(t), r_b * math.sin(t), z_top, 45.0)
+    return [("test_base_lid_rim", laid(rim)), ("test_base_lid_band", laid(band))]
 
 
-def lid_snap_coupons():
-    """Test prints 9 (stage 17c, scb-2aw): the lid's top right snap as two
-    pieces cut from the real parts, as Test prints 6 did the stem's joints.
-    The lid's edge with its arm, post and hook, outer face down as the lid
-    prints; and the body's back edge over the opening with the hook's rib,
-    front down as the body prints, cut 2 behind the strip's pocket so it
-    stands on the rib's and the wall's cut ends. Push the lid piece into the
-    body piece until it clicks: the hook past the rib's lip, the lid's edge
-    flush in the opening's, its inside on the rib's end. Returns
-    [(name, laid solid)]."""
+def head_lid_test():
+    """Test prints 10, A (stage 21, scb-fa4): the head's lid's snaps whole.
+    The lid, its arms and its crush ribs, TEST_LID_THIN taken off its inside
+    face away from the arms' posts; no rocker opening (the rocker moves to
+    the head's underside, scb-s0v); outer face down as it prints. And the
+    body's back round the opening, cut 1.0 in front of the arms' tops: the
+    back's rounds, the walls, the four ribs and their lips, the pry notch;
+    the socket's sleeve left out over the floor; front down (its cut face on
+    the bed) as the body prints. Each hook's rib is held by the back it
+    joins, as in the body. A is cut into the lid's inside and into the
+    frame's right side. Returns [(name, laid solid)]."""
     (cx, cy, cz), (w, d, h) = head_box()
     hx, hz, y_out = head_seam()
     y_p, y_top, A, B, a_out, y_g = lid_snap_sizes()
-    body, lid_h = head_local()
-    xh = P.LID_SNAP_X
-    x0, x1 = xh - 12.0, xh + 12.0
-    win_l = Box(x1 - x0, y_top - y_out + 2, 12.0).moved(Pos(xh, (y_top + y_out) / 2, cz + 25.0))
-    y_cut = -2.0
-    win_b = Box(x1 - x0, y_cut - y_out + 1, h / 2 + 1 - 20.0).moved(
-        Pos(xh, (y_cut + y_out - 1) / 2, cz + (h / 2 + 1 + 20.0) / 2))
-    a = lid_h & win_l
-    b = body & win_b
-    # each window holds its snap whole: the arm, its post and hook; the rib's lip
-    sx, sz, xh_, xr, xt = lid_snap_at()[1]
-    arm = lid_arms() & Box(abs(xt - xr) + P.LID_SNAP_POST + 1, 40, 10).moved(Pos((xr + xt) / 2, y_out + 10, cz + a_out - 3))
-    lip = snap_ribs() & Box(P.LID_RIB[0] + 1, y_g + 2 - y_p, 20).moved(Pos(xh, (y_g + 2 + y_p) / 2, cz + A + 9))
-    if vol(arm - win_l) > 0.001 or vol(lip - win_b) > 0.001:
-        sys.exit("Test prints 9: a window cuts the snap")
-    return [("test_lid_snap_lid", laid(a.moved(Rot(90, 0, 0)))), ("test_lid_snap_body", laid(b.moved(Rot(-90, 0, 0))))]
+    y_cut = y_top + 1.0
+    frame = head_local(guide=False)[0] & Box(w + 2, y_cut - y_out + 1, h + 2).moved(
+        Pos(cx, (y_cut + y_out - 1) / 2, cz))
+    r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
+    frame -= Box(2 * (r_sl + 1.5), 200, P.STEM_SPIGOT_L + 4).moved(
+        Pos(0, 0, HEAD_Z0 + P.HEAD_WALL + 0.01 + (P.STEM_SPIGOT_L + 4) / 2))  # the sleeve, over the floor
+    frame = biggest(frame)
+    t, F = P.HEAD_WALL, P.FIT
+    lid_ = Box(2 * hx - 2 * F, t, 2 * hz - 2 * F).moved(Pos(cx, y_out + t / 2, cz)) + lid_crush_ribs()
+    thin = P.TEST_LID_THIN
+    lid_ -= Box(2 * (hx - 5.0), thin + 1, 2 * 21.0).moved(Pos(cx, y_p - thin + (thin + 1) / 2, cz))
+    lid_ += lid_arms()
+    TEST_MATED["A"] = [("A: the lid", lid_, (0, -40, 0)), ("A: the body's back", frame, (0, 0, 0))]
+    # laid as each prints, then the marks: Rot(90) takes (x, y, z) to (x, -z, y), the lid's
+    # outer face down; Rot(-90) takes them to (x, z, -y), the body's front down
+    lid_ = lid_.moved(Rot(90, 0, 0))
+    lid_ -= mark("A", 20.0, cx, -cz, y_p - thin)
+    # the frame's on its right side's flat, between the back's round and the cut, upright as it prints
+    frame -= mark_on("A", 7.0, (cx + w / 2, (y_out + P.HEAD_R + y_cut) / 2, cz), (0, 0, 1), (1, 0, 0))
+    frame = frame.moved(Rot(-90, 0, 0))
+    return [("test_head_lid", laid(lid_)), ("test_head_lid_frame", laid(frame))]
 
 
 def test_led_channel():
@@ -5176,49 +5309,36 @@ TEST_PLATES = [{"name": "Test prints 5", "filament": TEAL,
 # the owner's black ELEGOO PLA+ (reel r5146944b, AMS slot 4), for Test prints 6
 BLACK = {"material": "PLA+", "colour": "Black", "hex": "#1A1A1A"}
 
-# Test prints 6 (scb-sjo): the stem's two snap joints, each a spigot and its socket
-TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 6",
+# Test prints 6 (scb-sjo, the stem's two snap joints) passed (Adam, 9 Dec): both clicked, held,
+# did not wobble or twist, and went in one way round. Test prints 9 (stage 17c, scb-2aw; stage
+# 19, scb-yx3) was each lid's snap as one hook cut from its part, and joint 2's head piece printed
+# on its side: the joint passed, both lids' hooks failed (Adam, 9 Dec, scb-fa4: "one way it kind
+# of catches the other way it slides until it catches again"). Their pieces are made afresh for
+# Test prints 10 (stage 21): the lids' with the one hook, tested whole; the joints' with their
+# release faces (scb-z2i)
+
+# Test prints 10 (stage 21): each lid's snaps whole (scb-fa4), then the board's and the key
+# plate's (scb-aeh), and both stem joints as they come apart (scb-z2i)
+TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 10",
                  "filament": BLACK, "note": note} for n, lab, note in (
-    ("test_joint1_plate", "Joint 1, stem to base: the plate's spigot",
-     "Flat, the spigot up, as the switch plate. 1 on its disc. Push the piece marked 1 with the ring down onto it"),
-    ("test_joint1_foot", "Joint 1, stem to base: the stem's foot",
-     "Upright, the socket's mouth on the bed, as the stem. 1 on top"),
-    ("test_joint2_stem", "Joint 2, stem to head: the stem's top",
-     "Upright, as the stem, the tilted spigot up. 2 on its tilted face. Push it up into the piece marked 2"),
+    ("test_head_lid", "A: the head's lid",
+     "Outer face down, as the lid, its four arms up; A on its inside. No rocker opening: the rocker moves "
+     "to the head's underside (scb-s0v)"),
+    ("test_head_lid_frame", "A: the head body's back, round the opening",
+     "Front down, as the head body: it stands on its cut edge, the back's rounds up; A on its right side. "
+     "Put the lid's arms into the opening, either way up, and push it in square until all four click and "
+     "it sits flush on the ribs' ends. A coin in the notch under its bottom edge levers it out"),
+    ("test_base_lid_rim", "B: the base's lid, its rim",
+     "Underside down, as the lid: its four arms stand on the bed in their slots; B on its floor"),
+    ("test_base_lid_band", "B: the base's foot",
+     "Bottom down, as the base: its four catches rise from the bed inside the wall; B on its top. Set "
+     "the two Bs together and push the rim up into it until all four click and it sits tight on the "
+     "foot. A coin in the notch at the back levers it off"),
     )]
-TEST_PLATES += [{"name": "Test prints 6", "filament": BLACK,
-                 "note": "The stem's two snap joints, 1 stem to base and 2 stem to head: does each spigot "
-                         "push in with a click, the key in its slot, and hold when pulled? Passed (Adam, 9 Dec): "
-                         "both click, hold, do not wobble or twist, and go in one way round. Joint 2's head "
-                         "piece is printed again on its side on Test prints 9 (stage 17c)"}]
-
-
-# (Test prints 7, scb-fqf, stage 16: the lid's magnet joint, retired in stage 19 with the
-# magnets, scb-yx3: the base's lid snaps on, and its coupon is on Test prints 9)
-
-# Test prints 9 (stage 17c, scb-2aw): the head's lid snap, and joint 2's head piece printed on its
-# side as the head body now prints; stage 19 (scb-yx3): the base's lid snap beside them
-TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 9",
-                 "filament": BLACK, "note": note} for n, lab, note in (
-    ("test_lid_snap_lid", "Lid snap: the lid's edge and its arm",
-     "Outer face down, as the lid, the arm up. Push it into the body piece, square, until it clicks"),
-    ("test_lid_snap_body", "Lid snap: the body's back edge and its rib",
-     "Front down, as the head body: it stands on the rib's and the wall's cut ends, the opening's edge up"),
-    ("test_joint2_head", "Joint 2, stem to head: the head's sleeve, on its side",
-     "On its side, as the head body prints front down: the socket's axis level. 2 on the sleeve's end. "
-     "Push Test prints 6's stem piece (2) up into it"),
-    ("test_base_snap_lid", "Base lid snap: the lid's rim and its arm",
-     "Underside down, as the lid: the arm stands on the bed in its slot. Push it up into the base piece, "
-     "square, until it clicks"),
-    ("test_base_snap_base", "Base lid snap: the base's foot and its catch",
-     "Bottom down, as the base: the catch's face rises from the bed inside the wall"))]
-TEST_PLATES += [{"name": "Test prints 9", "filament": BLACK,
-                 "note": "The head's lid snap: does the lid piece click in, sit flush in the opening without "
-                         "rattling, hold, and come out again with a firm pull without breaking? And joint 2's head "
-                         "socket printed on its side: does Test prints 6's stem piece click in and hold as before? "
-                         "And the base's lid snap (stage 19): does the lid piece click up into the base piece, its "
-                         "rim tight on the base's foot without rattling, hold, and come off with a firm pull or a "
-                         "coin's twist without breaking?"}]
+TEST_PLATES += [{"name": "Test prints 10", "filament": BLACK,
+                 "note": "Stage 21. A and B, each lid's snaps whole (Test prints 9's lone hooks slid off, "
+                         "scb-fa4): does each lid push on with four clicks, sit without rattling, hold when "
+                         "pulled, and come off with a coin without breaking?"}]
 
 
 # Pairs of parts that overlap by design, as viewer.json's clash_ok: [pattern,
@@ -5244,9 +5364,9 @@ CLASH_OK = [
     ["^Rocker leads", "^Rocker leads"],
     # the ballast filler fills the lid's pockets to their rim (stage 18)
     ["^Lid with PCB bosses$", "^Ballast filler"],
-    # the base's lid's hooks press its catches by LID_SNAP_PRELOAD (stage 19; base_snap_checks gates it)
+    # the base's lid's hooks press its catches by HOOK_PRELOAD (stage 19; base_snap_checks gates it)
     ["^Lid with PCB bosses$", "^Base shell$"],
-    # the lid's hooks press the ribs' lips by LID_SNAP_PRELOAD and its crush ribs bite the
+    # the lid's hooks press the ribs' lips by HOOK_PRELOAD and its crush ribs bite the
     # opening's sides by LID_CRUSH (stage 17c; head_checks gates both)
     ["^Head lid", "^Head body$"],
     # the screwdriver reaches the printer's right screw through the open back, drawn with the lid on
@@ -5379,6 +5499,8 @@ def main():
             "title": "Scribe Evolution test prints", "floor_z": 0, "storage_prefix": "scribe-button-test",
             "prints": TEST_PRINTS, "plates": TEST_PLATES}, indent=1))
         print("wrote the test print and its viewer in", T)
+        write_test_pairs(OUT / "test_pairs")
+        print("wrote the test pairs, mated and pulled apart, in", OUT / "test_pairs")
         if "BAD" in sc:
             sys.exit(sc_fail(sc))
         return
