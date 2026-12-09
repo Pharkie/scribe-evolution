@@ -578,81 +578,105 @@ HEAD_ORIGINAL = (107.5, 65.2, 83.6)   # [3MF, levelled by stage 13] the original
 # --- the CSN-A4L as it really mounts (stage 17, scb-c8g) ----------------------------
 # Until stage 17 the printer was latched by guessed spring clips on a 2.0 panel. Adam, 9 Dec
 # 2026: it is panel mount, two screws, "in the middle of each side attached into a plastic
-# bracket which presses it against the front". Tags: [the drawing] the manual's outline
-# drawing (csna4l.pdf p6, rev 20180523, third angle: front, right side, and the bottom under
-# the front); [estimate, the drawing] scaled off it, not dimensioned (its side view 14.7 px a
-# mm); [estimate, photo] scaled off Adam's photos (9 Dec, beads refs/printer-mount/2026-12-09:
-# side-bracket-screw-visible is square on, 12.8 px a mm along, 13.2 up) or the maker's near
-# square back view; [guess].
-# The drawing's front view is upside down to how the printer sits (Adam's photos, "print
-# surface facing up"): the serrated tear bar runs along the TOP of the door, the round button
-# is at the top right seen from the front, and the door's finger notch is at its bottom.
+# bracket which presses it against the front".
+# Correction (Adam, 9 Dec 15:40, scb-j95): every printer in his photos is a GOOJPRT QR204
+# spare, not a CSN-A4L, and the head is designed round the CSN-A4L. So it goes by the A4L's own
+# manual (csna4l.pdf, manualslib 3035820): its outline drawing (p6, rev 20180523, third angle:
+# front, right side, and the bottom under the front) and its back-face photo (p7, the pins
+# named). A photo of the QR204 is used only where the A4L's drawing shows the same thing.
+# Tags: [the drawing] dimensioned on it; [estimate, the drawing] scaled off it (its side view
+# 14.7 px a mm); [estimate, A4L manual photo] scaled off p7's back face; [estimate, QR204 photo,
+# unconfirmed for A4L] scaled off Adam's photos (beads refs/printer-mount/2026-12-09) of a thing
+# the A4L's drawing also shows; [guess]. scb-j95's MEASURE bead holds them for the A4Ls.
+# Which way up: the A4L's drawing (tear bar, button) and its back photo (plugs) agree with each
+# other, and with the QR204, if the printer sits turned 180 degrees from both: the serrated tear
+# bar along the TOP of the door, the round button at the top right seen from the front, the
+# door's finger notch at its bottom. That the A4L sits that way, as the QR204 does ("print
+# surface facing up"), is [estimate, QR204 photo, unconfirmed for A4L].
 # The head frame: x to the right seen from BEHIND, so the button is at -x.
 #
-# Each side (Adam, 9 Dec, scb-jkf): a groove runs front to back down the middle of the side;
-# in it an M3 screw along the printer's axis, its head in a round notch at the back end, so it
-# is turned from straight behind; and a clear wedge bracket threaded on it, whose wide end
-# presses the panel's back face, clamping the panel against the bezel. With the screw out the
-# bracket slides off the back along its groove. It stands out to the bezel's own edge, so the
-# printer cannot go through its port with the brackets on: they wait in cradles behind the
-# front wall (HEAD_CRADLE), the printer slides in over them, and the screws go in from behind.
-PRN_BEZEL_R = 3.0                 # [estimate, photo] the bezel's corners, seen from the front
-PRN_BEZEL_EDGE = 0.8              # [estimate, photo] its front edge, rounded
-PRN_TEAR = (66.0, 2.5)            # [estimate, photo] the tear bar: wide, and its middle below the
+# Each side: a groove runs front to back down the middle of the side, and in it a clear wedge
+# bracket, whose wide end presses the panel's back face, clamping the panel against the bezel.
+# The A4L's drawing shows the wedge (its side view: wide at the bezel, a U in its wide end, a
+# channel on from its narrow end to the back face at mid height), and its p7 photo a round
+# notch at each side's middle at the back. The screw is not drawn: the QR204's (Adam, scb-jkf)
+# is an M3 along the printer's axis, its head in that notch, turned from straight behind,
+# the bracket threaded on it [estimate, QR204 photo, unconfirmed for A4L]. With the screw out
+# the bracket slides off the back along its groove. It stands out to the bezel's own edge, so
+# the printer goes through its port bare, and the brackets go on from behind, by hand, through
+# the head's open back (stage 17c, scb-2aw).
+PRN_BEZEL_R = 3.0                 # [estimate, QR204 photo, unconfirmed for A4L] the bezel's corners, seen from the front
+PRN_BEZEL_EDGE = 0.8              # [estimate, QR204 photo, unconfirmed for A4L] its front edge, rounded
+PRN_TEAR = (66.0, 2.5)            # [estimate, QR204 photo, unconfirmed for A4L] the tear bar: wide, and its middle below the
                                   # bezel's top edge; the paper comes out of the slot under it
-PRN_BUTTON = (5.0, 34.0, 23.5)    # [estimate, photo] the feed button: across, out from the middle
+PRN_BUTTON = (5.0, 34.0, 23.5)    # [estimate, QR204 photo, unconfirmed for A4L] the feed button: across, out from the middle
                                   # (at -x, the right seen from the front), up from the middle
 PRN_DOOR_NOTCH = (24.0, 14.0)     # [estimate, the drawing] the door's finger notch: wide, tall, at
                                   # the door's bottom middle (the drawing's top: it is upside down)
-PRN_SEAM_L = 33.6                 # [estimate, photo] the back cover's front edge behind the bezel's
+PRN_SEAM_L = 33.6                 # [estimate, QR204 photo, unconfirmed for A4L] the back cover's front edge behind the bezel's
                                   # back face (the drawing scales 34.1)
-PRN_GROOVE = (7.6, 3.8)           # [estimate, photo] each side's groove: wide, deep (round-bottomed),
+PRN_GROOVE = (7.6, 3.8)           # [estimate, QR204 photo, unconfirmed for A4L] each side's groove: wide, deep (round-bottomed),
                                   # at mid height (49% down the side in the square-on photo)
 PRN_SCREW_IN = 2.0                # [guess] the screw's axis in from the body's side face
-PRN_SCREW = (3.0, 5.5, 2.0)       # [guess] an M3 (Phillips pan head, the photos): shaft, head across, tall
+PRN_SCREW = (3.0, 5.5, 2.0)       # [guess] an M3 (Phillips pan head, the QR204's): shaft, head across, tall
 PRN_SCREW_TIP = 4.0                # [guess] how far the screw's tip goes into the bracket's block. It
                                   # is a jack screw (Adam: its head at the back, the bracket off the
                                   # back once it is out): threaded into the back cover, its tip
                                   # pushes the block forward, the wedge onto the panel
-PRN_SCREW_HEAD_Y = 3.0            # [estimate, photo] the head's back face in front of the printer's
+PRN_SCREW_HEAD_Y = 3.0            # [estimate, QR204 photo, unconfirmed for A4L] the head's back face in front of the printer's
                                   # back face, down in its round notch (rear-corner photos)
-PRN_BRACKET = (2.3, 30.5, 10.0, 25.5)  # [estimate, photo] the wedge: thick (out of the side to the
-                                  # bezel's edge, the drawing's bottom view), tall at its wide end (the
-                                  # panel's), tall at its narrow end, long (the drawing scales 29.4, 11.0
-                                  # and 22.8; the photo is Adam's own printer, so it wins)
-PRN_BRACKET_U = (12.0, 12.0)      # [estimate, photo] the U cut into its wide end: tall, deep
-PRN_BRACKET_BLOCK = (7.0, 3.5, 13.0)  # [estimate, photo] the clear block at its narrow end, round the
+PRN_BRACKET = (2.3, 29.4, 11.0, 22.8)  # [estimate, the drawing] the wedge: thick (out of the side to
+                                  # the bezel's edge, the bottom view), tall at its wide end (the
+                                  # panel's), tall at its narrow end, long (the side view). Stage 17
+                                  # had the QR204 photo's 30.5, 10.0 and 25.5 (scb-j95: the drawing
+                                  # is the A4L's own)
+PRN_BRACKET_U = (12.0, 12.0)      # [estimate, QR204 photo, unconfirmed for A4L] the U cut into its wide end: tall, deep
+PRN_BRACKET_BLOCK = (7.0, 3.5, 13.0)  # [estimate, QR204 photo, unconfirmed for A4L] the clear block at its narrow end, round the
                                   # screw, in the groove: tall, into the groove, long
 PRN_BOSS = (12.0, 9.9)            # [estimate, the drawing] the side's solid front, inside the bracket's
                                   # U, where the groove stops: tall, long from the bezel
-PRN_PANEL_RANGE = (2.5, 11.0)     # [estimate, photo] the panel the brackets take: the wide end sits
+PRN_PANEL_RANGE = (2.5, 11.0)     # [estimate, QR204 photo, unconfirmed for A4L] the panel the brackets take: the wide end sits
                                   # 2.5 behind the bezel in the photo (is that as far forward as it
                                   # goes?), and wound back its block meets the screw's head at about
                                   # 11. The head's front wall (HEAD_WALL, 3.0) is the panel, not thinned
-# The back face (Adam's photos, 9 Dec, scb-cdf; positions from the maker's square-on back view,
-# which agrees once turned the right way up): (middle x, middle z from the body's middle, wide,
-# tall). The sockets are flush with the face; each lead's plug stands PRN_PLUG_OUT out.
-PRN_POWER = (34.0, 13.0, 7.5, 11.5)    # [estimate, photo] power (VIN, GND), its housing upright at the
-                                  # top right seen from behind: J9's lead
-PRN_SERIAL = (-22.0, 10.0, 14.9, 5.8)  # [estimate, photo] data (NC, TX, RX, DTR, GND), a row at the top
-                                  # left: J8's lead. RS232 levels on Adam's (his label: "RS NOT TTL")
-PRN_USB = (-20.5, 0.0, 7.7, 4.0)  # [estimate, photo] mini USB, under the data socket, not used
+# The back face, from the A4L manual's own back photo (p7, "5. PIN Defined Of Interfaces";
+# scb-j95: stage 17's plugs came from the QR204): its power socket at the bottom left, its
+# serial socket at the bottom right and the mini USB over it, as the page shows it. Turned 180
+# degrees, as the printer sits (above), that is the QR204's layout: data top left, mini USB
+# under it, power top right, seen from behind. Scaled at 5.08 px a mm across (77.4 wide) and
+# 4.91 up (53.4 tall); the photo is near square on, so each is good to about 2. (middle x,
+# middle z from the body's middle, wide, tall); the sockets are flush with the face, each lead's
+# plug stands PRN_PLUG_OUT out. The manual gives no positions: scb-j95's MEASURE bead.
+PRN_POWER = (32.0, 16.0, 6.6, 11.9)    # [estimate, A4L manual photo] power (1 VH, 2 NC, 3 GND), its
+                                  # housing upright, top right seen from behind: J9's lead (stage 17,
+                                  # from the QR204: 34.0, 13.0, 7.5 x 11.5)
+PRN_SERIAL = (-22.9, 12.4, 14.9, 5.8)  # [estimate, A4L manual photo] serial (1 VH, 2 TXD, 3 RXD, 4 DTR,
+                                  # 5 GND), a row top left: J8's lead (stage 17: -22.0, 10.0). Its
+                                  # housing 12.6 x 4.7 in the photo; the plug's 14.9 x 5.8 kept. RS232
+                                  # or TTL is the A4L's order option; the QR204 spares are RS232
+PRN_USB = (-22.8, 2.3, 8.9, 5.1)  # [estimate, A4L manual photo] mini USB, under the serial socket, not
+                                  # used (stage 17: -20.5, 0.0, 7.7 x 4.0)
 PRN_PLUG_OUT = 9.0                # [guess] a lead's plug, standing out behind the back face
 LEAD_SLACK = 45.0                 # [decision, 40-60] each lead, past where it plugs in, so the printer
                                   # is plugged in outside the port and pushed in with the leads behind
 
-# --- the head as parts (stage 13; stage 17: the top glued, the covers) --------
-# Two printed parts glued for good, the printer, and two screwdriver holes' covers:
-#   the head body: the floor with the stem's socket, the four walls up to the port's
-#     top edge, the printer's port as a notch open at the top, the LED channel, the
-#     bracket cradles and the screwdriver holes; printed floor down, the socket's
-#     mouth on the bed as Test prints 6's head piece, so every wall stands up from it;
-#   the head top: the top, its rounds and 3.5 of straight wall; it closes the port's
-#     top edge and carries the LED channel's top run; printed top down, glued on
-#     (stage 13 to 16: a lid on four pairs of magnets).
-# Their edges on the bed are rounds that would start flat over air, so each is a 45
-# degree chamfer up to the point where the round is at 45 degrees ("teardrop"),
-# 4.1 tall and 5.8 wide, then the round as the original.
+# --- the head as parts (stage 17c, scb-2aw: the body front down, the back a lid) ---
+# Adam, 9 Dec: "the original printed face down as in with the hole at the bottom and then walls
+# and then the back with tree supports ... why not kill two birds with one stone and have the
+# back come off so that it can print on its front and print the back as a lid which means we
+# then don't need screw holes." Then: "if the whole thing could just fit together without
+# fixtures that would be much better." Two printed parts and the printer, no screws in the lid:
+#   the head body: the front with the printer's port, the floor with the stem's socket, the
+#     top and the sides, and the back's rounds, its back open where the rounds meet the back
+#     face's flat (the seam); printed FRONT DOWN, the port on the bed, every wall rising
+#     straight from it, with no supports: inside, the back's rounds close at 45 degrees to the
+#     opening; the socket prints on its side; the LED channel is a J pocket open to the back;
+#   the head lid: the back face's flat, 79.6 x 60.8 less FIT round, in the opening flush, the
+#     rocker in it; printed outside face down; it snaps in, four hooks on the stem's arms
+#     clicking behind four ribs in the body (LID_SNAP_*, below).
+# The front's edges meet the bed: rounds would start flat over air, so each is a chamfer
+# HEAD_BED_CHAMFER from the bed, tangent to the round (stages 13 to 17 had 45 degree
+# "teardrops" on the floor's and the top's edges, printed down then).
 # The head frame: the stem's axis is x = y = 0, the floor on z = HEAD_Z0; TILT leans
 # it all back 10 degrees.
 HEAD_FWD = 16.0                   # [decision, 15-20] the head box's middle this far in front of the
@@ -673,41 +697,73 @@ PRN_BODY_WH = (77.4, 53.4)        # [the drawing] the body, wide x tall (bottom 
 PRN_DOOR = (74.0, 42.7, 1.5)      # [scaled] the paper door in the bezel: wide, tall, thick. Which
                                   # edge it hinges on is not known: both are checked
 PRN_DOOR_OPEN = 100.0             # [decision] the door is checked open to this, degrees
-# Stage 17 (scb-c8g, Adam 9 Dec: "if you pull the printer out you've got full access to the
-# inside of the head unit"): the head has no lid that comes off. It cannot print as one
-# piece (its top's inside is a 95 x 62 ceiling, whichever face is down), so the top is a
-# second print, glued on for good at the same seam (the port's top edge, where its front wall
-# is no bridge), located by its lip. Everything inside is reached through the port with the
-# printer out, except the brackets, which go in first (HEAD_CRADLE).
-HEAD_LID_LIP = (1.2, 2.5)         # [decision] the top's locating lip inside the body's wall: thick,
-                                  # deep; FIT clear of the wall, filled with glue (5-minute epoxy)
-# The screwdriver holes (Adam chose these, 9 Dec): one through the back wall on each screw's
-# axis, teardrop-topped so it prints, stepped so its cover stops flush.
-SCREW_HOLE = (6.5, 5.9, 1.0)      # [decision] across outside (the cover's), across inside (the screw's
-                                  # 5.5 head passes: it goes in this way), the inside step's length
-COVER_BUMP = (0.35, 1.2, 3)       # [decision, first draft: the sofa key's best, 0.35] each cover's
-                                  # bumps: proud past FIT, wide, how many round it
+HEAD_BED_CHAMFER = 35.0           # [decision, 32-45] the front's edges on the bed: a chamfer this far
+                                  # from the bed, tangent to the R14 round (it meets it 2.5 up and the
+                                  # bed 9.6 in from the box's side). Rounds fail slicecheck there (over
+                                  # 0.333 a layer up to 2.5); 45 would show a bigger flat (4.1 x 8.2)
+# The seam (scb-2aw: "where it shows least"): where the back's rounds meet the back face's
+# flat, |x| = 39.8 and |z - cz| = 30.4, a tangent line, so the lid is the flat itself and the
+# rounds stay whole on the body; from the sides and three-quarters nothing of it shows. (The
+# other place, where the rounds meet the sides, would run a line round all four sides.)
+# Inside, the body's back rounds would be ceilings as it prints, so its inside closes at 45
+# degrees from the full inside 14 in (y_out + 14) to the opening 3 in (y_out + 3).
+# The lid snaps on (Adam, 9 Dec: "some version of that push fit ... rather than magnets and
+# screws ... if the whole thing could just fit together without fixtures"; the stem's joints
+# passed Test prints 6). Four of the stem's arms (SNAP_ARC, SNAP_T, SNAP_H, SNAP_HOOK,
+# SNAP_SLIT, SNAP_END and the strain limit) stand on the lid's inside, two near its top edge
+# and two near its bottom, each bending along its print layers as the stem's do, its
+# underside rising 45 degrees from its root. Each hook clicks past the lip at the back end of
+# a rib that rises from the body's front wall over the printer's top (under its bottom): at
+# the hooks' depth, 13 in, the body's wall is 10 out from the lid's edge (the inside widens
+# behind the seam), and a lip reaching in from it would need a 45 degree underside to the
+# wall through the strip's pocket. The hook's back face and the lip's are 45 degrees (the
+# lip's is an overhang as the body prints), so a firm pull, a coin in the pry notch, takes
+# the lid off without breaking anything; the ribs' back ends are the lid's stop.
+LID_SNAP_X = 26.0                 # [decision, 24-30] each hook's middle, x from the lid's middle: its
+                                  # rib clear of the strip's hairpin and bend (x up to 22) and of
+                                  # the rocker; the arm runs outwards from its root
+LID_SNAP_FIT = 0.1                # [decision] each arm's outer face under its rib's lip: a light fit
+LID_SNAP_PRELOAD = 0.1            # [decision] each arm still bent this far with the lid home, so its
+                                  # hook's 45 degree back face pulls the lid onto the ribs' ends and
+                                  # the top and bottom pairs press against each other: no rattle
+LID_SNAP_POST = 3.0               # [decision] the post each arm stands from: along the edge, and thick
+LID_RIB = (4.0, 0.5, 1.0)         # [decision] each rib: wide (x), its gap over (under) the printer's
+                                  # body, and its gap under the strip pocket's skin; in front of the
+                                  # LED rib it joins the wall
+LID_CRUSH = (0.1, 0.5)            # [decision] two crush ribs on each of the lid's side edges: into the
+                                  # opening's side past FIT, and round; from 1.0 under the face, unseen
+LID_PRY = (12.0, 1.5)             # [decision] the pry notch in the body under the lid's bottom edge,
+                                  # its middle: wide, deep; a fingernail or a coin in it levers the lid out
+SNAP_E = 3000.0                   # [estimate, printed PLA 2.5-3.5 GPa] MPa, for the snap forces
+SNAP_MU = 0.3                     # [estimate, PLA on PLA 0.3-0.4] friction, for the snap forces
 SCREWDRIVER = (4.5, 80.0)         # [decision] the driver Adam needs: a PH1 x 80 (an M3 pan head's), its
-                                  # shaft 4.5 across (a 3.0 precision PH1 does as well)
+                                  # shaft 4.5 across (a 3.0 precision PH1 does as well), for the
+                                  # printer's two side screws, through the open back
 SCREWDRIVER_CHECK = 5.0           # [decision] the shaft the access check clears, all the way in
-# The bracket cradles: a slot behind the front wall each side of the port, where a bracket is
-# set (through the port, the printer out) before the printer goes in; the printer's groove
-# then slides over the bracket's block, and the screw goes in from behind, through its hole.
-HEAD_CRADLE = (12.0, 1.6, 0.3)     # [decision] the slot back from the wall, its walls, the fit round
-                                  # the bracket's wide end
-HAND_FINGER = (16.0, 95.0)        # [guess] a finger with its tip, across, and how far past the port's
-                                  # mouth a hand reaches (finger 75, the knuckles part way in)
+HAND_FINGER = (16.0, 95.0)        # [guess] a finger with its tip, across, and how far past the back
+                                  # opening a hand reaches (finger 75, the knuckles part way in)
 HAND_STICK = (7.0, 150.0)         # [guess] a pencil's blunt end, for where the finger is too fat
-# The rocker's places in the head (scb-d5u, Adam 9 Dec: "it doesn't fit" on the base): each
-# a face and where on it, its body square to the face, through HEAD_WALL (inside 1-3 for its
-# clips). Candidates only, not in the head, until he picks: (face, x, z above the floor, turn).
-ROCKER_HEAD = {
-    "A underside, behind the stem": ("under", 0.0, -18.7, 0.0),
-    "B back face, x +20, 55 up": ("back", 20.0, 55.0, 0.0),
-    "C back face, middle, 62 up": ("back", 0.0, 62.0, 0.0),
-}
-LED_RIB = (1.2, 3.8)              # [decision] the channel's ribs: thick, and out from the wall; the
-                                  # lips, 0.8 over the strip in two 0.4 steps, from 3.0 out
+HAND_TOOL = (3.0, 150.0)          # [guess] a flat spudger's or a fingernail's edge, for beside the lid's
+                                  # ribs, where the stick does not fit between a rib and the wall
+ROCKER_SLACK = 100.0              # [decision, scb-2aw: "about 100"] the rocker's wires' slack, so the
+                                  # lid lies down beside the head with its wires on
+# The power rocker in the head (scb-k49). It fits nowhere on the base (scb-d5u); of stage
+# 17's three places in the head Adam picked C, "centred high", 9 Dec: centred on the back
+# face, its body square to the face. Stage 17c (scb-2aw): the back face is the lid, so the
+# rocker is in the lid, thinned from inside to ROCKER_PANEL round its opening.
+ROCKER_HEAD_AT = (0.0, 62.0)      # [decision, Adam 2026-12-09] x, and its centre's height
+                                  # above the head's floor (head frame)
+ROCKER_LEAD_X = -9.0              # [decision, -6 to -12] where its two wires run down: left of the
+                                  # strip's riser and hairpin (x -2.5 to 18), right of the data plug
+LED_BEAM = 60.0                   # [guess, 50-70] a strip LED's light, degrees off the way it faces
+LED_RIB = (1.2, 3.8)              # [decision] the channel's ribs: thick, and out from the wall. Stage
+                                  # 17c (scb-2aw, the body printed front down): the front rib only, its
+                                  # underside a 45 degree gusset, and a skin LED_SKIN from the wall
+                                  # rising from it, its top a hook 0.8 over the strip's back edge, 45
+                                  # degrees above and below: a J pocket the strip presses into from
+                                  # the back. The back rib would hang over the strip as the body prints
+LED_SKIN = (3.0, 0.8)             # [decision] the J pocket's skin: out from the wall (the strip's 2.6
+                                  # and LED_CHANNEL_FIT), thick
 LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to twist 90 degrees
 LED_HAIRPIN_R = 8.5               # [decision] the hairpin over to the floor's right run, to the
                                   # strip's middle (7.2 inside)
@@ -748,8 +804,11 @@ ROCKER_CLEAR = 0.5                # [decision, 0.3-1.0] least gap from the rocke
 ROCKER_LEADS = 2                  # [KiCad] J2, an XH-2 (B2B-XH-A): two leads up the bore to the head.
                                   # Its housing (XH2_HOUSING) cannot pass the bore beside the strip's
                                   # housing and J8's and J9's seven leads (bore_passes), so the leads go
-                                  # up bare and are soldered to the rocker's pins in the head, with
-                                  # J2's housing crimped on in the base
+                                  # up crimped (XH_CRIMP), J2's housing crimped on in the base. Stage 17c
+                                  # (scb-2aw): the rocker is in the lid, so in the head a second XH-2
+                                  # housing goes onto their crimped ends and plugs onto a 2-pin XH header
+                                  # on short leads soldered to the rocker's tabs: the lid unplugs
+                                  # (rocker_plug_room leaves it room)
 XH_CRIMP = (1.6, 1.4)             # [guess, JST's SXH-001T-P0.6 drawing class] an XH crimp terminal,
                                   # wide x thick: what passes if the leads go up crimped, not bare
 USB_CUT = (14.0, 9.0, 3.0)        # [Fusion] "DC USB holes": USB-C opening w, h, r. Since
