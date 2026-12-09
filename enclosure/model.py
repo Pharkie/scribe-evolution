@@ -3132,6 +3132,26 @@ TEST_PLATES += [{"name": "Test prints 7", "filament": BLACK,
                          "push into its pocket, the lid's boss go up its socket, and each pair hold through its skins?"}]
 
 
+# Pairs of parts that overlap by design, as viewer.json's clash_ok: [pattern,
+# pattern] on the parts' own names, each with why. The build's own checks gate
+# each of these where it matters (the strip's path, the link's gap).
+CLASH_OK = [
+    # the original's meshes, shown for comparison, sit where our parts are
+    ["^Ref (stem|head) \\(Urban Circles\\)$", "."],
+    # parts inside the RevA board's STEP that touch as the maker drew them
+    # (the board and J1, C17 and D13, U7 and R17)
+    ["^PCB RevA ", "^PCB RevA "],
+    # the switch dummy's plate clips are drawn into its own housing
+    ["^Bottom housing and flange$", "^Plate clips$"],
+    # the strip rests on its channel's floor (touching, 0.000 mm3; 0.2 clear at
+    # each side; checked: the strip's path holds 0.000 mm3 of the base)
+    ["^Base shell$", "^LED strip base channel$"],
+    # the link's wires are soldered to the base strip's end pads and the stem
+    # strip's foot: the bundle starts inside each strip's end
+    ["^LED strip (base channel|up the stem)$", "^LED link wires"],
+]
+
+
 def test_group(pieces):
     """The test pieces as they lie on the bed, set beside the model (+x)."""
     kids = []
@@ -3288,6 +3308,9 @@ def main():
               # the switch's clear top housing and metal pins (Adam, 9 Dec); Plynth
               # keeps the glb's 0.3 alpha for a clear part (at most 0.45)
               "finishes": [["^Top housing$", "clear"], ["^Pins$", "metal"]],
+              # overlaps by design, which Plynth lists as expected and does not count
+              # (stage 16, scb-sjd); the rocker's (scb-d5u, OPEN) stay counted
+              "clash_ok": CLASH_OK,
               "prints": TEST_PRINTS + PART_PRINTS,
               "plates": TEST_PLATES,
               "drawings": DRAWINGS,
