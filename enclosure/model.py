@@ -572,20 +572,19 @@ def board_boxes():
 
 
 def corbel_rs(ang):
-    """A corbel's radii along its split (stage 15, scb-fob and scb-8ag):
-    r_ins, the insert's centre, INSERT_WALL inside the strip's path where it
-    is narrowest (at the plate: the flank tapers in); r_in, the corbel's inner
-    face, INSERT_WALL inside the insert; r_p, its pillar's inner face,
-    CORBEL_CLEAR past the furthest the board or a part on it reaches under
-    the corbel; and c, its 45 degree underside z = c - r over the board,
-    CORBEL_CLEAR (square to it) from the board's top edge and every part's."""
+    """A corbel's radii along its split (stage 15, scb-fob and scb-8ag; stage
+    21, scb-aeh): r_in, its top's inner edge, CORBEL_TOP inside the strip's
+    path where that is narrowest, the 4.0 under the plate (until stage 21 the
+    plate screw's insert, with INSERT_WALL round it, set it 7.5 in); r_p,
+    its pillar's inner face, CORBEL_CLEAR past the furthest the board or a
+    part on it reaches under the corbel; and c, its 45 degree underside
+    z = c - r over the board, CORBEL_CLEAR (square to it) from the board's
+    top edge and every part's."""
     phi = math.radians(ang)
     u, v = (math.cos(phi), math.sin(phi)), (-math.sin(phi), math.cos(phi))
-    hole_bot = PLATE_BOT - insert_hole_depth()
     w_in = WALL + P.LED_STRIP_T + P.LED_CHANNEL_FIT + 0.05
-    r_path = min(ell_r(ell_ab(hole_bot + (PLATE_BOT - hole_bot) * i / 4), phi) for i in range(5)) - w_in
-    r_ins = r_path - P.INSERT_WALL - P.INSERT_OD / 2
-    r_in = r_ins - P.INSERT_OD / 2 - P.INSERT_WALL
+    r_path = min(ell_r(ell_ab(PLATE_BOT - 4.0 + i), phi) for i in range(5)) - w_in
+    r_in = r_path - P.CORBEL_TOP
     h, cl = P.CORBEL_W / 2, P.CORBEL_CLEAR
     cl45 = cl * math.sqrt(2)                      # up the 45 degree line, for cl square to it
     cx, cy = 0.0, P.PCB_OFFSET_Y                  # the board: its circle and its flat
@@ -607,12 +606,12 @@ def corbel_rs(ang):
                     reach = max(reach, r)
                     c = max(c, r + top + cl45)
     c = max(c, reach + BOARD_TOP + cl45)
-    return r_ins, r_in, reach + cl, c
+    return r_in, reach + cl, c
 
 
 def corbel_xy(ang):
-    """The plate screw's and insert's centre under split ang (degrees)."""
-    r, t = corbel_rs(ang)[0], math.radians(ang)
+    """The middle of the corbel's top under split ang (degrees)."""
+    r, t = corbel_rs(ang)[0] + P.CORBEL_TOP / 2, math.radians(ang)
     return r * math.cos(t), r * math.sin(t)
 
 
@@ -671,21 +670,19 @@ def lid_lip_room():
 
 
 def corbels():
-    """Three corbels under the switch plate's screws, at the split lines
-    (reached by lifting a cap off). Stage 15 (scb-fob, scb-8ag): each insert
-    sits INSERT_WALL inside the LED strip's path, with INSERT_WALL all round
-    it; the corbel's outer face is the channel's inner lip carried up to the
-    plate, so the strip drops in past it. Its foot is a pillar from the base's
-    foot (z LID_FLOOR, on the bed and on the lid), CORBEL_CLEAR outside the
-    board, and it reaches in over the board's edge on a 45 degree underside,
-    so the base still prints bottom down. Until stage 15 each corbel grew from
-    the wall across the channel, 184.5 mm3 in the strip's way, with 0.25 of
-    wall round its insert."""
+    """Three corbels under the switch plate at the split lines, where its
+    snaps are (stage 21; until then its screws, each in an insert in the
+    corbel's top). Stage 15 (scb-fob, scb-8ag): the corbel's outer face is the
+    channel's inner lip carried up to the plate, so the strip drops in past
+    it. Its foot is a pillar from the base's foot (z LID_FLOOR, on the bed
+    and on the lid), CORBEL_CLEAR outside the board, and it reaches in over
+    the board's edge on a 45 degree underside where it must, so the base
+    still prints bottom down. Until stage 15 each corbel grew from the wall
+    across the channel, 184.5 mm3 in the strip's way."""
     out = None
     h = P.CORBEL_W / 2
-    d = insert_hole_depth()
     for ang in CORBEL_ANGLES:
-        r_ins, r_in, r_p, c = corbel_rs(ang)
+        r_in, r_p, c = corbel_rs(ang)
         R = 70.0
         if r_p <= r_in:                            # the board stops short: a plain pillar
             pts = [(r_in, PLATE_BOT), (r_in, P.LID_FLOOR), (R, P.LID_FLOOR), (R, PLATE_BOT)]
@@ -693,7 +690,6 @@ def corbels():
             pts = [(r_in, PLATE_BOT), (r_in, c - r_in), (r_p, c - r_p), (r_p, P.LID_FLOOR),
                    (R, P.LID_FLOOR), (R, PLATE_BOT)]
         cb = extrude(make_face(Polyline(*[(r, -h, z) for r, z in pts], close=True)), 2 * h, dir=(0, 1, 0))
-        cb -= Cylinder(P.INSERT_HOLE_D / 2, d + 1).moved(Pos(r_ins, 0, PLATE_BOT - d + (d + 1) / 2))
         cb = cb.moved(Rot(0, 0, ang))
         out = cb if out is None else out + cb
     zs = [P.LID_FLOOR] + [r[0] for r in P.BASE_ELLIPSES if P.LID_FLOOR + 0.5 < r[0] < PLATE_BOT] + [PLATE_BOT + 1]
@@ -841,6 +837,7 @@ def base_shell():
     shell += corbels()
     shell += base_catches()                 # stage 19 (scb-yx3): the lid's snaps click over these
     shell -= extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_cavity()), RIM_Z + 10 - PLATE_BOT)
+    shell += plate_catches()                # stage 21 (scb-aeh): the plate's hooks click under these
     shell -= above_dome()
     shell -= wall_cuts()
     shell -= plate_slots()                  # scb-gz3: the plate's back tongues
@@ -1115,7 +1112,7 @@ def stop_ribs():
     """The hard stop (stage 11): an arc of rib on the plate under each cap's
     outer edge, up to the rim's height, which the caps no longer reach inside
     the lip. Its ends stay STOP_RIB[2] from each split's line, clear of the
-    plate's screws."""
+    plate's snap arms (stage 21; until then its screws)."""
     w, inset, end = P.STOP_RIB
     r_o = P.BTN_R_OUT - inset
     h = RIM_Z - PLATE_TOP
@@ -1166,17 +1163,127 @@ def plate_tilt(part, deg):
     return part.moved(c.inverse()).moved(ax.inverse()).moved(Rot(deg, 0, 0)).moved(ax).moved(c)
 
 
+def plate_hook_sizes():
+    """The plate's snaps (stage 21, scb-aeh): (r_c, the base's catches' face,
+    PLATE_CATCH_R; a_out, the arms' outer face, HOOK_FIT inside it; z_h, the
+    hooks' square tops; z_c, the lintels' undersides, PLATE_LINTEL_Z,
+    HOOK_FIT over them)."""
+    z_c = P.PLATE_LINTEL_Z
+    return P.PLATE_CATCH_R, P.PLATE_CATCH_R - P.HOOK_FIT, z_c - P.HOOK_FIT, z_c
+
+
+def plate_hook_at():
+    """Each of the plate's six snaps (stage 21): (its corbel's split, degrees;
+    its side, -1 or 1; then radians round the axis, along the arm's outer
+    face: the hook's middle, the arm's tip, towards the split, its root, its
+    post's far end). Two at each corbel, tip to tip either side of the split,
+    PLATE_HOOK_GAP of the base's cheek between their windows; each hook HOOK_W
+    flush with its tip."""
+    r_c, a_out, z_h, z_c = plate_hook_sizes()
+    u = 1.0 / a_out
+    out = []
+    for ang in CORBEL_ANGLES:
+        s0 = math.radians(ang)
+        for sd in (-1, 1):
+            mid = s0 + sd * (P.PLATE_HOOK_GAP / 2 + P.FIT + P.HOOK_W / 2) * u
+            tip = mid - sd * P.HOOK_W / 2 * u
+            root = tip + sd * P.HOOK_ARM * u
+            out.append((ang, sd, mid, tip, root, root + sd * P.HOOK_POST * u))
+    return out
+
+
+def plate_hook(mid):
+    """One of the plate's hooks at polar angle mid: the one hook on the arm's
+    outer face, its top square (HOOK_BACK 90 for the plate), its lead-in
+    below, as the plate goes down."""
+    r_c, a_out, z_h, z_c = plate_hook_sizes()
+    prof = hook_profile(a_out, -z_h, back=90.0)
+    prof = [prof[0]] + prof[2:]                   # square: no corner on the arm's face
+    hk = extrude(make_face(Polyline(*[(r, 0, -y) for r, y in prof], close=True)), amount=P.HOOK_W / 2,
+                 both=True, dir=(0, 1, 0))
+    return hk.moved(Rot(0, 0, math.degrees(mid)))
+
+
+def plate_arms(hooks=True):
+    """The plate's six snap arms (stage 21, scb-aeh): each the one hook's arm,
+    HOOK_T thick, its outer face HOOK_FIT inside the catch's, standing on the
+    bed (the plate's underside) to PLATE_ARM_TOP, HOOK_ARM from its root to
+    its tip, and on HOOK_POST past its root on the plate."""
+    r_c, a_out, z_h, z_c = plate_hook_sizes()
+    out = None
+    for ang, sd, mid, tip, root, post in plate_hook_at():
+        arm = arc_band(post, tip, a_out - P.HOOK_T, a_out, PLATE_BOT, P.PLATE_ARM_TOP)
+        if hooks:
+            arm += plate_hook(mid)
+        out = arm if out is None else out + arm
+    return out
+
+
+def plate_hooks_only():
+    """The plate's six hooks alone, off their arms (stage 21)."""
+    return plate_arms() - plate_arms(hooks=False)
+
+
+def plate_arm_slots():
+    """The plate cut away round each corbel's two arms (stage 21): from root
+    to root across the split, HOOK_ROOM inside the arms and out past the
+    plate's edge, through the plate."""
+    r_c, a_out, z_h, z_c = plate_hook_sizes()
+    out = None
+    for ang in CORBEL_ANGLES:
+        ends = [root for a_, sd, mid, tip, root, post in plate_hook_at() if a_ == ang]
+        sl = arc_band(min(ends), max(ends), a_out - P.HOOK_T - P.HOOK_ROOM, 60.0, PLATE_BOT - 1, PLATE_TOP + 1)
+        out = sl if out is None else out + sl
+    return out
+
+
+def plate_catch_span(ang):
+    """A plate catch's half-width round its split, radians at PLATE_CATCH_R."""
+    return (P.PLATE_HOOK_GAP / 2 + 2 * P.FIT + P.HOOK_W + P.PLATE_CHEEK) / P.PLATE_CATCH_R
+
+
+def plate_catches():
+    """The base's catches for the plate's hooks (stage 21, scb-aeh): at each
+    corbel's split a block on the wall's inside, from PLATE_CATCH_R out to
+    the wall, up PLATE_LINTEL over the lintels' underside z_c; in it a window
+    for each hook, FIT round it along the wall, under its lintel: a bridge
+    between the cheeks. Each block leaves the strip's way in (strip_path, to
+    1.0 over the plate's underside) and rises from the wall at 45 degrees,
+    so none of it starts in mid-air; at the sides it stands on the wall's
+    top under the plate, at the front (where the wall under the plate is
+    further out) on its 45 degree underside."""
+    r_c, a_out, z_h, z_c = plate_hook_sizes()
+    top = z_c + P.PLATE_LINTEL
+    z_s = PLATE_BOT + 1.0                       # the strip's way in, to here
+    out = None
+    for ang in CORBEL_ANGLES:
+        s0, hw = math.radians(ang), plate_catch_span(ang)
+        phis = [s0 + k * hw / 4 for k in range(-4, 5)]
+        R = max(ell_r(plate_cavity(), f) for f in phis) + 0.5
+        blk = arc_band(s0 - hw, s0 + hw, r_c, R, PLATE_BOT, top)
+        # the wall under the plate, or the strip's way in past it, whichever is further out
+        w_b = max(max(wall_r(PLATE_BOT - 0.3, f), ell_r(ell_ab(z_s), f) - (WALL - 0.3)) for f in phis) + 0.05
+        if w_b > r_c:
+            H = w_b - r_c + 1.0
+            blk -= Cylinder(w_b, z_s - PLATE_BOT + 2).moved(Pos(0, 0, (z_s + PLATE_BOT - 2) / 2))
+            blk -= Cone(w_b, w_b - H, H).moved(Pos(0, 0, z_s + H / 2))
+        for a_, sd, mid, tip, root, post in plate_hook_at():
+            if a_ == ang:
+                d = (P.HOOK_W / 2 + P.FIT) / a_out
+                blk -= arc_band(mid - d, mid + d, r_c - 1.0, R - 0.5, PLATE_BOT - 1, z_c)
+        out = blk if out is None else out + blk
+    return out - strip_path()
+
+
 def plate():
     p = extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_outline()), P.PLATE_CLIP_T)
     p += plate_tongues()
     p -= Cylinder(P.CABLE_BORE / 2, 10).moved(Pos(0, 0, PLATE_TOP))
     for k in range(4):
         p -= key_cutouts(k, 4, PLATE_BOT - 1)
-    for ang in CORBEL_ANGLES:
-        x, y = corbel_xy(ang)
-        p -= Cylinder(1.7, 10).moved(Pos(x, y, PLATE_TOP))
     p += spigot(PLATE_TOP, P.STEM_SPIGOT_L)
     p += stop_ribs()
+    p = p - plate_arm_slots() + plate_arms()       # stage 21 (scb-aeh): its snaps, where its screws were
     return [named(p, "Switch plate with stem spigot", "plate")]
 
 
@@ -2818,7 +2925,7 @@ def ballast_faces():
         bosses = c if bosses is None else bosses + c
         keep_void.append(Pos(*pcb_xy(hx, hy)) * Circle(boss_r + 0.01))
     for ang in CORBEL_ANGLES:                       # the corbels' pillars come down to the lid
-        r_ins, r_in, r_p, c = corbel_rs(ang)
+        r_in, r_p, c = corbel_rs(ang)
         r0 = max(r_in, r_p) - P.FIT
         rect = Rot(0, 0, ang) * Pos((r0 + 70) / 2, 0) * Rectangle(70 - r0, P.CORBEL_W + 2 * P.FIT)
         keep_void.append(offset(rect, w))
@@ -2895,10 +3002,6 @@ def foot_xy(ang):
 
 def LID_FLOOR_PLAIN_GAP():
     return BOARD_Z - P.PCB_UNDER_MAX - P.LID_FLOOR
-
-
-def insert_hole_depth():
-    return P.INSERT_L + P.INSERT_ROOM
 
 
 # ---------------------------------------------------------------- checks
@@ -3829,11 +3932,12 @@ def checks(fast=False):
                      f"(r {P.CABLE_BORE / 2 - 0.3:.1f}, bent {P.HEAD_TILT / 2:g} degrees at each side of the mitre)")
         for p0, hit in blocked[:3]:
             fails.append(f"the stem's bore is closed in the {what}'s mesh: a ray from {p0} meets a triangle at {hit}")
-    # stage 15: the corbels, their inserts and the plate's screws against the
+    # stage 15: the corbels and the plate's snaps against the
     # LED strip's path (scb-fob, scb-8ag), and the strip end to end (scb-1xy)
     b, ld, pl = base()[0], lid()[0], plate()[0]
     for f_, n_ in (corbel_checks(b, ld), led_checks(st, b, pl, ld), ring_checks(b), ballast_checks(b, ld),
-                         base_snap_checks(b, ld), lead_checks(b, pl, st, ld) if LEAD_ROUTES else ([], [])):
+                         base_snap_checks(b, ld), plate_hook_checks(b, pl),
+                         lead_checks(b, pl, st, ld) if LEAD_ROUTES else ([], [])):
         fails += f_
         notes += n_
     if fast:
@@ -4056,6 +4160,78 @@ def base_snap_checks(b, ld):
     return fails, notes
 
 
+def plate_hook_checks(b, pl):
+    """Stage 21 (scb-aeh): the plate's six snaps. Home, its hooks are clear of
+    the base, HOOK_FIT under their lintels; lifted HOOK_FIT + 0.1, they meet
+    them: held. Its hooks and back tongues aside (the back goes in tilted,
+    plate_back_checks), the plate comes straight down its last 4.0 clear of
+    the base. Each arm's room to bend in is clear of the plate and the base,
+    the slots keep 2.0 of plate from every key cutout, and the caps pressed
+    home and the switches keep CAP_CLEAR from the arms and the catches. The
+    plate bears on each corbel's top. Strain, push and hold. Returns (fails,
+    notes)."""
+    fails = []
+    r_c, a_out, z_h, z_c = plate_hook_sizes()
+    hooks = plate_hooks_only()
+    plain = pl - hooks - plate_tongues()
+    rest = vol(hooks & b)
+    held = vol(hooks.moved(Pos(0, 0, P.HOOK_FIT + 0.1)) & b)
+    want = len(plate_hook_at()) * P.HOOK_W * (a_out + P.HOOK_PROUD - r_c) * 0.1
+    down = max(vol(plain.moved(Pos(0, 0, dz)) & b) for dz in (0.5, 1.0, 2.0, 3.0, 4.0))
+    bend = P.HOOK_PROUD - P.HOOK_FIT + 0.1
+    room = None
+    for ang, sd, mid, tip, root, post in plate_hook_at():
+        r_ = arc_band(root, tip, a_out - P.HOOK_T - bend, a_out - P.HOOK_T - 0.01, PLATE_BOT, P.PLATE_ARM_TOP)
+        room = r_ if room is None else room + r_
+    in_room = vol(room & pl) + vol(room & b)
+    cuts = None
+    for k in range(4):
+        c_ = key_cutouts(k, 1.0, PLATE_TOP - 0.5)
+        cuts = c_ if cuts is None else cuts + c_
+    web = plate_arm_slots().distance_to(cuts)
+    arms, cat = plate_arms(), plate_catches()
+    capg = min(a_.distance_to(c_) for a_ in (arms, cat) for c_ in caps(P.REST_GAP))
+    swg = min(arms.distance_to(d_) for d_ in switch_dummies(stems=False))
+    bear = []
+    for ang in CORBEL_ANGLES:
+        x, y = corbel_xy(ang)
+        w_ = Box(12, 12, 2).moved(Rot(0, 0, ang)).moved(Pos(x, y, PLATE_BOT))
+        bear.append(vol(pl.moved(Pos(0, 0, -0.05)) & b & w_) / 0.05)
+    if rest > 0.001 or held < 0.8 * want or down > 0.01 or in_room > 0.001 or web < 2.0 or \
+            capg < P.CAP_CLEAR - 1e-3 or swg < P.CAP_CLEAR - 1e-3 or min(bear) < 10.0:
+        fails.append(f"the plate's snaps: home its hooks are in the base {rest:.3f} mm3; lifted "
+                     f"{P.HOOK_FIT + 0.1:.1f} they meet their lintels {held:.3f} (want {want:.2f}); hooks aside, "
+                     f"coming down (its tongues aside) it meets the base {down:.3f}; an arm's room to bend {in_room:.3f}; the slots "
+                     f"keep {web:.2f} of plate from a key cutout (need 2.0); the caps pressed home come {capg:.2f} "
+                     f"from the arms or catches and the switches {swg:.2f} from the arms (need {P.CAP_CLEAR}); "
+                     f"it bears on the corbels over " + ", ".join(f"{a_:.0f}" for a_ in bear) + " mm2 (need 10)")
+    h = P.PLATE_ARM_TOP - PLATE_BOT
+    s_, k_, f_, _, push, _ = hook_forces(lambda s: h, back=90.0)
+    lever = P.HOOK_ARM - P.HOOK_W / 2
+    hold = P.SNAP_STRAIN_MAX * P.SNAP_E * P.HOOK_T * h * h / (6 * lever)
+    n = len(plate_hook_at())
+    if s_ > P.SNAP_STRAIN_MAX:
+        fails.append(f"the plate's snaps: {100 * s_:.2f}% strain going in (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
+    if 4 * hold < 5 * 20.0:
+        fails.append(f"the plate's snaps: the four beside a key hold {4 * hold:.0f} N, under 5 x a 20 N cap pull")
+    notes = [f"the plate's snaps (stage 21, scb-aeh): {n} of the one hook, two at each corbel ("
+             + ", ".join(f"{a_:g}" for a_ in CORBEL_ANGLES) + f" degrees), tip to tip either side of the split, "
+             f"on arms {h:.2f} tall standing on the bed; their tops square under lintels at z {z_c:g} on the base "
+             f"wall (r {r_c:g} out), stood on the wall at the sides and on a 45 degree underside at the front, "
+             f"clear of the strip's way in. Home the hooks are {rest:.3f} mm3 in the base, {P.HOOK_FIT:g} under "
+             f"their lintels; lifted {P.HOOK_FIT + 0.1:.1f} they meet them {held:.3f}: held. Hooks aside, the "
+             f"plate (its tongues aside) comes down its last 4.0 meeting the base {down:.3f}; each arm's room ({bend:.1f}) {in_room:.3f}; "
+             f"{web:.2f} of plate from a slot to a key cutout; the caps pressed home {capg:.2f} from the arms and "
+             f"catches, the switches {swg:.2f}; it bears on the corbels over " + ", ".join(f"{a_:.0f}" for a_ in bear)
+             + f" mm2. Each arm bends {P.HOOK_PROUD - P.HOOK_FIT:.1f}, {100 * s_:.2f}% strain with the lintel 0.1 "
+             f"tight; about {f_:.1f} N at its hook's near end ({k_:.1f} N/mm), so {push:.0f} N a hook to press the "
+             f"plate home ({2 * push:.0f} N at a corbel, {n * push:.0f} N all six), and about {f_:.0f} N to push "
+             f"an arm in to free it. Square tops: each holds until its arm, bent upwards from its root, reaches "
+             f"{100 * P.SNAP_STRAIN_MAX:.1f}% strain: {hold:.0f} N a hook, {4 * hold:.0f} N for the four beside one "
+             f"key (5 x a 20 N cap pull is 100), {n * hold:.0f} N all six"]
+    return fails, notes
+
+
 def plate_back_checks(b, pl):
     """scb-gz3: the plate's back tongues. At rest they are clear of the base;
     lifted FIT + 0.1, or dropped PLATE_TONGUE_DROP + 0.1, they meet their
@@ -4067,6 +4243,7 @@ def plate_back_checks(b, pl):
     fails = []
     tg = plate_tongues()
     rest = vol(pl & b)
+    pl = pl - plate_hooks_only()            # stage 21: the hooks ride their lintels (plate_hook_checks)
     up = vol(tg.moved(Pos(0, 0, P.FIT + 0.1)) & b)
     down = vol(tg.moved(Pos(0, 0, -(P.PLATE_TONGUE_DROP + 0.1))) & b)
     if rest > 0.01 or up < 0.01 or down < 0.01:
@@ -4555,9 +4732,9 @@ def strip_core():
 
 def corbel_checks(b, ld):
     """Stage 15 (scb-fob, scb-8ag): the strip's path round the base is clear
-    of the base, the corbels and the plate's screws; each insert has
-    INSERT_WALL all round and LID_SKIN under its hole; the board comes up
-    past the corbels; the lid meets nothing of the base. Returns (fails, notes)."""
+    of the base and the corbels; the board comes up past the corbels; the lid
+    meets nothing of the base (stage 21: the plate's screws, their inserts
+    and those checks went, scb-aeh). Returns (fails, notes)."""
     fails, notes = [], []
     core = strip_core()
     v = vol(b & core)
@@ -4567,35 +4744,10 @@ def corbel_checks(b, ld):
     v = vol(b & led_path()[0])
     if v > 0.001:
         fails.append(f"strip path: the strip in its channel meets the base ({v:.3f} mm3)")
-    d, below = insert_hole_depth(), P.PLATE_SCREW_L - P.PLATE_CLIP_T
-    if below > d - 0.2:
-        fails.append(f"plate screws: an M3 x {P.PLATE_SCREW_L:g} reaches {below:.2f} below the plate, the hole is {d:.2f} deep")
-    walls, floors = [], []
-    for ang in CORBEL_ANGLES:
-        x, y = corbel_xy(ang)
-        z0 = PLATE_BOT - P.INSERT_L
-        ring = Cylinder(P.INSERT_OD / 2 + P.INSERT_WALL, P.INSERT_L).moved(Pos(x, y, z0 + P.INSERT_L / 2)) - \
-            Cylinder(P.INSERT_HOLE_D / 2, P.INSERT_L + 2).moved(Pos(x, y, z0 + P.INSERT_L / 2))
-        miss = vol(ring - b)
-        air = (Box(16, 16, P.INSERT_L).moved(Pos(x, y, z0 + P.INSERT_L / 2)) - b) - \
-            Cylinder(P.INSERT_OD / 2 + 0.001, P.INSERT_L + 2).moved(Pos(x, y, z0 + P.INSERT_L / 2))
-        wall = Cylinder(P.INSERT_OD / 2, P.INSERT_L).moved(Pos(x, y, z0 + P.INSERT_L / 2)).distance_to(air)
-        walls.append(f"{ang:g}: {wall:.2f}")
-        if miss > 0.01 or wall < P.INSERT_WALL - 0.02:
-            fails.append(f"insert wall: the corbel at {ang:g} degrees has {wall:.2f} round its {P.INSERT_OD} insert "
-                         f"({miss:.2f} mm3 missing within {P.INSERT_WALL})")
-        fl = Cylinder(P.INSERT_HOLE_D / 2, P.LID_SKIN).moved(Pos(x, y, PLATE_BOT - d - P.LID_SKIN / 2))
-        floors.append(vol(fl - b))
-        if vol(fl - b) > 0.01:
-            fails.append(f"insert floor: the corbel at {ang:g} degrees has less than {P.LID_SKIN} under its insert's hole")
-        screw = Cylinder(1.5, P.PLATE_SCREW_L).moved(Pos(x, y, PLATE_TOP - P.PLATE_SCREW_L / 2))
-        if vol(screw & core) > 0.001 or vol(screw & led_path()[0]) > 0.001:
-            fails.append(f"plate screws: the screw at {ang:g} degrees reaches into the strip's path")
     rs = [corbel_rs(a) for a in CORBEL_ANGLES]
-    notes.append(f"plate screws: {len(CORBEL_ANGLES)} (PLATE_SCREW), M3 x {P.PLATE_SCREW_L:g}, {below:.2f} below the "
-                 f"plate in a {d:.2f} hole; inserts at r " + ", ".join(f"{r[0]:.2f}" for r in rs)
-                 + f"; least wall round each insert (need {P.INSERT_WALL}): " + ", ".join(walls)
-                 + "; corbels' pillars from r " + ", ".join(f"{max(r[1], r[2]):.2f}" for r in rs))
+    notes.append(f"corbels (stage 21: no inserts, the plate snaps in): {P.CORBEL_W:g} wide, each top "
+                 f"{P.CORBEL_TOP:g} in from the strip's path, from r " + ", ".join(f"{r[0]:.2f}" for r in rs)
+                 + "; their pillars from r " + ", ".join(f"{max(r[0], r[1]):.2f}" for r in rs))
     # the board comes in from below, on the lid: its outline and every part
     # swept up to their places clear the corbels by CORBEL_CLEAR
     cb = b & Box(200, 200, PLATE_BOT - P.LID_FLOOR).moved(Pos(0, 0, (PLATE_BOT + P.LID_FLOOR) / 2))
@@ -4957,7 +5109,7 @@ def test_print():
     # (stage 18: the rocker panel test, printed and passed on Test prints 3, left
     # with the rocker's pad; the head will need its own if it takes the rocker)
     return out + [("test_led_channel", test_led_channel())] + socket_ladder() + joint_coupons() \
-        + head_lid_test() + base_lid_test()
+        + head_lid_test() + base_lid_test() + plate_test()
 
 
 def socket_ladder():
@@ -5107,6 +5259,33 @@ def base_lid_test():
     r_b = ell_r((a9 - LED_W_THICK / 2, b9 - LED_W_THICK / 2), t)
     band -= mark("B", 7.0, r_b * math.cos(t), r_b * math.sin(t), z_top, 45.0)
     return [("test_base_lid_rim", laid(rim)), ("test_base_lid_band", laid(band))]
+
+
+def plate_test():
+    """Test prints 10, C (stage 21, scb-aeh): the switch plate's snaps whole.
+    The real plate, bottom down as it prints, its six arms standing on the
+    bed; and a band of the base round all three corbels' catches and the
+    back's tongue slots, from 3.0 under the plate's underside to 0.6 over
+    the lintels, bottom down as the base prints, the back's openings closed
+    so the ring is whole. C is cut into the plate's top, in the front left
+    key's place, and into the band's outside there. Returns [(name, laid
+    solid)]."""
+    pl = plate()[0]
+    r_c, a_out, z_h, z_c = plate_hook_sizes()
+    z0, z1 = PLATE_BOT - 3.0, z_c + P.PLATE_LINTEL + 0.6
+    band = base()[0] & Box(200, 200, z1 - z0).moved(Pos(0, 0, (z0 + z1) / 2))
+    zs = [z0 + i * (PLATE_BOT - z0) / 3 for i in range(4)]
+    band += ((ell_loft(zs, 0.0) - ell_loft([z0 - 1] + zs[1:-1] + [PLATE_BOT + 1], WALL)) &
+             port_sector(z0, PLATE_BOT)) - plate_slots()
+    band = biggest(band)
+    TEST_MATED["C"] = [("C: the switch plate", pl, (0, 0, 30)), ("C: the base's band", band, (0, 0, 0))]
+    t = math.radians(135.0 + P.SPLIT_TURN)          # the front left key's middle
+    pl -= mark("C", 9.0, 19.0 * math.cos(t), 19.0 * math.sin(t), PLATE_TOP, 135.0 + P.SPLIT_TURN - 90)
+    zm = (z0 + z1) / 2
+    R = outside_r(zm, t)
+    band -= mark_on("C", 5.0, (R * math.cos(t), R * math.sin(t), zm), (-math.sin(t), math.cos(t), 0),
+                    (math.cos(t), math.sin(t), 0))
+    return [("test_plate", laid(pl)), ("test_plate_band", laid(band))]
 
 
 def head_lid_test():
@@ -5396,7 +5575,8 @@ NOT_GATED = {
 PART_PRINTS = [
     {"name": "base", "label": "Base shell", "file": "base.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down, the collar up; no supports and no pause (stage 19: the magnets went). The lid snaps "
-             "up into it over the four catches at its foot"},
+             "up into it over the four catches at its foot, and the switch plate down onto the three at its "
+             "corbels"},
     {"name": "stem", "label": "Stem", "file": "stem.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Upright on its foot, the tilted top and its spigot up"},
     {"name": "lid", "label": "Lid", "file": "lid.3mf", "filament": {"material": "PLA", "colour": "white"},
@@ -5414,7 +5594,11 @@ PART_PRINTS = [
              "snaps into the head body's back; a coin in the notch under its bottom edge levers it out"},
     {"name": "switch_plate", "label": "Switch plate", "file": "switch_plate.3mf",
      "filament": {"material": "PLA", "colour": "white"},
-     "note": "Bottom down, the spigot and the stop ribs up. Four switches and eight stabilisers clip in from above"},
+     "note": "Bottom down, the spigot and the stop ribs up, its six snap arms standing on the bed in their "
+             "slots; no supports. Four switches and eight stabilisers clip in from above. It tilts into the "
+             "base back first, its two tongues into their slots, and clicks onto the three corbels' catches "
+             "when pressed down at each. To take it out, caps off: push each arm in with a fingernail, the "
+             "front catch's first, lifting that side, then tilt it up and draw it forward"},
 ] + [{"name": f"cap_{k}", "label": f"Key cap {k}", "file": f"cap_{k}.3mf", "filament": {"material": "PLA", "colour": "white"},
       "note": "Underside down, dome up (the four caps are the same shape)"} for k in range(1, 5)]
 
@@ -5506,11 +5690,22 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
      "Bottom down, as the base: its four catches rise from the bed inside the wall; B on its top. Set "
      "the two Bs together and push the rim up into it until all four click and it sits tight on the "
      "foot. A coin in the notch at the back levers it off"),
+    ("test_plate", "C: the switch plate, whole",
+     "Bottom down, as the plate: its six snap arms stand on the bed in their slots, two at each corbel; "
+     "C on its top"),
+    ("test_plate_band", "C: the base's band round the plate",
+     "Bottom down, as the base: three catches on its wall, the two tongue slots at the back; C on its "
+     "outside. Tilt the plate in back first, its tongues into the slots, C over C, then press it down at "
+     "each catch until both its hooks click under their lintels. To take it out: push each arm in with a "
+     "fingernail between it and the wall, the front catch's first, lifting that side; then tilt it up and "
+     "draw it forward"),
     )]
 TEST_PLATES += [{"name": "Test prints 10", "filament": BLACK,
                  "note": "Stage 21. A and B, each lid's snaps whole (Test prints 9's lone hooks slid off, "
                          "scb-fa4): does each lid push on with four clicks, sit without rattling, hold when "
-                         "pulled, and come off with a coin without breaking?"}]
+                         "pulled, and come off with a coin without breaking? C, the switch plate whole in a "
+                         "band of the base (scb-aeh): does it click home at all three catches, hold when "
+                         "pulled up by its spigot, and come out again with a fingernail?"}]
 
 
 # Pairs of parts that overlap by design, as viewer.json's clash_ok: [pattern,

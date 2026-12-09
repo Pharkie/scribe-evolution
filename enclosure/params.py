@@ -108,9 +108,10 @@ LIP_GAP = 0.5                     # [decision, 0.4-0.6] the cap's outer edge to 
                                   # the same all through the travel (both upright); under
                                   # CAP_CLEAR (0.5) it would rub a cap that wobbles, over 0.6
                                   # it reads as a dark ring
-STOP_RIB = (1.6, 0.4, 4.0)        # [decision] the plate's stop rib under each cap: wide, in
+STOP_RIB = (1.6, 0.4, 14.0)       # [decision] the plate's stop rib under each cap: wide, in
                                   # from the cap's outer edge, and its ends this far from each
-                                  # split's line (the plate's screws sit under the splits)
+                                  # split's line: clear of the plate's snap arms (stage 21; 4.0
+                                  # while the plate's screws sat under the splits)
 BTN_T = 5.0                       # [Fusion] button_layer_thickness
 BTN_Z0 = 27.0                     # [Fusion] cap underside (deck top 25 + button_travel 2)
 BTN_TRAVEL = 2.0                  # [Fusion] button_travel; concept keeps 2 at the switch
@@ -257,11 +258,29 @@ POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above 
                                   # with the cap down on the rim (the hard stop, so this
                                   # gap is fixed); was 0.5, lowered to keep CAP_ROOF over
                                   # the pocket's outer corner once SW_R moved out
-PLATE_SCREW = "M3 x 6 into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] 3, one in each corbel
-                                  # (stage 15; the note said 4, but the fourth split, at 270 +
-                                  # SPLIT_TURN, is over the barrel jack J12, 2.2 under the plate)
-CORBEL_SPLITS = (0, 90, 180)      # [decision] the splits (before SPLIT_TURN) with a corbel and screw
-PLATE_SCREW_L = 6.0               # [decision] the plate screws' length under the head
+CORBEL_SPLITS = (0, 90, 180)      # [decision] the splits (before SPLIT_TURN) with a corbel; not
+                                  # the fourth, at 270 + SPLIT_TURN, over the barrel jack J12
+# The plate's snaps (stage 21, scb-aeh; Adam, 9 Dec, of the board and the key plate: "yes, snap
+# both"): no screws. At each corbel two of the one hook's arms (HOOK_*) stand on the bed in a slot
+# through the plate's edge, tip to tip either side of the split, and their hooks click under a
+# lintel on the base wall over the corbel. A key press pushes the plate onto its corbels; the hooks
+# only take a cap being pulled off, so their tops are square (HOOK_BACK 90, as the stem's joint 2
+# that clicked on Test prints 9): each holds until its arm reaches the strain limit bent upwards,
+# about 24 N, so the four beside one key hold about 5 times a 20 N pull. For service, push each
+# arm in with a fingernail between it and the wall and lift that side (assembly guide).
+PLATE_CATCH_R = 44.6              # [decision] the catches' face, out from the axis: the base wall's
+                                  # inside under the plate at the sides, so a catch stands on it
+PLATE_HOOK_GAP = 2.0              # [decision] the base's cheek between a split's two windows
+PLATE_CHEEK = 1.5                 # [decision] the cheeks at a catch's ends, along the wall
+PLATE_LINTEL_Z = 22.7             # [decision] the lintels' underside: high enough that each catch
+                                  # leaves the strip's way in, to 1.0 over the plate's underside,
+                                  # and rises off the wall at 45 degrees (the front, where the wall
+                                  # under the plate is 45.9 out) before it reaches the hook
+PLATE_LINTEL = 1.5                # [decision] each lintel over its window, tall
+PLATE_ARM_TOP = 24.5              # [decision] each arm's top: CAP_CLEAR under the caps pressed home
+                                  # (25.0), as tall as it can be: a square hook holds until its arm
+                                  # bends up, so the hold goes as its height squared (24.4: 96 N for
+                                  # the four beside a key)
 # The plate's back (scb-gz3, stage 16): no screw can go at the fourth split, so two tongues on
 # the plate's back edge, PLATE_TONGUE_SPREAD either side of it, go into slots in the base wall.
 # The plate goes in tilted, back down: tongues into their slots, then the front down onto its
@@ -272,25 +291,16 @@ PLATE_TONGUE = (6.0, 1.0, 1.0)    # [decision, w 5-8, reach 0.9-1.2, t 1.0] alon
 PLATE_TONGUE_SPREAD = 18.0        # [decision, 15-20] degrees each side of the back split: clear
                                   # of the barrel jack's opening, which reaches the plate there
 PLATE_TONGUE_DROP = 0.4           # [decision, 0.35-0.5] the slot's floor under the tongue
-INSERT_L = 4.0                    # [standard] the M3 x 4 insert's length
-INSERT_HOLE_D = 4.0               # [decision, 3.9-4.2] for an M3x4x4.5 insert
-INSERT_ROOM = 0.75                # [decision, 0.5-1.0] the insert's hole deeper than the
-                                  # insert, for the plastic it pushes down and the screw's tip
-LID_SKIN = 0.6                    # [decision, 0.6-1.0] least floor under an insert's hole
-                                  # (three layers)
-INSERT_OD = 4.5                   # [decision] the M3 x 4 insert's knurl, across (make not chosen)
-INSERT_WALL = 1.5                 # [decision, the brief's floor, 1.5-2.0] plastic all round an
-                                  # insert, its whole length: the inner face, the sides and, at
-                                  # the outer side, to the LED strip's path (scb-8ag: 0.25 until
-                                  # stage 15, which a hot insert would burst)
-CORBEL_W = 8.0                    # [decision, 7.5-9] a corbel across, along the wall: the insert
-                                  # and 1.75 each side
+CORBEL_TOP = 4.0                  # [decision, 3-5] each corbel's top, in from the strip's path,
+                                  # that the plate rests on (stage 21: until then the plate screw's
+                                  # insert and 1.5 round it set it, 7.5)
+CORBEL_W = 6.0                    # [decision, 5-8] a corbel across, along the wall (stage 21: 8.0,
+                                  # the insert and 1.75 each side)
 CORBEL_CLEAR = 1.0                # [decision, 0.5-1.5] a corbel's foot and its 45 degree underside
                                   # past the board's edge and over its parts. Stage 15: a corbel
-                                  # stands on a pillar from the base's foot, outside the board, so
-                                  # it reaches in over the board's edge to the insert, which sits
-                                  # inside the strip's path (scb-fob: until then each corbel grew
-                                  # from the wall through the strip's channel)
+                                  # stands on a pillar from the base's foot, outside the board, and
+                                  # reaches in over the board's edge where it must (scb-fob: until
+                                  # then each corbel grew from the wall through the strip's channel)
 PLATE_EDGE_FIT = 0.3              # [decision] plate's edge to the base wall
 PLATE_WALL = 1.6                  # [decision, Adam 2026-12-07: plate option C, 1.2-2.0]
                                   # the base wall beside the plate and above it, at its
@@ -337,7 +347,7 @@ SPLIT_TURN = KEY_TURN             # [decision, Adam 9 Dec 2026: "Yes, turn the c
                                   # split lines (Fusion's BTN_SPLIT_DEG, on the axes) turned
                                   # with the keys, so every switch sits in the middle of its
                                   # cap with its stabilisers square to the arc and the load
-                                  # centred (scb-s7i). The corbels, the plate's screws and its
+                                  # centred (scb-s7i). The corbels, the plate's snaps and its
                                   # stop rib turn with the splits
 
 # --- the deck and walls (LED band rules) ------------------------------------
