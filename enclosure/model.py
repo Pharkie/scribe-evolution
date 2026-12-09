@@ -1974,8 +1974,8 @@ def head_channel():
     over the strip, 45 degrees above (the lead-in) and below. The back rib
     and lips of stages 13 to 17 would hang over the strip as it prints. Cut
     where the strip is off the floor round the socket, and the skin where it
-    bends up to the hairpin. The hairpin's guide went: it would be a 40 mm
-    cantilever, and the printer is where its buttress would be."""
+    bends up to the hairpin. The hairpin's leg has its own guide
+    (hairpin_guide, stage 20; stage 17c's would not print)."""
     yc = led_y()
     half = P.LED_STRIP_W / 2 + P.LED_CHANNEL_FIT / 2
     rt, rh = P.LED_RIB
@@ -2045,6 +2045,41 @@ def sleeve_solid():
     R = 40.0
     prof = [(0, 0, z1), (0, r, z1), (0, r + R, z1 - R), (0, 0, z1 - R)]
     return sl + extrude(make_face(Polyline(*prof, close=True)), amount=r, both=True, dir=(1, 0, 0))
+
+
+def hairpin_guide():
+    """The hairpin's guide (stage 20, scb-dp1): a slot for the leg it comes
+    down to the floor on, in a wedge on the floor, open behind (-y) and
+    closed in front, LED_CHANNEL_FIT / 2 round the strip. Pushed forward
+    into the slot, the leg stands where it was bent and cannot fall over
+    sideways or forward. The body prints front down (-y up), so the wedge
+    rises from the floor 45 degrees towards the back: its top runs y + z =
+    k, LED_GUIDE_CLEAR from the printer's back bottom edge, up to its back
+    face LED_GUIDE_BACK behind the strip's back edge. The outer fin is
+    LED_GUIDE_T, and stops above the floor bend, which passes under it; the
+    inner one runs into the socket's sleeve. Head frame. Returns (the
+    guide, k, the slot's front stop y)."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    yc = led_y()
+    W, T = P.LED_STRIP_W, P.LED_STRIP_T
+    g = P.LED_CHANNEL_FIT / 2
+    x_leg = 2 * P.LED_HAIRPIN_R
+    x0 = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL - 0.5                 # into the sleeve
+    x1 = x_leg + T / 2 + g + P.LED_GUIDE_T
+    z0 = HEAD_Z0 + P.HEAD_WALL - 0.5                               # into the floor
+    y_b = yc - W / 2 - P.LED_GUIDE_BACK
+    y_pr = cy + d / 2 - P.PRN_BODY_L                               # the printer's back face
+    z_pr = cz - P.PRN_BODY_WH[1] / 2                               # ...and its bottom
+    k = y_pr + z_pr - P.LED_GUIDE_CLEAR * math.sqrt(2)
+    prof = [(0, y_b, z0), (0, y_b, k - y_b), (0, k - z0, z0)]
+    wedge = extrude(make_face(Polyline(*prof, close=True)), amount=x1 - x0, dir=(1, 0, 0)).moved(Pos(x0, 0, 0))
+    y_s = yc + W / 2 + g
+    slot = Box(T + 2 * g, y_s - y_b + 1, k - z0 + 2).moved(Pos(x_leg, (y_s + y_b - 1) / 2, (k + z0) / 2))
+    z_bend = HEAD_Z0 + P.HEAD_WALL + 0.05 + T / 2 + P.LED_FLOOR_BEND_R   # where the leg meets the bend
+    xo = x_leg + T / 2 + g
+    under = Box(x1 + 1 - xo, y_s - y_b + 1, z_bend + g - z0 + 1).moved(
+        Pos((xo + x1 + 1) / 2, (y_s + y_b - 1) / 2, (z_bend + g + z0 - 1) / 2))
+    return wedge - slot - under, k, y_s
 
 
 def lid_snap_sizes():
@@ -2244,6 +2279,7 @@ def head_local():
     # the LED strip's J pocket, and the four ribs the lid's hooks click behind
     body += head_channel() & head_inner()
     body += snap_ribs()
+    body += hairpin_guide()[0]
     body -= socket_side_cut(HEAD_Z0, P.STEM_SPIGOT_L)
     body -= bracket_seats()
     return body, head_lid_local()
@@ -2270,10 +2306,11 @@ HEAD_ASSEMBLY = [
     "Feed the LED strip, the printer's two leads and the rocker's two wires (J2's, crimped, their housing "
     "off) up the stem's bore; push the head onto the stem's spigot until it clicks (a permanent joint), "
     "the strip and wires coming up through the socket into the head's open back.",
-    "From behind: twist the strip at the riser and over the free-standing hairpin, down onto the floor, "
-    "then press it into its pocket all round, its edge past the pocket's hook, with a pencil's blunt end "
-    "(a finger is too fat past the back's 45 degree closing), and a fingernail or a spudger beside each "
-    "of the lid's ribs and by the socket.",
+    "From behind: twist the strip at the riser and over in a hairpin, down onto the floor; push the "
+    "hairpin's leg forward into its slot in the guide on the floor, between the two fins and against the "
+    "slot's end, the bend under the outer fin; then press the strip into its pocket all round, its edge "
+    "past the pocket's hook, with a pencil's blunt end (a finger is too fat past the back's 45 degree "
+    "closing), and a fingernail or a spudger beside each of the lid's ribs and by the socket.",
     "Draw the printer's two leads out through the port and plug them into the printer's back (the data plug "
     "top left and the power plug top right, seen from behind), the printer outside.",
     "Slide the printer in through the port, back first, the leads going in ahead of it, until the bezel "
@@ -2302,7 +2339,8 @@ def head_strip_local():
     """The strip in the head, head frame: from the hand-over at the top
     spigot's face (led_handover), up out of the socket, a 90 degree twist
     (LED_TWIST_L) that turns its LEDs from the front (+y) to the right (+x),
-    a hairpin over to the right, standing free, down to the floor, then round the
+    a hairpin over to the right, its leg down in its guide (hairpin_guide) to
+    the floor, then round the
     head flat on its inside, LEDs into the wall: the floor's right run, the
     right wall, the top, the left wall and the floor's left run, to its end
     short of the socket."""
@@ -3075,6 +3113,8 @@ def hand_reach(r, reach, step=5.0):
     hp_top = led_z_twist() + P.LED_TWIST_L + P.LED_HAIRPIN_R + P.LED_STRIP_T / 2
     boxes.append((-P.LED_STRIP_W / 2 - 0.1, x_leg + P.LED_STRIP_T / 2 + 0.1, yc - P.LED_STRIP_W / 2 - 0.1,
                   yc + P.LED_STRIP_W / 2 + 0.1, HEAD_Z0, hp_top))
+    gbb = hairpin_guide()[0].bounding_box()                       # the hairpin's guide (stage 20)
+    boxes.append((gbb.min.X, gbb.max.X, gbb.min.Y, gbb.max.Y, gbb.min.Z, gbb.max.Z))
     boxes = [(min(b[0], b[1]), max(b[0], b[1]), b[2], b[3], min(b[4], b[5]), max(b[4], b[5])) for b in boxes]
 
     def inner_sdf(x, y, z):
@@ -3364,7 +3404,31 @@ def head_checks():
         fails.append(f"the LED strip: the pocket does not hold it with LED_CHANNEL_FIT ({free:.2f}, {held:.2f}, {lift:.2f})")
     g0, _ = led_floor_gap()
     notes.append(f"the LED loop: round the head's inside from the hairpin to {-g0:.1f} left of the stem's axis, "
-                 f"0.5 short of the socket's sleeve; the hairpin stands free (stage 17c: its guide would not print)")
+                 f"0.5 short of the socket's sleeve")
+    # the hairpin's leg in its guide (stage 20, scb-dp1): clear of it by the
+    # fit, held by it across and forward, the guide clear of everything else
+    guide, k, y_s = hairpin_guide()
+    guide &= head_inner()
+    g_strip = strip.distance_to(guide)
+    held_x = min(vol(strip.moved(Pos(s_ * (f2 + 0.05), 0, 0)) & guide) for s_ in (-1, 1))
+    held_y = vol(strip.moved(Pos(0, f2 + 0.05, 0)) & guide)
+    gb = [(-1.0 if vol(guide & p_) > 0.01 else guide.distance_to(p_), what) for what, p_ in (
+        ("the printer", printer_solid(pr) - pr["plugs"]), ("its plugs", pr["plugs"]), ("its leads", leads),
+        ("the rocker", rb + bz), ("the rocker's wires", rocker_leads_local()[0]),
+        ("the room for J2's housing", rocker_plug_room()), ("the head lid", lid_h))]
+    bb = guide.bounding_box()
+    notes.append(f"the hairpin's guide (scb-dp1): a slot {P.LED_STRIP_T + f2 * 2:.1f} wide on the floor, x "
+                 f"{bb.min.X:.1f} to {bb.max.X:.1f}, its fins up to z {bb.max.Z:.1f} (the leg runs from "
+                 f"{HEAD_Z0 + P.HEAD_WALL + 0.05 + P.LED_STRIP_T / 2 + P.LED_FLOOR_BEND_R:.1f} to {led_z_twist() + P.LED_TWIST_L:.1f}), "
+                 f"its end at y {y_s:.2f}, its top 45 degrees (y + z = {k:.2f}); the strip {g_strip:.2f} from it, "
+                 f"moved {f2 + 0.05:.2f} across {held_x:.2f} mm3 in it, forward {held_y:.2f}; least gaps: "
+                 + ", ".join(f"{what} {v:.1f}" for v, what in gb))
+    if g_strip < f2 - 0.01 or held_x < 0.01 or held_y < 0.01:
+        fails.append(f"the hairpin's guide does not hold the leg with LED_CHANNEL_FIT: {g_strip:.2f} from it, "
+                     f"{held_x:.2f} and {held_y:.2f} mm3 moved")
+    for v, what in gb:
+        if v < P.LED_GUIDE_CLEAR - 0.01:
+            fails.append(f"the hairpin's guide comes {v:.2f} from {what} (need {P.LED_GUIDE_CLEAR})")
     # the leads: from the bore to the plugs, in nothing
     drivers = [d_ for d_, _ in screwdriver_paths()]
     for what, part in pieces + (("the LED strip", strip), ("the printer", printer_solid(pr) - pr["plugs"]),

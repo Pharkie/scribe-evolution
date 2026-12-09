@@ -795,6 +795,11 @@ LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to
 LED_HAIRPIN_R = 8.5               # [decision] the hairpin over to the floor's right run, to the
                                   # strip's middle (7.2 inside)
 LED_FLOOR_BEND_R = 5.0            # [decision] the bend down onto the floor, to the strip's middle
+LED_GUIDE_T = 1.2                 # [decision, stage 20, scb-dp1] the hairpin guide's outer fin (three
+                                  # lines); the inner one runs into the socket's sleeve
+LED_GUIDE_BACK = 0.5              # [decision, stage 20] the guide's back face behind the strip's back edge
+LED_GUIDE_CLEAR = 0.5             # [decision, stage 20] the guide's 45 degree top from the printer's
+                                  # back bottom edge
 LED_BEND_MIN = 3.0                # [guess, 2-5] the least inside radius the strip bends flat round
 WIRE_BEND_MIN = 5.5               # [guess] the leads' least bend radius: 5 x a 26 AWG lead's 1.1
 # The power rocker (on J2, in series with the barrel jack's DC), Adam's calipers
