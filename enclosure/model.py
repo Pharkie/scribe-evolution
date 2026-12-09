@@ -2869,8 +2869,13 @@ def print_parts():
     lid's side, its collar and rim up); the stem upright on its pole's foot,
     the socket opening on the bed and the tilted top with its spigot up."""
     body, lid_ = head_local()
+    # the switch plate bottom down, its spigot and stop ribs up; each cap on its
+    # flat underside, dome up, as test_cap (scb-iu4: neither had a print file).
+    # The four caps are one shape turned 90 degrees apart, so each file is the same.
+    c = laid(cap(0).moved(Rot(0, 0, -(P.SW_ANGLE + P.KEY_TURN - 90))))
     return [("base", laid(base()[0]), 0.02), ("stem", laid(stem()[0]), 0.01), ("lid", laid(lid()[0]), 0.02),
-            ("head_body", laid(body), 0.01), ("head_lid", laid(lid_.moved(Rot(180, 0, 0))), 0.01)]
+            ("head_body", laid(body), 0.01), ("head_lid", laid(lid_.moved(Rot(180, 0, 0))), 0.01),
+            ("switch_plate", laid(plate()[0]), 0.01)] + [(f"cap_{k + 1}", c, 0.01) for k in range(4)]
 
 
 def write_prints(folder=OUT):
@@ -2923,7 +2928,11 @@ PART_PRINTS = [
              "polarity marked"},
     {"name": "head_lid", "label": "Head lid", "file": "head_lid.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Top down. 4 magnets 5 x 3 into its bosses' pockets with epoxy, each facing its partner in the body"},
-]
+    {"name": "switch_plate", "label": "Switch plate", "file": "switch_plate.3mf",
+     "filament": {"material": "PLA", "colour": "white"},
+     "note": "Bottom down, the spigot and the stop ribs up. Four switches and eight stabilisers clip in from above"},
+] + [{"name": f"cap_{k}", "label": f"Key cap {k}", "file": f"cap_{k}.3mf", "filament": {"material": "PLA", "colour": "white"},
+      "note": "Underside down, dome up (the four caps are the same shape)"} for k in range(1, 5)]
 
 
 # Test pieces modelled but not printable yet: no print file, no plate, not in
