@@ -2266,8 +2266,10 @@ def head_lid_local():
     return lid + lid_arms()
 
 
-def head_local():
-    """The head body and its lid, head frame (stage 17c, scb-2aw)."""
+def head_local(guide=True):
+    """The head body and its lid, head frame (stage 17c, scb-2aw). guide:
+    with the hairpin's guide (stage 20; the joint 2 test piece leaves it
+    out, so Test prints 9's file stays as printed)."""
     (cx, cy, cz), (w, d, h) = head_box()
     body = head_outer() - head_inside() - head_opening()
     front = cy + d / 2
@@ -2279,7 +2281,8 @@ def head_local():
     # the LED strip's J pocket, and the four ribs the lid's hooks click behind
     body += head_channel() & head_inner()
     body += snap_ribs()
-    body += hairpin_guide()[0]
+    if guide:
+        body += hairpin_guide()[0]
     body -= socket_side_cut(HEAD_Z0, P.STEM_SPIGOT_L)
     body -= bracket_seats()
     return body, head_lid_local()
@@ -4788,7 +4791,7 @@ def joint_coupons():
     # piece is the sleeve, its buttress and a square of the floor, laid as the body, standing on
     # the buttress's cut (the window stops short of the strip's pocket on the floor)
     win = Box(2 * (r_sl + 0.4), 2 * (r_sl + 1), sl_top + 1 - (HEAD_Z0 - 1)).moved(Pos(0, 0, (sl_top + HEAD_Z0) / 2))
-    b2 = head_local()[0] & win
+    b2 = head_local(guide=False)[0] & win                # its inner fin would come 0.9 into the window
     b2 -= mark(2, -(r_sl + P.SPIGOT_R + P.FIT - (sl_top - HEAD_Z0 - L - 0.5)) / 2, 0, sl_top, 90)
     return [("test_joint1_plate", laid(a1)), ("test_joint1_foot", laid(a2)),
             ("test_joint2_stem", laid(b1)), ("test_joint2_head", laid(b2.moved(Rot(-90, 0, 0))))]
