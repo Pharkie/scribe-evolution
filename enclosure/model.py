@@ -359,44 +359,43 @@ def rocker_cuts():
     return outside + thin + hole
 
 
-def collar_rs():
-    """The collar's inside and outside radius, and its top."""
-    r_i = P.BTN_R_OUT + P.COLLAR_CLEAR
-    return r_i, r_i + P.COLLAR_T, CAP_U + P.COLLAR_ABOVE
+def lip_rs():
+    """The lip's inside and outside radius (the outside is the original rim's)."""
+    r_i = P.BTN_R_OUT + P.LIP_GAP
+    return r_i, r_i + P.LIP_WALL
 
 
-def collar():
-    """The lip on the base's rim (Adam: "Collar on the base"): round, COLLAR_CLEAR
-    outside the caps' outer edge, up to COLLAR_ABOVE over the cap's underside at
-    rest, so the travel gap and the switches under it don't show. Under the rim
-    it steps back in to the original flank at 45 degrees, so the base still
-    prints bottom down; that shelf is all the outline departs from the original.
-    Its inner part sits inside the wall (r_w), so it only adds."""
-    r_i, r_o, top = collar_rs()
-    r_w = P.BASE_ELLIPSES[-1][1] - WALL + 1.5
-    pts = [(r_w, RIM_Z - (r_o - r_w)), (r_o, RIM_Z), (r_o, top), (r_i, top), (r_i, RIM_Z), (r_w, RIM_Z)]
+def lip_top(r):
+    """The lip's top at radius r: the caps' dome at rest, carried out over it."""
+    return CAP_U + P.CAP_SKIRT + dome_h(r)
+
+
+def lip():
+    """The lip on the base's rim (stage 11, Adam 9 Dec): the base's outside
+    carried straight up from the original rim (a circle, r 47.5 at z 25) to the
+    caps' dome, so the line from the table to the top is unbroken and the caps
+    sit inside it, LIP_GAP from its inside. It overlaps the wall under it by 1,
+    stepped in under the rim so only its edge meets the flank's (a shared face
+    there breaks the rocker's cut)."""
+    r_i, r_o = lip_rs()
+    n = 8
+    top = [(r_o - i * (r_o - r_i) / n, lip_top(r_o - i * (r_o - r_i) / n)) for i in range(n + 1)]
+    pts = [(r_i, RIM_Z - 1.0), (r_o - 0.6, RIM_Z - 1.0), (r_o, RIM_Z)] + top
     return revolve(make_face(Polyline(*[(r, 0, z) for r, z in pts], close=True)), Axis.Z, 360)
 
 
-def collar_meets_flank():
-    """Where the collar's 45 degree shelf meets the original flank, (z, z) along
-    x and y: below them the outline is the original's."""
-    r_o = collar_rs()[1]
-    out = []
-    for i in (0, 1):
-        z = RIM_Z
-        while z > 0 and r_o - (RIM_Z - z) > ell_ab(z)[i]:
-            z -= 0.01
-        out.append(z)
-    return out
-
-
 def outside_r(z, phi):
-    """The base's outside at height z and polar angle phi: the original flank,
-    or the collar's 45 degree shelf where that stands out further."""
+    """The base's outside at height z and polar angle phi: the original flank
+    (the lip carries it straight up past the rim)."""
     a, b = ell_ab(z)
-    r_fl = a * b / math.hypot(b * math.cos(phi), a * math.sin(phi))
-    return max(r_fl, collar_rs()[1] - (RIM_Z - z))
+    return a * b / math.hypot(b * math.cos(phi), a * math.sin(phi))
+
+
+def oval(a, b):
+    """An ellipse, or a circle when its semi-axes are equal: OCCT's ellipse of
+    equal axes cuts into an invalid solid (stage 11, once the plate's cavity
+    became round with the collar's shelf gone)."""
+    return Circle((a + b) / 2) if abs(a - b) < 0.01 else Ellipse(a, b)
 
 
 def ell_r(ab, phi):
@@ -443,9 +442,9 @@ def base_shell():
     shell = outer - inner
     shell += led_band()
     shell += corbels()
-    shell += collar()
+    shell += lip()
     shell += rocker_pad(inner)
-    shell -= extrude(Plane.XY.offset(PLATE_BOT) * Ellipse(*plate_cavity()), RIM_Z + 10 - PLATE_BOT)
+    shell -= extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_cavity()), RIM_Z + 10 - PLATE_BOT)
     shell -= wall_cuts()
     shell -= rocker_cuts()
     return shell
@@ -453,9 +452,9 @@ def base_shell():
 
 def base():
     shell = cached("base", base_shell, (ell_ab, ell_loft, led_band, port_sector, corbels, corbel_xy,
-                                        wall_cuts, rocker_z, pcb_xy, collar, collar_rs, rocker_frame,
+                                        wall_cuts, rocker_z, pcb_xy, lip, lip_rs, lip_top, dome_h, rocker_frame,
                                         rocker_box, rocker_prism, rocker_pad_wh, rocker_pad, rocker_cuts,
-                                        outside_r, wall_zs, plate_cavity, led_sector_right))
+                                        outside_r, wall_zs, plate_cavity, led_sector_right, oval))
     return [named(shell, "Base shell", "white")]
 
 
@@ -590,7 +589,7 @@ def plate_margins():
     """For each key: the least plate between its cutouts (MX hole, both
     stabilisers' openings and the wire's slot) and the plate's edge, and the
     least past the MX hole alone."""
-    edge = (Plane.XY.offset(PLATE_TOP) * Ellipse(*plate_outline())).wires()[0]
+    edge = (Plane.XY.offset(PLATE_TOP) * oval(*plate_outline())).wires()[0]
     S = P.MX_SWITCH_FIT
     out = []
     for k in range(4):
@@ -608,8 +607,22 @@ def snap_strain():
     return 1.5 * P.SNAP_T * y / L ** 2
 
 
+def stop_ribs():
+    """The hard stop (stage 11): an arc of rib on the plate under each cap's
+    outer edge, up to the rim's height, which the caps no longer reach inside
+    the lip. Its ends stay STOP_RIB[2] from each split's line, clear of the
+    plate's screws."""
+    w, inset, end = P.STOP_RIB
+    r_o = P.BTN_R_OUT - inset
+    h = RIM_Z - PLATE_TOP
+    ring = Cylinder(r_o, h).moved(Pos(0, 0, PLATE_TOP + h / 2)) - Cylinder(r_o - w, h + 2).moved(Pos(0, 0, PLATE_TOP + h / 2))
+    for ang in (0, 90):
+        ring -= Box(2 * end, 200, h + 2).moved(Rot(0, 0, ang)).moved(Pos(0, 0, PLATE_TOP + h / 2))
+    return ring
+
+
 def plate():
-    p = extrude(Plane.XY.offset(PLATE_BOT) * Ellipse(*plate_outline()), P.PLATE_CLIP_T)
+    p = extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_outline()), P.PLATE_CLIP_T)
     p -= Cylinder(P.CABLE_BORE / 2, 10).moved(Pos(0, 0, PLATE_TOP))
     for k in range(4):
         p -= key_cutouts(k, 4, PLATE_BOT - 1)
@@ -617,6 +630,7 @@ def plate():
         x, y = corbel_xy(ang)
         p -= Cylinder(1.7, 10).moved(Pos(x, y, PLATE_TOP))
     p += spigot(PLATE_TOP, P.STEM_SPIGOT_L)
+    p += stop_ribs()
     return [named(p, "Switch plate with stem spigot", "plate")]
 
 
@@ -763,15 +777,19 @@ def switch_dummies(press=0.0, stems=True, turn=0.0):
 # ---------------------------------------------------------------- the caps
 def cap_profile_face():
     """The cap's section in the XZ plane: flat underside, CAP_SKIRT up the
-    outer edge, then the original dome [CAP_DOME] to the inner edge."""
+    outer edge, then the original dome [CAP_DOME] to the inner edge. Drawn out
+    to the dome's own edge, BTN_R_DOME, and cut back to BTN_R_OUT, inside the
+    lip (stage 11), so the dome keeps the original's curve."""
     top = CAP_U + P.CAP_SKIRT
     dome = [(r, top + h) for r, h in P.CAP_DOME]          # outer to inner
-    edges = [Line((P.BTN_R_IN, 0, CAP_U), (P.BTN_R_OUT, 0, CAP_U)),
-             Line((P.BTN_R_OUT, 0, CAP_U), (P.BTN_R_OUT, 0, top)),
+    R = P.BTN_R_DOME
+    edges = [Line((P.BTN_R_IN, 0, CAP_U), (R, 0, CAP_U)),
+             Line((R, 0, CAP_U), (R, 0, top)),
              Spline(*[(r, 0, z) for r, z in dome[:-1]]),
              Line((dome[-2][0], 0, dome[-2][1]), (P.BTN_R_IN, 0, dome[-1][1])),
              Line((P.BTN_R_IN, 0, dome[-1][1]), (P.BTN_R_IN, 0, CAP_U))]
-    return make_face(Wire(edges))
+    face = make_face(Wire(edges))
+    return face & Box(P.BTN_R_OUT, 1, 40).moved(Pos(P.BTN_R_OUT / 2, 0, CAP_U + 10))
 
 
 def bk_half(z):
@@ -1010,11 +1028,12 @@ def checks(fast=False):
               f"{PLATE_TOP + P.BK_TIP_Z:.2f} ({P.CAP_SEAT + P.STEM_DEPTH - P.BK_TIP_Z:.2f} short of the socket's floor)"]
     if P.CAP_SEAT < P.BK_COLLAR_Z:
         fails.append(f"switch: the cap's underside {P.CAP_SEAT:.2f} is below the collar top {P.BK_COLLAR_Z:.2f}")
-    r_i, r_o, c_top = collar_rs()
-    zx, zy = collar_meets_flank()
-    notes.append(f"collar: r {r_i:.2f} to {r_o:.2f}, from the rim z {RIM_Z:.2f} to z {c_top:.2f} "
-                 f"({c_top - CAP_U:.2f} over the cap's underside at rest); it stands {r_o - ell_ab(RIM_Z)[0]:.2f} "
-                 f"out from the original at the rim, back on the original flank by z {zx:.2f} (x), {zy:.2f} (y)")
+    r_i, r_o = lip_rs()
+    notes.append(f"lip: r {r_i:.2f} to {r_o:.2f} (the original rim {ell_ab(RIM_Z)[0]:.2f}), up from the rim z "
+                 f"{RIM_Z:.2f} to z {lip_top(r_o):.2f} outside and {lip_top(r_i):.2f} inside; caps out to r "
+                 f"{P.BTN_R_OUT:.2f}, {P.LIP_GAP:.2f} inside it")
+    if abs(r_o - ell_ab(RIM_Z)[0]) > 0.01 or abs(r_o - ell_ab(RIM_Z)[1]) > 0.01:
+        fails.append(f"lip: its outside r {r_o:.2f} is not the original rim's, so the base's line breaks")
     if P.REST_GAP < sum(P.MX_ACTUATION) + 0.3:
         fails.append(f"rim stops the cap at {P.REST_GAP} before a late switch actuates ({sum(P.MX_ACTUATION)} + 0.3)")
     if BOARD_TOP + 10.8 > PLATE_BOT - 0.5:
@@ -1108,17 +1127,17 @@ def checks(fast=False):
             fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
     if fast:
         return fails, notes
-    # each cap clears its neighbours, the pole and the collar all through its
-    # travel, and never runs into the base (the rim stops it at REST_GAP)
+    # each cap clears its neighbours, the pole and the lip all through its
+    # travel, and never runs into the base (the plate's stop rib stops it at REST_GAP)
     cs = [cap(k) for k in range(4)]
     pole = Cylinder(P.POLE_R, POLE_TOP - PLATE_TOP).moved(Pos(0, 0, (POLE_TOP + PLATE_TOP) / 2))
-    lip = collar() & Box(200, 200, 20).moved(Pos(0, 0, RIM_Z + 10))      # the collar above the rim
+    lip_ = lip() & Box(200, 200, 20).moved(Pos(0, 0, RIM_Z + 10))        # the lip above the rim
     b = base()[0]
     least = {}
-    b_top = b & Box(200, 200, 12).moved(Pos(0, 0, RIM_Z))                # the base near the caps
+    b_top = b & Box(200, 200, 16).moved(Pos(0, 0, RIM_Z))                # the base near the caps
     for t in (0.0, 0.75, 1.5, 2.25, P.REST_GAP - 0.01):
         moved = cs[0].moved(Pos(0, 0, -t))
-        for other, what in ((cs[1], "cap 2"), (cs[3], "cap 4"), (pole, "the pole"), (lip, "the collar")):
+        for other, what in ((cs[1], "cap 2"), (cs[3], "cap 4"), (pole, "the pole"), (lip_, "the lip")):
             d = moved.distance_to(other)
             least[what] = min(least.get(what, 99.0), d)
             if d < P.CAP_CLEAR - 1e-6:
@@ -1137,6 +1156,23 @@ def checks(fast=False):
             mv = bk_moving(t, turn).moved(Pos(0, P.SW_R, PLATE_TOP)).moved(cap_frame(0))
             if vol(moved & mv) > 0.001:
                 fails.append(f"cap 1 pressed {t:.1f} runs into switch 1's collar or cross (collar turned {turn:g})")
+    # the stop rib (stage 11): the cap lands on it at REST_GAP, not before,
+    # with a real bearing, and it keeps CAP_CLEAR from every housing on the plate
+    ribs = stop_ribs()
+    v_before = vol(cs[0].moved(Pos(0, 0, -(P.REST_GAP - 0.01))) & ribs)
+    land = cs[0].moved(Pos(0, 0, -(P.REST_GAP + 0.2))) & ribs
+    bearing = vol(land) / 0.2
+    notes.append(f"stop rib: cap 1 lands on it at {P.REST_GAP:g} with {bearing:.0f} mm2 of bearing "
+                 f"(touching {v_before:.3f} mm3 before)")
+    if v_before > 0.001:
+        fails.append(f"stop rib: cap 1 hits it before full travel ({v_before:.2f} mm3)")
+    if bearing < 30:
+        fails.append(f"stop rib: cap 1 lands on only {bearing:.0f} mm2 of it (need 30)")
+    for d_ in switch_dummies(stems=False):
+        g = ribs.distance_to(d_)
+        least["the stop rib to " + d_.label.split(" (")[0]] = g
+        if g < P.CAP_CLEAR - 1e-6:
+            fails.append(f"stop rib: it comes {g:.2f} from {d_.label} (need {P.CAP_CLEAR})")
     for fn in (cap_gap_gate, cap_flat_ceilings):
         f_, n_ = fn()
         fails += f_
@@ -1157,12 +1193,12 @@ def checks(fast=False):
     for p_ in pcb:
         if vol(p_ & pl) > 0.01:
             fails.append(f"{p_.label} hits the switch plate")
-    # the plate drops in square from above the collar to its seat (stage 5
+    # the plate drops in square from above the lip to its seat (stage 5
     # found it 90.3 along y through a rim opening of 89.0)
-    r_i, r_o, c_top = collar_rs()
-    drop = extrude(Plane.XY.offset(PLATE_BOT + 0.01) * Ellipse(*plate_outline()), c_top + 2 - PLATE_BOT)
+    c_top = lip_top(lip_rs()[1])
+    drop = extrude(Plane.XY.offset(PLATE_BOT + 0.01) * oval(*plate_outline()), c_top + 2 - PLATE_BOT)
     v = vol(drop & b)
-    notes.append(f"the plate's outline swept from its seat up past the collar meets the base: {v:.2f} mm3")
+    notes.append(f"the plate's outline swept from its seat up past the lip meets the base: {v:.2f} mm3")
     if v > 0.01:
         fails.append(f"the plate cannot drop in square: its outline swept up from its seat meets the base ({v:.1f} mm3)")
     # the rocker's body (pins included) clears the board, its parts, every
@@ -1284,10 +1320,10 @@ def deviations():
     out["base flank"] = deviation(b, lb, zs, [a for a in range(0, 360, 20)
                                               if abs((a - ra + 180) % 360 - 180) > 15 and not by_a_port(a)])
     out["the rocker's pad (by design)"] = deviation(b, lb, zs, [round(ra)])
-    out["base top, the collar's shelf (by design)"] = deviation(b, lb, [23.5, 24.0, 24.5, 24.9], range(0, 360, 20))
+    out["base top (stage 11: no shelf)"] = deviation(b, lb, [23.5, 24.0, 24.5, 24.9], range(0, 360, 20))
     bt = trimesh.load(D / "3D models/Fusion export/Buttons.3mf").geometry["Button top right"]
     bt.apply_translation((0, 0, CAP_U + P.CAP_SKIRT - 27.0))
-    out["cap dome (after the skirt's lift)"] = deviation(cap(0), bt, [CAP_U + P.CAP_SKIRT + 0.3 + 0.5 * i for i in range(9)], (20, 45, 70))
+    out["cap dome (after the skirt's lift; the cap stops 1.7 short, inside the lip)"] = deviation(cap(0), bt, [CAP_U + P.CAP_SKIRT + 0.3 + 0.5 * i for i in range(9)], (20, 45, 70))
     return out
 
 
@@ -1318,11 +1354,11 @@ def test_print():
     walls = Box(u, t, sk_h).moved(Pos(0, v0 + t / 2, 0))
     for sgn in (-1, 1):
         walls += Box(t, v1 - v0, sk_h).moved(Pos(sgn * (u - t) / 2, (v0 + v1) / 2, 0))
-    foot = extrude(Plane.XY.offset(-sk_h) * Ellipse(*plate_outline()), 2 * sk_h)
+    foot = extrude(Plane.XY.offset(-sk_h) * oval(*plate_outline()), 2 * sk_h)
     walls = walls.moved(Pos(0, 0, PLATE_BOT - sk_h / 2)) & foot.moved(Pos(0, 0, PLATE_BOT)).moved(cap_frame(0).inverse())
     pa, pb = plate_outline()
-    ring = extrude(Plane.XY.offset(PLATE_BOT - sk_h) * Ellipse(pa, pb), sk_h) - \
-        extrude(Plane.XY.offset(PLATE_BOT - sk_h - 1) * Ellipse(pa - t, pb - t), sk_h + 2)
+    ring = extrude(Plane.XY.offset(PLATE_BOT - sk_h) * oval(pa, pb), sk_h) - \
+        extrude(Plane.XY.offset(PLATE_BOT - sk_h - 1) * oval(pa - t, pb - t), sk_h + 2)
     walls += ring.moved(cap_frame(0).inverse()) & Box(u, v1 - v0, 3 * sk_h).moved(Pos(0, (v0 + v1) / 2, PLATE_BOT))
     q += walls
     # check: the switch and stabiliser (key 1, in this frame) clear the piece

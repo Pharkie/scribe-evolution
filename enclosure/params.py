@@ -73,7 +73,6 @@ HEAD_TILT = 10.0                  # [the original] the stem's angled top, fitted
 UC_NECK_R = 9.3                   # [the original]
 
 # --- the button ring -------------------------------------------------------
-BTN_R_OUT = 47.5                  # [Fusion] button bodies' bbox reach +-47.5
 BTN_R_IN = 25.3                   # [decision, Adam 2026-12-07: plate option C] caps start
                                   # at r 25.3 (Fusion 27): 1.7 further in, with SW_R, so
                                   # the switch's top housing stays under the caps
@@ -84,20 +83,26 @@ POLE_R = 24.6                     # [decision, Adam 2026-12-07: plate option C] 
 BTN_SPLIT_GAP = 1.0               # [decision, 0.8-1.2] between caps (Fusion 0.4: the
                                   # travel check fails at 0.4, seen 7 Dec 2026)
 CAP_CLEAR = 0.5                   # [decision, 0.4-0.6] least gap from a cap to a
-                                  # neighbour, the pole or the collar, all through its travel
-# The collar (Adam, 7 Dec 2026: "Collar on the base"). With the cap at rest the
-# 3 mm travel gap between its underside and the rim showed the switches. A skirt
-# hanging from each cap cannot print: the cap prints on its flat underside, where
-# its three socket bosses end (0.08 above the switch's top housing at rest), so
-# nothing may hang below it. So the base's rim grows a round lip just outside
-# the caps, and the caps slide down inside it.
-COLLAR_CLEAR = 0.5                # [decision, 0.4-0.6] the caps' round outer edge
-                                  # (BTN_R_OUT) to the lip's inside; held all through
-                                  # the travel by the checks (CAP_CLEAR)
-COLLAR_T = 1.2                    # [decision, 1.2-1.6] the lip, three 0.42 lines
-COLLAR_ABOVE = 0.5                # [decision, 0.3-1.0] the lip's top above the cap's
-                                  # underside at rest, so the gap is hidden from the side
-                                  # and every view from above
+                                  # neighbour, the pole or the lip, all through its travel
+# The lip (stage 11, Adam 9 Dec 2026: "I prefer it if the base had a clean line
+# up and then the buttons ... go inside a lip and the buttons are smaller as a
+# result"). It replaces stage 4's collar, which stood 1.7 out from the original
+# with a 45 degree shelf under it. The base's outside now runs straight up from
+# the original rim (r 47.5, a circle at z 25) to the lip's top, which follows the
+# caps' dome, and the caps are LIP_WALL + LIP_GAP smaller. Their dome is the
+# original's, cut off at BTN_R_OUT, and their upright outer edge (CAP_SKIRT)
+# sits hidden inside the lip. Their underside no longer reaches the rim, so the
+# hard stop is a rib on the switch plate under each cap's outer edge (STOP_RIB).
+BTN_R_DOME = 47.5                 # [Fusion] button bodies' bbox reach +-47.5: where CAP_DOME starts
+LIP_WALL = 1.2                    # [decision, 1.0-1.6] the lip's wall, three 0.42 lines
+LIP_GAP = 0.5                     # [decision, 0.4-0.6] the cap's outer edge to the lip's inside,
+                                  # the same all through the travel (both upright); under
+                                  # CAP_CLEAR (0.5) it would rub a cap that wobbles, over 0.6
+                                  # it reads as a dark ring
+BTN_R_OUT = BTN_R_DOME - LIP_WALL - LIP_GAP   # DERIVED 45.8: the caps' outer edge (was 47.5)
+STOP_RIB = (1.6, 0.4, 4.0)        # [decision] the plate's stop rib under each cap: wide, in
+                                  # from the cap's outer edge, and its ends this far from each
+                                  # split's line (the plate's screws sit under the splits)
 BTN_T = 5.0                       # [Fusion] button_layer_thickness
 BTN_Z0 = 27.0                     # [Fusion] cap underside (deck top 25 + button_travel 2)
 BTN_TRAVEL = 2.0                  # [Fusion] button_travel; concept keeps 2 at the switch
@@ -210,7 +215,8 @@ SW_R = 34.0                       # [decision, Adam 2026-12-07: plate option C, 
 CAP_INNER_WALL = 0.9              # [decision, 0.85-1.2] least wall between the pocket and
                                   # the cap's inner edge (two 0.42 lines and a bit)
 REST_GAP = 3.0                    # [decision, 2.8-3.5] cap underside above the base rim
-                                  # at rest; the rim is the hard stop, past actuation
+                                  # at rest; the stop rib, level with the rim, is the hard
+                                  # stop, past actuation
 CAP_SKIRT = 3.0                   # [decision, 2.8-3.4] the cap's vertical outer edge
                                   # under the dome (Fusion: a knife edge): the cap must be
                                   # CAP_ROOF thicker than the pocket over the switch
