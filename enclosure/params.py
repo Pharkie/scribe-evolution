@@ -218,6 +218,10 @@ TEST_SOCKET_FITS = (0.25, 0.30, 0.35, 0.40, 0.45)  # [decision] the socket fit l
 TEST_SOCKET_BLOCK = (12.0, 1.2)   # [decision] each ladder piece: square, and its roof over the
                                   # socket (CAP_ROOF's range), so it is held and pushed like a cap
 STAB_STEM_FIT = 0.25              # [measured, 9 Dec 2026 ladder: Adam, 25 "the right combination"]
+SOCKET_WALL_MIN = 0.4             # [decision, stage 20, scb-byb] least wall round a cap socket's slot,
+                                  # at its corners: Test prints 5's (0.40) held, "rock solid". Two
+                                  # lines (0.8) would take a boss 6.29 across, and the switch's top
+                                  # face takes 5.6 at most down its opening (5.8, BOSS_GAP_MIN a side)
 STEM_DEPTH = 4.0                  # [standard] socket depth
 CAP_SEAT = MX_STEM_TOP - min(STEM_DEPTH, MX_STEM_CROSS)   # DERIVED 6.68: cap underside above plate
 CAP_ROOF = 1.2                    # [decision, 1.0-1.6] cap above a socket or pocket
