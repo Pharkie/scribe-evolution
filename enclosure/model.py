@@ -4911,7 +4911,8 @@ def mesh_afresh(shape, tol, ang):
     tessellate ask OCCT for a RELATIVE deflection (tol times each face's
     size), and OCCT keeps any mesh a shape already has that is fine enough by
     that measure, whatever its angle. So the old mesh is dropped here and
-    the new one made absolute; those calls then keep it."""
+    the new one made absolute; export_stl and tessellate then keep it.
+    Mesher meshes a copy, so it never sees this mesh (write_prints)."""
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.BRepTools import BRepTools
     BRepTools.Clean_s(shape.wrapped)
@@ -5021,22 +5022,19 @@ def write_prints(folder=OUT):
     """STL and 3MF for each part in folder, each meshed afresh at PRINT_MESH,
     and checked true to its solid in sections (scb-7hy): the base at z 13,
     where stage 18 found it 0.23 off, and every part at a quarter, half and
-    three quarters of its height. Returns the names written, the
-    slicecheck's output and the failures."""
+    three quarters of its height. The 3MF is the STL's mesh, written by
+    trimesh: build123d's Mesher meshes a fresh copy of the shape with a
+    relative deflection, which left base.3mf 0.043 off where its STL was
+    0.029. Returns the names written, the slicecheck's output and the
+    failures."""
+    import trimesh
     files, fails, true = [], [], []
     tol, ang = P.PRINT_MESH
     for name, part in print_parts():
         stl = folder / f"{name}.stl"
         mesh_afresh(part, tol, ang)
         export_stl(part, str(stl), tolerance=tol, angular_tolerance=ang)
-        m = Mesher()
-        try:
-            m.add_shape(part, linear_deflection=tol, angular_deflection=ang)
-            m.write(str(folder / f"{name}.3mf"))
-        except RuntimeError as e:                  # build123d's own 3MF check refused it
-            import trimesh
-            trimesh.load(str(stl)).export(str(folder / f"{name}.3mf"))
-            print(f"   {name}.3mf: build123d's writer said '{e}', written from the STL by trimesh")
+        trimesh.load(str(stl)).export(str(folder / f"{name}.3mf"))
         files.append(stl)
         if name in ("cap_2", "cap_3", "cap_4"):            # the same shape as cap_1's file
             continue
