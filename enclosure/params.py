@@ -450,6 +450,8 @@ BOSS_D = 7.0                      # [decision, 6-8]
 # 0.2 either way). With the lid off, push each hook out with a thumbnail and lift the board off.
 PEG_D = 3.10                      # [decision, 3.00-3.20: Test prints 10's peg ladder will tell] each
                                   # peg across, in the board's 3.2 hole: a light push fit
+PEG_LADDER = (3.00, 3.05, 3.10, 3.15, 3.20)  # [decision] Test prints 10, E: one bar a peg size, its
+                                  # two pegs as H1 and H2, 64.1 apart, so the board's own holes try them
 PEG_TIP = 1.0                     # [decision] the peg over the board's top
 PEG_CHAMFER = 0.4                 # [decision] its tip's 45 degree chamfer, to find the hole
 PEG_FILLET = 0.4                  # [decision] its root's round, in a groove let into the boss's
@@ -502,6 +504,8 @@ HOOK_HELD = 0.3                   # [the guide] the overlap left after the float
                                   # and the preload
 # Test prints 10 tests each lid's snaps whole, as the guide asks: Test prints 9's lone hooks had
 # nothing holding them square, and slid off (scb-fa4)
+TEST_BOARD_MARGIN = 4.0           # [decision] Test prints 10, D: the lid's floor kept this far past
+                                  # the board's edge, round its hooks' slots (2.6 past it)
 TEST_RIM = 11.0                   # [decision] the base's lid test: its floor kept whole this far in
                                   # from the base's outside, past each arm's slot and post
 TEST_WEB = 0.6                    # [decision] its floor inside that: three layers, so the rim stays

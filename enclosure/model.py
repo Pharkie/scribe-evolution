@@ -2600,29 +2600,32 @@ def lid_floor_and_lip():
     return outer, lip
 
 
-def lid():
+def lid(whole=True):
+    """The base's lid; not whole, without its ballast pockets and the feet's
+    recesses (Test prints 10's D, stage 21: cut short, a recess's roof hung
+    out over the bed)."""
     outer, lip = lid_floor_and_lip()
     plate_ = outer + lip
     bosses = None
     for n, (hx, hy) in P.PCB_HOLES.items():
         x, y = pcb_xy(hx, hy)
-        boss = Cylinder(P.BOSS_D / 2, P.BOSS_H).moved(Pos(x, y, P.LID_FLOOR + P.BOSS_H / 2))
-        boss += Cone(P.BOSS_D / 2 + 1.5, P.BOSS_D / 2, 1.5).moved(Pos(x, y, P.LID_FLOOR + 0.75))
-        plate_ += boss
+        plate_ += boss(x, y)
         b = Cylinder(P.BOSS_D / 2, 10).moved(Pos(x, y, 5))
         bosses = b if bosses is None else bosses + b
     # the ballast pockets' walls (stage 18, scb-apk), cut off the pins' fields below
-    fill, raised = ballast_solids()
-    v0 = plate_.volume
-    plate_ += raised
-    if plate_.volume < v0:                  # a fuse that fails leaves a fragment (stage 18: 22 mm3 of lid)
-        sys.exit(f"lid: the ballast pockets' walls did not fuse ({v0:.0f} to {plate_.volume:.0f} mm3)")
+    if whole:
+        fill, raised = ballast_solids()
+        v0 = plate_.volume
+        plate_ += raised
+        if plate_.volume < v0:              # a fuse that fails leaves a fragment (stage 18: 22 mm3 of lid)
+            sys.exit(f"lid: the ballast pockets' walls did not fuse ({v0:.0f} to {plate_.volume:.0f} mm3)")
     # stage 6: the board sits 1.15 lower (rocker option R1), so the floor is
     # let down LID_RELIEF under each connector's pins, and the bosses' 45
     # degree feet cut back where pins come near (J1's legs, 4.8 from H4)
     for f in P.PCB_PIN_FIELDS.values():
         plate_ -= pin_field(f, P.LID_RELIEF_MARGIN, P.LID_FLOOR - P.LID_RELIEF, P.LID_RELIEF + 1.6) - bosses
-    plate_ -= fill                          # the pockets, open upwards (they print so)
+    if whole:
+        plate_ -= fill                      # the pockets, open upwards (they print so)
     # the board's fixing (stage 21, scb-aeh): a peg on each boss, in a groove for its root's
     # round, and four hooks over its edge in their slots (until then a screw into an insert)
     pg, grooves = pegs()
@@ -2630,7 +2633,7 @@ def lid():
     arms_b, slots_b = board_hooks()
     plate_ = plate_ - slots_b + arms_b
     # the feet's recesses (scb-wza)
-    for ang in P.FOOT_ANGLES:
+    for ang in P.FOOT_ANGLES if whole else ():
         x, y = foot_xy(ang)
         plate_ -= Cylinder(P.FOOT[0] / 2 + 0.2, P.FOOT_RECESS + 1).moved(Pos(x, y, (P.FOOT_RECESS - 1) / 2))
     # the snaps (stage 19, scb-yx3): the lip and the floor cut away round each
@@ -2730,25 +2733,38 @@ def base_lid_hooks():
     return out
 
 
-def pegs():
-    """The board's pegs (stage 21, scb-aeh): one on each boss, PEG_D across,
-    from the boss's top up through the board's hole to PEG_TIP over the
-    board, its tip a PEG_CHAMFER 45 degree chamfer, its root a PEG_FILLET
-    round in a groove as wide and deep let into the boss's top, so the board
-    sits flat on the boss. They print standing. Returns (pegs, grooves)."""
+def peg(x, y, d):
+    """A peg d across on the boss at (x, y) (stage 21, scb-aeh), from the
+    boss's top up through the board's hole to PEG_TIP over the board, its
+    tip a PEG_CHAMFER 45 degree chamfer, its root a PEG_FILLET round in a
+    groove as wide and deep let into the boss's top, so the board sits flat
+    on the boss. It prints standing. Returns (peg, groove)."""
     from build123d import Torus
-    r, f, c = P.PEG_D / 2, P.PEG_FILLET, P.PEG_CHAMFER
+    r, f, c = d / 2, P.PEG_FILLET, P.PEG_CHAMFER
     z0, z1 = BOARD_Z - f, BOARD_TOP + P.PEG_TIP
+    g = Cylinder(r + f, f + 0.01).moved(Pos(x, y, BOARD_Z - f / 2 + 0.005))
+    pg = Cylinder(r, z1 - c - z0).moved(Pos(x, y, z0 + (z1 - c - z0) / 2))
+    pg += Cone(r, r - c, c).moved(Pos(x, y, z1 - c / 2))
+    pg += Cylinder(r + f, f).moved(Pos(x, y, z0 + f / 2)) - Torus(r + f, f).moved(Pos(x, y, BOARD_Z))
+    return pg, g
+
+
+def pegs():
+    """The board's pegs (stage 21, scb-aeh): peg() on each boss, PEG_D
+    across. Returns (pegs, grooves)."""
     pegs_ = grooves = None
     for hx, hy in P.PCB_HOLES.values():
-        x, y = pcb_xy(hx, hy)
-        g = Cylinder(r + f, f + 0.01).moved(Pos(x, y, BOARD_Z - f / 2 + 0.005))
-        pg = Cylinder(r, z1 - c - z0).moved(Pos(x, y, z0 + (z1 - c - z0) / 2))
-        pg += Cone(r, r - c, c).moved(Pos(x, y, z1 - c / 2))
-        pg += Cylinder(r + f, f).moved(Pos(x, y, z0 + f / 2)) - Torus(r + f, f).moved(Pos(x, y, BOARD_Z))
+        pg, g = peg(*pcb_xy(hx, hy), P.PEG_D)
         pegs_ = pg if pegs_ is None else pegs_ + pg
         grooves = g if grooves is None else grooves + g
     return pegs_, grooves
+
+
+def boss(x, y):
+    """A board boss on the lid's floor at (x, y): BOSS_D across, BOSS_H tall,
+    on a 45 degree foot 1.5 out."""
+    b = Cylinder(P.BOSS_D / 2, P.BOSS_H).moved(Pos(x, y, P.LID_FLOOR + P.BOSS_H / 2))
+    return b + Cone(P.BOSS_D / 2 + 1.5, P.BOSS_D / 2, 1.5).moved(Pos(x, y, P.LID_FLOOR + 0.75))
 
 
 def board_hook_at():
@@ -5167,7 +5183,7 @@ def test_print():
     # (stage 18: the rocker panel test, printed and passed on Test prints 3, left
     # with the rocker's pad; the head will need its own if it takes the rocker)
     return out + [("test_led_channel", test_led_channel())] + socket_ladder() + joint_coupons() \
-        + head_lid_test() + base_lid_test() + plate_test()
+        + head_lid_test() + base_lid_test() + plate_test() + board_test() + peg_ladder()
 
 
 def socket_ladder():
@@ -5348,6 +5364,71 @@ def plate_test():
     band -= mark_on("C", 5.0, (R * math.cos(t), R * math.sin(t), zm), (-math.sin(t), math.cos(t), 0),
                     (math.cos(t), math.sin(t), 0))
     return [("test_plate", laid(pl)), ("test_plate_band", laid(band))]
+
+
+def board_test():
+    """Test prints 10, D (stage 21, scb-aeh): the board on the lid. The lid's
+    floor under the board and TEST_BOARD_MARGIN past its edge, with the four
+    bosses and their pegs (PEG_D), the four hooks in their slots and the
+    pins' reliefs; no ballast pockets or feet's recesses; underside down as
+    the lid prints. The real RevA board goes on it. D is cut into the
+    floor's top under the board. Returns [(name, laid solid)]."""
+    m = P.TEST_BOARD_MARGIN
+    cx, cy = pcb_xy(0, 0)
+    keep = Cylinder(P.PCB_R + m, 40).moved(Pos(cx, cy, 15)) - \
+        Box(200, 100, 50).moved(Pos(cx, cy + P.PCB_FLAT + m + 50, 15))
+    w = WALL + P.FIT + 2.0                                      # inside the lid's lip
+    (a0, b0), (a1, b1) = ell_ab(P.LID_FLOOR), ell_ab(4.5)
+    keep &= extrude(Plane.XY.offset(-1) * Ellipse(min(a0, a1) - w - 0.2, min(b0, b1) - w - 0.2), 40)
+    jig = biggest(lid(whole=False)[0] & keep)
+    board = ref_pcb()[0]
+    TEST_MATED["D"] = [("D: the board", board, (0, 0, 30)), ("D: the lid's floor", jig, (0, 0, 0))]
+    mk = mark("D", 14.0, *test_board_mark_xy(), P.LID_FLOOR)
+    if vol(mk & jig) < 0.98 * vol(mk):
+        sys.exit(f"board test: its D is only {vol(mk & jig):.1f} of {vol(mk):.1f} mm3 in the floor")
+    jig -= mk
+    return [("test_board_jig", laid(jig))]
+
+
+def test_board_mark_xy():
+    """Where D goes on the jig's floor (stage 21): under the board, 12 in
+    front of its middle, clear of the pins' reliefs and the bosses."""
+    return pcb_xy(0.0, -12.0)
+
+
+def peg_ladder():
+    """Test prints 10, E (stage 21, scb-aeh): the board's peg fit, one bar a
+    size in PEG_LADDER. Each bar is the lid's floor from H1 to H2, their two
+    bosses and a peg on each (64.1 apart, as the board's holes), the pins'
+    reliefs let into it; it prints as the lid, underside down. Each size,
+    "3.05", is cut into the bar's top between H1's boss and J10's relief.
+    Returns [(name, laid solid)]."""
+    (x1, y1), (x2, y2) = pcb_xy(*P.PCB_HOLES["H1"]), pcb_xy(*P.PCB_HOLES["H2"])
+    L, ang = math.hypot(x2 - x1, y2 - y1), math.degrees(math.atan2(y2 - y1, x2 - x1))
+    w = P.BOSS_D + 3.0                               # the bosses' feet
+    mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+    out = []
+    for d in P.PEG_LADDER:
+        bar = Box(L + w, w, P.LID_FLOOR).moved(Rot(0, 0, ang)).moved(Pos(mx, my, P.LID_FLOOR / 2))
+        bosses = None
+        for x, y in ((x1, y1), (x2, y2)):
+            bar += boss(x, y)
+            b = Cylinder(P.BOSS_D / 2, 10).moved(Pos(x, y, 5))
+            bosses = b if bosses is None else bosses + b
+        for f in P.PCB_PIN_FIELDS.values():
+            bar -= pin_field(f, P.LID_RELIEF_MARGIN, P.LID_FLOOR - P.LID_RELIEF, P.LID_RELIEF + 1.6) - bosses
+        for x, y in ((x1, y1), (x2, y2)):
+            pg, g = peg(x, y, d)
+            bar = bar - g + pg
+        if round(d * 100) == round(P.PEG_D * 100):
+            TEST_MATED["E"] = [("E: the board", ref_pcb()[0], (0, 0, 30)), (f"E: the {d:.2f} bar", bar, (0, 0, 0))]
+        u = math.radians(ang)                        # J10's pins' relief is the bar's middle
+        mk = mark(f"{d:.2f}", 6.0, mx - 19.0 * math.cos(u), my - 19.0 * math.sin(u), P.LID_FLOOR, ang)
+        if vol(mk & bar) < 0.98 * vol(mk):
+            sys.exit(f"peg ladder: its {d:.2f} is only {vol(mk & bar):.1f} of {vol(mk):.1f} mm3 in the bar")
+        bar -= mk
+        out.append((f"test_pegs_{round(d * 100)}", laid(bar)))
+    return out
 
 
 def head_lid_test():
@@ -5761,6 +5842,15 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
      "each catch until both its hooks click under their lintels. To take it out: push each arm in with a "
      "fingernail between it and the wall, the front catch's first, lifting that side; then tilt it up and "
      "draw it forward"),
+    ("test_board_jig", "D: the lid's floor under the board",
+     "Underside down, as the lid: its four hooks' arms stand on the bed in their slots; D on its floor, "
+     "under the board. Set the real RevA board on the pegs, its flat to the flat's two hooks, and press "
+     "it down until all four hooks click over its edge and it sits on the bosses. To take it off: push "
+     "each hook out with a thumbnail and lift that side"),
+    ) + tuple((f"test_pegs_{round(d_ * 100)}", f"E: the {d_:.2f} peg bar",
+               f"Underside down, as the lid; {d_:.2f} on its top. Press the real board's H1 and H2 holes "
+               f"(the two nearest its flat, 64.1 apart) down over both pegs: the size to keep goes "
+               f"on with a firm push, stays put and comes off by hand") for d_ in P.PEG_LADDER) + (
     ("test_joint1_plate", "1: joint 1, the plate's spigot",
      "Bottom down, as the plate, the spigot up; 1 on its disc. Made afresh: its hooks now have release "
      "faces"),
@@ -5779,7 +5869,10 @@ TEST_PLATES += [{"name": "Test prints 10", "filament": BLACK,
                          "scb-fa4): does each lid push on with four clicks, sit without rattling, hold when "
                          "pulled, and come off with a coin without breaking? C, the switch plate whole in a "
                          "band of the base (scb-aeh): does it click home at all three catches, hold when "
-                         "pulled up by its spigot, and come out again with a fingernail? 1 and 2, the stem's "
+                         "pulled up by its spigot, and come out again with a fingernail? D, the board on the "
+                         "lid's floor (scb-aeh): does it press on with four clicks, sit without rattle, and lift "
+                         "off with the hooks pushed out? E, the pegs 3.00 to 3.20: which goes into the board's "
+                         "holes with a firm push and holds? That size becomes PEG_D. 1 and 2, the stem's "
                          "joints afresh (scb-z2i): do they still click, sit without wobble, and now pull apart "
                          "with a firm pull?"}]
 
