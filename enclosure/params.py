@@ -352,7 +352,7 @@ LED_LIP = 2.0                     # [decision, 1.5-3] the channel's inner lip, t
 LED_PORT_MARGIN = 1.5             # [decision, 1.0-2.0] wall left between each opening and the
                                   # channel's end, along x
 LED_PITCH = 6.25                  # [Adam's strip: 160 a metre, parts-stock.md] LED to LED
-BAND_PART_CLEAR = 0.5             # [decision, 0.4-0.8] a board part to the band's shelf and lip,
+BAND_PART_CLEAR = 0.4             # [decision, 0.4-0.8; 0.5 cut 0.06 mm3 of the channel's floor by L1] a board part to the band's shelf and lip,
                                   # where the band is let in over it (L1 at the back right)
 # The strip up the stem (stage 15, scb-1xy). The neck's wall is 2.0, so a base-style
 # channel (7.2 of wall) cannot be cut into it: the strip lies flat in a slot on the
@@ -509,8 +509,10 @@ ANTENNA_L = 6.5                   # [guess, the module's drawing class] the ante
 CABLE_BORE = 14.6                 # [decision, 14.2-15] neck bore (round) and the deck's hole
 NECK_WALL = 2.0                   # [decision, 1.6-2.4] five 0.42 lines; the neck is a
                                   # 104 mm2 PLA tube carrying the head
-PH5_HOUSING = (12.0, 4.5)         # [guess, JST PH drawing class] J8's housing, w x d
-XH2_HOUSING = (7.4, 5.75)         # [guess, JST XH drawing class] J9's housing, w x d
+PH5_HOUSING = (11.8, 4.5)         # [JST's PH datasheet: PHR-5, B 11.8, 4.5 deep] J8's housing, w x d (stage 18; was a 12.0 guess)
+XH2_HOUSING = (7.3, 5.7)          # [JST's XH datasheet: XHP-2, B 7.3, 5.7 deep] J9's housing, w x d (stage 18; was 7.4 x 5.75)
+XH_MATED_H = 9.8                  # [JST's XH datasheet: "assembled board height of 9.8 mm"] a mated XH plug's top over the board
+PH_MATED_H = 8.0                  # [JST's PH datasheet: "a mounting height of 8 mm", top entry] J8's plug's top over the board
 CONNECTOR_CLEAR = 0.3             # [decision] round a housing as it is pulled through
 WIRE_OD = 1.1                     # [guess] a 26 AWG lead's insulation
 STEM_D = CABLE_BORE + 2 * NECK_WALL  # DERIVED 18.6 = the original's (UC_NECK_R 9.3)
@@ -572,20 +574,82 @@ HEAD_R = 14.0                     # [3MF, read off the front view] its corner ra
 # back. Kept as the brief has it, for Adam to decide (a decision bead): the
 # smaller box leaves 19 mm behind the printer for its leads and the LED loop.
 HEAD_ORIGINAL = (107.5, 65.2, 83.6)   # [3MF, levelled by stage 13] the original head, W x D x H
-PRN_PANEL_T = 2.0                 # [guess, 1.5-3] the panel the printer's side clips grip: the
-                                  # front wall beside the port is thinned to this. Adam to
-                                  # caliper the clip's free gap (drawing_printer.svg)
 
-# --- the head as parts (stage 13) --------------------------------------------
-# Two printed parts, the printer and four pairs of magnets:
+# --- the CSN-A4L as it really mounts (stage 17, scb-c8g) ----------------------------
+# Until stage 17 the printer was latched by guessed spring clips on a 2.0 panel. Adam, 9 Dec
+# 2026: it is panel mount, two screws, "in the middle of each side attached into a plastic
+# bracket which presses it against the front". Tags: [the drawing] the manual's outline
+# drawing (csna4l.pdf p6, rev 20180523, third angle: front, right side, and the bottom under
+# the front); [estimate, the drawing] scaled off it, not dimensioned (its side view 14.7 px a
+# mm); [estimate, photo] scaled off Adam's photos (9 Dec, beads refs/printer-mount/2026-12-09:
+# side-bracket-screw-visible is square on, 12.8 px a mm along, 13.2 up) or the maker's near
+# square back view; [guess].
+# The drawing's front view is upside down to how the printer sits (Adam's photos, "print
+# surface facing up"): the serrated tear bar runs along the TOP of the door, the round button
+# is at the top right seen from the front, and the door's finger notch is at its bottom.
+# The head frame: x to the right seen from BEHIND, so the button is at -x.
+#
+# Each side (Adam, 9 Dec, scb-jkf): a groove runs front to back down the middle of the side;
+# in it an M3 screw along the printer's axis, its head in a round notch at the back end, so it
+# is turned from straight behind; and a clear wedge bracket threaded on it, whose wide end
+# presses the panel's back face, clamping the panel against the bezel. With the screw out the
+# bracket slides off the back along its groove. It stands out to the bezel's own edge, so the
+# printer cannot go through its port with the brackets on: they wait in cradles behind the
+# front wall (HEAD_CRADLE), the printer slides in over them, and the screws go in from behind.
+PRN_BEZEL_R = 3.0                 # [estimate, photo] the bezel's corners, seen from the front
+PRN_BEZEL_EDGE = 0.8              # [estimate, photo] its front edge, rounded
+PRN_TEAR = (66.0, 2.5)            # [estimate, photo] the tear bar: wide, and its middle below the
+                                  # bezel's top edge; the paper comes out of the slot under it
+PRN_BUTTON = (5.0, 34.0, 23.5)    # [estimate, photo] the feed button: across, out from the middle
+                                  # (at -x, the right seen from the front), up from the middle
+PRN_DOOR_NOTCH = (24.0, 14.0)     # [estimate, the drawing] the door's finger notch: wide, tall, at
+                                  # the door's bottom middle (the drawing's top: it is upside down)
+PRN_SEAM_L = 33.6                 # [estimate, photo] the back cover's front edge behind the bezel's
+                                  # back face (the drawing scales 34.1)
+PRN_GROOVE = (7.6, 3.8)           # [estimate, photo] each side's groove: wide, deep (round-bottomed),
+                                  # at mid height (49% down the side in the square-on photo)
+PRN_SCREW_IN = 2.0                # [guess] the screw's axis in from the body's side face
+PRN_SCREW = (3.0, 5.5, 2.0)       # [guess] an M3 (Phillips pan head, the photos): shaft, head across, tall
+PRN_SCREW_TIP = 4.0                # [guess] how far the screw's tip goes into the bracket's block. It
+                                  # is a jack screw (Adam: its head at the back, the bracket off the
+                                  # back once it is out): threaded into the back cover, its tip
+                                  # pushes the block forward, the wedge onto the panel
+PRN_SCREW_HEAD_Y = 3.0            # [estimate, photo] the head's back face in front of the printer's
+                                  # back face, down in its round notch (rear-corner photos)
+PRN_BRACKET = (2.3, 30.5, 10.0, 25.5)  # [estimate, photo] the wedge: thick (out of the side to the
+                                  # bezel's edge, the drawing's bottom view), tall at its wide end (the
+                                  # panel's), tall at its narrow end, long (the drawing scales 29.4, 11.0
+                                  # and 22.8; the photo is Adam's own printer, so it wins)
+PRN_BRACKET_U = (12.0, 12.0)      # [estimate, photo] the U cut into its wide end: tall, deep
+PRN_BRACKET_BLOCK = (7.0, 3.5, 13.0)  # [estimate, photo] the clear block at its narrow end, round the
+                                  # screw, in the groove: tall, into the groove, long
+PRN_BOSS = (12.0, 9.9)            # [estimate, the drawing] the side's solid front, inside the bracket's
+                                  # U, where the groove stops: tall, long from the bezel
+PRN_PANEL_RANGE = (2.5, 11.0)     # [estimate, photo] the panel the brackets take: the wide end sits
+                                  # 2.5 behind the bezel in the photo (is that as far forward as it
+                                  # goes?), and wound back its block meets the screw's head at about
+                                  # 11. The head's front wall (HEAD_WALL, 3.0) is the panel, not thinned
+# The back face (Adam's photos, 9 Dec, scb-cdf; positions from the maker's square-on back view,
+# which agrees once turned the right way up): (middle x, middle z from the body's middle, wide,
+# tall). The sockets are flush with the face; each lead's plug stands PRN_PLUG_OUT out.
+PRN_POWER = (34.0, 13.0, 7.5, 11.5)    # [estimate, photo] power (VIN, GND), its housing upright at the
+                                  # top right seen from behind: J9's lead
+PRN_SERIAL = (-22.0, 10.0, 14.9, 5.8)  # [estimate, photo] data (NC, TX, RX, DTR, GND), a row at the top
+                                  # left: J8's lead. RS232 levels on Adam's (his label: "RS NOT TTL")
+PRN_USB = (-20.5, 0.0, 7.7, 4.0)  # [estimate, photo] mini USB, under the data socket, not used
+PRN_PLUG_OUT = 9.0                # [guess] a lead's plug, standing out behind the back face
+LEAD_SLACK = 45.0                 # [decision, 40-60] each lead, past where it plugs in, so the printer
+                                  # is plugged in outside the port and pushed in with the leads behind
+
+# --- the head as parts (stage 13; stage 17: the top glued, the covers) --------
+# Two printed parts glued for good, the printer, and two screwdriver holes' covers:
 #   the head body: the floor with the stem's socket, the four walls up to the port's
-#     top edge, the printer's port as a notch open at the top, the LED channel, and the
-#     magnets' corbels; printed floor down, the socket's mouth on the bed as Test
-#     prints 6's head piece, so every wall stands up from the floor;
-#   the head lid: the top, its rounds and 3.5 of straight wall; it closes the port's
-#     top edge, carries the LED channel's top run and lifts straight off on its
-#     magnets, to reach the printer's plugs and the strip without undoing the stem's
-#     snap joint (that joint is permanent); printed top down.
+#     top edge, the printer's port as a notch open at the top, the LED channel, the
+#     bracket cradles and the screwdriver holes; printed floor down, the socket's
+#     mouth on the bed as Test prints 6's head piece, so every wall stands up from it;
+#   the head top: the top, its rounds and 3.5 of straight wall; it closes the port's
+#     top edge and carries the LED channel's top run; printed top down, glued on
+#     (stage 13 to 16: a lid on four pairs of magnets).
 # Their edges on the bed are rounds that would start flat over air, so each is a 45
 # degree chamfer up to the point where the round is at 45 degrees ("teardrop"),
 # 4.1 tall and 5.8 wide, then the round as the original.
@@ -606,25 +670,42 @@ PRN_PORT_FIT = 0.2                # [decision, 0.15-0.3] the port over the print
 PRN_BODY_L = 42.6                 # [the drawing] the body behind the bezel (side view)
 PRN_BEZEL_T = 2.0                 # [the drawing] 44.6 overall less 42.6
 PRN_BODY_WH = (77.4, 53.4)        # [the drawing] the body, wide x tall (bottom view, side view)
-PRN_CLIP = (1.8, 22.8, 12.0)      # [guess] the side clips: out past the body and back from the bezel
-                                  # (the drawing, scaled), and tall (not on the drawing)
-PRN_CLIP_ROOM = 1.0               # [decision] the panel's thinning past the clip each side
-PRN_PLUGS = (-20.0, 0.0, 22.0, 7.0, 9.0)  # [guess] the printer's two plugs on its back face, as one
-                                  # block: middle x, middle z (from the body's middle), wide, tall,
-                                  # out from the back face. The drawing shows a connector at mid
-                                  # height; which side is not known
-PRN_DOOR = (74.0, 42.7, 1.5)      # [guess] the paper door in the bezel: wide, tall, thick (the
-                                  # drawing, scaled). Which edge it hinges on is not known: both are
-                                  # checked
+PRN_DOOR = (74.0, 42.7, 1.5)      # [scaled] the paper door in the bezel: wide, tall, thick. Which
+                                  # edge it hinges on is not known: both are checked
 PRN_DOOR_OPEN = 100.0             # [decision] the door is checked open to this, degrees
-HEAD_MAGNET = (5.0, 3.0)          # [decision, the guide: Adam's 5x3] the lid's magnets, D x thick
-MAGNET_FIT = 0.1                  # [the guide] the pocket over the magnet, across and deep
-HEAD_BOSS = (10.0, 8.0)           # [decision] a magnet's corbel or boss: along the wall, out from it
-HEAD_MAGNETS_AT = (28.0, 34.0)    # [decision] the side pairs' y (in front of the strip, beside the
-                                  # printer's clips) and the back pairs' x (clear of a rocker at
-                                  # x 13.5-26.5 on the back, scb-d5u)
-HEAD_LID_LIP = (1.2, 2.5)         # [decision] the lid's locating lip inside the body's wall: thick,
-                                  # deep; FIT clear of the wall
+# Stage 17 (scb-c8g, Adam 9 Dec: "if you pull the printer out you've got full access to the
+# inside of the head unit"): the head has no lid that comes off. It cannot print as one
+# piece (its top's inside is a 95 x 62 ceiling, whichever face is down), so the top is a
+# second print, glued on for good at the same seam (the port's top edge, where its front wall
+# is no bridge), located by its lip. Everything inside is reached through the port with the
+# printer out, except the brackets, which go in first (HEAD_CRADLE).
+HEAD_LID_LIP = (1.2, 2.5)         # [decision] the top's locating lip inside the body's wall: thick,
+                                  # deep; FIT clear of the wall, filled with glue (5-minute epoxy)
+# The screwdriver holes (Adam chose these, 9 Dec): one through the back wall on each screw's
+# axis, teardrop-topped so it prints, stepped so its cover stops flush.
+SCREW_HOLE = (6.5, 5.9, 1.0)      # [decision] across outside (the cover's), across inside (the screw's
+                                  # 5.5 head passes: it goes in this way), the inside step's length
+COVER_BUMP = (0.35, 1.2, 3)       # [decision, first draft: the sofa key's best, 0.35] each cover's
+                                  # bumps: proud past FIT, wide, how many round it
+SCREWDRIVER = (4.5, 80.0)         # [decision] the driver Adam needs: a PH1 x 80 (an M3 pan head's), its
+                                  # shaft 4.5 across (a 3.0 precision PH1 does as well)
+SCREWDRIVER_CHECK = 5.0           # [decision] the shaft the access check clears, all the way in
+# The bracket cradles: a slot behind the front wall each side of the port, where a bracket is
+# set (through the port, the printer out) before the printer goes in; the printer's groove
+# then slides over the bracket's block, and the screw goes in from behind, through its hole.
+HEAD_CRADLE = (12.0, 1.6, 0.3)     # [decision] the slot back from the wall, its walls, the fit round
+                                  # the bracket's wide end
+HAND_FINGER = (16.0, 95.0)        # [guess] a finger with its tip, across, and how far past the port's
+                                  # mouth a hand reaches (finger 75, the knuckles part way in)
+HAND_STICK = (7.0, 150.0)         # [guess] a pencil's blunt end, for where the finger is too fat
+# The rocker's places in the head (scb-d5u, Adam 9 Dec: "it doesn't fit" on the base): each
+# a face and where on it, its body square to the face, through HEAD_WALL (inside 1-3 for its
+# clips). Candidates only, not in the head, until he picks: (face, x, z above the floor, turn).
+ROCKER_HEAD = {
+    "A underside, behind the stem": ("under", 0.0, -18.7, 0.0),
+    "B back face, x +20, 55 up": ("back", 20.0, 55.0, 0.0),
+    "C back face, middle, 62 up": ("back", 0.0, 62.0, 0.0),
+}
 LED_RIB = (1.2, 3.8)              # [decision] the channel's ribs: thick, and out from the wall; the
                                   # lips, 0.8 over the strip in two 0.4 steps, from 3.0 out
 LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to twist 90 degrees
