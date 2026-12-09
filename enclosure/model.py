@@ -32,7 +32,7 @@ from pathlib import Path
 from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, Location, Part, Plane, Vector,
                        Polyline, Pos, Rot, Spline, Line, Wire, export_gltf, export_stl,
                        fillet, import_step, import_stl, loft, make_face, revolve, Mesher, extrude,
-                       Cone, Rectangle, RectangleRounded)
+                       Cone, Rectangle, RectangleRounded, FilletPolyline, sweep)
 
 sys.path.insert(0, str(Path(__file__).parent))
 import params as P  # noqa: E402
@@ -178,18 +178,51 @@ def pin_field(f, grow, z0, h):
 
 def head_box():
     """The head's centre and size before it is tilted (TILT): its floor on
-    the stem's top plane at the axis."""
+    the stem's top plane, HEAD_FWD in front of the axis (stage 13)."""
     w, d, h = P.HEAD_BOX
-    return (0.0, 0.0, HEAD_Z0 + h / 2), (w, d, h)
+    return (0.0, P.HEAD_FWD, HEAD_Z0 + h / 2), (w, d, h)
+
+
+def head_port():
+    """The printer's port, wide and tall, and its middle z, in the head frame
+    (stage 13: the body as the drawing has it, PRN_PORT_FIT round it)."""
+    bw, bh = P.PRN_BODY_WH
+    return bw + 2 * P.PRN_PORT_FIT, bh + 2 * P.PRN_PORT_FIT, head_box()[0][2]
+
+
+def head_split_z():
+    """The body/lid seam: the port's top edge, so the port is a notch in the
+    body, open at the top, and the lid's front wall closes it."""
+    pw, ph, pz = head_port()
+    return pz + ph / 2
+
+
+def printer_parts():
+    """The CSN-A4L as the maker's drawing has it (stage 13, scb-sjd: it was
+    drawn 0.4 under the port, which hid that the port was too small), seated:
+    the bezel's back on the head's front face. Head frame, untilted."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    front = cy + d / 2
+    bw, bh = P.PRN_BODY_WH
+    L = P.PRN_BODY_L
+    body = Box(bw, L, bh).moved(Pos(0, front - L / 2, cz))
+    bezel = Box(P.PRN_BODY[0], P.PRN_BEZEL_T, P.PRN_BODY[1]).moved(Pos(0, front + P.PRN_BEZEL_T / 2, cz))
+    co, cl, ch = P.PRN_CLIP
+    y1 = front - P.PRN_PANEL_T                      # each clip's catch on the panel's back face
+    clips = None
+    for s_ in (-1, 1):
+        c = Box(co + 0.5, y1 - (front - cl), ch).moved(Pos(s_ * (bw / 2 + (co - 0.5) / 2), (y1 + front - cl) / 2, cz))
+        clips = c if clips is None else clips + c
+    px, pz, pw, ph, pd = P.PRN_PLUGS
+    plugs = Box(pw, pd, ph).moved(Pos(px, front - L - pd / 2, cz + pz))
+    dw, dh, dt = P.PRN_DOOR
+    door = Box(dw, dt, dh).moved(Pos(0, front + P.PRN_BEZEL_T - dt / 2, cz))
+    return {"body": body, "bezel": bezel, "clips": clips, "plugs": plugs, "door": door}
 
 
 def ref_printer():
-    (cx, cy, cz), (w, d, h) = head_box()
-    front = cy + d / 2
-    bw, bl = P.PRN_OPENING
-    body = Box(bw - 0.4, P.PRN_DEPTH, bl - 0.4).moved(Pos(0, front - P.PRN_PANEL_T - P.PRN_DEPTH / 2 + P.PRN_PANEL_T, cz))
-    bezel = Box(P.PRN_BODY[0], 2.0, P.PRN_BODY[1]).moved(Pos(0, front + 1.0, cz))
-    return named((body + bezel).moved(TILT), "Ref printer CSN-A4L", "printer")
+    p = printer_parts()
+    return named((p["body"] + p["bezel"] + p["clips"] + p["plugs"]).moved(TILT), "Ref printer CSN-A4L", "printer")
 
 
 # ---------------------------------------------------------------- the base
@@ -1352,41 +1385,249 @@ def led_link():
     return tube(led_link_points(), P.LED_LINK_D)
 
 
-# ---------------------------------------------------------------- the head (block-out)
-def head():
+# ---------------------------------------------------------------- the head (stage 13)
+# Everything here is in the head frame (untilted); head(), led_path() and
+# head_leads() lean it back with TILT.
+def head_outer():
+    """The original's box and R14 rounds, with a teardrop on the edges that
+    meet the bed: a 45 degree chamfer from the bed to where the round is at 45
+    degrees. The floor's edges for the body, the top's for the lid (each is
+    printed with that face down)."""
     (cx, cy, cz), (w, d, h) = head_box()
-    outer = fillet(Box(w, d, h).edges(), P.HEAD_R).moved(Pos(cx, cy, cz))
-    t = WALL
-    inner = fillet(Box(w - 2 * t, d - 2 * t, h - 2 * t).edges(), P.HEAD_R - t).moved(Pos(cx, cy, cz))
-    shell = outer - inner
+    R = P.HEAD_R
+    o = fillet(Box(w, d, h).edges(), R).moved(Pos(cx, cy, cz))
+    c = R * (2 - math.sqrt(2))                  # the 45 degree tangent meets the face 8.2 in
+    t = R * (1 - math.sqrt(0.5))                # at 4.1 up, where it touches the round
+    f = Pos(cx, cy, HEAD_Z0) * RectangleRounded(w - 2 * c, d - 2 * c, R - c)
+    tb = extrude(f, amount=t, taper=-45)
+    return o + tb + tb.mirror(Plane.XY.offset(cz))
+
+
+def head_inner():
+    (cx, cy, cz), (w, d, h) = head_box()
+    t = P.HEAD_WALL
+    return fillet(Box(w - 2 * t, d - 2 * t, h - 2 * t).edges(), P.HEAD_R - t).moved(Pos(cx, cy, cz))
+
+
+def led_y():
+    """The strip's middle in y, in the head frame: the stem strip's at the
+    hand-over (led_handover, stage 15), flat on the bore's front wall, LEDs
+    to +y. The strip twists there and stays in that plane all round the head."""
+    sw, sd, y_f, y_b, half = led_stem_section()
+    return y_f - 0.2 - P.LED_STRIP_T / 2
+
+
+def led_ring(i0, i1, y0, y1):
+    """The band between the head's inside, inset i0 and i1, from y0 to y1:
+    the section in the plane of the strip's loop, rounds and all."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    t = P.HEAD_WALL
+
+    def prof(i):
+        f = Plane.XZ.offset(-(y0 + y1) / 2) * Pos(cx, cz) * RectangleRounded(w - 2 * t - 2 * i, h - 2 * t - 2 * i, P.HEAD_R - t - i)
+        return extrude(f, amount=(y1 - y0) / 2, both=True)
+    return prof(i0) - prof(i1)
+
+
+def led_floor_gap():
+    """Where the strip is off the floor round the socket: from its end (-x) to
+    where the hairpin's bend comes down onto the floor (+x)."""
+    return -16.0, 16.0
+
+
+def led_z_twist():
+    """Where the strip starts its twist: just out of the socket's top."""
+    return HEAD_Z0 + P.STEM_SPIGOT_L + 2.2
+
+
+def head_channel():
+    """The strip's U channel round the head in the plane led_y(): two ribs,
+    each with a lip over the strip's back edge in two 0.4 steps; cut where the
+    strip is off the floor round the socket. And the hairpin's guide, a plate
+    standing on the floor with the same ribs either side of the strip."""
+    yc = led_y()
+    half = P.LED_STRIP_W / 2 + P.LED_CHANNEL_FIT / 2
+    rt, rh = P.LED_RIB
+    lip0 = P.LED_STRIP_T + P.LED_CHANNEL_FIT
+    ch = None
+    for s_ in (-1, 1):
+        y_in, y_out = yc + s_ * half, yc + s_ * (half + rt)
+        y_1, y_2 = y_in - s_ * 0.4, y_in - s_ * 0.8
+        rib = led_ring(-0.5, rh, min(y_in, y_out), max(y_in, y_out))
+        lips = led_ring(lip0, rh, min(y_in, y_1), max(y_in, y_1)) + led_ring(lip0 + 0.4, rh, min(y_1, y_2), max(y_1, y_2))
+        ribs = rib if s_ < 0 else ribs + rib
+        lip = lips if s_ < 0 else lip + lips
+    g0, g1 = led_floor_gap()
+    x_leg = 2 * P.LED_HAIRPIN_R
+    ribs -= Box(g1 - g0, 30, 20).moved(Pos((g0 + g1) / 2, yc, HEAD_Z0 + 10))
+    # no lips where the strip bends up off the floor to the hairpin's guide
+    x1 = x_leg + P.LED_FLOOR_BEND_R + 0.5
+    lip -= Box(x1 - g0, 30, 20).moved(Pos((g0 + x1) / 2, yc, HEAD_Z0 + 10))
+    ch = ribs + lip
+    top = led_z_twist() + P.LED_TWIST_L + 2.0
+    z0 = HEAD_Z0 + P.HEAD_WALL - 0.5
+    xa, xb = 13.5, x_leg - P.LED_STRIP_T / 2 - 0.5
+    g = Box(xb - xa, 2 * (half + rt), top - z0).moved(Pos((xa + xb) / 2, yc, (top + z0) / 2))
+    xr = x_leg + P.LED_STRIP_T / 2 + 0.7
+    for s_ in (-1, 1):
+        g += Box(xr - xa, rt, top - z0).moved(Pos((xa + xr) / 2, yc + s_ * (half + rt / 2), (top + z0) / 2))
+    return ch, g
+
+
+def head_magnets():
+    """The four magnet pairs as (x, y, along x, along y) of their corbels:
+    two on the side walls in front of the strip, two on the back wall."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    t = P.HEAD_WALL
+    a, o = P.HEAD_BOSS
+    xi, yb = w / 2 - t, cy - d / 2 + t
+    out = []
+    for s_ in (-1, 1):
+        out.append((s_ * (xi - o / 2 + 0.5), P.HEAD_MAGNETS_AT[0], o + 1, a))
+        out.append((s_ * P.HEAD_MAGNETS_AT[1], yb + o / 2 - 0.5, a, o + 1))
+    return out
+
+
+def below(z):
+    return Box(400, 400, 200).moved(Pos(0, 0, z - 100))
+
+
+def above(z):
+    return Box(400, 400, 200).moved(Pos(0, 0, z + 100))
+
+
+def head_local():
+    """The head body and the head lid, head frame (stage 13)."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    t = P.HEAD_WALL
+    zs = head_split_z()
+    inner = head_inner()
+    shell = head_outer() - inner
+    body = shell & below(zs)
+    lid = shell & above(zs)
     front = cy + d / 2
-    ow, oh = P.PRN_OPENING
-    shell -= Box(ow, 20, oh).moved(Pos(0, front, cz))
-    # thin the front to the printer's latch gap round the opening
-    shell -= Box(ow + 10, t - P.PRN_PANEL_T + 0.01, oh + 10).moved(Pos(0, front - t + (t - P.PRN_PANEL_T) / 2 - 0.005, cz))
-    # sleeve for the stem's top spigot
-    sl = Cylinder(P.SPIGOT_R + P.FIT + P.SLEEVE_WALL, P.STEM_SPIGOT_L + 2).moved(Pos(0, 0, HEAD_Z0 + (P.STEM_SPIGOT_L + 2) / 2))
-    shell += sl & inner.moved(Pos(0, 0, 0))
-    shell -= socket_cut(HEAD_Z0, P.STEM_SPIGOT_L)
-    return [named(shell.moved(TILT), "Head shell (block-out)", "white")]
+    pw, ph, pz = head_port()
+    # the port, a notch open at the top; the lid's front wall is its top edge
+    body -= Box(pw, 20, zs + 5 - (pz - ph / 2)).moved(Pos(0, front, (zs + 5 + pz - ph / 2) / 2))
+    # the panel beside it thinned from inside to PRN_PANEL_T, for the side clips
+    rw = P.PRN_CLIP[0] + P.PRN_CLIP_ROOM
+    for s_ in (-1, 1):
+        # (1.0 deeper than the wall, past the start of the inside corner's round)
+        body -= Box(rw, t - P.PRN_PANEL_T + 1.0, ph + 5).moved(
+            Pos(s_ * (pw / 2 + rw / 2), front - t + (t - P.PRN_PANEL_T) / 2 - 0.5, pz + 2.5))
+    # the socket for the stem's top spigot, its mouth on the bed (as Test prints 6)
+    sl = Cylinder(P.SPIGOT_R + P.FIT + P.SLEEVE_WALL, P.STEM_SPIGOT_L + 2).moved(
+        Pos(0, 0, HEAD_Z0 + (P.STEM_SPIGOT_L + 2) / 2))
+    body += sl & inner
+    # the LED channel, split at the seam, and the hairpin's guide
+    ch, guide = head_channel()
+    ch = ch & inner
+    body += (ch & below(zs)) + guide
+    lid += ch & above(zs)
+    body -= socket_cut(HEAD_Z0, P.STEM_SPIGOT_L)
+    # the magnets: corbels in the body, their undersides rising at 45 degrees
+    # from the wall; bosses in the lid filling up to its round; a pocket in each
+    md, mt = P.HEAD_MAGNET
+    a, o = P.HEAD_BOSS
+    for x, y, ax, ay in head_magnets():
+        hk = o + min(ax, ay)                 # the pocket's depth of block, then the 45 degree underside
+        k = Box(ax, ay, hk).moved(Pos(x, y, zs - hk / 2))
+        if abs(x) > P.HEAD_MAGNETS_AT[1] + 1:   # on a side wall: the wall is at +-x
+            sx = 1 if x > 0 else -1
+            cut = Box(40, 40, 40).moved(Pos(0, 0, -20)).moved(Rot(0, sx * 45, 0)).moved(Pos(x - sx * ax / 2, y, zs - o))
+        else:                # on the back wall, at -y
+            cut = Box(40, 40, 40).moved(Pos(0, 0, -20)).moved(Rot(45, 0, 0)).moved(Pos(x, y + ay / 2, zs - o))
+        body += k - cut                      # 1.0 into the wall (a face on its inside left a fuse with holes)
+        lid += Box(ax, ay, 40).moved(Pos(x, y, zs + 20)) & inner
+        pocket = Cylinder(md / 2 + P.MAGNET_FIT / 2, 2 * (mt + P.MAGNET_FIT)).moved(Pos(x, y, zs))
+        body -= pocket
+        lid -= pocket
+    # the lid's locating lip, FIT inside the body's wall: the sides between the
+    # strip's channel and the front corbels, and the back between its corbels
+    lt, ld = P.HEAD_LID_LIP
+
+    def plan(i, z0, hh, taper=0.0):        # the inside's plan, inset i, from z0 up hh
+        return extrude(Pos(cx, cy, z0) * RectangleRounded(w - 2 * t - 2 * i, d - 2 * t - 2 * i, P.HEAD_R - t - i),
+                       hh, taper=taper)
+    k0 = P.FIT + lt
+    # the lip hangs FIT inside the body's wall, from a band on the lid's wall
+    # whose top (the underside as the lid prints) closes at 45 degrees
+    ring = plan(P.FIT, zs - ld, ld + 0.5) - plan(k0, zs - ld - 1, ld + 2)
+    ring += plan(-0.5, zs, k0 + k0 + 0.5) - plan(k0, zs - 1, k0 + 1) - plan(k0, zs + k0, k0 + 0.6, taper=-45)
+    yc = led_y()
+    y_a, y_b = yc + P.LED_STRIP_W / 2 + P.LED_RIB[0] + 2.0, P.HEAD_MAGNETS_AT[0] - P.HEAD_BOSS[0] / 2 - 1.0
+    keep = Box(300, y_b - y_a, ld + 2).moved(Pos(0, (y_a + y_b) / 2, zs - ld / 2)) + \
+        Box(2 * (P.HEAD_MAGNETS_AT[1] - P.HEAD_BOSS[0] / 2 - 1.0), 10, ld + 2).moved(Pos(0, cy - d / 2 + t + 3, zs - ld / 2))
+    lid += ring & keep
+    return body, lid
+
+
+def head():
+    body, lid = head_local()
+    return [named(body.moved(TILT), "Head body", "white"), named(lid.moved(TILT), "Head lid", "white")]
+
+
+def head_strip_local():
+    """The strip in the head, head frame: from the hand-over at the top
+    spigot's face (led_handover), up out of the socket, a 90 degree twist
+    (LED_TWIST_L) that turns its LEDs from the front (+y) to the right (+x),
+    a hairpin over to the right, down its guide to the floor, then round the
+    head flat on its inside, LEDs into the wall: the floor's right run, the
+    right wall, the top, the left wall and the floor's left run, to its end
+    short of the socket."""
+    yc = led_y()
+    W, T = P.LED_STRIP_W, P.LED_STRIP_T
+    z_tw = led_z_twist()
+    z_top = z_tw + P.LED_TWIST_L
+    z_h = HEAD_Z0 + P.STEM_SPIGOT_L                                # the hand-over
+    up = Box(W, T, z_tw - z_h).moved(Pos(0, yc, (z_tw + z_h) / 2))
+    secs = [Pos(0, yc, z_tw + P.LED_TWIST_L * k / 6) * Rot(0, 0, -90 * k / 6) * Rectangle(W, T) for k in range(7)]
+    twist = loft(secs)
+    R = P.LED_HAIRPIN_R
+    hp = (Cylinder(R + T / 2, W) - Cylinder(R - T / 2, W + 1)).moved(Rot(90, 0, 0)).moved(Pos(R, yc, z_top))
+    hp &= Box(4 * R, 2 * W, 2 * R).moved(Pos(R, yc, z_top + R))
+    x_leg = 2 * R
+    zf = HEAD_Z0 + P.HEAD_WALL + 0.05 + T / 2                     # the floor run's middle
+    rb = P.LED_FLOOR_BEND_R
+    leg = Box(T, W, z_top - (zf + rb)).moved(Pos(x_leg, yc, (z_top + zf + rb) / 2))
+    bend = (Cylinder(rb + T / 2, W) - Cylinder(rb - T / 2, W + 1)).moved(Rot(90, 0, 0)).moved(Pos(x_leg + rb, yc, zf + rb))
+    bend &= Box(rb + T, W + 2, rb + T).moved(Pos(x_leg + rb - (rb + T) / 2, yc, zf + rb - (rb + T) / 2))
+    loop = led_ring(0.05, 0.05 + T, yc - W / 2, yc + W / 2)
+    g0, g1 = led_floor_gap()
+    loop -= Box(x_leg + rb - g0, 30, 30).moved(Pos((x_leg + rb + g0) / 2, yc, HEAD_Z0 + 15))
+    return up + twist + hp + leg + bend + loop
+
+
+def head_leads_local():
+    """The printer's two leads (J8's 5 and J9's 2) as one round bundle, from
+    the stem's bore beside the strip, up behind the printer, round to its plugs
+    and into them, every bend WIRE_BEND_MIN: head frame."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    front = cy + d / 2
+    px, pz, pw, ph, pd = P.PRN_PLUGS
+    y_plug = front - P.PRN_BODY_L - pd
+    pts = [(-4.6, -2.6, HEAD_Z0 + 1), (-4.6, -2.6, HEAD_Z0 + 20), (px, y_plug - 7.3, HEAD_Z0 + 30),
+           (px, y_plug - 7.3, cz + pz), (px, y_plug, cz + pz)]
+    path = FilletPolyline(*pts, radius=P.WIRE_BEND_MIN)
+    r = bundle_d(7) / 2
+    return sweep(Plane(origin=pts[0], z_dir=(0, 0, 1)) * Circle(r), path=path)
+
+
+def head_leads():
+    return named(head_leads_local().moved(TILT), "Printer leads (J8, J9), bundled", "comp")
 
 
 def led_path():
     """The strip: the U channel round the base wall (not the port sector), the
     three wires from its end to the stem strip (LED_LINK), the stem strip in
-    its slot up the bore, LEDs out to the front (stage 15), and a loop set
-    back behind the printer in the head."""
+    its slot up the bore, LEDs out to the front (stage 15), and round the head
+    in its channel (head_strip_local, stage 13)."""
     lo = P.LED_BAND_Z[0]
     strip = ell_loft([lo, lo + P.LED_STRIP_W], WALL + 0.2) - ell_loft([lo - 1, lo + P.LED_STRIP_W + 1], WALL + 0.2 + P.LED_STRIP_T)
     strip -= port_sector()
     riser = led_stem_strip()
-    (cx, cy, cz), (w, d, h) = head_box()
-    y_loop = cy + d / 2 - P.PRN_DEPTH - 12
-    loop = Box(w - 2 * WALL, P.LED_STRIP_W, h - 2 * WALL).moved(Pos(cx, y_loop, cz)) - \
-        Box(w - 2 * WALL - 2 * P.LED_STRIP_T, P.LED_STRIP_W + 2, h - 2 * WALL - 2 * P.LED_STRIP_T).moved(Pos(cx, y_loop, cz))
-    loop = loop.moved(TILT)
     return [named(strip, "LED strip base channel", "led"), named(riser, "LED strip up the stem", "led"),
-            named(loop, "LED strip head loop (behind the printer)", "led"),
+            named(head_strip_local().moved(TILT), "LED strip in the head", "led"),
             named(led_link(), "LED link wires (base strip's end to the stem strip)", "led")]
 
 
@@ -1427,6 +1668,126 @@ def insert_hole_depth():
 # ---------------------------------------------------------------- checks
 def vol(s):
     return s.volume if s is not None else 0.0
+
+
+def head_checks():
+    """Stage 13's checks on the head, its printer, the strip and the leads.
+    Each was seen to fail once (stage 13's notes). Returns (fails, notes)."""
+    fails, notes = [], []
+    body, lid = head_local()
+    pieces = (("the head body", body), ("the head lid", lid))
+    pr = printer_parts()
+    strip = head_strip_local()
+    leads = head_leads_local()
+    (cx, cy, cz), (w, d, h) = head_box()
+    front = cy + d / 2
+    # the printer's body goes through its port: the port over the body, and
+    # nothing of the head in the body's way from the front to fully in
+    pw, ph, pz = head_port()
+    bw, bh = P.PRN_BODY_WH
+    fw, fh = (pw - bw) / 2, (ph - bh) / 2
+    notes.append(f"the printer's port {pw:.1f} x {ph:.1f} over its body {bw} x {bh}: {fw:.2f} and {fh:.2f} a side "
+                 f"(the maker's cutout {P.PRN_OPENING[0]} x {P.PRN_OPENING[1]} would be {(P.PRN_OPENING[0] - bw) / 2:.2f})")
+    if min(fw, fh) < 0.15 - 1e-6 or max(fw, fh) > 0.3 + 1e-6:
+        fails.append(f"the printer: its port is {fw:.2f}, {fh:.2f} a side over its body (need 0.15 to 0.3)")
+    path = Box(bw, P.PRN_BODY_L + 60, bh).moved(Pos(0, front - P.PRN_BODY_L + (P.PRN_BODY_L + 60) / 2, cz))
+    for what, part in pieces:
+        v = vol(path & part)
+        if v > 0.01:
+            fails.append(f"the printer: its body meets {what} on the way in, {v:.2f} mm3")
+    # fully in: nothing of the printer (body, bezel, clips, plugs) in the head
+    for k in ("body", "bezel", "clips", "plugs"):
+        for what, part in pieces:
+            v = vol(pr[k] & part)
+            if v > 0.01:
+                fails.append(f"the printer: its {k} overlaps {what} by {v:.2f} mm3 when fully in")
+    # the clips catch the panel: it is PRN_PANEL_T thick where they are
+    probe = Box(0.5, 10, 4).moved(Pos(bw / 2 + P.PRN_CLIP[0] / 2, front - 5, cz))
+    t_panel = (probe & body).bounding_box().size.Y if vol(probe & body) > 0 else 0.0
+    notes.append(f"the printer's side clips grip a panel {t_panel:.2f} thick (PRN_PANEL_T {P.PRN_PANEL_T}, a guess)")
+    if abs(t_panel - P.PRN_PANEL_T) > 0.01:
+        fails.append(f"the printer: the panel at its clips is {t_panel:.2f}, not PRN_PANEL_T {P.PRN_PANEL_T}")
+    # its paper door opens to PRN_DOOR_OPEN, hinged on its top edge or its bottom
+    dw, dh, dt = P.PRN_DOOR
+    for edge, zh in (("top", cz + dh / 2), ("bottom", cz - dh / 2)):
+        sgn = -1 if edge == "bottom" else 1      # outwards (+y) about the hinge
+        worst = 0.0
+        for a in range(0, int(P.PRN_DOOR_OPEN) + 1, 10):
+            door = pr["door"].moved(Pos(0, -(front + P.PRN_BEZEL_T), -zh)).moved(Rot(sgn * a, 0, 0)).moved(
+                Pos(0, front + P.PRN_BEZEL_T, zh))
+            for what, part in pieces:
+                worst = max(worst, vol(door & part))
+        if worst > 0.01:
+            fails.append(f"the printer: its door, hinged at its {edge}, meets the head opening ({worst:.2f} mm3)")
+    notes.append(f"the printer's door opens {P.PRN_DOOR_OPEN:g} degrees clear of the head, hinged top or bottom")
+    # the strip: one piece from the stem's riser round the head, in its
+    # channel with LED_CHANNEL_FIT, and in nothing else
+    riser = led_stem_strip().moved(TILT.inverse())
+    n = len((riser + strip).solids())
+    end = Box(P.LED_STRIP_W - 0.02, P.LED_STRIP_T - 0.02, 0.2).moved(Pos(0, led_y(), HEAD_Z0 + P.STEM_SPIGOT_L + 0.1))
+    miss = end.volume - vol(end & strip)
+    notes.append(f"the LED strip: the stem's and the head's are {n} piece(s); the head's starts on the hand-over "
+                 f"(y {led_y():.2f}), {miss:.3f} mm3 of its end off it")
+    if n != 1 or miss > 0.001:
+        fails.append(f"the LED strip: the stem's strip and the head's are {n} pieces, or the head's misses the "
+                     f"hand-over ({miss:.3f} mm3)")
+    for what, part in pieces:
+        v = vol(strip & part)
+        if v > 0.01:
+            fails.append(f"the LED strip overlaps {what} by {v:.2f} mm3")
+    f2 = P.LED_CHANNEL_FIT / 2
+    free = max(vol(strip.moved(Pos(0, s_ * (f2 - 0.02), 0)) & body) for s_ in (-1, 1))
+    held = min(vol(strip.moved(Pos(0, s_ * (f2 + 0.05), 0)) & body) for s_ in (-1, 1))
+    lift = vol(strip.moved(Pos(0, 0, 0.6)) & body)
+    notes.append(f"the LED strip in the head's channel: moves {f2:.2f} each way across it "
+                 f"(at {f2 - 0.02:.2f}: {free:.2f} mm3 in the ribs, at {f2 + 0.05:.2f}: {held:.2f}); "
+                 f"lifted 0.6 off the floor it meets the lips ({lift:.1f} mm3)")
+    if free > 0.01 or held < 0.01 or lift < 0.01:
+        fails.append(f"the LED strip: the channel does not hold it with LED_CHANNEL_FIT ({free:.2f}, {held:.2f}, {lift:.2f})")
+    # the leads: from the bore to the plugs, in nothing
+    for what, part in pieces + (("the LED strip", strip), ("the printer's body", pr["body"]), ("the stem", stem()[0].moved(TILT.inverse()))):
+        v = vol(leads & part)
+        if v > 0.01:
+            fails.append(f"the printer's leads overlap {what} by {v:.2f} mm3")
+    notes.append(f"the printer's leads: a bundle {bundle_d(7):.2f} round, bends {P.WIRE_BEND_MIN} inside the head; "
+                 f"the strip's bends: twist {P.LED_TWIST_L:g}, hairpin {P.LED_HAIRPIN_R - P.LED_STRIP_T / 2:.1f}, "
+                 f"floor {P.LED_FLOOR_BEND_R - P.LED_STRIP_T / 2:.1f}, rounds {P.HEAD_R - P.HEAD_WALL - P.LED_STRIP_T - 0.05:.1f} "
+                 f"inside (least {P.LED_BEND_MIN})")
+    least = min(P.LED_HAIRPIN_R, P.LED_FLOOR_BEND_R) - P.LED_STRIP_T / 2
+    if least < P.LED_BEND_MIN:
+        fails.append(f"the LED strip bends {least:.1f} inside, under LED_BEND_MIN {P.LED_BEND_MIN}")
+    # nothing of the head in the stem, its spigot or the bore
+    bore = bore_path(P.CABLE_BORE / 2).moved(TILT.inverse())
+    for what, part in pieces:
+        v = vol(bore & part)
+        if v > 0.01:
+            fails.append(f"{what} is in the stem's bore, {v:.2f} mm3")
+    # the lid lifts straight off: nothing of it meets the body, the printer
+    # or the leads on the way (the strip's top run comes out of its lips)
+    worst = 0.0
+    for dz in (0.5, 2, 4, 8, 15, 25):
+        lm = lid.moved(Pos(0, 0, dz))
+        for part in (body, pr["body"], pr["bezel"], pr["clips"], pr["plugs"], leads):
+            worst = max(worst, vol(lm & part))
+    notes.append(f"the head lid lifts straight off its magnets: {worst:.2f} mm3 in the way")
+    if worst > 0.01:
+        fails.append(f"the head lid: lifting it off, it meets the body, the printer or the leads ({worst:.2f} mm3)")
+    # the magnets: each body pocket under a lid pocket, MAGNET_FIT deep over the magnet
+    md, mt = P.HEAD_MAGNET
+    zs = head_split_z()
+    for x, y, ax, ay in head_magnets():
+        mag = Cylinder(md / 2, mt).moved(Pos(x, y, zs - P.MAGNET_FIT - mt / 2))
+        v1, v2 = vol(mag & body), vol(mag.moved(Pos(0, 0, mt + 2 * P.MAGNET_FIT)) & lid)
+        rp = md / 2 + P.MAGNET_FIT / 2
+        ring = Cylinder(rp + 1.0, mt + P.MAGNET_FIT + 1.0) - Cylinder(rp + 0.01, 20)
+        short = max(ring.volume - vol(ring.moved(Pos(x, y, zs - (mt + P.MAGNET_FIT + 1.0) / 2)) & body),
+                    ring.volume - vol(ring.moved(Pos(x, y, zs + (mt + P.MAGNET_FIT + 1.0) / 2)) & lid))
+        if v1 > 0.01 or v2 > 0.01 or short > 0.05:
+            fails.append(f"the head's magnet at ({x:.1f}, {y:.1f}): its pockets are {v1:.2f}, {v2:.2f} mm3 short, "
+                         f"or {short:.2f} mm3 of the 1.0 round and under them is missing")
+    notes.append(f"the head: body and lid at z {zs:.2f} (the port's top edge), {len(head_magnets())} pairs of "
+                 f"{md:g} x {mt:g} magnets; the strip {abs(led_y() - (front - P.PRN_BODY_L)):.1f} behind the printer's back")
+    return fails, notes
 
 
 def checks(fast=False):
@@ -1546,10 +1907,14 @@ def checks(fast=False):
     # each spigot seats in its socket: nothing of one inside the other
     # (stage 2's hooks sat 0.7 below their groove; seen to fail before the fix)
     st = stem()[0]
-    for other, what in ((head()[0], "the head"), (plate()[0], "the switch plate")):
+    hp = head()
+    for other, what in ((hp[0], "the head body"), (hp[1], "the head lid"), (plate()[0], "the switch plate")):
         v = vol(st & other)
         if v > 0.01:
             fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
+    hf, hn = head_checks()
+    fails += hf
+    notes += hn
     # the stem is solid under its tilted top all round the spigot's foot, so
     # the spigot and the head's floor sit on it (scb-j1e: the front of the
     # top was the head flare loft's flat end, up to 0.9 under the plane)
@@ -2160,7 +2525,9 @@ def print_parts():
     """The parts' print files, each laid as it prints: the base bottom down (the
     lid's side, its collar and rim up); the stem upright on its pole's foot,
     the socket opening on the bed and the tilted top with its spigot up."""
-    return [("base", laid(base()[0]), 0.02), ("stem", laid(stem()[0]), 0.01)]
+    body, lid_ = head_local()
+    return [("base", laid(base()[0]), 0.02), ("stem", laid(stem()[0]), 0.01),
+            ("head_body", laid(body), 0.01), ("head_lid", laid(lid_.moved(Rot(180, 0, 0))), 0.01)]
 
 
 def write_prints(folder=OUT):
@@ -2203,6 +2570,11 @@ PART_PRINTS = [
      "note": "Bottom down, the collar up"},
     {"name": "stem", "label": "Stem", "file": "stem.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Upright on its foot, the tilted top and its spigot up"},
+    {"name": "head_body", "label": "Head body", "file": "head_body.3mf", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Floor down, the socket's mouth on the bed. 4 magnets 5 x 3 into the corbels' pockets with epoxy, "
+             "polarity marked"},
+    {"name": "head_lid", "label": "Head lid", "file": "head_lid.3mf", "filament": {"material": "PLA", "colour": "white"},
+     "note": "Top down. 4 magnets 5 x 3 into its bosses' pockets with epoxy, each facing its partner in the body"},
 ]
 
 
@@ -2292,6 +2664,7 @@ def assembly(press=0.0, test_pieces=None):
     grp("Stem", stem())
     grp("Head", head())
     grp("LED path", led_path())
+    grp("Cables", [head_leads()])
     return Compound(children=groups, label="Scribe Evolution")
 
 
@@ -2299,7 +2672,8 @@ BUILDERS = {"test": None, "key_section": None, "prints": None, "drawing": None, 
             "stem": stem, "head": head}
 
 
-DRAWINGS = [{"file": "drawing_switch.svg", "title": "Baby Kangaroo switch (MX)"}]
+DRAWINGS = [{"file": "drawing_switch.svg", "title": "Baby Kangaroo switch (MX)"},
+            {"file": "drawing_printer.svg", "title": "CSN-A4L printer: what to measure"}]
 
 
 def write_drawing(folder=OUT):
@@ -2308,6 +2682,7 @@ def write_drawing(folder=OUT):
     path = folder / DRAWINGS[0]["file"]
     path.write_text(drawing.sheet(bk_switch(), P.CAP_SEAT - P.BK_COLLAR_Z,
                                   P.CAP_SEAT + P.STEM_DEPTH - P.BK_TIP_Z))
+    (folder / DRAWINGS[1]["file"]).write_text(drawing.printer_sheet())   # stage 13
     return path
 
 
