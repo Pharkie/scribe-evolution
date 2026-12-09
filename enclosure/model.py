@@ -91,7 +91,10 @@ PRESSED_U = P.CAP_SEAT - P.REST_GAP                # cap underside above the pla
 
 
 def ell_ab(z, rows=None):
-    """The original base's semi-axes at height z (linear between samples)."""
+    """The original base's semi-axes at height z (linear between samples);
+    above its rim, the taper carried on up the lip (taper_ab, stage 11b)."""
+    if rows is None and z > P.BASE_ELLIPSES[-1][0]:
+        return taper_ab(z)
     rows = rows or P.BASE_ELLIPSES
     for (z0, a0, b0), (z1, a1, b1) in zip(rows, rows[1:]):
         if z0 <= z <= z1:
@@ -359,9 +362,10 @@ def rocker_cuts():
 
 
 def lip_rs():
-    """The lip's inside and outside radius (the outside is the original rim's)."""
+    """The lip's inside radius (the plate's cavity, straight up) and its outside
+    where it is thinnest (LIP_WALL_MIN over it)."""
     r_i = P.BTN_R_OUT + P.LIP_GAP
-    return r_i, r_i + P.LIP_WALL
+    return r_i, r_i + P.LIP_WALL_MIN
 
 
 def lip_top(r):
@@ -369,23 +373,62 @@ def lip_top(r):
     return CAP_U + P.CAP_SKIRT + dome_h(r)
 
 
-def lip():
-    """The lip on the base's rim (stage 11, Adam 9 Dec): the base's outside
-    carried straight up from the original rim (a circle, r 47.5 at z 25) to the
-    caps' dome, so the line from the table to the top is unbroken and the caps
-    sit inside it, LIP_GAP from its inside. It overlaps the wall under it by 1,
-    stepped in under the rim so only its edge meets the flank's (a shared face
-    there breaks the rocker's cut)."""
-    r_i, r_o = lip_rs()
-    n = 8
-    top = [(r_o - i * (r_o - r_i) / n, lip_top(r_o - i * (r_o - r_i) / n)) for i in range(n + 1)]
-    pts = [(r_i, RIM_Z - 1.0), (r_o - 0.6, RIM_Z - 1.0), (r_o, RIM_Z)] + top
+def taper_fit():
+    """The taper above the original rim (stage 11b, Adam: "continue the tapering
+    all the way from the base to the top of the side"): each semi-axis carries
+    on at the original's own slope at the rim (its last 1 mm), easing off as
+    s0 exp(-dz / tau), so the flank has no kink and keeps thinning to the top.
+    tau is chosen so the narrower semi-axis (y) ends at the lip's top exactly
+    LIP_WALL_MIN outside the lip's inside. Returns (z0, (a0, b0), (sa, sb),
+    tau, z_top): z_top is where the lip's top meets the flank along y."""
+    (z1, a1, b1), (z0, a0, b0) = P.BASE_ELLIPSES[-2], P.BASE_ELLIPSES[-1]
+    sa, sb = (a1 - a0) / (z0 - z1), (b1 - b0) / (z0 - z1)
+    r_i, r_t = lip_rs()
+    z_top = lip_top(r_t)
+    L, D = z_top - z0, b0 - r_t
+    lo, hi = 0.01, 100.0                    # drop s tau (1 - exp(-L/tau)) grows with tau
+    for _ in range(60):
+        tau = (lo + hi) / 2
+        if sb * tau * (1 - math.exp(-L / tau)) > D:
+            hi = tau
+        else:
+            lo = tau
+    return z0, (a0, b0), (sa, sb), tau, z_top
+
+
+def taper_ab(z):
+    z0, (a0, b0), (sa, sb), tau, _ = taper_fit()
+    f = tau * (1 - math.exp(-(z - z0) / tau))
+    return a0 - sa * f, b0 - sb * f
+
+
+def above_dome():
+    """Everything above the caps' dome surface at rest, carried outwards flat:
+    cut from the base, it makes the lip's top follow the dome."""
+    # the dome's own samples from r 44 out (CAP_DOME, straight between them,
+    # as near 0.03 as its spline); a fine polyline here made OCCT's cut and
+    # intersect silently return nothing (stage 11b)
+    rs = sorted({r for r, _ in P.CAP_DOME if 44.0 <= r <= P.BTN_R_DOME} | {44.0, P.BTN_R_DOME})
+    pts = [(r, lip_top(r)) for r in rs] + [(54.0, lip_top(54.0)), (54.0, 60.0), (44.0, 60.0)]
     return revolve(make_face(Polyline(*[(r, 0, z) for r, z in pts], close=True)), Axis.Z, 360)
 
 
+def lip_wall_least():
+    """The lip's thinnest wall at its top: (mm, degrees). At each angle the
+    flank's radius where it meets the lip's top (z = lip_top(r))."""
+    r_i = lip_rs()[0]
+    out = []
+    for d in range(0, 360, 2):
+        phi, r = math.radians(d), 47.0
+        for _ in range(6):
+            r = ell_r(ell_ab(lip_top(r)), phi)
+        out.append((r - r_i, d))
+    return min(out)
+
+
 def outside_r(z, phi):
-    """The base's outside at height z and polar angle phi: the original flank
-    (the lip carries it straight up past the rim)."""
+    """The base's outside at height z and polar angle phi: the original flank,
+    and the lip's taper above the rim."""
     a, b = ell_ab(z)
     return a * b / math.hypot(b * math.cos(phi), a * math.sin(phi))
 
@@ -436,14 +479,16 @@ def base_shell():
     # base was not a closed solid; found writing its print file)
     # (stage 6: and 0.5 clear of it, or LID_FLOOR 2.0 puts a section 0.05 under z 2.05's)
     zs = [r[0] for r in P.BASE_ELLIPSES if r[0] > P.LID_FLOOR + 0.5]
-    outer = ell_loft([P.LID_FLOOR] + zs, 0.0)
+    z_top = taper_fit()[4]                  # on up the lip, one loft (stage 11b)
+    ext = [P.BASE_H + (z_top - P.BASE_H) * i / 6 for i in range(1, 7)] + [z_top + 1.0]
+    outer = ell_loft([P.LID_FLOOR] + zs + ext, 0.0)
     inner = ell_loft([P.LID_FLOOR - 1] + zs[:-1] + [P.BASE_H + 1], WALL)
     shell = outer - inner
     shell += led_band()
     shell += corbels()
-    shell += lip()
     shell += rocker_pad(inner)
     shell -= extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_cavity()), RIM_Z + 10 - PLATE_BOT)
+    shell -= above_dome()
     shell -= wall_cuts()
     shell -= rocker_cuts()
     return shell
@@ -451,7 +496,7 @@ def base_shell():
 
 def base():
     shell = cached("base", base_shell, (ell_ab, ell_loft, led_band, port_sector, corbels, corbel_xy,
-                                        wall_cuts, rocker_z, pcb_xy, lip, lip_rs, lip_top, dome_h, rocker_frame,
+                                        wall_cuts, rocker_z, pcb_xy, lip_rs, lip_top, dome_h, taper_fit, taper_ab, above_dome, rocker_frame,
                                         rocker_box, rocker_prism, rocker_pad_wh, rocker_pad, rocker_cuts,
                                         outside_r, wall_zs, plate_cavity, led_sector_right, oval))
     return [named(shell, "Base shell", "white")]
@@ -1027,12 +1072,18 @@ def checks(fast=False):
               f"{PLATE_TOP + P.BK_TIP_Z:.2f} ({P.CAP_SEAT + P.STEM_DEPTH - P.BK_TIP_Z:.2f} short of the socket's floor)"]
     if P.CAP_SEAT < P.BK_COLLAR_Z:
         fails.append(f"switch: the cap's underside {P.CAP_SEAT:.2f} is below the collar top {P.BK_COLLAR_Z:.2f}")
-    r_i, r_o = lip_rs()
-    notes.append(f"lip: r {r_i:.2f} to {r_o:.2f} (the original rim {ell_ab(RIM_Z)[0]:.2f}), up from the rim z "
-                 f"{RIM_Z:.2f} to z {lip_top(r_o):.2f} outside and {lip_top(r_i):.2f} inside; caps out to r "
-                 f"{P.BTN_R_OUT:.2f}, {P.LIP_GAP:.2f} inside it")
-    if abs(r_o - ell_ab(RIM_Z)[0]) > 0.01 or abs(r_o - ell_ab(RIM_Z)[1]) > 0.01:
-        fails.append(f"lip: its outside r {r_o:.2f} is not the original rim's, so the base's line breaks")
+    r_i, r_t = lip_rs()
+    z0, ab0, (sa, sb), tau, z_top = taper_fit()
+    wl, wd = lip_wall_least()
+    cav = min(plate_cavity())
+    notes.append(f"lip: inside r {r_i:.2f} (the plate's cavity {cav:.2f}), straight up; outside the flank's taper "
+                 f"carried on from the rim (slope {sa:.3f}, {sb:.3f} a mm along x, y, easing over {tau:.2f}) to "
+                 f"{taper_ab(z_top)[0]:.2f} x {taper_ab(z_top)[1]:.2f} at z {z_top:.2f}; thinnest wall {wl:.2f} at "
+                 f"{wd} degrees; caps out to r {P.BTN_R_OUT:.2f}, {P.LIP_GAP:.2f} inside it")
+    if wl < P.LIP_WALL_MIN - 0.01:
+        fails.append(f"lip: its wall is {wl:.2f} at {wd} degrees (need {P.LIP_WALL_MIN})")
+    if abs(r_i - cav) > 0.02:
+        fails.append(f"lip: its inside r {r_i:.2f} is not the plate's cavity {cav:.2f}")
     if P.REST_GAP < sum(P.MX_ACTUATION) + 0.3:
         fails.append(f"rim stops the cap at {P.REST_GAP} before a late switch actuates ({sum(P.MX_ACTUATION)} + 0.3)")
     if BOARD_TOP + 10.8 > PLATE_BOT - 0.5:
@@ -1130,7 +1181,7 @@ def checks(fast=False):
     # travel, and never runs into the base (the plate's stop rib stops it at REST_GAP)
     cs = [cap(k) for k in range(4)]
     pole = Cylinder(P.POLE_R, POLE_TOP - PLATE_TOP).moved(Pos(0, 0, (POLE_TOP + PLATE_TOP) / 2))
-    lip_ = lip() & Box(200, 200, 20).moved(Pos(0, 0, RIM_Z + 10))        # the lip above the rim
+    lip_ = base()[0] & Box(200, 200, 20).moved(Pos(0, 0, RIM_Z + 10.01))  # the lip above the rim
     b = base()[0]
     least = {}
     b_top = b & Box(200, 200, 16).moved(Pos(0, 0, RIM_Z))                # the base near the caps
@@ -1194,7 +1245,7 @@ def checks(fast=False):
             fails.append(f"{p_.label} hits the switch plate")
     # the plate drops in square from above the lip to its seat (stage 5
     # found it 90.3 along y through a rim opening of 89.0)
-    c_top = lip_top(lip_rs()[1])
+    c_top = lip_top(lip_rs()[0])
     drop = extrude(Plane.XY.offset(PLATE_BOT + 0.01) * oval(*plate_outline()), c_top + 2 - PLATE_BOT)
     v = vol(drop & b)
     notes.append(f"the plate's outline swept from its seat up past the lip meets the base: {v:.2f} mm3")
@@ -1322,7 +1373,7 @@ def deviations():
     out["base top (stage 11: no shelf)"] = deviation(b, lb, [23.5, 24.0, 24.5, 24.9], range(0, 360, 20))
     bt = trimesh.load(D / "3D models/Fusion export/Buttons.3mf").geometry["Button top right"]
     bt.apply_translation((0, 0, CAP_U + P.CAP_SKIRT - 27.0))
-    out["cap dome (after the skirt's lift; the cap stops 1.7 short, inside the lip)"] = deviation(cap(0), bt, [CAP_U + P.CAP_SKIRT + 0.3 + 0.5 * i for i in range(9)], (20, 45, 70))
+    out["cap dome (after the skirt's lift; the cap stops short of it, inside the lip)"] = deviation(cap(0), bt, [CAP_U + P.CAP_SKIRT + 0.3 + 0.5 * i for i in range(9)], (20, 45, 70))
     return out
 
 

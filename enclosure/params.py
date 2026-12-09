@@ -87,19 +87,24 @@ CAP_CLEAR = 0.5                   # [decision, 0.4-0.6] least gap from a cap to 
 # The lip (stage 11, Adam 9 Dec 2026: "I prefer it if the base had a clean line
 # up and then the buttons ... go inside a lip and the buttons are smaller as a
 # result"). It replaces stage 4's collar, which stood 1.7 out from the original
-# with a 45 degree shelf under it. The base's outside now runs straight up from
-# the original rim (r 47.5, a circle at z 25) to the lip's top, which follows the
-# caps' dome, and the caps are LIP_WALL + LIP_GAP smaller. Their dome is the
-# original's, cut off at BTN_R_OUT, and their upright outer edge (CAP_SKIRT)
-# sits hidden inside the lip. Their underside no longer reaches the rim, so the
-# hard stop is a rib on the switch plate under each cap's outer edge (STOP_RIB).
+# with a 45 degree shelf under it. Stage 11b (Adam: "continue the tapering all
+# the way from the base to the top of the side rather than stopping at one point
+# and then going straight"): the base's outside is one loft from the foot to the
+# lip's top, its taper carried on past the original rim (r 47.5, a circle at
+# z 25) by LIP_TAPER, and the lip's top follows the caps' dome. The lip's inside
+# is the plate's cavity, straight up, so the plate still drops in square; that
+# and LIP_WALL_MIN are what stop the taper going further (the original's own
+# slope along y, 0.25 a mm, would leave 0.3 of wall at the top). The caps are
+# LIP_GAP inside it, their dome the original's cut off at BTN_R_OUT, and their
+# upright edge (CAP_SKIRT) sits hidden in the lip. Their underside no longer
+# reaches the rim, so the hard stop is a rib on the plate (STOP_RIB).
 BTN_R_DOME = 47.5                 # [Fusion] button bodies' bbox reach +-47.5: where CAP_DOME starts
-LIP_WALL = 1.2                    # [decision, 1.0-1.6] the lip's wall, three 0.42 lines
+LIP_WALL_MIN = 1.0                # [decision, Adam's floor 1.0, 9 Dec 2026; 1.0-1.6] the lip's wall
+                                  # at its thinnest: its top, along y, where the taper has gone furthest
 LIP_GAP = 0.5                     # [decision, 0.4-0.6] the cap's outer edge to the lip's inside,
                                   # the same all through the travel (both upright); under
                                   # CAP_CLEAR (0.5) it would rub a cap that wobbles, over 0.6
                                   # it reads as a dark ring
-BTN_R_OUT = BTN_R_DOME - LIP_WALL - LIP_GAP   # DERIVED 45.8: the caps' outer edge (was 47.5)
 STOP_RIB = (1.6, 0.4, 4.0)        # [decision] the plate's stop rib under each cap: wide, in
                                   # from the cap's outer edge, and its ends this far from each
                                   # split's line (the plate's screws sit under the splits)
@@ -238,6 +243,9 @@ PLATE_WALL = 1.6                  # [decision, Adam 2026-12-07: plate option C, 
                                   # straight up from the plate to the rim, so the plate
                                   # drops in square; the thinnest wall is where the
                                   # collar's shelf meets the flank, about z 23.5
+BTN_R_OUT = BTN_R_DOME - PLATE_WALL - LIP_GAP   # DERIVED 45.4: the caps' outer edge (stage 10:
+                                  # 47.5), LIP_GAP inside the lip, whose inside is the plate's
+                                  # cavity (PLATE_WALL inside the original rim)
 PLATE_MARGIN_MIN = 3.0            # [decision, 2.5-4: the stage 5 brief, "about 3"] least
                                   # plate past any key cutout. The first button test print
                                   # (stage 3's) broke where it was 0.13 (a stabiliser's far corner)
