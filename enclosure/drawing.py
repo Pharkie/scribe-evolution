@@ -18,6 +18,7 @@ SRC = {  # category: (colour, key text)
     "measured": ("#15803d", "measured by Adam, calipers, 9 Dec 2026"),
     "cherry": ("#1d4ed8", "Cherry MX datasheet"),
     "estimate": ("#c2410c", "estimate (after Cherry's drawing) or guess: please check"),
+    "assumed": ("#7e22ce", "assumed: the plate, 1.5 as in Cherry's drawing"),
     "derived": ("#6b7280", "derived from the others, in brackets"),
 }
 LINE = "#111827"
@@ -67,8 +68,8 @@ class View:
         self.svg.append(f'<text x="{x:.2f}" y="{y:.2f}" font-size="{size}" text-anchor="{anchor}" '
                         f'fill="{col}">{s}</text>')
 
-    def plate(self, half=11.0):
-        for v in (0.0, -P.PLATE_CLIP_T):
+    def plate(self, half=10.5):
+        for v in (0.0, -P.BK_PLATE):
             self.line(-half, v, half, v, PLATE, 0.2, "3 1 0.6 1")
 
     def hdim(self, u0, u1, v_from, v_at, text, src):
@@ -124,31 +125,35 @@ def sheet(switch, cap_gap, tip_short):
     below = -P.BK_BELOW
     sh = face - P.BK_TOP_ROUND_H
     t0 = P.BK_FLANGE_T
+    z_sk = t0 + P.BK_SKIRT_H
     sx, sy = P.BK_SLIDER
     cl, ct = P.BK_CROSS
-    pd, pl = P.BK_POST
+    pd, pl, pc = P.BK_POST
     cw, co, ch = P.BK_CLIP
+    pt = P.BK_PLATE
     pin_end = below - P.BK_PIN_L
-    M, C, E, D = (SRC[k][0] for k in ("measured", "cherry", "estimate", "derived"))
+    M, C, E, A, D = (SRC[k][0] for k in ("measured", "cherry", "estimate", "assumed", "derived"))
+    title_v = tip + 8.6
 
     # ---- front: from -y, x to the right
-    fr = View(svg, 95, 128)
+    fr = View(svg, 100, 128)
     fr.edges(switch, (0, -100, 0), (0, 0, 1))
     fr.plate()
-    fr.text(*fr.xy(11.4, -1.0), f"plate, {f(P.PLATE_CLIP_T)}", PLATE, "start", 2.6)
-    fr.hdim(-P.BK_TOP_FACE / 2, P.BK_TOP_FACE / 2, face, tip + 2.8, f"{f(P.BK_TOP_FACE)} top face", "measured")
-    fr.hdim(-sx / 2, sx / 2, collar, tip + 1.0, "", "measured")
-    fr.text(*fr.xy(sx / 2 + 0.3, tip + 0.6), f"{f(sx)} collar", M, "start")
-    fr.hdim(-cl / 2, cl / 2, tip, tip + 4.6, f"{f(cl)} cross", "estimate")
+    fr.label("FRONT (from -y)", title_v)
+    # sizes across, above the part
+    fr.hdim(-P.BK_TOP_BASE / 2, P.BK_TOP_BASE / 2, z_sk, tip + 6.4, f"{f(P.BK_TOP_BASE)} skirt (guess)", "estimate")
+    fr.hdim(-cl / 2, cl / 2, tip - 0.8, tip - 0.8, "", "estimate")
+    fr.text(*fr.xy(cl / 2 + 0.3, tip - 1.4), f"{f(cl)} cross", E, "start")
+    fr.hdim(-P.BK_TOP_FACE / 2, P.BK_TOP_FACE / 2, face, tip + 3.4, f"{f(P.BK_TOP_FACE)} top face", "measured")
+    fr.hdim(-sx / 2, sx / 2, collar, tip + 1.4, f"{f(sx)} collar", "measured")
     fr.hdim(-P.BK_TOP_1MM / 2, P.BK_TOP_1MM / 2, sh, sh, "", "measured")
-    fr.text(*fr.xy(-6.3, sh - 0.35), f"{f(P.BK_TOP_1MM)}", M, "end")
-    fr.hdim(-P.BK_TOP_BASE / 2, P.BK_TOP_BASE / 2, t0, t0 + 0.05, "", "estimate")
-    fr.text(*fr.xy(0, t0 + 0.3), f"{f(P.BK_TOP_BASE)} guess", E)
-    fr.hdim(-P.BK_FLANGE / 2, P.BK_FLANGE / 2, -P.PLATE_CLIP_T, -P.PLATE_CLIP_T - 0.05, "", "cherry")
-    fr.text(*fr.xy(0, -P.PLATE_CLIP_T - 0.75), f"{f(P.BK_FLANGE)} flange", C)
-    fr.hdim(-P.BK_BOTTOM / 2, P.BK_BOTTOM / 2, below, below + 0.05, "", "estimate")
-    fr.text(*fr.xy(0, below + 0.3), f"{f(P.BK_BOTTOM)} bottom housing", E)
-    fr.hdim(-pd / 2, pd / 2, below - pl, below - pl - 1.8, f"post {f(pd)}", "estimate")
+    fr.text(*fr.xy(-6.4, sh - 0.35), f"{f(P.BK_TOP_1MM)}", M, "end")
+    # sizes across, below the part
+    fr.hdim(-pd / 2, pd / 2, below - pl, below - pl - 1.0, f"post {f(pd)}", "estimate")
+    fr.hdim(-P.BK_BOTTOM / 2, P.BK_BOTTOM / 2, below + P.BK_BOTTOM_TAPER[0], below - 5.6, f"{f(P.BK_BOTTOM)} bottom housing", "estimate")
+    fr.hdim(-P.BK_FLANGE / 2, P.BK_FLANGE / 2, 0, below - 7.2, f"{f(P.BK_FLANGE)} flange", "cherry")
+    fr.leader(-1.5, -P.BK_PLATE - 1.4, *fr.xy(-11.0, -11.6), "plate clip,", "estimate", "end")
+    fr.text(*fr.xy(-11.2, -12.4), f"{f(cw)} x {f(ch)}, both sides", E, "end")
     # heights, left of the view
     fr.vdim(below, collar, -P.BK_FLANGE / 2, -13.4, f"{f(P.BK_BOTTOM_TO_COLLAR)}", "cherry")
     fr.vdim(below, 0, -P.BK_BOTTOM / 2, -10.0, f"{f(P.BK_BELOW)}", "cherry")
@@ -157,53 +162,67 @@ def sheet(switch, cap_gap, tip_short):
     fr.vdim(below, pin_end, -3.81, -10.0, f"{f(P.BK_PIN_L)} pins", "cherry")
     # heights, right of the view
     fr.vdim(collar, tip, cl / 2, 9.8, f"{f(P.BK_CROSS_H)} cross", "measured")
-    fr.vdim(face, tip, P.BK_TOP_FACE / 2, 13.6, f"{f(P.BK_TIP_FROM_FACE)}", "measured")
-    fr.text(*fr.xy(13.0, tip + 0.6), "face to tip", M, "start", 2.8)
+    fr.vdim(face, tip, P.BK_TOP_FACE / 2, 14.0, f"{f(P.BK_TIP_FROM_FACE)}", "measured")
+    fr.text(*fr.xy(14.24, (face + tip) / 2 - 0.7), "face to tip", M, "start", 2.6)
     fr.vdim(sh, face, P.BK_TOP_1MM / 2, 9.8, f"{f(P.BK_TOP_ROUND_H)} rounded edge", "measured")
+    fr.vdim(t0, z_sk, P.BK_TOP_BASE / 2, 9.8, f"{f(P.BK_SKIRT_H)} skirt", "estimate")
     fr.vdim(0, t0, P.BK_FLANGE / 2, 9.8, f"{f(t0)} flange", "estimate")
+    fr.vdim(0, -pt, P.BK_FLANGE / 2, 12.6, f"{f(pt)} plate", "assumed")
     fr.vdim(below, below - pl, pd / 2, 9.8, f"{f(pl)} post", "estimate")
-    fr.vdim(0, tip, 0.6, 17.0, f"({f(tip)})", "derived")
-    fr.label("FRONT (from -y)", tip + 7.6)
+    fr.vdim(0, collar, sx / 2, 16.4, f"({f(collar)})", "derived")
+    fr.vdim(0, tip, 0.6, 19.4, f"({f(tip)})", "derived")
+    # the slider inside the housing
+    hx = -(sx / 2 + P.BK_SLIDER_SLOT)
+    fr.leader(hx, face - P.BK_SLIDER_DEPTH, *fr.xy(-18.4, tip + 3.4), "inside (estimates): the stem's slider,", "estimate")
+    fr.text(*fr.xy(-18.2, tip + 2.5), f"{f(P.BK_SLIDER_DEPTH)} below the top face, in an opening", E, "start")
+    fr.text(*fr.xy(-18.2, tip + 1.6), f"{f(P.BK_OPENING_DEPTH)} deep for its travel", E, "start")
 
     # ---- side: from +x, y to the right
-    sd = View(svg, 240, 128)
+    sd = View(svg, 245, 128)
     sd.edges(switch, (100, 0, 0), (0, 0, 1))
     sd.plate()
-    sd.hdim(-sy / 2, sy / 2, collar, tip + 1.6, f"{f(sy)} collar", "measured")
-    sd.hdim(-ct / 2, ct / 2, tip, tip + 4.6, f"{f(ct)} cross bar", "estimate")
+    sd.label("SIDE (from +x)", title_v)
+    sd.hdim(-ct / 2, ct / 2, tip - 0.8, tip - 0.8, "", "estimate")
+    sd.text(*sd.xy(2.3, tip - 1.4), f"{f(ct)} cross bar", E, "start")
+    sd.hdim(-sy / 2, sy / 2, collar, tip + 1.6, f"{f(sy)} collar top", "measured")
+    sd.hdim(-P.BK_SLIDER_BASE / 2, P.BK_SLIDER_BASE / 2, face, face - 0.01, "", "estimate")
+    sd.leader(P.BK_SLIDER_BASE / 2, face + 0.1, *sd.xy(7.0, collar + 0.3), f"{f(P.BK_SLIDER_BASE)} at its foot", "estimate")
     yc = P.BK_BOTTOM / 2
-    sd.hdim(yc, yc + co, -P.PLATE_CLIP_T, -P.PLATE_CLIP_T + 2.4, "", "estimate")
-    sd.text(*sd.xy(yc + co + 0.6, -P.PLATE_CLIP_T + 2.0), f"clip {f(co)} out", E, "start")
-    sd.vdim(-P.PLATE_CLIP_T, -P.PLATE_CLIP_T - ch, yc + co, 10.0, f"clip {f(ch)} tall", "estimate")
-    sd.label("SIDE (from +x)", tip + 7.6)
+    sd.leader(yc + co, -pt - 0.05, *sd.xy(9.0, -pt + 1.6), f"catch {f(co)} out", "estimate")
+    sd.vdim(-pt, -pt - P.BK_CLIP_RAMP, yc + co, 10.2, f"ramp {f(P.BK_CLIP_RAMP)}", "estimate")
+    sd.vdim(below, below + P.BK_BOTTOM_TAPER[0], yc, 10.2, f"taper {f(P.BK_BOTTOM_TAPER[0])}, {f(P.BK_BOTTOM_TAPER[1])} in", "estimate")
+    sd.leader(P.BK_TOP_BASE / 2 - P.BK_SHOULDER, z_sk, *sd.xy(9.4, 3.4), f"shoulder {f(P.BK_SHOULDER)}", "estimate")
+    sd.leader(-0.6, pin_end + 0.3, *sd.xy(-12.0, pin_end - 1.0), f"tips {f(P.BK_PIN_TIP[0])} long", "estimate", "end")
+    sd.leader(-pd / 2 + pc / 2, below - pl + pc / 2, *sd.xy(-12.0, below - pl + 1.0), f"chamfer {f(pc)}", "estimate", "end")
 
     # ---- top: from above, x right, y up
-    tp = View(svg, 352, 95)
+    tp = View(svg, 355, 95)
     tp.edges(switch, (0, 0, 100), (0, 1, 0))
+    tp.label("TOP", P.BK_FLANGE / 2 + 3.6)
     tp.hdim(-P.BK_FLANGE / 2, P.BK_FLANGE / 2, P.BK_FLANGE / 2, P.BK_FLANGE / 2 + 1.4, f"{f(P.BK_FLANGE)} square", "cherry")
     tp.vdim(-sy / 2, sy / 2, sx / 2, 9.8, f"{f(sy)}", "measured")
-    tp.hdim(-sx / 2, sx / 2, -sy / 2, -sy / 2 - 0.05, "", "measured")
-    tp.text(*tp.xy(0, -sy / 2 - 0.85), f"{f(sx)}", M)
-    tp.leader(-P.BK_TOP_BASE / 2 + 0.35, -P.BK_TOP_BASE / 2 + 0.35, *tp.xy(-9.0, -9.4),
-              f"corners r {f(P.BK_CORNER_R[0])} at the base, r {f(P.BK_CORNER_R[1])} at the top face", "estimate")
-    tp.leader(-sx / 2 - P.BK_SLIDER_SLOT, -sy / 2 - P.BK_SLIDER_SLOT, *tp.xy(-9.0, -10.8),
+    tp.hdim(-sx / 2, sx / 2, -sy / 2, -P.BK_FLANGE / 2 - 1.4, f"{f(sx)}", "measured")
+    (x0, y0), (x1, y1) = P.BK_PINS
+    tp.leader(x0 - P.BK_PIN_D / 2, y0, *tp.xy(-6.4, -10.6), "pins and post, hidden", "estimate")
+    tp.leader(-P.BK_TOP_BASE / 2 + 0.35, -P.BK_TOP_BASE / 2 + 0.35, *tp.xy(-6.4, -12.0),
+              f"corners r {f(P.BK_CORNER_R[0])}, r {f(P.BK_CORNER_R[1])} at the face", "estimate")
+    tp.leader(-sx / 2 - P.BK_SLIDER_SLOT, -sy / 2 - P.BK_SLIDER_SLOT, *tp.xy(-6.4, -13.4),
               f"opening {f(P.BK_SLIDER_SLOT)} a side round the collar", "estimate")
-    tp.label("TOP", P.BK_FLANGE / 2 + 3.6)
 
     # ---- bottom: from below (x mirrored)
-    bt = View(svg, 352, 210)
+    bt = View(svg, 355, 230)
     bt.edges(switch, (0, 0, -100), (0, 1, 0))
-    (x0, y0), (x1, y1) = P.BK_PINS
+    bt.label("BOTTOM (from below)", P.BK_FLANGE / 2 + 3.6)
     u0, u1 = -x0, -x1                                      # seen from below, x is mirrored
     bt.hdim(0, u0, 0, -9.0, f"{f(abs(x0))}", "estimate")
+    bt.text(*bt.xy(u0 + 0.6, -9.6), "pins from the stem", E, "start", 2.6)
     bt.hdim(0, u1, 0, -10.6, f"{f(abs(x1))}", "estimate")
     bt.vdim(0, y0, u0, 9.4, f"{f(y0)}", "estimate")
     bt.vdim(0, y1, u1, -9.4, f"{f(y1)}", "estimate")
-    bt.text(*bt.xy(6.4, -12.2), "pins from the stem", E, "start", 2.6)
-    bt.leader(u1 - 0.5, y1 + 0.5, *bt.xy(-9.6, 9.6), f"pins {f(P.BK_PIN_D)} across", "estimate", "end")
-    bt.leader(-0.7 * pd / 2, -0.7 * pd / 2, *bt.xy(-9.6, -5.0), f"post {f(pd)} across", "estimate", "end")
-    bt.hdim(-cw / 2, cw / 2, P.BK_BOTTOM / 2, P.BK_BOTTOM / 2 + 1.0, f"clip {f(cw)} wide", "estimate")
-    bt.label("BOTTOM (from below)", -P.BK_FLANGE / 2 - 4.6)
+    bt.leader(u1 - 0.5, y1 + 0.5, *bt.xy(-9.6, 6.8), f"pins {f(P.BK_PIN_D)} across", "estimate", "end")
+    bt.leader(0.7 * pd / 2, -0.7 * pd / 2, *bt.xy(8.8, -6.0), f"post {f(pd)}", "estimate")
+    bt.hdim(-cw / 2, cw / 2, P.BK_BOTTOM / 2, P.BK_BOTTOM / 2 + 1.0, "", "estimate")
+    bt.text(*bt.xy(cw / 2 + 0.5, P.BK_BOTTOM / 2 + 0.8), f"clip {f(cw)} wide", E, "start")
 
     # ---- heading, key, notes
     head = [f'<rect x="0" y="0" width="{W}" height="{H}" fill="white"/>',
@@ -216,15 +235,15 @@ def sheet(switch, cap_gap, tip_short):
     ky = 236
     head.append(f'<text x="14" y="{ky}" font-size="4" font-weight="bold" fill="{LINE}">Key</text>')
     for i, (col, txt) in enumerate(SRC.values()):
-        y = ky + 7 + 6.2 * i
-        head.append(f'<rect x="14" y="{y - 3.4}" width="8" height="4" fill="{col}"/>')
-        head.append(f'<text x="25" y="{y}" font-size="3.6" fill="{col}">{txt}</text>')
+        y = ky + 6.5 + 5.6 * i
+        head.append(f'<rect x="14" y="{y - 3.2}" width="8" height="3.8" fill="{col}"/>')
+        head.append(f'<text x="25" y="{y}" font-size="3.4" fill="{col}">{txt}</text>')
     notes = [
-        "Not recorded: which way the 7.9 x 5.5 collar lies. Drawn with 7.9 across the front; the",
-        "build's travel check runs with it both ways. The collar is drawn going down with the stem.",
+        "Not recorded: which way the 7.9 x 5.5 collar lies. Drawn with 7.9 across the front;",
+        "the build's travel check runs with it both ways. The collar goes down with the stem.",
         "Which side is the front is not known for the pins: drawn to Cherry's footprint.",
-        f"In the enclosure the cap's underside sits {f(cap_gap)} over the collar at rest, and the cross's",
-        f"tip stops {f(tip_short)} short of the cap socket's floor (the sofa's 10.40 tip; this one is {f(tip)}).",
+        f"In the enclosure the cap's underside sits {f(cap_gap)} over the collar at rest, and the",
+        f"cross's tip stops {f(tip_short)} short of the cap socket's floor (the sofa's tip was 10.4).",
     ]
     for i, n in enumerate(notes):
         head.append(f'<text x="128" y="{ky + 4 + 5.4 * i}" font-size="3.2" fill="{LINE}">{n}</text>')
