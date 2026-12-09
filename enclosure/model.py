@@ -2993,11 +2993,12 @@ def assembly(press=0.0, test_pieces=None):
         if kids:
             groups.append(Compound(children=kids, label=name))
     (cx, cy, cz), (w, d, h) = head_box()
-    # the UC stem turned to face as ours, its top plane on ours; the UC head
-    # (refs.py stands it 3 below HEAD_Z0) on the plane and tilted as ours
+    # the UC stem turned to face as ours, its top plane on ours; the UC head as
+    # refs.py leaves it: its mesh already leans HEAD_TILT back, and refs.py lifts
+    # its underside onto our tilted top plane (scb-qee: TILT here leaned it twice)
     grp("References", [ref_mesh("Ref stem (Urban Circles)", "stem.stl",
                                 Pos(0, 0, HEAD_Z0 - P.UC_TOP_Z) * Rot(0, 0, 180)),
-                       ref_mesh("Ref head (Urban Circles)", "head.stl", TILT * Pos(0, 0, 3.0)), ref_printer()])
+                       ref_mesh("Ref head (Urban Circles)", "head.stl"), ref_printer()])
     grp("PCB RevA", ref_pcb())
     # the switch alone, beside the model, standing on the table
     grp("Components", [switch_look("Baby Kangaroo switch (MX, plate mount)", Pos(-90, 0, P.BK_BELOW + P.BK_PIN_L))])
