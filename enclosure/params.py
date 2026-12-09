@@ -192,7 +192,9 @@ STEM_FIT = 0.30                   # [measured, 9 Dec 2026 test prints, 0.2-0.4] 
                                   # mouth is the squashed first layer; the sofa's print face down).
                                   # At 0.4 Adam: "the cross goes in easily but ... doesn't grip it
                                   # and the keycap wobbles". TEST_SOCKET_FITS checks either side
-TEST_SOCKET_FITS = (0.25, 0.30, 0.35)  # [decision] the socket fit ladder, one piece each
+TEST_SOCKET_FITS = (0.25, 0.30, 0.35, 0.40, 0.45)  # [decision] the socket fit ladder, one piece each,
+                                  # tried on the switch stem and a stabiliser stem (the sofa's stab
+                                  # needed about 0.1 more); 0.20 left off: the cross would not go on
 TEST_SOCKET_BLOCK = (12.0, 1.2)   # [decision] each ladder piece: square, and its roof over the
                                   # socket (CAP_ROOF's range), so it is held and pushed like a cap
 STAB_STEM_FIT = 0.3               # [the sofa: verified on a Gateron stab stem]

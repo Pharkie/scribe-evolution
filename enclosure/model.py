@@ -1515,22 +1515,19 @@ TEAL = {"material": "PLA", "colour": "Teal green", "hex": "#00897B"}
 
 # Printed on Test prints 3 (9 Dec) and passed: the switch plate piece (14.30
 # hole), the rocker panel and the LED channel. Their print files are still
-# written and slicechecked, but they are on no plate.
-TEST_PRINTS = [
-    {"name": "test_cap", "label": "Button test: cap 1", "file": "test_cap.3mf",
-     "test": True, "plate": "Test prints 4", "filament": TEAL,
-     "note": "Underside down, dome up, as the real caps. Socket fit 0.30 (0.4 wobbled, 0.2 would not go "
-             "on). Try it with the stabilisers fitted"},
-] + [{"name": f"test_socket_{round(f * 100):d}", "label": f"Socket fit ladder: {f:.2f}",
-      "file": f"test_socket_{round(f * 100):d}.3mf", "test": True, "plate": "Test prints 4", "filament": TEAL,
-      "note": f"Underside down, as the cap. The cap's switch socket at fit {f:.2f}; the number on top is "
-              "the fit. Push it onto a switch's cross: which grips without a wobble?"}
-     for f in P.TEST_SOCKET_FITS]
+# written and slicechecked, but they are on no plate. So is cap 1 (test_cap, at
+# STEM_FIT 0.30): the owner prints it again once the ladder has answered the fit.
+TEST_PRINTS = [{"name": f"test_socket_{round(f * 100):d}", "label": f"Socket fit ladder: {f:.2f}",
+                "file": f"test_socket_{round(f * 100):d}.3mf", "test": True, "plate": "Test prints 4",
+                "filament": TEAL,
+                "note": f"Underside down, as the cap. The cap's socket at fit {f:.2f}; the number on top is the "
+                        "fit. Push it onto the switch's stem and a stabiliser's: which grips without a wobble?"}
+               for f in P.TEST_SOCKET_FITS]
 
 
 TEST_PLATES = [{"name": "Test prints 4", "filament": TEAL,
-                "note": "Cap 1 at socket fit 0.30, to try with the stabilisers, and the socket fit ladder "
-                        "(0.25, 0.30, 0.35): which grips the switch's cross without a wobble?"}]
+                "note": "The socket fit ladder (0.25 to 0.45), each tried on the switch's stem and a "
+                        "stabiliser's: which grips without a wobble?"}]
 
 
 def test_group(pieces):
