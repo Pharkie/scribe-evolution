@@ -302,7 +302,7 @@ def printer_parts(bracket_back=0.0):
     bezel -= Box(tw, 1.6, 1.2).moved(Pos(0, front + bt, cz + zh / 2 - tz))            # the paper's slot
     door = Box(dw, dt, dh).moved(Pos(0, front + bt - dt / 2, cz))
     bd, bx, bz = P.PRN_BUTTON
-    button = Cylinder(bd / 2, 1.0).moved(Rot(90, 0, 0)).moved(Pos(-bx, front + bt + 0.3, cz + bz))
+    button = Cylinder(bd / 2, 1.0).moved(Rot(90, 0, 0)).moved(Pos(-bx, front + bt + 0.5, cz + bz))
     gw, gd = P.PRN_GROOVE
     sd, hd, hh = P.PRN_SCREW
     (xl, _), (xr, _) = screw_axes()[0]
@@ -1928,7 +1928,7 @@ def head_leads_local():
 
 
 def head_leads():
-    return named(head_leads_local().moved(TILT), "Printer leads (J8, J9), bundled", "comp")
+    return named(head_leads_local().moved(TILT), "Printer leads (J8 data, J9 power)", "comp")
 
 
 def led_path():
@@ -3646,6 +3646,10 @@ CLASH_OK = [
     ["^Rocker candidate ", "^(Head body|Head top \\(glued on\\))$"],
     # the screwdriver goes through the right screw's hole, its cover drawn in place
     ["^Screwdriver ", "^Head screw cover right$"],
+    # candidate A sits where the stem's top is: that is one reason it fails (scb-d5u)
+    ["^Rocker candidate A ", "^Stem$"],
+    # each lead's end goes into its plug (the power lead comes in at a slant)
+    ["^Printer leads' plugs ", "^Printer leads \\(J8 data, J9 power\\)$"],
 ]
 
 
