@@ -1137,6 +1137,10 @@ def checks(fast=False):
             mv = bk_moving(t, turn).moved(Pos(0, P.SW_R, PLATE_TOP)).moved(cap_frame(0))
             if vol(moved & mv) > 0.001:
                 fails.append(f"cap 1 pressed {t:.1f} runs into switch 1's collar or cross (collar turned {turn:g})")
+    for fn in (cap_gap_gate, cap_flat_ceilings):
+        f_, n_ = fn()
+        fails += f_
+        notes += n_
     notes.append("least gap over the travel (0 to 3, 5 steps): " +", ".join(f"{w} {d:.2f}" for w, d in least.items()))
     # nothing below the plate hits the base, the board or the plate's neighbours
     pcb = ref_pcb()
@@ -1173,6 +1177,59 @@ def checks(fast=False):
         if g < P.ROCKER_CLEAR - 1e-6:
             fails.append(f"rocker clash: its body comes {g:.2f} from {w} (need {P.ROCKER_CLEAR})")
     return fails, notes
+
+
+BOSS_GAP_MIN = 0.1     # a boss moves with the stem, guided by it, down into its housing's opening
+CAP_GAP_MIN = 0.3      # everything else of a cap, from the switch's and stabilisers' fixed housings
+
+
+def cap_gap_gate(steps=(0.0, 1.0, 2.0, P.REST_GAP)):
+    """scb-pfo: every cap against its own switch's and stabilisers' fixed
+    housings, at each press down to full (the rim's hard stop). Two floors,
+    in the gate's own words: a socket's round boss, which goes straight down
+    with the stem into the housing's opening, keeps BOSS_GAP_MIN; every
+    other part of the cap keeps CAP_GAP_MIN. Returns (fails, notes)."""
+    fails, least = [], {}
+    tops = {round(p[0], 3): p[-1] for p in pockets()}
+    o = P.STAB_OFFSET_2U
+    boss = None
+    for x in (0.0, -o, o):                          # exactly to each pocket's flat top
+        d = tops[round(x, 3)]
+        bz = Cylinder(P.STEM_BOSS_D / 2 + 0.005, d + 1).moved(Pos(x, P.SW_R, CAP_U + (d - 1) / 2))
+        boss = bz if boss is None else boss + bz
+    for k in range(4):
+        ck = cap(k)
+        parts = {"boss": ck & boss.moved(cap_frame(k)), "body": ck - boss.moved(cap_frame(k))}
+        for t in steps:
+            hous = switch_dummies(press=t, stems=False)[2 * k:2 * k + 2]
+            for what, part in parts.items():
+                pm = part.moved(Pos(0, 0, -t))
+                for h in hous:
+                    d = pm.distance_to(h)
+                    name = h.label.split(" (")[0]
+                    least[(k, what, name)] = min(least.get((k, what, name), 99.0), d)
+                    need = BOSS_GAP_MIN if what == "boss" else CAP_GAP_MIN
+                    if d < need - 1e-4:
+                        fails.append(f"cap gap: cap {k + 1} pressed {t:.1f}: its {what} comes {d:.2f} from "
+                                     f"{name}'s fixed housing (need {need})")
+    notes = [f"cap gap gate (a boss in its housing's opening needs {BOSS_GAP_MIN}, the rest of the cap "
+             f"{CAP_GAP_MIN}, pressed 0 to {P.REST_GAP:g}), least: "
+             + ", ".join(f"cap {k + 1} {w} to {h[4:]} {d:.2f}" for (k, w, h), d in sorted(least.items()))]
+    return fails, notes
+
+
+def cap_flat_ceilings(limit=100.0):
+    """Every flat downward face of every cap but its underside on the bed: no
+    more than limit mm2 in one piece (the modelling guide; stage 10)."""
+    fails, worst = [], 0.0
+    for k in range(4):
+        for f in cap(k).faces():
+            if f.normal_at().Z < -0.999 and f.center().Z > CAP_U + 0.01:
+                worst = max(worst, f.area)
+                if f.area > limit:
+                    fails.append(f"cap ceiling: cap {k + 1} has a flat ceiling of {f.area:.1f} mm2, "
+                                 f"{f.center().Z - CAP_U:.2f} over its underside (limit {limit:g})")
+    return fails, [f"largest flat ceiling in any cap: {worst:.1f} mm2 (limit {limit:g})"]
 
 
 def guesses():
