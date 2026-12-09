@@ -196,6 +196,13 @@ STAB_LUG = (8.4, -0.35, 2.45)     # [the sofa] wedge notches: across, from, to
 STAB_CHANNEL = 5.1                # [the sofa: fitted] the wire's slot, across
 STAB_OFFSET_2U = 11.938           # [standard] each stab housing from the switch
 STAB_WIRE = (-8.0, -3.47, 0.8)    # [the sofa, from the model] wire pivot y, z, radius
+STAB_WIRE_END = (1.2, 2.36)       # [the sofa, from the model] each arm's end in its stem, y and z
+                                  # above the plate's top at rest; it goes down with the stem, the
+                                  # arm turning about the pivot (stage 15: the wire was a box)
+STAB_CROSS = BK_CROSS             # [estimate] the stabiliser's stem cross, taken as the switch's
+                                  # (Adam's socket ladder fitted both at 0.25); not measured
+STAB_SLIDER = 5.0                 # [estimate] the stabiliser's slider under its cross, square;
+                                  # its top is the shoulder the cap's boss sits on (CAP_SEAT)
 STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [guess] housing: wide, long, below plate, above plate
 STEM_BOSS_D = 5.5                 # [the sofa's STEM_D, KeyV2] the socket boss
 STEM_CROSS = ((4.03, 1.25), (1.15, 4.23))  # [the sofa, KeyV2] the socket's bars
@@ -241,7 +248,24 @@ POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above 
                                   # with the cap down on the rim (the hard stop, so this
                                   # gap is fixed); was 0.5, lowered to keep CAP_ROOF over
                                   # the pocket's outer corner once SW_R moved out
-PLATE_SCREW = "M3 x 6 into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] 4, under the splits
+PLATE_SCREW = "M3 x 6 into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] 3, one in each corbel
+                                  # (stage 15; the note said 4, but the fourth split, at 270 +
+                                  # SPLIT_TURN, is over the barrel jack J12, 2.2 under the plate)
+CORBEL_SPLITS = (0, 90, 180)      # [decision] the splits (before SPLIT_TURN) with a corbel and screw
+PLATE_SCREW_L = 6.0               # [decision] the plate screws' length under the head
+INSERT_OD = 4.5                   # [decision] the M3 x 4 insert's knurl, across (make not chosen)
+INSERT_WALL = 1.5                 # [decision, the brief's floor, 1.5-2.0] plastic all round an
+                                  # insert, its whole length: the inner face, the sides and, at
+                                  # the outer side, to the LED strip's path (scb-8ag: 0.25 until
+                                  # stage 15, which a hot insert would burst)
+CORBEL_W = 8.0                    # [decision, 7.5-9] a corbel across, along the wall: the insert
+                                  # and 1.75 each side
+CORBEL_CLEAR = 1.0                # [decision, 0.5-1.5] a corbel's foot and its 45 degree underside
+                                  # past the board's edge and over its parts. Stage 15: a corbel
+                                  # stands on a pillar from the base's foot, outside the board, so
+                                  # it reaches in over the board's edge to the insert, which sits
+                                  # inside the strip's path (scb-fob: until then each corbel grew
+                                  # from the wall through the strip's channel)
 PLATE_EDGE_FIT = 0.3              # [decision] plate's edge to the base wall
 PLATE_WALL = 1.6                  # [decision, Adam 2026-12-07: plate option C, 1.2-2.0]
                                   # the base wall beside the plate and above it, at its
@@ -312,6 +336,20 @@ LED_PORT_SECTOR = 60.0            # [decision] no channel within this of -y on t
                                   # USB-C and the barrel jack go through it
 LED_ROCKER_GAP = 1.5              # [decision, 1-3] on the right (+x) the channel stops
                                   # this far (along the wall) short of the rocker's pad
+# The strip up the stem (stage 15, scb-1xy). The neck's wall is 2.0, so a base-style
+# channel (7.2 of wall) cannot be cut into it: the strip lies flat in a slot on the
+# bore's front wall (+y, towards the user), LEDs out, on a flat land where its edges
+# meet the bore, so the light shows through 2.0 to 2.5 of PLA up the front of the neck.
+# Two lips over its back edges hold it; it slides in from either end. From the base,
+# J7 feeds the strip's start at the channel's left end (the port side); its end, at
+# the right end by the rocker, is wired to the stem strip's foot (LED_LINK).
+LED_STEM_LIP = (0.8, 0.8)         # [decision, 0.6-1.2] each lip: over the strip's back edge,
+                                  # and thick (two lines); the opening between them is 3.8
+LED_STEM_SIDE = 0.8               # [decision, 0.8-1.2] the slot's side walls
+LED_LINK = "3 wires (5 V, GND, data), base strip's end to the stem strip's foot"  # [decision]
+LED_LINK_Z = 18.0                 # [decision] the link's run under the plate: above the board's
+                                  # parts (15.1), clear of the keys' housings and wires
+LED_LINK_D = 2.2                  # [decision] the link as a round bundle (bundle_d(3), 2.19)
 
 # --- the PCB RevA ------------------------------------------------------------
 PCB_R = 40.0                      # [KiCad] Edge.Cuts arc, centre (141.2, 93.0)
