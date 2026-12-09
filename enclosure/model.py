@@ -30,7 +30,7 @@ from pathlib import Path
 from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, Location, Part, Plane, Vector,
                        Polyline, Pos, Rot, Spline, Line, Wire, export_gltf, export_stl,
                        fillet, import_step, import_stl, loft, make_face, revolve, Mesher, extrude,
-                       Cone, RectangleRounded, Rectangle)
+                       Cone, RectangleRounded)
 
 sys.path.insert(0, str(Path(__file__).parent))
 import params as P  # noqa: E402
@@ -620,15 +620,17 @@ def plate():
     return [named(p, "Switch plate with stem spigot", "plate")]
 
 
-def bk_section(w, r, z):
-    return Plane.XY.offset(z) * RectangleRounded(w, w, r)
+def bk_section(w, r, z, d=None):
+    return Plane.XY.offset(z) * RectangleRounded(w, w if d is None else d, r)
 
 
-def bk_switch(press=0.0, moving=True, turn=0.0, solder=False):
-    """The Baby Kangaroo (MX, plate mount) in its own frame: z = 0 the plate's
-    top face, the stem on the z axis, the collar's 7.9 along x (turn 90: along
-    y). The fixed housing, plus (moving) the collar and cross moved down by
-    press. With solder, a wire's joint on each pin, for the clash checks."""
+def bk_parts(press=0.0, moving=True, turn=0.0, solder=False):
+    """The Baby Kangaroo (MX, plate mount) in its own frame, as its pieces:
+    z = 0 the plate's top face, the stem on the z axis, the collar's 7.9
+    along x and the flange's 15.9 along y (Adam, 9 Dec: they lie at right
+    angles). turn 90 turns the whole switch. The stem and collar move down by
+    press. With solder, a wire's joint on each pin, for the clash checks.
+    Returns {name: solid}."""
     t0 = P.BK_FLANGE_T
     rb, rt = P.BK_CORNER_R
     face_z = P.BK_FACE_Z
@@ -642,18 +644,18 @@ def bk_switch(press=0.0, moving=True, turn=0.0, solder=False):
         half = P.BK_TOP_FACE / 2 + (P.BK_TOP_1MM - P.BK_TOP_FACE) / 2 * math.cos(a)
         z = sh + P.BK_TOP_ROUND_H * math.sin(a)
         secs.append(bk_section(2 * half, rb + (rt - rb) * (z - z_sk) / (face_z - z_sk), z))
-    sw = loft(secs, ruled=True)
-    sw += extrude(bk_section(P.BK_TOP_BASE, rb, t0), P.BK_SKIRT_H)
-    sw += extrude(bk_section(P.BK_FLANGE, rb, 0), t0)
-    th, ti = P.BK_BOTTOM_TAPER
-    bc = P.BK_BOTTOM_CORNER
-    sw += extrude(bk_section(P.BK_BOTTOM, bc, -P.BK_BELOW + th), P.BK_BELOW - th)
-    sw += loft([bk_section(P.BK_BOTTOM - 2 * ti, bc, -P.BK_BELOW), bk_section(P.BK_BOTTOM, bc, -P.BK_BELOW + th)],
-               ruled=True)
+    top = loft(secs, ruled=True)
+    top += extrude(bk_section(P.BK_TOP_BASE, rb, t0), P.BK_SKIRT_H)
+    fl, fw = P.BK_FLANGE
+    top += extrude(bk_section(fw, rb, 0, fl), t0)          # 15.9 along y
     g = 2 * P.BK_SLIDER_SLOT
     od = P.BK_OPENING_DEPTH
-    sw -= Box(P.BK_SLIDER[0] + g, P.BK_SLIDER_BASE + g, od + 0.02).moved(Rot(0, 0, turn)).moved(
-        Pos(0, 0, face_z - od / 2 + 0.01))
+    top -= Box(P.BK_SLIDER[0] + g, P.BK_SLIDER[1] + g, od + 0.02).moved(Pos(0, 0, face_z - od / 2 + 0.01))
+    th, ti = P.BK_BOTTOM_TAPER
+    bc = P.BK_BOTTOM_CORNER
+    bot = extrude(bk_section(P.BK_BOTTOM, bc, -P.BK_BELOW + th), P.BK_BELOW - th)
+    bot += loft([bk_section(P.BK_BOTTOM - 2 * ti, bc, -P.BK_BELOW), bk_section(P.BK_BOTTOM, bc, -P.BK_BELOW + th)],
+                ruled=True)
     cw, co, ch = P.BK_CLIP                                 # the plate clips, on the +-y faces
     y0 = P.BK_BOTTOM / 2
     zc = -P.BK_PLATE
@@ -665,35 +667,45 @@ def bk_switch(press=0.0, moving=True, turn=0.0, solder=False):
         sl_ = Box(P.BK_CLIP_SLIT, 1.0, ch).moved(Pos(sx_ * (cw / 2 + P.BK_CLIP_SLIT / 2), y0 - 0.45,
                                                     -P.BK_BELOW + ch / 2 - 0.01))
         slits = sl_ if slits is None else slits + sl_
+    clips = None
     for r_ in (0, 180):
-        sw -= slits.moved(Rot(0, 0, r_))
-        sw += clip.moved(Rot(0, 0, r_))
+        bot -= slits.moved(Rot(0, 0, r_))
+        c_ = clip.moved(Rot(0, 0, r_))
+        clips = c_ if clips is None else clips + c_
     pd, pl, pc = P.BK_POST
-    post = Cylinder(pd / 2, pl - pc).moved(Pos(0, 0, -P.BK_BELOW - (pl - pc) / 2))
-    post += Cone(pd / 2 - pc, pd / 2, pc).moved(Pos(0, 0, -P.BK_BELOW - pl + pc / 2))   # Cone is centred
-    sw += post
+    bot += Cylinder(pd / 2, pl - pc).moved(Pos(0, 0, -P.BK_BELOW - (pl - pc) / 2))
+    bot += Cone(pd / 2 - pc, pd / 2, pc).moved(Pos(0, 0, -P.BK_BELOW - pl + pc / 2))   # Cone is centred
     tl, td = P.BK_PIN_TIP
+    pins = None
     for x, y in P.BK_PINS:
-        sw += Cylinder(P.BK_PIN_D / 2, P.BK_PIN_L - tl).moved(Pos(x, y, -P.BK_BELOW - (P.BK_PIN_L - tl) / 2))
-        sw += Cone(td / 2, P.BK_PIN_D / 2, tl).moved(Pos(x, y, -P.BK_BELOW - P.BK_PIN_L + tl / 2))
+        pn = Cylinder(P.BK_PIN_D / 2, P.BK_PIN_L - tl).moved(Pos(x, y, -P.BK_BELOW - (P.BK_PIN_L - tl) / 2))
+        pn += Cone(td / 2, P.BK_PIN_D / 2, tl).moved(Pos(x, y, -P.BK_BELOW - P.BK_PIN_L + tl / 2))
         if solder:
-            sw += Cylinder(P.BK_SOLDER_D / 2, P.MX_SOLDER).moved(
+            pn += Cylinder(P.BK_SOLDER_D / 2, P.MX_SOLDER).moved(
                 Pos(x, y, -P.BK_BELOW - P.BK_PIN_L - P.MX_SOLDER / 2))
+        pins = pn if pins is None else pins + pn
+    parts = {"Top housing": top, "Bottom housing": bot, "Plate clips": clips, "Pins": pins}
     if moving:
-        sw += bk_moving(press, turn)
+        parts["Stem and collar"] = bk_moving(press)
+    return {k: v.moved(Rot(0, 0, turn)) for k, v in parts.items()}
+
+
+def bk_switch(press=0.0, moving=True, turn=0.0, solder=False):
+    """The whole switch as one solid (see bk_parts)."""
+    ps = list(bk_parts(press, moving, turn, solder).values())
+    sw = ps[0]
+    for p_ in ps[1:]:
+        sw += p_
     return sw
 
 
 def bk_moving(press=0.0, turn=0.0):
-    """The collar (the slider's top, a trapezoid seen from the side) and the
+    """The collar (the slider's top, a rectangle with straight sides) and the
     cross, which go down with the cap."""
     sx, sy = P.BK_SLIDER
-    face = P.BK_FACE_Z - press
     z1 = P.BK_COLLAR_Z - press
-    sb = P.BK_SLIDER_BASE
-    st = Box(sx, sb, P.BK_SLIDER_DEPTH).moved(Pos(0, 0, face - P.BK_SLIDER_DEPTH / 2))
-    st += loft([Plane.XY.offset(face) * Rectangle(sx, sb), Plane.XY.offset(z1) * Rectangle(sx, sy)], ruled=True)
-    st = st.moved(Rot(0, 0, turn))
+    h = P.BK_SLIDER_H + P.BK_SLIDER_DEPTH
+    st = Box(sx, sy, h).moved(Rot(0, 0, turn)).moved(Pos(0, 0, z1 - h / 2))
     cl, ct = P.BK_CROSS
     for a, b in ((cl, ct), (ct, cl)):
         st += Box(a, b, P.BK_CROSS_H).moved(Pos(0, 0, z1 + P.BK_CROSS_H / 2))
