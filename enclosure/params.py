@@ -515,8 +515,73 @@ HEAD_BOX = (107.6, 73.8, 88.8)    # [3MF] Urban Circles head bbox: W x D x H. As
                                   # wrong. Turned 180 about z so it faces +y, the front
                                   # (USB, barrel and rocker are on -y, the back)
 HEAD_R = 14.0                     # [3MF, read off the front view] its corner radius
-PRN_PANEL_T = 2.0                 # [guess] the panel the printer latches into: Adam to
-                                  # caliper the latch's free gap
+# Stage 13 found HEAD_BOX is the bounding box of the head mesh as it lies in the
+# 3MF, TILTED 9.8 degrees (its flat faces' normals). Levelled, the original is
+# 107.5 x 65.2 x 83.6, 1.8 thick, rounds about R10 at the front and R18 at the
+# back. Kept as the brief has it, for Adam to decide (a decision bead): the
+# smaller box leaves 19 mm behind the printer for its leads and the LED loop.
+HEAD_ORIGINAL = (107.5, 65.2, 83.6)   # [3MF, levelled by stage 13] the original head, W x D x H
+PRN_PANEL_T = 2.0                 # [guess, 1.5-3] the panel the printer's side clips grip: the
+                                  # front wall beside the port is thinned to this. Adam to
+                                  # caliper the clip's free gap (drawing_printer.svg)
+
+# --- the head as parts (stage 13) --------------------------------------------
+# Two printed parts, the printer and four pairs of magnets:
+#   the head body: the floor with the stem's socket, the four walls up to the port's
+#     top edge, the printer's port as a notch open at the top, the LED channel, and the
+#     magnets' corbels; printed floor down, the socket's mouth on the bed as Test
+#     prints 6's head piece, so every wall stands up from the floor;
+#   the head lid: the top, its rounds and 3.5 of straight wall; it closes the port's
+#     top edge, carries the LED channel's top run and lifts straight off on its
+#     magnets, to reach the printer's plugs and the strip without undoing the stem's
+#     snap joint (that joint is permanent); printed top down.
+# Their edges on the bed are rounds that would start flat over air, so each is a 45
+# degree chamfer up to the point where the round is at 45 degrees ("teardrop"),
+# 4.1 tall and 5.8 wide, then the round as the original.
+# The head frame: the stem's axis is x = y = 0, the floor on z = HEAD_Z0; TILT leans
+# it all back 10 degrees.
+HEAD_FWD = 16.0                   # [decision, 15-20] the head box's middle this far in front of the
+                                  # stem's axis, so the printer's back (42.6 behind the front face)
+                                  # is 10.3 in front of it and the strip, which comes up the bore's
+                                  # FRONT wall (stage 15's hand-over, y 5.28), rises and twists
+                                  # behind the printer with 2.2 to spare; at 6 it ran into the
+                                  # printer's underside 4.5 above the spigot's face
+HEAD_WALL = LED_COVER             # the head's shell, 3.0: LED_COVER of white PLA in front of the
+                                  # strip everywhere it runs (the base's LED rule); the channel's
+                                  # ribs stand inside it
+PRN_PORT_FIT = 0.2                # [decision, 0.15-0.3] the port over the printer's body (77.4 x 53.4,
+                                  # the drawing), a side: 77.8 x 53.8. The maker's 77.3 x 53.3 is a
+                                  # cutout in sheet metal, smaller than the body the drawing gives
+PRN_BODY_L = 42.6                 # [the drawing] the body behind the bezel (side view)
+PRN_BEZEL_T = 2.0                 # [the drawing] 44.6 overall less 42.6
+PRN_BODY_WH = (77.4, 53.4)        # [the drawing] the body, wide x tall (bottom view, side view)
+PRN_CLIP = (1.8, 22.8, 12.0)      # [guess] the side clips: out past the body and back from the bezel
+                                  # (the drawing, scaled), and tall (not on the drawing)
+PRN_CLIP_ROOM = 1.0               # [decision] the panel's thinning past the clip each side
+PRN_PLUGS = (-20.0, 0.0, 22.0, 7.0, 9.0)  # [guess] the printer's two plugs on its back face, as one
+                                  # block: middle x, middle z (from the body's middle), wide, tall,
+                                  # out from the back face. The drawing shows a connector at mid
+                                  # height; which side is not known
+PRN_DOOR = (74.0, 42.7, 1.5)      # [guess] the paper door in the bezel: wide, tall, thick (the
+                                  # drawing, scaled). Which edge it hinges on is not known: both are
+                                  # checked
+PRN_DOOR_OPEN = 100.0             # [decision] the door is checked open to this, degrees
+HEAD_MAGNET = (5.0, 3.0)          # [decision, the guide: Adam's 5x3] the lid's magnets, D x thick
+MAGNET_FIT = 0.1                  # [the guide] the pocket over the magnet, across and deep
+HEAD_BOSS = (10.0, 8.0)           # [decision] a magnet's corbel or boss: along the wall, out from it
+HEAD_MAGNETS_AT = (28.0, 34.0)    # [decision] the side pairs' y (in front of the strip, beside the
+                                  # printer's clips) and the back pairs' x (clear of a rocker at
+                                  # x 13.5-26.5 on the back, scb-d5u)
+HEAD_LID_LIP = (1.2, 2.5)         # [decision] the lid's locating lip inside the body's wall: thick,
+                                  # deep; FIT clear of the wall
+LED_RIB = (1.2, 3.8)              # [decision] the channel's ribs: thick, and out from the wall; the
+                                  # lips, 0.8 over the strip in two 0.4 steps, from 3.0 out
+LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to twist 90 degrees
+LED_HAIRPIN_R = 8.5               # [decision] the hairpin over to the floor's right run, to the
+                                  # strip's middle (7.2 inside)
+LED_FLOOR_BEND_R = 5.0            # [decision] the bend down onto the floor, to the strip's middle
+LED_BEND_MIN = 3.0                # [guess, 2-5] the least inside radius the strip bends flat round
+WIRE_BEND_MIN = 5.5               # [guess] the leads' least bend radius: 5 x a 26 AWG lead's 1.1
 # The power rocker (on J2, in series with the barrel jack's DC), Adam's calipers
 # 7 Dec 2026 (~/.claude/parts-stock.md). Stage 5: it sits on a flat pad on the
 # back wall, its opening cut square to the pad, and the wall thinned from inside
@@ -554,7 +619,6 @@ PORT_CLEAR = 0.5                  # [decision, 0.4-0.6] round J12's face, and ro
 USB_PLUG = (12.4, 6.6, 2.5)       # [guess: USB-C's largest overmold, w x h, corners round] J1's
                                   # face is 4.4 inside the outside, so the plug's overmold goes ~2
                                   # into the opening before its shell seats; the roof clears it
-HEAD_WALL = BASE_WALL             # same LED rule in the head
 
 # Per-part filament (one table, drives the viewer's colours).
 FILAMENT = {

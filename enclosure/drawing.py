@@ -263,3 +263,101 @@ def sheet(switch, cap_gap, tip_short):
     body = "\n".join(head + svg)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}" '
             f'font-family="Helvetica, Arial, sans-serif">\n{body}\n</svg>\n')
+
+
+# ---------------------------------------------------------------- the printer (stage 13)
+PSRC = {  # the printer sheet's own key, on SRC's colours
+    "cherry": "the maker's drawing (CSN-A4L manual, p6)",
+    "estimate": "scaled off the maker's drawing, or a guess: please measure",
+    "assumed": "the model's decision",
+    "derived": "derived from the others, in brackets",
+}
+
+
+class PView(View):
+    """A view at its own scale: u across, v up, drawn at (ox, oy)."""
+
+    def __init__(self, svg, ox, oy, s):
+        super().__init__(svg, ox, oy)
+        self.s = s
+
+    def xy(self, u, v):
+        return self.ox + self.s * u, self.oy - self.s * v
+
+    def rect(self, u0, v0, u1, v1, col=LINE, dash=""):
+        for a, b, c, d in ((u0, v0, u1, v0), (u1, v0, u1, v1), (u1, v1, u0, v1), (u0, v1, u0, v0)):
+            self.line(a, b, c, d, col, 0.35, dash)
+
+
+def printer_sheet():
+    """The CSN-A4L as the model draws it (model.printer_parts), with what
+    Adam could measure to settle its guesses: the panel its side clips take,
+    the clips' place, its two sockets on the back and the door's hinge."""
+    W, H = SHEET
+    svg = []
+    C, E, A, D = (SRC[k][0] for k in ("cherry", "estimate", "assumed", "derived"))
+    bw, bh = P.PRN_BODY_WH
+    L, bt = P.PRN_BODY_L, P.PRN_BEZEL_T
+    zw, zh = P.PRN_BODY[0], P.PRN_BODY[1]
+    co, cl, chh = P.PRN_CLIP
+    px, pz, pw, ph, pd = P.PRN_PLUGS
+    dw, dh, dt = P.PRN_DOOR
+    s = 1.4
+    # ---- front: from the front, x to the right, z up
+    fr = PView(svg, 75, 100, s)
+    fr.rect(-zw / 2, -zh / 2, zw / 2, zh / 2)
+    fr.rect(-bw / 2, -bh / 2, bw / 2, bh / 2, HIDDEN, "1.2 0.8")
+    fr.rect(-dw / 2, -dh / 2, dw / 2, dh / 2, E, "2 1")
+    fr.label("FRONT", zh / 2 + 11)
+    fr.hdim(-zw / 2, zw / 2, zh / 2, zh / 2 + 6, f"{f(zw)} bezel", "cherry")
+    fr.hdim(-bw / 2, bw / 2, -bh / 2, -zh / 2 - 6, f"{f(bw)} body (hidden)", "cherry")
+    fr.vdim(-zh / 2, zh / 2, -zw / 2, -zw / 2 - 6, f"{f(zh)}", "cherry")
+    fr.vdim(-bh / 2, bh / 2, bw / 2, zw / 2 + 6, f"{f(bh)} body", "cherry")
+    fr.hdim(-dw / 2, dw / 2, dh / 2, dh / 2 - 4, f"door {f(dw)} x {f(dh)}", "estimate")
+    fr.text(*fr.xy(0, -dh / 2 + 3), "MEASURE: which edge does the door hinge on?", E)
+    fr.text(*fr.xy(0, -dh / 2 - 1.5), "(the model checks it open 100 degrees both ways)", E)
+    # ---- top: from above, x to the right, the front (+y) up the sheet
+    tp = PView(svg, 235, 128, s)
+    tp.rect(-zw / 2, 0, zw / 2, bt)
+    tp.rect(-bw / 2, -L, bw / 2, 0)
+    for sg in (-1, 1):
+        tp.rect(sg * bw / 2, -cl, sg * (bw / 2 + co), -P.PRN_PANEL_T, E)
+    tp.rect(px - pw / 2, -L - pd, px + pw / 2, -L, E)
+    tp.label("TOP (the clips stand out of the sides)", bt + 12)
+    tp.hdim(-zw / 2, zw / 2, bt, bt + 5, f"{f(zw)}", "cherry")
+    tp.vdim(0, bt, zw / 2, zw / 2 + 5, f"{f(bt)} bezel", "cherry")
+    tp.vdim(-L, 0, -bw / 2, -zw / 2 - 5, f"{f(L)} body", "cherry")
+    tp.vdim(-P.PRN_PANEL_T, 0, bw / 2 + co, bw / 2 + co + 7, f"{f(P.PRN_PANEL_T)}: MEASURE the bezel to the clip&#8217;s catch", "estimate")
+    tp.text(*tp.xy(bw / 2 + co + 9.5, -6), "(the panel it grips: PRN_PANEL_T,", E, "start")
+    tp.text(*tp.xy(bw / 2 + co + 9.5, -10), "the head's wall is thinned to it)", E, "start")
+    tp.vdim(-cl, 0, bw / 2 + co, bw / 2 + co + 30, f"{f(cl)} clip's reach", "estimate")
+    tp.hdim(bw / 2, bw / 2 + co, -cl, -cl - 5, f"{f(co)} out", "estimate")
+    tp.hdim(px - pw / 2, px + pw / 2, -L - pd, -L - pd - 5, f"{f(pw)}", "estimate")
+    tp.vdim(-L - pd, -L, px + pw / 2, px + pw / 2 + 6, f"{f(pd)} out", "estimate")
+    tp.hdim(0, px, -L, -L - pd - 12, f"{f(abs(px))} left of the middle", "estimate")
+    tp.text(*tp.xy(0, -L - pd - 19), "MEASURE: where the two sockets are on the back face, and how", E)
+    tp.text(*tp.xy(0, -L - pd - 23), "far each plug, with its lead bent down, stands out behind it", E)
+    # ---- side: from the right, the front to the right, z up
+    sd = PView(svg, 100, 228, s)
+    sd.rect(0, -zh / 2, bt, zh / 2)
+    sd.rect(-L, -bh / 2, 0, bh / 2)
+    sd.rect(-cl, -chh / 2, -P.PRN_PANEL_T, chh / 2, E)
+    sd.rect(-L - pd, pz - ph / 2, -L, pz + ph / 2, E)
+    sd.label("RIGHT SIDE", zh / 2 + 8)
+    sd.text(*sd.xy(-(cl + P.PRN_PANEL_T) / 2, chh / 2 + 2), f"clip, {f(chh)} tall, at mid height", E)
+    sd.vdim(pz - ph / 2, pz + ph / 2, -L - pd, -L - pd - 5, f"plugs {f(ph)}", "estimate")
+    head = [f'<rect x="0" y="0" width="{W}" height="{H}" fill="white"/>',
+            f'<rect x="5" y="5" width="{W - 10}" height="{H - 10}" fill="none" stroke="{LINE}" stroke-width="0.5"/>',
+            f'<text x="12" y="17" font-size="7" font-weight="bold" fill="{LINE}">CSN-A4L printer: '
+            f'the model, and what to measure</text>',
+            f'<text x="12" y="24.5" font-size="3.6" fill="{LINE}">Scribe Evolution enclosure, stage 13, 9 Dec 2026. '
+            f'mm, drawn at 1.4:1. Every size is coloured by where it came from. Grey dashed: hidden edges.</text>']
+    ky = 255
+    head.append(f'<text x="250" y="{ky}" font-size="4" font-weight="bold" fill="{LINE}">Key</text>')
+    for i, (k, txt) in enumerate(PSRC.items()):
+        y = ky + 6.5 + 5.6 * i
+        head.append(f'<rect x="250" y="{y - 3.2}" width="8" height="3.8" fill="{SRC[k][0]}"/>')
+        head.append(f'<text x="261" y="{y}" font-size="3.4" fill="{SRC[k][0]}">{txt}</text>')
+    body = "\n".join(head + svg)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}" '
+            f'font-family="Helvetica, Arial, sans-serif">\n{body}\n</svg>\n')
