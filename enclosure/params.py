@@ -9,10 +9,9 @@ Cashino CSN-A4L manual), [3MF] (Urban Circles' Project Scribe.3mf meshes),
 Frame: the base's axis is z, z = 0 is the table, +y is towards the board's
 flat (KiCad's y flipped). The board's own frame is its circle's centre.
 
-STAGE 2 (7 Dec 2026, afternoon): the buttons are MX switches with 2U
-plate-mount stabilisers (the sofa panel's proven numbers), the outside follows
-the original's curves, and the button test print is real. The head is still a
-block-out.
+The buttons are Baby Kangaroo MX switches with 2U plate-mount stabilisers,
+the outside follows the original's curves, and the head holds the CSN-A4L
+printer. Each stage's changes are in git log and the comments by each number.
 """
 from __future__ import annotations
 

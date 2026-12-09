@@ -1,4 +1,5 @@
-"""Scribe Evolution enclosure: MX buttons, the original's curves, head block-out.
+"""Scribe Evolution enclosure: the base with its MX buttons and lid, the stem,
+and the head round the CSN-A4L printer, on the original's curves.
 
     HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build uv run -q \\
         --with-requirements enclosure/requirements.txt python enclosure/model.py
@@ -4782,9 +4783,12 @@ TEST_HELD = {
 TEAL = {"material": "PLA", "colour": "Teal green", "hex": "#00897B"}
 
 # Printed on Test prints 3 (9 Dec) and passed: the switch plate piece (14.30
-# hole), the rocker panel and the LED channel. Test prints 4, the socket fit
-# ladder, answered the fit: 0.25 (Adam, 9 Dec). Their print files are still
-# written and slicechecked, but they are on no plate.
+# hole), the rocker panel (retired in stage 18 with the rocker's move to the
+# head) and the LED channel. Test prints 4, the socket fit ladder, answered the
+# fit: 0.25 (Adam, 9 Dec). The plate piece's, the channel's and the ladder's
+# print files are still written and slicechecked, but they are on no plate.
+# Test prints 5 passed too (Adam, 9 Dec, 16:50, scb-bni.1): "the key cap works
+# and the centeredness is absolutely rock solid".
 TEST_PRINTS = [
     {"name": "test_cap", "label": "Button test: cap 1, centred", "file": "test_cap.3mf",
      "test": True, "plate": "Test prints 5", "filament": TEAL,
@@ -4796,7 +4800,7 @@ TEST_PRINTS = [
 
 TEST_PLATES = [{"name": "Test prints 5", "filament": TEAL,
                 "note": "Cap 1, centred, at socket fit 0.25: does it sit square and press evenly on the "
-                        "switch and both stabilisers?"}]
+                        "switch and both stabilisers? Passed (Adam, 9 Dec): it works, and sits rock solid"}]
 
 
 # the owner's black ELEGOO PLA+ (reel r5146944b, AMS slot 4), for Test prints 6
@@ -5047,9 +5051,9 @@ def main():
     sc += "\n" + write_prints()
     print(sc)
     export_gltf(assembly(test_pieces=pieces), str(OUT / "assembly.glb"), binary=True)
-    # Two parts are not gated yet (stage 4), because neither is ready to print
-    # and each fix waits for the owner. The test prints are gated.
-    bad = [ln.split()[1] for ln in sc.splitlines() if ln.startswith("BAD ")]
+    # Every print file is gated: a part may go in NOT_GATED only with its known
+    # findings, while a fix waits for the owner (empty since scb-0md).
+    bad =[ln.split()[1] for ln in sc.splitlines() if ln.startswith("BAD ")]
     # NOT_GATED covers a file's known findings only: a large overhang (scb-bni.3)
     # in any file, gated or not, fails the build (scb-bni.2 re-gated the base)
     cur = None
@@ -5066,7 +5070,7 @@ def main():
     if not a.fast:
         for k, v in deviations().items():
             print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")
-    viewer = {"title": "Scribe Evolution enclosure, stage 6", "floor_z": -(P.FOOT[1] - P.FOOT_RECESS),   # on its feet
+    viewer = {"title": "Scribe Evolution enclosure", "floor_z": -(P.FOOT[1] - P.FOOT_RECESS),   # on its feet
               "hidden": ["References/Ref stem (Urban Circles)", "Assembly aids/Screwdriver PH1 at the right screw"],
               "frame": "Base shell", "storage_prefix": "scribe-enclosure",
               # the switch's clear top housing and metal pins (Adam, 9 Dec); Plynth
