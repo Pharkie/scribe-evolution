@@ -341,18 +341,27 @@ LED_BAND_Z = (10.5, 16.0)         # [decision] the U channel's floor, and the mo
                                   # strip may reach: above the board's edge (whose
                                   # 45 degree shelf it needs), below the switches
 LED_LIP = 2.0                     # [decision, 1.5-3] the channel's inner lip, tall
-LED_PORT_SECTOR = 60.0            # [decision] no channel within this of -y on the
-                                  # left (-x): the board reaches the wall there, and
-                                  # USB-C and the barrel jack go through it
-LED_ROCKER_GAP = 1.5              # [decision, 1-3] on the right (+x) the channel stops
-                                  # this far (along the wall) short of the rocker's pad
+# The full ring (stage 18, scb-4f1, Adam 9 Dec: "a full ring around the base ... very
+# important"). Until then the channel stopped LED_PORT_SECTOR (60) degrees left of the back
+# and short of the rocker's pad on the right (LED_ROCKER_GAP), so it ran just over half way
+# round. The rocker has left the base (scb-d5u), and the gap at the back is now only USB-C's
+# and the barrel jack's openings (1.9 apart, so one gap), cut square to the wall's line as
+# the openings are, LED_PORT_MARGIN wider each side. The strip can't be carried past them:
+# both openings take the band's whole height (USB-C z 3.7 to 14.9, the jack 6.4 to 21.3,
+# the strip 10.5 to 15.5), so no LED could show there whichever way it went.
+LED_PORT_MARGIN = 1.5             # [decision, 1.0-2.0] wall left between each opening and the
+                                  # channel's end, along x
+LED_PITCH = 6.25                  # [Adam's strip: 160 a metre, parts-stock.md] LED to LED
+BAND_PART_CLEAR = 0.5             # [decision, 0.4-0.8] a board part to the band's shelf and lip,
+                                  # where the band is let in over it (L1 at the back right)
 # The strip up the stem (stage 15, scb-1xy). The neck's wall is 2.0, so a base-style
 # channel (7.2 of wall) cannot be cut into it: the strip lies flat in a slot on the
 # bore's front wall (+y, towards the user), LEDs out, on a flat land where its edges
 # meet the bore, so the light shows through 2.0 to 2.5 of PLA up the front of the neck.
 # Two lips over its back edges hold it; it slides in from either end. From the base,
-# J7 feeds the strip's start at the channel's left end (the port side); its end, at
-# the right end by the rocker, is wired to the stem strip's foot (LED_LINK).
+# J7 feeds the strip's start at one end of the ring and the other end is wired to the
+# stem strip's foot (LED_LINK). Stage 18: both ends are at the back, either side of the
+# ports; LED_LINK_END says which end the link leaves from.
 LED_STEM_LIP = (0.8, 0.8)         # [decision, 0.6-1.2] each lip: over the strip's back edge,
                                   # and thick (two lines); the opening between them is 3.8
 LED_STEM_SIDE = 0.8               # [decision, 0.8-1.2] the slot's side walls
@@ -360,6 +369,9 @@ LED_LINK = "3 wires (5 V, GND, data), base strip's end to the stem strip's foot"
 LED_LINK_Z = 18.0                 # [decision] the link's run under the plate: above the board's
                                   # parts (15.1), clear of the keys' housings and wires
 LED_LINK_D = 2.2                  # [decision] the link as a round bundle (bundle_d(3), 2.19)
+LED_LINK_END = "left"             # [decision, stage 18] the ring's end the link leaves from: the
+                                  # barrel jack's side (-x), so it runs in past J12 between key 3's
+                                  # and key 4's stabilisers; J7, left of centre, feeds the right end
 
 # --- the PCB RevA ------------------------------------------------------------
 PCB_R = 40.0                      # [KiCad] Edge.Cuts arc, centre (141.2, 93.0)
@@ -434,6 +446,17 @@ LID_MAG_ANGLES = (25.0, 95.0, 145.0)  # [decision] the joints, polar degrees (0 
                                   # board's back edge, clear of the board, its parts and the feet
 LID_SOCKET_ROOM = 0.15            # [decision] the socket deeper than the lid's boss, so the base's
                                   # foot, not the bosses, sits on the lid
+# Stage 18 (scb-q21, Adam: "Can the magnets be dropped in mid-print instead?"): the LED band's
+# 45 degree shelf leans over the base's pockets 1 above them, so a magnet cannot go in from
+# above once the base is printed. Each base magnet is dropped in at a pause instead: its
+# pocket's top is a layer line, the magnet's top a little under it, and the layers after the
+# pause bridge over it and close it in LID_MAGNET_CAP of solid. The lid's magnets still go in
+# from underneath after printing (their pockets open on the bed).
+LAYER_H = 0.2                     # [Adam's Bambu profile, 0.2 layers, the first 0.2 too] the pause's layer
+LID_MAGNET_T_TOL = 0.05           # [guess, sellers quote +-0.05 to 0.1] a 3 mm disc's thickness either way
+LID_MAGNET_TOP_GAP = 0.15         # [decision, 0.1-0.2 with the tolerance] a nominal magnet's top under the
+                                  # pause's layer, so the nozzle clears it
+LID_MAGNET_CAP = 0.6              # [decision, 0.6 or more: 3 layers] solid printed over each base magnet
 
 # --- feet (scb-wza) ----------------------------------------------------------------
 FOOT = (10.0, 3.0)                # [guess: to buy] self-adhesive rubber bumper feet, across and tall
@@ -451,6 +474,24 @@ PRINTER_MASS = 160.0              # [guess] g, the CSN-A4L with a full roll (the
                                   # Adam to weigh it
 BOARD_MASS = 25.0                 # [guess] g, RevA with its parts
 KEY_MASS = 6.0                    # [guess] g, a switch and its stabilisers, each of four keys
+TEAR_ANGLES = (0.0, 45.0)         # [decision, stage 18] the tear checked level and 45 degrees down
+                                  # and forward (scb-wa6: pulled straight down it cannot tip)
+
+# --- ballast (stage 18, scb-apk; Adam 9 Dec: "add some lead shot to the base") -------------
+# Pockets on the lid's top face, open upwards as the lid prints (underside down), filled with
+# lead shot and flooded with thin epoxy, levelled at the rim: the epoxy holds the shot and
+# seals it in, so no cap is needed (a printed cap glued over it is the other way). Under the
+# board and round it, inside the lid's lip, clear of the pins, the bosses, the base's corbels
+# and joints, the feet's recesses, and the ESP32's antenna (lead near it detunes it).
+LEAD_FILL = 7.4                   # [guess, 7.0-7.6] g/cm3 of shot set in epoxy: lead 11.34 x 0.62
+                                  # packed (round shot, 2 mm or smaller) and epoxy 1.15 in the rest
+BALLAST_WALL = 1.2                # [decision, 1.2-1.6] a pocket's raised wall (three lines)
+BALLAST_FLOOR = 0.6               # [decision, LID_SKIN] the pocket's floor over the bed, and over a
+                                  # foot's recess
+BALLAST_BOARD_CLEAR = 0.5         # [decision, 0.4-0.8] the pockets' rim and the epoxy under the board
+ANTENNA_KEEPOUT = 15.0            # [guess, Espressif's advice for metal near the module's antenna]
+                                  # no lead within this of the ESP32-S3-MINI-1's antenna end in plan
+ANTENNA_L = 6.5                   # [guess, the module's drawing class] the antenna, at U5's +y end
 
 # --- cable and strip up the stem --------------------------------------------
 # J8 (PH 5-pin) + J9 (XH 2-pin) go to the printer; J7 (XH 3-pin) to the LEDs
@@ -593,9 +634,14 @@ LED_FLOOR_BEND_R = 5.0            # [decision] the bend down onto the floor, to 
 LED_BEND_MIN = 3.0                # [guess, 2-5] the least inside radius the strip bends flat round
 WIRE_BEND_MIN = 5.5               # [guess] the leads' least bend radius: 5 x a 26 AWG lead's 1.1
 # The power rocker (on J2, in series with the barrel jack's DC), Adam's calipers
-# 7 Dec 2026 (~/.claude/parts-stock.md). Stage 5: it sits on a flat pad on the
-# back wall, its opening cut square to the pad, and the wall thinned from inside
+# 7 Dec 2026 (~/.claude/parts-stock.md). Stages 5 to 17: it sat on a flat pad on the
+# base's back wall, its opening cut square to the pad, and the wall thinned from inside
 # round the opening to the panel its clips grip. Wide x tall as mounted.
+# STAGE 18 (scb-d5u): it has left the base (it fits nowhere there against the real board);
+# its pad, opening and checks went with it, and the head is to take it (scb-c8g). These
+# numbers stay for the head. The panel's opening (ROCKER_FIT, ROCKER_PANEL) printed and
+# passed on Test prints 3 (9 Dec). ROCKER_X and ROCKER_CLEAR were its place on the base.
+# Its two leads run from J2 up the stem's bore (ROCKER_LEADS).
 ROCKER_BODY = (13.0, 8.3)         # [measured] the body that goes through the panel
 ROCKER_BEZEL = (15.0, 10.5)       # [measured] the bezel that sits on the pad outside
 ROCKER_DEPTH = 18.0               # [measured, "about"] behind the panel's back face, pins included
@@ -618,6 +664,13 @@ ROCKER_X = 40.5                   # [decision, Adam 2026-12-07: rocker option R1
 ROCKER_CLEAR = 0.5                # [decision, 0.3-1.0] least gap from the rocker's body to
                                   # the board, its parts, the keys' switches and stabilisers
                                   # and the plate; also its height over the board
+ROCKER_LEADS = 2                  # [KiCad] J2, an XH-2 (B2B-XH-A): two leads up the bore to the head.
+                                  # Its housing (XH2_HOUSING) cannot pass the bore beside the strip's
+                                  # housing and J8's and J9's seven leads (bore_passes), so the leads go
+                                  # up bare and are soldered to the rocker's pins in the head, with
+                                  # J2's housing crimped on in the base
+XH_CRIMP = (1.6, 1.4)             # [guess, JST's SXH-001T-P0.6 drawing class] an XH crimp terminal,
+                                  # wide x thick: what passes if the leads go up crimped, not bare
 USB_CUT = (14.0, 9.0, 3.0)        # [Fusion] "DC USB holes": USB-C opening w, h, r. Since
                                   # scb-0md its width, bottom and bottom corners; its top is a roof
 # The openings' tops (scb-0md, 9 Dec 2026): flat, they were cantilevers Bambu would support
