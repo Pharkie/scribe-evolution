@@ -703,12 +703,14 @@ def bundle_d(n):
 
 def bore_passes():
     """The housings go through the round bore one at a time, biggest first
-    (J8's PH-5, then J9's XH-2), each pressed against the wall, beside the LED
-    strip flat on the far wall and the leads already through. A housing w x d
-    sits with its far edge on the chord where it is w wide; what is left of
-    the bore past it must take the strip and the bundle."""
+    (J8's PH-5, then J9's XH-2), each pressed against the back wall, past the
+    LED strip's housing on the front wall (stage 15: its lips' back face,
+    led_stem_section) and the leads already through. A housing w x d sits
+    with its far edge on the chord where it is w wide; what is left of the
+    bore past it must take the strip's housing and the bundle."""
     R = P.CABLE_BORE / 2
     c = P.CONNECTOR_CLEAR
+    strip = R - led_stem_section()[3]
     out = []
     already = 0
     for what, (w, d), n in (("J8's PH-5 housing", P.PH5_HOUSING, 5), ("J9's XH-2 housing", P.XH2_HOUSING, 2)):
@@ -718,9 +720,9 @@ def bore_passes():
             continue
         chord = math.sqrt(R * R - half * half)
         left = R + chord - d - c
-        need = P.LED_STRIP_T + bundle_d(already)
+        need = strip + bundle_d(already)
         out.append((what, left >= need, f"bore {P.CABLE_BORE}: {what} passes with {left:.2f} left beside it, "
-                                         f"the strip and {already} leads need {need:.2f}"))
+                                         f"the strip's housing ({strip:.2f}) and {already} leads need {need:.2f}"))
         already += n
     return out
 
@@ -732,15 +734,18 @@ def bore_blocked(part, tol):
     to the plane that halves the head's lean, then along the tilted axis past
     the spigot's top. Returns (rays, the rays that meet a triangle). The B-rep
     was clear when Adam saw the half moon; only its mesh was not, so the mesh
-    is what is checked."""
+    is what is checked. Stage 15: no rays through the LED strip's housing
+    (within 0.3 of it), and three more down its slot, where the strip slides."""
     import numpy as np
     vs, ts = part.tessellate(tol, 0.1)
     V = np.array([(v.X, v.Y, v.Z) for v in vs])
     T = V[np.array(ts)]
     a, e1, e2 = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
     R = P.CABLE_BORE / 2 - 0.3
+    sw, sd, y_f, y_b, half = led_stem_section()
     pts = [(0.0, 0.0)] + [(rr * math.cos(t), rr * math.sin(t)) for rr in (R / 3, 2 * R / 3, R)
                           for t in np.linspace(0, 2 * math.pi, int(8 * rr) + 6, endpoint=False)]
+    pts = [p for p in pts if not in_led_housing(*p)] + [(x, y_f - sd / 2) for x in (-sw / 2 + 0.3, 0.0, sw / 2 - 0.3)]
     k = math.tan(math.radians(P.HEAD_TILT / 2))
     c, s = math.cos(math.radians(P.HEAD_TILT)), math.sin(math.radians(P.HEAD_TILT))
 
@@ -1169,12 +1174,13 @@ def head_flare_z(z_uc):
     return HEAD_Z0 - (P.UC_TOP_Z - z_uc)
 
 
-def stem():
+def stem(led=True):
     """The slim stem (stage 3): the pole, the original's foot flare down to
     its r 9.3 neck, the neck, and the original's head flare, which leans with
     the top: a loft of its sections, each centre moved towards the back.
     Cut on top by the tilted plane (HEAD_TILT, facing the back), with the
-    keyed snap spigot standing square to it."""
+    keyed snap spigot standing square to it. With led, the LED strip's
+    housing up its bore (stage 15; Test prints 6's joint pieces leave it out)."""
     flare = stem_profile_pts()
     r_n = P.STEM_D / 2
     # the neck ends where the head flare's loft starts, on the loft's own first
@@ -1195,6 +1201,8 @@ def stem():
     s -= socket_cut(PLATE_TOP, P.STEM_SPIGOT_L)
     s += spigot(HEAD_Z0, P.STEM_SPIGOT_L).moved(TILT)
     s -= bore_path(P.CABLE_BORE / 2)
+    if led:
+        s += led_housing()
     return [named(s, "Stem", "white")]
 
 
@@ -1211,6 +1219,137 @@ def bore_path(r, z_lo=None):
     up = Cylinder(r, HEAD_Z0 + 20 - z_lo).moved(Pos(0, 0, (HEAD_Z0 + 20 + z_lo) / 2)) & below
     top = Cylinder(r, P.STEM_SPIGOT_L + 25).moved(Pos(0, 0, HEAD_Z0 + (P.STEM_SPIGOT_L + 5) / 2)).moved(TILT) - below
     return up + top
+
+
+def mitred(prism, z_lo):
+    """A prism along the bore's axis (built in the bore's own frame, its axis
+    z, from below z_lo to above the stem's top), bent as the bore is
+    (bore_path): straight up to the plane that halves the head's lean, along
+    the tilted axis above it, to the top spigot's face."""
+    below = Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT / 2, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
+    top_z = HEAD_Z0 + P.STEM_SPIGOT_L
+    up = prism & Box(60, 60, HEAD_Z0 + 20 - z_lo).moved(Pos(0, 0, (HEAD_Z0 + 20 + z_lo) / 2)) & below
+    tilted = (prism & Box(60, 60, top_z - HEAD_Z0 + 20).moved(Pos(0, 0, (top_z + HEAD_Z0 - 20) / 2))).moved(TILT) - below
+    return up + tilted
+
+
+def led_stem_section():
+    """The strip's slot on the bore's front wall (stage 15, scb-1xy), in the
+    bore's own section (x across, +y the front, towards the user): the slot's
+    width and depth (the strip and LED_CHANNEL_FIT), y_f its land, the flat
+    the LEDs face, on the chord where the slot's corners meet the bore, so
+    the neck's wall behind it is NECK_WALL at its edges and 2.5 in the middle;
+    y_b the lips' back face; and the housing's half-width."""
+    R = P.CABLE_BORE / 2
+    sw, sd = P.LED_STRIP_W + P.LED_CHANNEL_FIT, P.LED_STRIP_T + P.LED_CHANNEL_FIT
+    y_f = math.sqrt(R * R - (sw / 2) ** 2)
+    return sw, sd, y_f, y_f - sd - P.LED_STEM_LIP[1], sw / 2 + P.LED_STEM_SIDE
+
+
+def in_led_housing(x, y, m=0.3):
+    """Whether (x, y), in the bore's section, is within m of the housing's
+    solid (the lips, the side walls and the land), not in its slot."""
+    sw, sd, y_f, y_b, half = led_stem_section()
+    if y < y_b - m or abs(x) > half + m:
+        return False
+    slot = abs(x) < sw / 2 - m and y_f - sd + m < y < y_f - m
+    opening = abs(x) < sw / 2 - P.LED_STEM_LIP[0] - m and y < y_f - m
+    return not (slot or opening)
+
+
+def socket_roof_apex():
+    """Where the stem's bottom socket's 45 degree roof (socket_cut), carried
+    on inwards, would meet the axis."""
+    return PLATE_TOP + P.STEM_SPIGOT_L + 0.5 - 0.01 + P.SPIGOT_R + P.FIT
+
+
+def led_housing():
+    """The strip's housing up the stem (stage 15, scb-1xy): side walls and two
+    lips, LED_STEM_LIP over the strip's back edges, round a slot on the bore's
+    front wall, from the foot socket's roof to the top spigot's face. Its
+    underside carries the socket's 45 degree roof on inwards, so the stem
+    still prints upright with nothing hanging; everything else is upright
+    walls, tilted 10 degrees above the mitre."""
+    sw, sd, y_f, y_b, half = led_stem_section()
+    R = P.CABLE_BORE / 2
+    over = P.LED_STEM_LIP[0]
+    H, zc = 200.0, 100.0
+    h = Box(2 * half, R + 1 - y_b, H).moved(Pos(0, (R + 1 + y_b) / 2, zc)) & Cylinder(R + 0.6, H).moved(Pos(0, 0, zc))
+    h -= Box(sw, sd, H + 2).moved(Pos(0, y_f - sd / 2, zc))
+    h -= Box(sw - 2 * over, y_f - sd - y_b + 2, H + 2).moved(Pos(0, (y_f - sd + y_b) / 2, zc))
+    # 0.1 over the roof's own cone, so their faces do not coincide (they made
+    # the stem invalid), and stopped 1.0 short of its apex
+    z_a = socket_roof_apex() + 0.1
+    roof = Cone(z_a - 10.0, 1.0, z_a - 11.0).moved(Pos(0, 0, 10.0 + (z_a - 11.0) / 2))
+    return mitred(h - roof, 10.0)
+
+
+def led_stem_z0():
+    """The stem strip's foot: 0.5 above where both lips are whole."""
+    sw, sd, y_f, y_b, half = led_stem_section()
+    return socket_roof_apex() - math.hypot(sw / 2 - P.LED_STEM_LIP[0], y_b) + 0.5
+
+
+def led_stem_strip():
+    """The strip in its slot up the stem, LEDs out, 0.2 off the land (as in
+    the base's channel), from led_stem_z0() to the top spigot's face."""
+    sw, sd, y_f, y_b, half = led_stem_section()
+    z0 = led_stem_z0()
+    t = P.LED_STRIP_T
+    return mitred(Box(P.LED_STRIP_W, t, 300).moved(Pos(0, y_f - 0.2 - t / 2, z0 + 150)), z0)
+
+
+def led_handover():
+    """Where the head picks the strip up (scb-1xy, scb-9z0): the stem strip's
+    end at the top spigot's face, in world terms: (the middle of its end, the
+    way it runs on, the way its LEDs face). In the head's own frame (before
+    TILT) it is x 0, y = y_f - 0.2 - LED_STRIP_T / 2, z HEAD_Z0 + STEM_SPIGOT_L,
+    running up +z, LEDs to +y, 5.0 across x."""
+    sw, sd, y_f, y_b, half = led_stem_section()
+    y = y_f - 0.2 - P.LED_STRIP_T / 2
+    p = (TILT * Location((0, y, HEAD_Z0 + P.STEM_SPIGOT_L))).position
+    a = math.radians(P.HEAD_TILT)
+    return p, Vector(0, -math.sin(a), math.cos(a)), Vector(0, math.cos(a), math.sin(a))
+
+
+def led_link_points():
+    """The link's route (LED_LINK, stage 15): three wires from the base strip's
+    end, at the channel's right end by the rocker, up over the rocker and
+    in between key 4's stabiliser and the corbel at -10, round the end of its
+    wire, under the plate at LED_LINK_Z to the bore, and up through the
+    plate's spigot to the stem strip's foot. World (x, y, z)."""
+    phi = math.radians(270.0 + led_sector_right())
+    z_s = P.LED_BAND_Z[0] + P.LED_STRIP_W / 2
+    r_s = ell_r(ell_ab(z_s), phi) - WALL - 0.2 - P.LED_STRIP_T / 2
+    d = math.radians(3.0)
+    sw, sd, y_f, y_b, half = led_stem_section()
+    k4 = cap_frame(3)
+
+    def key4(x, y, z):
+        return tuple((k4 * Location((x, y, z))).position)
+    z = P.LED_LINK_Z
+    return [(r_s * math.cos(phi), r_s * math.sin(phi), z_s),
+            ((r_s - 1.5) * math.cos(phi - d), (r_s - 1.5) * math.sin(phi - d), z - 1.5),
+            key4(-17.5, 33.0, z), key4(-16.5, 23.0, z), (4.0, -3.0, z), (1.0, 2.0, 24.0),
+            (0.0, y_f - 0.2 - P.LED_STRIP_T / 2, led_stem_z0())]
+
+
+def tube(pts, d):
+    """A round bundle d across along the polyline pts: cylinders and balls."""
+    from build123d import Sphere
+    out = None
+    for a, b in zip(pts, pts[1:]):
+        a, b = Vector(*a), Vector(*b)
+        L = (b - a).length
+        c = Cylinder(d / 2, L).moved(Location(Plane(origin=(a + b) * 0.5, z_dir=b - a)))
+        out = c if out is None else out + c
+    for p in pts[1:-1]:
+        out += Sphere(d / 2).moved(Pos(*p))
+    return out
+
+
+def led_link():
+    return tube(led_link_points(), P.LED_LINK_D)
 
 
 # ---------------------------------------------------------------- the head (block-out)
@@ -1233,22 +1372,22 @@ def head():
 
 
 def led_path():
-    """The strip: the U channel round the base wall (not the port sector), up
-    the bore, and a loop set back behind the printer in the head."""
+    """The strip: the U channel round the base wall (not the port sector), the
+    three wires from its end to the stem strip (LED_LINK), the stem strip in
+    its slot up the bore, LEDs out to the front (stage 15), and a loop set
+    back behind the printer in the head."""
     lo = P.LED_BAND_Z[0]
     strip = ell_loft([lo, lo + P.LED_STRIP_W], WALL + 0.2) - ell_loft([lo - 1, lo + P.LED_STRIP_W + 1], WALL + 0.2 + P.LED_STRIP_T)
     strip -= port_sector()
-    # flat on the bore's wall, LEDs inwards, as bore_passes() has it
-    y_r = math.sqrt((P.CABLE_BORE / 2) ** 2 - (P.LED_STRIP_W / 2) ** 2) - P.LED_STRIP_T / 2 - 0.1
-    riser = Box(P.LED_STRIP_W, P.LED_STRIP_T, HEAD_Z0 + 12 - PLATE_BOT).moved(
-        Pos(0, -y_r, (HEAD_Z0 + 12 + PLATE_BOT) / 2))
+    riser = led_stem_strip()
     (cx, cy, cz), (w, d, h) = head_box()
     y_loop = cy + d / 2 - P.PRN_DEPTH - 12
     loop = Box(w - 2 * WALL, P.LED_STRIP_W, h - 2 * WALL).moved(Pos(cx, y_loop, cz)) - \
         Box(w - 2 * WALL - 2 * P.LED_STRIP_T, P.LED_STRIP_W + 2, h - 2 * WALL - 2 * P.LED_STRIP_T).moved(Pos(cx, y_loop, cz))
     loop = loop.moved(TILT)
     return [named(strip, "LED strip base channel", "led"), named(riser, "LED strip up the stem", "led"),
-            named(loop, "LED strip head loop (behind the printer)", "led")]
+            named(loop, "LED strip head loop (behind the printer)", "led"),
+            named(led_link(), "LED link wires (base strip's end to the stem strip)", "led")]
 
 
 def lid():
@@ -1439,9 +1578,9 @@ def checks(fast=False):
         for p0, hit in blocked[:3]:
             fails.append(f"the stem's bore is closed in the {what}'s mesh: a ray from {p0} meets a triangle at {hit}")
     # stage 15: the corbels, their inserts and the plate's screws against the
-    # LED strip's path (scb-fob, scb-8ag)
+    # LED strip's path (scb-fob, scb-8ag), and the strip end to end (scb-1xy)
     b, ld, pl = base()[0], lid()[0], plate()[0]
-    for f_, n_ in (corbel_checks(b, ld),):
+    for f_, n_ in (corbel_checks(b, ld), led_checks(st, b, pl, ld)):
         fails += f_
         notes += n_
     if fast:
@@ -1665,6 +1804,66 @@ def corbel_checks(b, ld):
     return fails, notes
 
 
+def led_checks(st, b, pl, ld):
+    """Stage 15 (scb-1xy): the strip is continuous and held from the base to
+    the stem's top, where the head picks it up. The base strip in its channel
+    (corbel_checks), the link from its end clear of every part and touching
+    both strips, the stem strip in its slot, held by the lips and side walls
+    in every 10 mm of its length, and its end at the top spigot's face.
+    Returns (fails, notes)."""
+    fails, notes = [], []
+    base_s, stem_s, link = led_path()[0], led_stem_strip(), led_link()
+    pts = led_link_points()
+    others = [(b, "the base"), (pl, "the switch plate"), (st, "the stem"), (ld, "the lid"),
+              (rocker_dummy(), "the rocker")] + [(p_, p_.label) for p_ in ref_pcb()] + \
+        [(d_, d_.label) for d_ in switch_dummies(stems=False)]
+    gaps = sorted((link.distance_to(o), w) for o, w in others)
+    for o, w in others:
+        if vol(link & o) > 0.001:
+            fails.append(f"LED link: the wires' route runs into {w} ({vol(link & o):.2f} mm3)")
+    a, z = base_s.distance_to(Vector(*pts[0])), stem_s.distance_to(Vector(*pts[-1]))
+    if a > 0.05 or z > 0.05:
+        fails.append(f"LED link: its ends are {a:.2f} from the base strip's end and {z:.2f} from the stem strip's foot")
+    v = vol(stem_s & st)
+    if v > 0.001:
+        fails.append(f"stem strip: it does not fit its slot ({v:.3f} mm3 in the stem)")
+    hp, _, _ = led_handover()
+    e = stem_s.distance_to(hp)
+    top = vol(stem_s & Cylinder(P.CABLE_BORE / 2, 0.5).moved(Pos(0, 0, HEAD_Z0 + P.STEM_SPIGOT_L + 0.25)).moved(TILT))
+    if e > 0.01 or top > 0.001:
+        fails.append(f"stem strip: its end is {e:.2f} from the hand-over at the top spigot's face")
+    # held: the strip pushed 1.0 towards the bore's middle, or 1.0 to either
+    # side, runs into the housing in every 10 mm of it
+    sw, sd, y_f, y_b, half = led_stem_section()
+    z0 = led_stem_z0()
+    t = P.LED_STRIP_T
+    hs = led_housing()
+    L = HEAD_Z0 + P.STEM_SPIGOT_L - z0
+    n = math.ceil(L / 10)
+    loose = []
+    for dx, dy, what in ((0, -1.0, "inwards"), (1.0, 0, "sideways")):
+        for i in range(n):
+            za, zb = z0 + L * i / n, z0 + L * (i + 1) / n
+            piece = mitred(Box(P.LED_STRIP_W, t, zb - za).moved(Pos(dx, y_f - 0.2 - t / 2 + dy, (za + zb) / 2)), z0)
+            if vol(piece & hs) < 0.05:
+                loose.append(f"{what} at {za - z0:.0f} to {zb - z0:.0f} up it")
+    if loose:
+        fails.append("stem strip: not held " + ", ".join(loose))
+    hz = (TILT * Location((0, 0, HEAD_Z0 + P.STEM_SPIGOT_L))).position
+    notes.append(f"LED strip: base channel from {270 + led_sector_right():.0f} round the front to "
+                 f"{270 - P.LED_PORT_SECTOR:.0f} degrees; link {P.LED_LINK}, {tube_length(pts):.0f} long, "
+                 f"least gap {gaps[0][0]:.2f} ({gaps[0][1]}); stem strip from z {z0:.2f} up its slot, "
+                 f"{L:.1f} long ({int(L // 6.25)} LEDs), held in all {n} pieces of 10, LEDs out to the front "
+                 f"through {P.CABLE_BORE / 2 + P.NECK_WALL - y_f:.2f} to {P.NECK_WALL:.2f} of the neck's wall; "
+                 f"hand-over to the head at ({hp.X:.2f}, {hp.Y:.2f}, {hp.Z:.2f}), the top spigot's face "
+                 f"(its middle at ({hz.X:.2f}, {hz.Y:.2f}, {hz.Z:.2f})), running on 10 degrees back of up, LEDs to the front")
+    return fails, notes
+
+
+def tube_length(pts):
+    return sum(math.dist(p, q) for p, q in zip(pts, pts[1:]))
+
+
 def stab_checks(steps=(0.0, 1.0, 2.0, P.REST_GAP)):
     """Stage 15 (scb-vpz): each switch clears its own stabilisers' housings
     and wire, at rest and pressed; each cap clears the stabilisers' stems (MX
@@ -1860,9 +2059,9 @@ def joint_coupons():
     a1 -= mark(1, -(P.SPIGOT_R + r_disc) / 2, 0, PLATE_TOP, 90)
     z_top = PLATE_TOP + roof_top + P.SLEEVE_WALL
     r_ring = P.SPIGOT_R + P.FIT + P.SNAP_HOOK + 0.2 + P.SLEEVE_WALL + 0.2
-    a2 = stem()[0] & Cylinder(r_ring, z_top - PLATE_TOP + 1).moved(Pos(0, 0, (z_top + PLATE_TOP - 1) / 2))
+    a2 = stem(led=False)[0] & Cylinder(r_ring, z_top - PLATE_TOP + 1).moved(Pos(0, 0, (z_top + PLATE_TOP - 1) / 2))
     a2 -= mark(1, -(P.CABLE_BORE / 2 + 2.4), 0, z_top, 90)
-    b1 = stem()[0] & Box(80, 80, 60).moved(Pos(0, 0, HEAD_Z0 - 4.6 + 30))
+    b1 = stem(led=False)[0] & Box(80, 80, 60).moved(Pos(0, 0, HEAD_Z0 - 4.6 + 30))
     b1 -= mark(2, 0, -12.9, HEAD_Z0, 90).moved(TILT)
     sl_top = HEAD_Z0 + L + 2
     r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL

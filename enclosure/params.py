@@ -336,6 +336,20 @@ LED_PORT_SECTOR = 60.0            # [decision] no channel within this of -y on t
                                   # USB-C and the barrel jack go through it
 LED_ROCKER_GAP = 1.5              # [decision, 1-3] on the right (+x) the channel stops
                                   # this far (along the wall) short of the rocker's pad
+# The strip up the stem (stage 15, scb-1xy). The neck's wall is 2.0, so a base-style
+# channel (7.2 of wall) cannot be cut into it: the strip lies flat in a slot on the
+# bore's front wall (+y, towards the user), LEDs out, on a flat land where its edges
+# meet the bore, so the light shows through 2.0 to 2.5 of PLA up the front of the neck.
+# Two lips over its back edges hold it; it slides in from either end. From the base,
+# J7 feeds the strip's start at the channel's left end (the port side); its end, at
+# the right end by the rocker, is wired to the stem strip's foot (LED_LINK).
+LED_STEM_LIP = (0.8, 0.8)         # [decision, 0.6-1.2] each lip: over the strip's back edge,
+                                  # and thick (two lines); the opening between them is 3.8
+LED_STEM_SIDE = 0.8               # [decision, 0.8-1.2] the slot's side walls
+LED_LINK = "3 wires (5 V, GND, data), base strip's end to the stem strip's foot"  # [decision]
+LED_LINK_Z = 18.0                 # [decision] the link's run under the plate: above the board's
+                                  # parts (15.1), clear of the keys' housings and wires
+LED_LINK_D = 2.2                  # [decision] the link as a round bundle (bundle_d(3), 2.19)
 
 # --- the PCB RevA ------------------------------------------------------------
 PCB_R = 40.0                      # [KiCad] Edge.Cuts arc, centre (141.2, 93.0)
