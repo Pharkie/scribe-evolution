@@ -241,7 +241,24 @@ POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above 
                                   # with the cap down on the rim (the hard stop, so this
                                   # gap is fixed); was 0.5, lowered to keep CAP_ROOF over
                                   # the pocket's outer corner once SW_R moved out
-PLATE_SCREW = "M3 x 6 into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] 4, under the splits
+PLATE_SCREW = "M3 x 6 into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] 3, one in each corbel
+                                  # (stage 15; the note said 4, but the fourth split, at 270 +
+                                  # SPLIT_TURN, is over the barrel jack J12, 2.2 under the plate)
+CORBEL_SPLITS = (0, 90, 180)      # [decision] the splits (before SPLIT_TURN) with a corbel and screw
+PLATE_SCREW_L = 6.0               # [decision] the plate screws' length under the head
+INSERT_OD = 4.5                   # [decision] the M3 x 4 insert's knurl, across (make not chosen)
+INSERT_WALL = 1.5                 # [decision, the brief's floor, 1.5-2.0] plastic all round an
+                                  # insert, its whole length: the inner face, the sides and, at
+                                  # the outer side, to the LED strip's path (scb-8ag: 0.25 until
+                                  # stage 15, which a hot insert would burst)
+CORBEL_W = 8.0                    # [decision, 7.5-9] a corbel across, along the wall: the insert
+                                  # and 1.75 each side
+CORBEL_CLEAR = 1.0                # [decision, 0.5-1.5] a corbel's foot and its 45 degree underside
+                                  # past the board's edge and over its parts. Stage 15: a corbel
+                                  # stands on a pillar from the base's foot, outside the board, so
+                                  # it reaches in over the board's edge to the insert, which sits
+                                  # inside the strip's path (scb-fob: until then each corbel grew
+                                  # from the wall through the strip's channel)
 PLATE_EDGE_FIT = 0.3              # [decision] plate's edge to the base wall
 PLATE_WALL = 1.6                  # [decision, Adam 2026-12-07: plate option C, 1.2-2.0]
                                   # the base wall beside the plate and above it, at its

@@ -257,28 +257,114 @@ def led_band():
     return band - port_sector()
 
 
-CORBEL_ANGLES = tuple(a + P.SPLIT_TURN for a in (0, 90, 180))  # under the splits; not -y, where the ports are
+CORBEL_ANGLES = tuple(a + P.SPLIT_TURN for a in P.CORBEL_SPLITS)  # under the splits; not the fourth, over J12
 
 
-def corbels():
-    """Three shelves under the switch plate's screw tabs, at the split lines
-    (reached by lifting a cap off), each with a 45 degree underside so the
-    base prints bottom down."""
-    out = None
-    for ang in CORBEL_ANGLES:
-        x, y = corbel_xy(ang)
-        r = math.hypot(x, y)
-        c = Box(10.0, 8.0, 8.0).moved(Pos(r + 1.5, 0, PLATE_BOT - 4.0))
-        c -= Box(20, 10, 20).moved(Rot(0, -45, 0)).moved(Pos(r - 3.5 - 7.07, 0, PLATE_BOT - 8.0))
-        c -= Cylinder(P.INSERT_HOLE_D / 2, 5).moved(Pos(r, 0, PLATE_BOT - 2.5 + 0.01))
-        out = (c.moved(Rot(0, 0, ang)) if out is None else out + c.moved(Rot(0, 0, ang)))
-    return out & ell_loft([P.LID_FLOOR, PLATE_BOT + 1], 0.5)
+def strip_path():
+    """The LED strip's path round the base (scb-fob): its channel, the strip
+    and LED_CHANNEL_FIT, from the channel's floor up past the plate's
+    underside, the way the strip drops in. Only the band's outer wall may
+    reach into it. 0.05 more on the inside for the lofts' facets."""
+    lo = P.LED_BAND_Z[0]
+    zs = [lo + i * (PLATE_BOT + 1.0 - lo) / 10 for i in range(11)]
+    w_in = WALL + P.LED_STRIP_T + P.LED_CHANNEL_FIT + 0.05
+    return ell_loft(zs, WALL - 0.3, ruled=True) - ell_loft([lo - 1] + zs + [PLATE_BOT + 2], w_in, ruled=True)
+
+
+def board_boxes():
+    """What stands on the board, as (x0, y0, x1, y1, top z), world frame:
+    its parts (PCB_PARTS) and its four screws' pan heads (ISO 7045 M3: 5.6
+    across, 2.4 tall [standard])."""
+    out = []
+    for x, y, w, d, h in P.PCB_PARTS.values():
+        bx, by = pcb_xy(x, y)
+        out.append((bx - w / 2, by - d / 2, bx + w / 2, by + d / 2, BOARD_TOP + h))
+    for hx, hy in P.PCB_HOLES.values():
+        bx, by = pcb_xy(hx, hy)
+        out.append((bx - 2.8, by - 2.8, bx + 2.8, by + 2.8, BOARD_TOP + 2.4))
+    return out
+
+
+def corbel_rs(ang):
+    """A corbel's radii along its split (stage 15, scb-fob and scb-8ag):
+    r_ins, the insert's centre, INSERT_WALL inside the strip's path where it
+    is narrowest (at the plate: the flank tapers in); r_in, the corbel's inner
+    face, INSERT_WALL inside the insert; r_p, its pillar's inner face,
+    CORBEL_CLEAR past the furthest the board or a part on it reaches under
+    the corbel; and c, its 45 degree underside z = c - r over the board,
+    CORBEL_CLEAR (square to it) from the board's top edge and every part's."""
+    phi = math.radians(ang)
+    u, v = (math.cos(phi), math.sin(phi)), (-math.sin(phi), math.cos(phi))
+    hole_bot = PLATE_BOT - insert_hole_depth()
+    w_in = WALL + P.LED_STRIP_T + P.LED_CHANNEL_FIT + 0.05
+    r_path = min(ell_r(ell_ab(hole_bot + (PLATE_BOT - hole_bot) * i / 4), phi) for i in range(5)) - w_in
+    r_ins = r_path - P.INSERT_WALL - P.INSERT_OD / 2
+    r_in = r_ins - P.INSERT_OD / 2 - P.INSERT_WALL
+    h, cl = P.CORBEL_W / 2, P.CORBEL_CLEAR
+    cl45 = cl * math.sqrt(2)                      # up the 45 degree line, for cl square to it
+    cx, cy = 0.0, P.PCB_OFFSET_Y                  # the board: its circle and its flat
+    reach, c = 0.0, 0.0
+    for i in range(33):
+        t = -h - cl + (2 * h + 2 * cl) * i / 32
+        px, py = t * v[0] - cx, t * v[1] - cy
+        b = u[0] * px + u[1] * py
+        r = -b + math.sqrt(b * b - (px * px + py * py - P.PCB_R ** 2))
+        if u[1] > 1e-9:
+            r = min(r, (cy + P.PCB_FLAT - t * v[1]) / u[1])
+        reach = max(reach, r)
+    for x0, y0, x1, y1, top in board_boxes():
+        for i in range(21):
+            for j in range(21):
+                x, y = x0 + (x1 - x0) * i / 20, y0 + (y1 - y0) * j / 20
+                if abs(x * v[0] + y * v[1]) <= h + cl:
+                    r = x * u[0] + y * u[1]
+                    reach = max(reach, r)
+                    c = max(c, r + top + cl45)
+    c = max(c, reach + BOARD_TOP + cl45)
+    return r_ins, r_in, reach + cl, c
 
 
 def corbel_xy(ang):
-    r = ell_r(ell_ab(PLATE_BOT), math.radians(ang)) - WALL - 3.5
-    t = math.radians(ang)
+    """The plate screw's and insert's centre under split ang (degrees)."""
+    r, t = corbel_rs(ang)[0], math.radians(ang)
     return r * math.cos(t), r * math.sin(t)
+
+
+def lid_lip_room():
+    """The room the lid's lip goes up into, FIT round it (lid(): a ring from
+    WALL + FIT to 2.0 further in, up to z 4.5)."""
+    return ell_loft([P.LID_FLOOR - 1, 4.5 + P.FIT], WALL - 0.01) - \
+        ell_loft([P.LID_FLOOR - 2, 4.5 + P.FIT + 1], WALL + 2 * P.FIT + 2.0)
+
+
+def corbels():
+    """Three corbels under the switch plate's screws, at the split lines
+    (reached by lifting a cap off). Stage 15 (scb-fob, scb-8ag): each insert
+    sits INSERT_WALL inside the LED strip's path, with INSERT_WALL all round
+    it; the corbel's outer face is the channel's inner lip carried up to the
+    plate, so the strip drops in past it. Its foot is a pillar from the base's
+    foot (z LID_FLOOR, on the bed and on the lid), CORBEL_CLEAR outside the
+    board, and it reaches in over the board's edge on a 45 degree underside,
+    so the base still prints bottom down. Until stage 15 each corbel grew from
+    the wall across the channel, 184.5 mm3 in the strip's way, with 0.25 of
+    wall round its insert."""
+    out = None
+    h = P.CORBEL_W / 2
+    d = insert_hole_depth()
+    for ang in CORBEL_ANGLES:
+        r_ins, r_in, r_p, c = corbel_rs(ang)
+        R = 70.0
+        if r_p <= r_in:                            # the board stops short: a plain pillar
+            pts = [(r_in, PLATE_BOT), (r_in, P.LID_FLOOR), (R, P.LID_FLOOR), (R, PLATE_BOT)]
+        else:
+            pts = [(r_in, PLATE_BOT), (r_in, c - r_in), (r_p, c - r_p), (r_p, P.LID_FLOOR),
+                   (R, P.LID_FLOOR), (R, PLATE_BOT)]
+        cb = extrude(make_face(Polyline(*[(r, -h, z) for r, z in pts], close=True)), 2 * h, dir=(0, 1, 0))
+        cb -= Cylinder(P.INSERT_HOLE_D / 2, d + 1).moved(Pos(r_ins, 0, PLATE_BOT - d + (d + 1) / 2))
+        cb = cb.moved(Rot(0, 0, ang))
+        out = cb if out is None else out + cb
+    zs = [P.LID_FLOOR] + [r[0] for r in P.BASE_ELLIPSES if P.LID_FLOOR + 0.5 < r[0] < PLATE_BOT] + [PLATE_BOT + 1]
+    return (out & ell_loft(zs, 1.0)) - strip_path() - lid_lip_room()
 
 
 def wall_cuts():
@@ -500,7 +586,9 @@ def base():
     shell = cached("base", base_shell, (ell_ab, ell_loft, led_band, port_sector, corbels, corbel_xy,
                                         wall_cuts, rocker_z, pcb_xy, lip_rs, lip_top, dome_h, taper_fit, taper_ab, above_dome, rocker_frame,
                                         rocker_box, rocker_prism, rocker_pad_wh, rocker_pad, rocker_cuts,
-                                        outside_r, wall_zs, plate_cavity, led_sector_right, oval))
+                                        outside_r, wall_zs, plate_cavity, led_sector_right, oval,
+                                        strip_path, board_boxes, corbel_rs, lid_lip_room, insert_hole_depth,
+                                        ell_r))
     return [named(shell, "Base shell", "white")]
 
 
@@ -1305,6 +1393,12 @@ def checks(fast=False):
                      f"(r {P.CABLE_BORE / 2 - 0.3:.1f}, bent {P.HEAD_TILT / 2:g} degrees at each side of the mitre)")
         for p0, hit in blocked[:3]:
             fails.append(f"the stem's bore is closed in the {what}'s mesh: a ray from {p0} meets a triangle at {hit}")
+    # stage 15: the corbels, their inserts and the plate's screws against the
+    # LED strip's path (scb-fob, scb-8ag)
+    b, ld, pl = base()[0], lid()[0], plate()[0]
+    for f_, n_ in (corbel_checks(b, ld),):
+        fails += f_
+        notes += n_
     if fast:
         return fails, notes
     # each cap clears its neighbours, the pole and the lip all through its
@@ -1446,6 +1540,81 @@ def cap_flat_ceilings(limit=100.0):
                     fails.append(f"cap ceiling: cap {k + 1} has a flat ceiling of {f.area:.1f} mm2, "
                                  f"{f.center().Z - CAP_U:.2f} over its underside (limit {limit:g})")
     return fails, [f"largest flat ceiling in any cap: {worst:.1f} mm2 (limit {limit:g})"]
+
+
+def strip_core():
+    """The strip's own room in its path round the base: strip_path less 0.05
+    a side, so the channel's walls, lofted apart from it, are not caught, and
+    0.15 on the inside, where the channel's own loft (led_band, a loft of its
+    two ends) comes up to 0.1 inside the line a section every 0.5 gives, as
+    the wall curves in z. Stage 15 tried the channel ruled through a section
+    every 0.5, which broke the rocker panel test's mesh, so it is as tested."""
+    lo = P.LED_BAND_Z[0]
+    zs = [lo + 0.05 + i * (PLATE_BOT - 0.1 - lo) / 20 for i in range(21)]
+    w = WALL + P.LED_STRIP_T + P.LED_CHANNEL_FIT
+    return (ell_loft(zs, WALL + 0.05, ruled=True) - ell_loft([lo - 1] + zs + [PLATE_BOT + 2], w - 0.15, ruled=True)) \
+        - port_sector()
+
+
+def corbel_checks(b, ld):
+    """Stage 15 (scb-fob, scb-8ag): the strip's path round the base is clear
+    of the base, the corbels and the plate's screws; each insert has
+    INSERT_WALL all round and LID_SKIN under its hole; the board comes up
+    past the corbels; the lid meets nothing of the base. Returns (fails, notes)."""
+    fails, notes = [], []
+    core = strip_core()
+    v = vol(b & core)
+    notes.append(f"the strip's path round the base (its channel, on up to the plate): {v:.3f} mm3 of the base in it")
+    if v > 0.01:
+        fails.append(f"strip path: {v:.2f} mm3 of the base is in the LED strip's path or the way it drops in")
+    v = vol(b & led_path()[0])
+    if v > 0.001:
+        fails.append(f"strip path: the strip in its channel meets the base ({v:.3f} mm3)")
+    d, below = insert_hole_depth(), P.PLATE_SCREW_L - P.PLATE_CLIP_T
+    if below > d - 0.2:
+        fails.append(f"plate screws: an M3 x {P.PLATE_SCREW_L:g} reaches {below:.2f} below the plate, the hole is {d:.2f} deep")
+    walls, floors = [], []
+    for ang in CORBEL_ANGLES:
+        x, y = corbel_xy(ang)
+        z0 = PLATE_BOT - P.INSERT_L
+        ring = Cylinder(P.INSERT_OD / 2 + P.INSERT_WALL, P.INSERT_L).moved(Pos(x, y, z0 + P.INSERT_L / 2)) - \
+            Cylinder(P.INSERT_HOLE_D / 2, P.INSERT_L + 2).moved(Pos(x, y, z0 + P.INSERT_L / 2))
+        miss = vol(ring - b)
+        air = (Box(16, 16, P.INSERT_L).moved(Pos(x, y, z0 + P.INSERT_L / 2)) - b) - \
+            Cylinder(P.INSERT_OD / 2 + 0.001, P.INSERT_L + 2).moved(Pos(x, y, z0 + P.INSERT_L / 2))
+        wall = Cylinder(P.INSERT_OD / 2, P.INSERT_L).moved(Pos(x, y, z0 + P.INSERT_L / 2)).distance_to(air)
+        walls.append(f"{ang:g}: {wall:.2f}")
+        if miss > 0.01 or wall < P.INSERT_WALL - 0.02:
+            fails.append(f"insert wall: the corbel at {ang:g} degrees has {wall:.2f} round its {P.INSERT_OD} insert "
+                         f"({miss:.2f} mm3 missing within {P.INSERT_WALL})")
+        fl = Cylinder(P.INSERT_HOLE_D / 2, P.LID_SKIN).moved(Pos(x, y, PLATE_BOT - d - P.LID_SKIN / 2))
+        floors.append(vol(fl - b))
+        if vol(fl - b) > 0.01:
+            fails.append(f"insert floor: the corbel at {ang:g} degrees has less than {P.LID_SKIN} under its insert's hole")
+        screw = Cylinder(1.5, P.PLATE_SCREW_L).moved(Pos(x, y, PLATE_TOP - P.PLATE_SCREW_L / 2))
+        if vol(screw & core) > 0.001 or vol(screw & led_path()[0]) > 0.001:
+            fails.append(f"plate screws: the screw at {ang:g} degrees reaches into the strip's path")
+    rs = [corbel_rs(a) for a in CORBEL_ANGLES]
+    notes.append(f"plate screws: {len(CORBEL_ANGLES)} (PLATE_SCREW), M3 x {P.PLATE_SCREW_L:g}, {below:.2f} below the "
+                 f"plate in a {d:.2f} hole; inserts at r " + ", ".join(f"{r[0]:.2f}" for r in rs)
+                 + f"; least wall round each insert (need {P.INSERT_WALL}): " + ", ".join(walls)
+                 + "; corbels' pillars from r " + ", ".join(f"{max(r[1], r[2]):.2f}" for r in rs))
+    # the board comes in from below, on the lid: its outline and every part
+    # swept up to their places clear the corbels by CORBEL_CLEAR
+    cb = b & Box(200, 200, PLATE_BOT - P.LID_FLOOR).moved(Pos(0, 0, (PLATE_BOT + P.LID_FLOOR) / 2))
+    board = Cylinder(P.PCB_R, BOARD_TOP + 5).moved(Pos(0, P.PCB_OFFSET_Y, (BOARD_TOP - 5) / 2)) - \
+        Box(100, 50, 40).moved(Pos(0, P.PCB_OFFSET_Y + P.PCB_FLAT + 25, 0))
+    for x0, y0, x1, y1, top in board_boxes():
+        board += Box(x1 - x0, y1 - y0, top + 5).moved(Pos((x0 + x1) / 2, (y0 + y1) / 2, (top - 5) / 2))
+    near = [cb & Box(16, 16, 40).moved(Rot(0, 0, a)).moved(Pos(*corbel_xy(a), 10)) for a in CORBEL_ANGLES]
+    g = min(board.distance_to(n_) for n_ in near)
+    notes.append(f"the board and its parts, swept up from below to their places: {g:.2f} from the corbels")
+    if g < P.CORBEL_CLEAR - 0.02:
+        fails.append(f"corbels: the board or a part on it comes {g:.2f} from a corbel on its way in (need {P.CORBEL_CLEAR})")
+    v = vol(ld & b)
+    if v > 0.001:
+        fails.append(f"the lid and the base overlap {v:.2f} mm3")
+    return fails, notes
 
 
 def guesses():
