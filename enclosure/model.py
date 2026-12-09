@@ -1002,9 +1002,10 @@ def rocker_bore_options():
     return out, bore, (P.STEM_D - bore) / 2
 
 
-def bore_blocked(part, tol):
+def bore_blocked(part, print_file):
     """Light down the bore (scb-j1e): rays along its path through the part's
-    mesh at tolerance tol (0.01 is the print file's, 0.001 the viewer's), on
+    mesh, the print file's (PRINT_MESH, made afresh, scb-7hy) or the
+    viewer's (0.001 relative, as build123d asks; any older mesh dropped), on
     rings out to 0.3 inside the bore's wall. Up the axis from under the socket
     to the plane that halves the head's lean, then along the tilted axis past
     the spigot's top. Returns (rays, the rays that meet a triangle). The B-rep
@@ -1012,7 +1013,12 @@ def bore_blocked(part, tol):
     is what is checked. Stage 15: no rays through the LED strip's housing
     (within 0.3 of it), and three more down its slot, where the strip slides."""
     import numpy as np
-    vs, ts = part.tessellate(tol, 0.1)
+    from OCP.BRepTools import BRepTools
+    if print_file:
+        vs, ts = mesh_afresh(part, *P.PRINT_MESH).tessellate(*P.PRINT_MESH)
+    else:
+        BRepTools.Clean_s(part.wrapped)
+        vs, ts = part.tessellate(0.001, 0.1)
     V = np.array([(v.X, v.Y, v.Z) for v in vs])
     T = V[np.array(ts)]
     a, e1, e2 = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
@@ -3580,8 +3586,8 @@ def checks(fast=False):
         fails.append(f"a cap at rest comes {cs0:.2f} from the stem (need {P.CAP_CLEAR})")
     # the bore is open end to end, in the print file's mesh and the viewer's
     # (scb-j1e: seen to fail on the stage 11 stem, a half moon and a triangle)
-    for tol, what in ((0.01, "print file"), (0.001, "viewer")):
-        n, blocked = bore_blocked(st, tol)
+    for pf, what in ((True, "print file"), (False, "viewer")):
+        n, blocked = bore_blocked(st, pf)
         notes.append(f"the stem's bore, {what}'s mesh: {n - len(blocked)} of {n} rays pass "
                      f"(r {P.CABLE_BORE / 2 - 0.3:.1f}, bent {P.HEAD_TILT / 2:g} degrees at each side of the mitre)")
         for p0, hit in blocked[:3]:
@@ -4277,13 +4283,12 @@ def rays_through(part, rays, keep=None, tol=0.02, ang=0.2):
     """How much of part each ray passes through, from part's mesh at tol and
     ang: rays [(origin, unit direction, length)], each starting outside part;
     keep(triangles, n x 3 x 3) picks the triangles worth testing. Returns
-    [(length inside, number of crossings)]. The mesh is made afresh: OCCT keeps
-    the first mesh asked of a shape, and the base's lofted outside at 0.2
-    rad sits up to 0.8 inside the solid (stage 18, the LED cover)."""
+    [(length inside, number of crossings)]. The mesh is made afresh
+    (mesh_afresh): OCCT keeps the first mesh asked of a shape, and the base's
+    lofted outside at 0.2 rad sits up to 0.8 inside the solid (stage 18, the
+    LED cover)."""
     import numpy as np
-    from OCP.BRepTools import BRepTools
-    BRepTools.Clean_s(part.wrapped)
-    vs, ts = part.tessellate(tol, ang)
+    vs, ts = mesh_afresh(part, tol, ang).tessellate(tol, ang)
     V = np.array([(v.X, v.Y, v.Z) for v in vs])
     T = V[np.array(ts)]
     if keep is not None:
@@ -4452,7 +4457,8 @@ def deviation(solid, mesh_path, zs, angs, centre=(0, 0), transform=None, offset=
     import numpy as np
     import trimesh
     ours = OUT / "_dev.stl"
-    export_stl(solid, str(ours), tolerance=0.02)
+    mesh_afresh(solid, *P.PRINT_MESH)
+    export_stl(solid, str(ours), tolerance=P.PRINT_MESH[0], angular_tolerance=P.PRINT_MESH[1])
     a = trimesh.load(str(ours))
     b = trimesh.load(str(mesh_path)) if not hasattr(mesh_path, "faces") else mesh_path
     worst = (0.0, None)
@@ -4697,7 +4703,9 @@ def test_led_channel():
 
 def write_test_print(folder=OUT):
     """STL and 3MF for each test piece in folder, slicechecked. Returns the
-    pieces and the slicecheck's output."""
+    pieces and the slicecheck's output. Still meshed as build123d asks
+    (relative, the first mesh kept), not afresh at PRINT_MESH as the parts
+    are (scb-7hy): Test prints 9's files must not change while it prints."""
     files = []
     pieces = test_print()
     folder.mkdir(parents=True, exist_ok=True)
@@ -4716,10 +4724,86 @@ def write_test_print(folder=OUT):
     return pieces, r.stdout.strip()
 
 
+def mesh_afresh(shape, tol, ang):
+    """Mesh shape's B-rep afresh, at a linear deflection of tol mm (absolute)
+    and an angular one of ang rad, and return it (scb-7hy). Two things made
+    the print files coarser than asked: build123d's export_stl, Mesher and
+    tessellate ask OCCT for a RELATIVE deflection (tol times each face's
+    size), and OCCT keeps any mesh a shape already has that is fine enough by
+    that measure, whatever its angle. So the old mesh is dropped here and
+    the new one made absolute; those calls then keep it."""
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRepTools import BRepTools
+    BRepTools.Clean_s(shape.wrapped)
+    BRepMesh_IncrementalMesh(shape.wrapped, tol, False, ang, True)
+    return shape
+
+
+def mesh_triangles(path):
+    """A print file's triangles, (n, 3, 3): an STL, or a 3MF read by trimesh."""
+    import numpy as np
+    if str(path).endswith(".stl"):
+        sys.path.insert(0, str(HERE))
+        from slicecheck import stl_triangles
+        return stl_triangles(path)
+    import trimesh
+    m = trimesh.load(str(path), force="mesh")
+    return np.asarray(m.triangles)
+
+
+def print_file_true(part, paths, zs):
+    """How far each print file's mesh is from the solid it was made from, in
+    sections at heights zs of the laid part (scb-7hy): each point of the
+    exact section's edges, every 0.05 along, to the nearest point of the
+    mesh's section. [(file name, worst, (z, x, y))]"""
+    import numpy as np
+    from scipy.spatial import cKDTree
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
+    from OCP.GCPnts import GCPnts_UniformAbscissa
+    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+    sys.path.insert(0, str(HERE))
+    from slicecheck import _segments
+    exact = {}
+    for z in zs:
+        op = BRepAlgoAPI_Section(part.wrapped, gp_Pln(gp_Pnt(0, 0, z), gp_Dir(0, 0, 1)))
+        op.Build()
+        pts = []
+        for e in Compound(op.Shape()).edges():
+            c = BRepAdaptor_Curve(e.wrapped)
+            ua = GCPnts_UniformAbscissa(c, 0.05)
+            us = [ua.Parameter(i) for i in range(1, ua.NbPoints() + 1)] if ua.IsDone() else []
+            for u in us + [c.FirstParameter(), c.LastParameter()]:
+                v = c.Value(u)
+                pts.append((v.X(), v.Y()))
+        exact[z] = np.array(pts)
+    out = []
+    for path in paths:
+        tris = mesh_triangles(path)
+        worst = (0.0, None)
+        for z in zs:
+            seg = _segments(tris, z)
+            if not len(seg) or not len(exact[z]):
+                sys.exit(f"print_file_true: {Path(path).name} has no section at z {z}")
+            pts = [p + np.linspace(0, 1, max(2, int(math.hypot(*(q - p)) / 0.005) + 1))[:, None] * (q - p)
+                   for p, q in seg]
+            d, _ = cKDTree(np.vstack(pts)).query(exact[z])
+            k = int(np.argmax(d))
+            if d[k] > worst[0]:
+                worst = (float(d[k]), (z, round(float(exact[z][k, 0]), 1), round(float(exact[z][k, 1]), 1)))
+        out.append((Path(path).name, *worst))
+    return out
+
+
 def laid(part):
     """A part as modelled, its lowest point on z 0 and centred on whole millimetres."""
     bb = part.bounding_box()
     return part.moved(Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z))
+
+
+def laid_shift(part):
+    """How far laid() moves part up: model z = laid z - this."""
+    return -part.bounding_box().min.Z
 
 
 def print_parts():
@@ -4732,9 +4816,9 @@ def print_parts():
     # flat underside, dome up, as test_cap (scb-iu4: neither had a print file).
     # The four caps are one shape turned 90 degrees apart, so each file is the same.
     c = laid(cap(0).moved(Rot(0, 0, -(P.SW_ANGLE + P.KEY_TURN - 90))))
-    return [("base", laid(base()[0]), 0.02), ("stem", laid(stem()[0]), 0.01), ("lid", laid(lid()[0]), 0.02),
-            ("head_body", laid(body.moved(Rot(-90, 0, 0))), 0.01), ("head_lid", laid(lid_.moved(Rot(90, 0, 0))), 0.01),
-            ("switch_plate", laid(plate()[0]), 0.01)] + [(f"cap_{k + 1}", c, 0.01) for k in range(4)]
+    return [("base", laid(base()[0])), ("stem", laid(stem()[0])), ("lid", laid(lid()[0])),
+            ("head_body", laid(body.moved(Rot(-90, 0, 0)))), ("head_lid", laid(lid_.moved(Rot(90, 0, 0)))),
+            ("switch_plate", laid(plate()[0]))] + [(f"cap_{k + 1}", c) for k in range(4)]
 
 
 def prune_prints(folder, keep):
@@ -4754,24 +4838,42 @@ def written_tests(pieces):
 
 
 def write_prints(folder=OUT):
-    """STL and 3MF for each part in folder, slicechecked. Returns the names
-    written and the slicecheck's output."""
-    files = []
-    for name, part, tol in print_parts():
+    """STL and 3MF for each part in folder, each meshed afresh at PRINT_MESH,
+    and checked true to its solid in sections (scb-7hy): the base at z 13,
+    where stage 18 found it 0.23 off, and every part at a quarter, half and
+    three quarters of its height. Returns the names written, the
+    slicecheck's output and the failures."""
+    files, fails, true = [], [], []
+    tol, ang = P.PRINT_MESH
+    for name, part in print_parts():
         stl = folder / f"{name}.stl"
-        export_stl(part, str(stl), tolerance=tol, angular_tolerance=0.1)
+        mesh_afresh(part, tol, ang)
+        export_stl(part, str(stl), tolerance=tol, angular_tolerance=ang)
         m = Mesher()
         try:
-            m.add_shape(part, linear_deflection=tol, angular_deflection=0.1)
+            m.add_shape(part, linear_deflection=tol, angular_deflection=ang)
             m.write(str(folder / f"{name}.3mf"))
         except RuntimeError as e:                  # build123d's own 3MF check refused it
             import trimesh
             trimesh.load(str(stl)).export(str(folder / f"{name}.3mf"))
             print(f"   {name}.3mf: build123d's writer said '{e}', written from the STL by trimesh")
         files.append(stl)
+        if name in ("cap_2", "cap_3", "cap_4"):            # the same shape as cap_1's file
+            continue
+        bb = part.bounding_box()
+        zs = [round(bb.min.Z + (bb.max.Z - bb.min.Z) * f, 2) for f in (0.25, 0.5, 0.75)]
+        zs += [round(13.0 + laid_shift(base()[0]), 2)] if name == "base" else []   # model z 13
+        for fn, worst, at in print_file_true(part, [stl, folder / f"{name}.3mf"], zs):
+            true.append(f"{fn} {worst:.3f}")
+            if worst > P.PRINT_TRUE:
+                fails.append(f"print file: {fn} is {worst:.3f} off its solid at (z, x, y) {at}, "
+                             f"more than PRINT_TRUE {P.PRINT_TRUE}")
     r = subprocess.run([sys.executable, str(HERE / "slicecheck.py")] + [str(f) for f in files],
                        capture_output=True, text=True)
-    return [f.stem for f in files], r.stdout.strip()
+    print(f"   print files true to their solids (scb-7hy, worst of 3 sections each, the base's also at model z 13; "
+          f"need {P.PRINT_TRUE:g}): "
+          + ", ".join(true))
+    return [f.stem for f in files], r.stdout.strip(), fails
 
 
 # Checks that fail today and wait for the owner (stage 5): each is printed as
@@ -5102,8 +5204,10 @@ def main():
         print("wrote", write_drawing())
         return
     if a.only == "prints":
-        sc = write_prints()[1]
+        _, sc, pfails = write_prints()
         print(sc)
+        if pfails:
+            sys.exit("\n".join(pfails))
         if "BAD" in sc:
             sys.exit(sc_fail(sc))
         return
@@ -5140,9 +5244,11 @@ def main():
         print("wrote", OUT / f"{a.only}.glb")
         return
     pieces, sc = write_test_print()
-    parts, psc = write_prints()
+    parts, psc, pfails = write_prints()
     sc += "\n" + psc
     print(sc)
+    if pfails:
+        sys.exit("\n".join(pfails))
     for n in prune_prints(OUT, written_tests(pieces) | set(parts)):
         print(f"   removed {n}: the build no longer makes it")
     export_gltf(assembly(test_pieces=pieces), str(OUT / "assembly.glb"), binary=True)

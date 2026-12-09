@@ -481,6 +481,12 @@ FOOT_RIM = 1.2                    # [decision] the recess's edge inside the lid'
 TEAR_FORCE = 3.0                  # [guess] N, level, at the paper exit, in the worst direction:
                                   # tearing 57 mm thermal paper on the printer's edge
 PLA_DENSITY = 1.24                # [standard] g/cm3
+PRINT_MESH = (0.01, 0.03)         # [decision, stage 20, scb-7hy] a print file's mesh: linear deflection
+                                  # (mm, absolute) and angular (rad). build123d asks OCCT for a relative
+                                  # deflection, and at 0.1 rad the base's lofted walls came out up to 0.23
+                                  # inside the solid (0.22 at z 13); at 0.03 the worst is 0.029, for 4.7
+                                  # times the triangles (the base 57,000)
+PRINT_TRUE = 0.05                 # [decision, stage 20, scb-7hy] the most a print file's mesh may be off its solid
 PRINT_SOLID = 0.8                 # [guess] share of a printed part that is plastic: its 3 mm walls
                                   # are mostly perimeters
 PRINTER_MASS = 160.0              # [guess] g, the CSN-A4L with a full roll (the manual gives none):
