@@ -1667,12 +1667,39 @@ def mated_plugs():
 
 # The leads' routes in the base (stage 18, scb-da8), [decision]: found on a
 # 0.15 grid by enclosure/out/e18/route.py (each plug's leads straight up out
-# of its top, over it under the plate, then down to where there is room:
-# MID (15.85) over the board's tall capacitors, LOW (12.4) between the plugs'
-# rows, 14.0 under a switch to its pins), each route an obstacle for the
+# of its top, over it under the plate (18.4; J8's 18.24), then down to where
+# there is room: MID (15.85) over the board's tall capacitors, LOW (12.4)
+# between the plugs' rows and under the switches, 14.0 under a switch to its
+# pins, 14.85 for key 3's, over the link), each route an obstacle for the
 # next; checked here on the real solids (lead_checks). World (x, y, z).
 # {name: (leads, [points])}; a key's route ends between its switch's pins.
-LEAD_ROUTES = {}
+# J8's five leave its PH-5 plug as two groups, pins 1-2 and 3-5 ("J8:1-2"):
+# as one round bundle (2.8) they would not pass over an XH plug (3.16 room).
+LEAD_ROUTES = {
+    "link": (3, [(-15.41, -43.5, 13), (-17.09, -41.24, 16.5), (-16.6, -37, 17), (-16.6, -37, 12.4),
+                 (-15.7, -15.1, 12.4), (-19.45, -12.7, 12.4), (-23.2, -12.4, 12.4), (-25.6, -8.2, 12.4),
+                 (-23.5, -3.85, 12.4), (-15.4, 2.15, 12.4), (-1, 2.6, 12.4), (-1, 2.6, 22.32), (0, 5.28, 42.97)]),
+    "J9": (2, [(15.5, -11.18, 16.66), (15.5, -11.18, 18.4), (20.75, -11.2, 18.4), (20.8, -11.18, 15.85),
+               (18.95, 1.1, 15.85), (5, 2.6, 15.85), (5, 2.6, 22.32)]),
+    "J8:1-2": (2, [(1.55, -10.38, 14.86), (1.55, -10.38, 18.24), (-0.85, -3.4, 18.24), (-0.9, -3.4, 22.32)]),
+    "J8:3-5": (3, [(6.55, -10.38, 14.86), (6.55, -10.38, 18.24), (2.6, -4.6, 18.24), (2.6, -4.6, 22.32)]),
+    "J7": (3, [(-7.7, -11.03, 16.66), (-7.7, -11.03, 18.3), (-7.75, -15.4, 18.3), (-7.7, -15.4, 12.4),
+               (12.05, -31.45, 12.4), (12.05, -40, 12.4), (12, -40, 14.6), (15.56, -41.92, 14.6),
+               (13.8, -44.11, 13)]),
+    "J4": (2, [(-3.4, -2.8, 16.66), (-3.4, -2.8, 18.4), (-3.4, -6.85, 18.4), (-3.4, -6.9, 15.85), (-13, -7, 15.85),
+               (-13.3, -7.15, 15.85), (-13.45, -7.3, 15.85), (-14.35, -8.95, 15.85), (-14.5, -20.05, 15.85),
+               (-14.5, -20.05, 14.85), (-28.3, -26.5, 14.85), (-30.25, -24.4, 14.85), (-30.55, -22.15, 14.85)]),
+    "J2": (2, [(-4.2, -27.25, 16.66), (-4.2, -27.25, 18.4), (-5.95, -1.6, 18.4), (-5.35, -0.4, 18.4),
+               (-5.3, -0.4, 22.32)]),
+    "J5": (2, [(5.2, -2.8, 16.66), (5.2, -2.8, 18.4), (7.4, -7, 18.4), (7.4, -7, 15.85), (17, -7, 15.85),
+               (17, -7, 18.4), (23.45, -8.95, 18.4), (23.5, -9, 14), (26.6, -19.3, 14), (26.45, -29.65, 14),
+               (22.55, -30.7, 14), (22.25, -30.55, 14)]),
+    "J3": (2, [(-12, -2.8, 16.66), (-12, -2.8, 18.4), (-11.95, 11, 18.4), (-12, 11, 15.85), (-16, 15.95, 15.85),
+               (-16, 16, 14), (-16.45, 30.05, 14), (-18.55, 30.95, 14), (-21.7, 30.95, 14), (-22.15, 30.65, 14)]),
+    "J6": (2, [(13.8, -2.8, 16.66), (13.8, -2.8, 18.4), (13.85, 11, 18.4), (13.8, 11, 15.85),
+               (15.95, 15.95, 15.85), (16, 16, 14), (30.05, 16.4, 14), (31.25, 19.25, 14), (31.1, 19.85, 14),
+               (30.65, 22.25, 14)]),
+}
 LEAD_SERVICE = 40.0     # [decision] each lead that long again, so the lid comes down 40 to unplug it
 
 
@@ -1687,13 +1714,15 @@ def key_pins(k):
     return out
 
 
-def lead_paths():
-    """Every lead group's path in the base: {name: (plug, leads, [polyline,
+def base_lead_paths():
+    """Every lead group's path in the base (stage 18; the head's printer
+    leads are lead_paths()): {name: (plug, leads, [polyline,
     ...], [length of each lead])}. A key's pair splits between its pins, each
     lead to its own pin's side."""
     out = {}
     for name, (n, pts) in LEAD_ROUTES.items():
-        ref = name if name in PLUGS else None
+        ref = name.split(":")[0]                # "J8:1-2": a plug's leads in groups
+        ref = ref if ref in PLUGS else None
         L = tube_length(pts)
         lines = [pts]
         lens = [L] * n
@@ -1715,12 +1744,13 @@ def lead_solids():
     """[(label, plug, solid)]: each group's route as its round bundle, a
     key's two ends as single leads."""
     out = []
-    for name, (ref, n, lines, _) in lead_paths().items():
+    for name, (ref, n, lines, _) in base_lead_paths().items():
         sol = tube(lines[0], P.LED_LINK_D if name == "link" else bundle_d(n))
         for ln in lines[1:]:
             sol += tube(ln, P.WIRE_OD)
         what = "LED link wires (base strip's end to the stem strip)" if name == "link" else \
-            f"Leads {name} ({n}, to {PLUGS[name][2]})"
+            f"Leads {ref} ({n}{'' if n == PLUGS[ref][1] else ' of ' + str(PLUGS[ref][1]) + ', pins ' + name.split(':')[1]}, " \
+            f"to {PLUGS[ref][2]})"
         out.append((what, ref, sol))
     return out
 
@@ -1743,19 +1773,21 @@ def rocker_leads():
 def bore_leads():
     """The leads at rest up the stem's bore (stage 18), each WIRE_OD round,
     from the plate's spigot to the top spigot's face, bent as the bore is:
-    J8's five and J9's two packed at the bore's back left, the rocker's two
-    (J2) at its back right, the strip's housing on its front wall.
-    [(label, solid)]."""
+    J8's five and J9's two packed at the bore's back left, where the head's
+    leads take them (lead_paths, from (-4.6, -2.6)), the rocker's two (J2)
+    left of them, the strip's housing on its front wall. [(label, solid)]."""
     d = P.WIRE_OD
     s = d + 0.05
-    # stage 18 (scb-da8): they come up through the plate in the bore's front
-    # half (its back half is over J4's and J5's plugs) and draw back to these
-    # by BORE_REST_Z, behind the strip's foot: the printer's at the back right
-    # (J8 and J9 come in right of the link), the rocker's at the back left
-    cx, cy = 2.2, -3.2
+    # stage 18 (scb-da8): they come up through the plate (J8's and J2's over
+    # J4's and J5's plugs, J9's in front of them) and draw to these by
+    # BORE_REST_Z, behind the strip's foot, and so up to the top spigot's
+    # face, where the head takes them: the printer's seven round the head's
+    # leads' start, the rocker's pair (scb-d5u, Adam's C: in the head's back
+    # face) on the bore's left, 1.0 from the printer's and 0.5 from the wall
+    cx, cy = -4.6, -2.6
     printer = [(cx, cy)] + [(cx + s * math.cos(math.radians(60 * k)), cy + s * math.sin(math.radians(60 * k)))
                             for k in range(6)]
-    rocker = [(-2.6, -4.2), (-2.6 - s * math.cos(math.radians(30)), -4.2 + s * math.sin(math.radians(30)))]
+    rocker = ROCKER_AT_FACE
     z0 = BORE_REST_Z
 
     def wires(xys, groups, to):
@@ -1763,9 +1795,8 @@ def bore_leads():
         for x, y in xys:
             w = mitred(Cylinder(d / 2, 300).moved(Pos(x, y, z0 + 150)), z0)
             out = w if out is None else out + w
-        for g in groups:
-            if g in LEAD_ROUTES:
-                n, pts = LEAD_ROUTES[g]
+        for name, (n, pts) in LEAD_ROUTES.items():
+            if name.split(":")[0] in groups:
                 out += tube([pts[-1], (to[0], to[1], z0 + 0.5)], bundle_d(n))
         return out
     return [("Printer leads up the bore (J8's 5, J9's 2)", wires(printer, ("J8", "J9"), (cx, cy))),
@@ -1773,6 +1804,8 @@ def bore_leads():
 
 
 BORE_REST_Z = 40.0   # [decision, stage 18] the leads are at the bore's back by here, under the strip's foot
+ROCKER_AT_FACE = ((-5.5, 0.5), (-6.2, -0.4))   # [decision, stage 18] the rocker's two leads' middles in the
+                                               # bore's section (+y the front), on up to the top spigot's face
 
 
 def tube(pts, d):
@@ -3242,9 +3275,9 @@ def lead_checks(b, pl, st, ld):
         [(p_, p_.label) for p_ in ref_pcb()] + [(p_, p_.label) for p_ in plug_parts()] + \
         [(d_, d_.label) for d_ in switch_dummies(stems=False)] + [(lp[0], lp[0].label), (lp[1], lp[1].label)]
     sols = lead_solids()
-    paths = lead_paths()
+    paths = base_lead_paths()
     least = []
-    for what, ref, sol in sols:
+    for (what, ref, sol), rname in zip(sols, paths):
         name = ref or "link"
         skip = []
         if ref:
@@ -3266,7 +3299,7 @@ def lead_checks(b, pl, st, ld):
             if g < LEAD_GAP - 1e-3:
                 fails.append(f"leads: {what} come {g:.2f} from {w} (need {LEAD_GAP})")
         gs.sort()
-        least.append(f"{name} {gs[0][0]:.2f} ({gs[0][1]})" if gs else f"{name} -")
+        least.append(f"{rname} {gs[0][0]:.2f} ({gs[0][1]})" if gs else f"{rname} -")
     for i in range(len(sols)):
         for j in range(i + 1, len(sols)):
             v = vol(sols[i][2] & sols[j][2])
@@ -3280,8 +3313,8 @@ def lead_checks(b, pl, st, ld):
     notes.append("leads' least gaps: " + "; ".join(least))
     lens = []
     for name, (ref, n, lines, ls) in paths.items():
-        to = "the stem strip" if name == "link" else PLUGS[name][2]
-        lens.append(f"{name} to {to}: {n} x {max(ls):.0f}" + (" (to the bore's mouth)" if name in ("J2", "J8", "J9") else ""))
+        to = "the stem strip" if name == "link" else PLUGS[ref][2]
+        lens.append(f"{name} to {to}: {n} x {max(ls):.0f}" + (" (to the bore's mouth)" if ref in ("J2", "J8", "J9") else ""))
     notes.append(f"leads' lengths in the base (cut each {LEAD_SERVICE:g} longer, so the lid comes down to unplug it): "
                  + "; ".join(lens))
     return fails, notes
@@ -3638,6 +3671,8 @@ def led_checks(st, b, pl, ld):
         if g < 0.05:
             fails.append(f"bore: {what} come {g:.2f} from the stem or its strip")
     gl = bl[0][1].distance_to(bl[1][1])
+    if gl < 0.05:
+        fails.append(f"bore: the printer's leads and the rocker's come {gl:.2f} apart")
     notes.append(f"bore at rest: {5 + 2 + P.ROCKER_LEADS} leads up it beside the strip's housing, least gap "
                  f"{min(min(w.distance_to(st), w.distance_to(stem_s)) for _, w in bl):.2f} to the stem or strip, "
                  f"{gl:.2f} between the printer's and the rocker's")
@@ -3675,13 +3710,17 @@ def led_checks(st, b, pl, ld):
     return fails, notes
 
 
-def rays_through(part, rays, keep=None, tol=0.02):
-    """How much of part each ray passes through, from part's mesh at tol:
-    rays [(origin, unit direction, length)], each starting outside part;
+def rays_through(part, rays, keep=None, tol=0.02, ang=0.2):
+    """How much of part each ray passes through, from part's mesh at tol and
+    ang: rays [(origin, unit direction, length)], each starting outside part;
     keep(triangles, n x 3 x 3) picks the triangles worth testing. Returns
-    [(length inside, number of crossings)]."""
+    [(length inside, number of crossings)]. The mesh is made afresh: OCCT keeps
+    the first mesh asked of a shape, and the base's lofted outside at 0.2
+    rad sits up to 0.8 inside the solid (stage 18, the LED cover)."""
     import numpy as np
-    vs, ts = part.tessellate(tol, 0.2)
+    from OCP.BRepTools import BRepTools
+    BRepTools.Clean_s(part.wrapped)
+    vs, ts = part.tessellate(tol, ang)
     V = np.array([(v.X, v.Y, v.Z) for v in vs])
     T = V[np.array(ts)]
     if keep is not None:
@@ -3712,8 +3751,8 @@ def rays_through(part, rays, keep=None, tol=0.02):
 def ring_checks(b):
     """Stage 18 (scb-4f1): the ring round the base. Every LED shows through
     the plain cover (a ray out from its face, square to the wall, at its
-    middle and 1.5 above and below, crosses the plain wall, 1.5 to
-    LED_COVER + 0.5 of it, and nothing else); the strip keeps LED_PORT_MARGIN from each opening; its
+    middle and 1.5 above and below, crosses LED_COVER of the base, to
+    0.35, and nothing else); the strip keeps LED_PORT_MARGIN from each opening; its
     floor is whole under it, wherever the band is let in over a part; the
     board's edge clears the band. Returns (fails, notes)."""
     import numpy as np
@@ -3732,12 +3771,12 @@ def ring_checks(b):
     lo, hi = P.LED_BAND_Z[0] - 2, P.LED_BAND_Z[0] + P.LED_STRIP_W + 2
     # a triangle is kept if it reaches into the band's heights (the lofted
     # wall's are long, their middles far above or below the strip)
-    res = rays_through(b, rays, lambda T: (T[:, :, 2].min(1) < hi) & (T[:, :, 2].max(1) > lo))
+    res = rays_through(b, rays, lambda T: (T[:, :, 2].min(1) < hi) & (T[:, :, 2].max(1) > lo), 0.02, 0.05)
     hidden = {}
     covers = []
     for i, (inside, n) in zip(which, res):
         covers.append(inside)
-        if n != 2 or not 1.5 <= inside <= P.LED_COVER + 0.5:     # the plain wall, and nothing else
+        if n != 2 or abs(inside - P.LED_COVER) > 0.35:     # the plain wall, and nothing else
             hidden.setdefault(i, []).append(f"{inside:.2f} in {n} crossings")
     for i, why in hidden.items():
         fails.append(f"LED ring: LED {i} does not show through the plain cover ({'; '.join(why)})")
