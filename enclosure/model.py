@@ -3665,6 +3665,9 @@ def checks(fast=False):
         notes += n_
     if fast:
         return fails, notes
+    f_, n_ = switch_turn_checks(b, pl, ld)
+    fails += f_
+    notes += n_
     f_, n_ = plate_back_checks(b, pl)
     fails += f_
     notes += n_
@@ -4179,6 +4182,48 @@ def cap_gap_gate(steps=(0.0, 1.0, 2.0, P.REST_GAP)):
     notes = [f"cap gap gate (a boss in its housing's opening needs {BOSS_GAP_MIN}, the rest of the cap "
              f"{CAP_GAP_MIN}, pressed 0 to {P.REST_GAP:g}), least: "
              + ", ".join(f"cap {k + 1} {w} to {h[4:]} {d:.2f}" for (k, w, h), d in sorted(least.items()))]
+    return fails, notes
+
+
+def switch_turns(b, pl, ld, way=0.0):
+    """Each key's switch in its plate hole turned 0, 90, 180 and 270 degrees
+    from way (scb-cfq): the hole is square, so the housing goes in any of
+    the four, and its pins and their solder land in four places. What each
+    meets: the base, the plate, the lid, the board's parts and mated plugs,
+    the stabilisers, the other switches and every lead but the switch's own
+    (they follow its pins). {key: {turn: [(what, mm3)]}}."""
+    pcb = ref_pcb()
+    plugs = [(f"{ref}'s plug", s_) for ref, (s_, _) in mated_plugs().items()]
+    sd = switch_dummies(stems=False)
+    leads = lead_solids()
+    out = {}
+    for k in range(4):
+        things = [("the base", b), ("the plate", pl), ("the lid", ld)] + [(p_.label, p_) for p_ in pcb] + plugs + \
+            [(d_.label, d_) for j, d_ in enumerate(sd) if j != 2 * k] + \
+            [(w, s_) for w, ref, s_ in leads if ref != KEY_PLUG[k]]
+        out[k] = {}
+        for turn in (0, 90, 180, 270):
+            sw = bk_switch(0.0, moving=False, turn=way + turn, solder=True).moved(Pos(0, P.SW_R, PLATE_TOP)).moved(cap_frame(k))
+            out[k][turn] = [(what, vol(sw & o)) for what, o in things if near(sw, o) and vol(sw & o) > 0.01]
+    return out
+
+
+def switch_turn_checks(b, pl, ld, way=0.0):
+    """The switches go in as modelled, their pins towards the base's rim, and
+    the notes say which keys' switches would meet something turned (scb-cfq:
+    stage 18 took the rocker out of the base, which key 4's pins met turned
+    90). Returns (fails, notes)."""
+    fails, notes = [], []
+    ts = switch_turns(b, pl, ld, way)
+    for k, by in ts.items():
+        for what, v in by[0]:
+            fails.append(f"key {k + 1}'s switch, as modelled, meets {what} ({v:.2f} mm3)")
+    blocked = [f"key {k + 1}'s switch turned {t} meets " + " and ".join(f"{w.split(' (')[0]} ({v:.1f} mm3)" for w, v in hit)
+               for k, by in ts.items() for t, hit in by.items() if t and hit]
+    notes.append("the switches go in their plate holes with their two pins towards the base's rim, as modelled "
+                 "(scb-cfq; the leads are cut for that); the hole is square, so a switch also goes in turned, and "
+                 + ("; ".join(blocked) if blocked else "turned any way none meets anything") + "; turned any other "
+                 "way, a switch meets nothing (its own leads aside, which follow its pins)")
     return fails, notes
 
 
