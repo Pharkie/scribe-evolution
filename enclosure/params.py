@@ -427,36 +427,44 @@ LID_SKIN = 0.6                    # [decision, 0.6-1.0] least floor under an ins
                                   # (three layers)
 PIN_CLEAR = 1.5                   # [decision, 1.2-2] the board's pins to the lid
 
-# --- the lid's fixing (scb-8mc, 9 Dec 2026) -------------------------------------
-# Until then the lid was held by nothing. Now three pairs of magnets (the guide: magnets
-# first, for a part that comes apart: the lid carries the board out for service). Each
-# joint: a boss inside the base's wall at its foot, with a socket opening down and a magnet
-# above it (dropped in from above before the board goes in), and on the lid a boss that
-# goes up into that socket, with a magnet in it from underneath. Each magnet presses on a
-# LID_MAGNET_SKIN of plastic towards its pair, so the pull never rests on glue (a drop of
-# epoxy only stops it rattling). The joints are spaced unevenly: their bosses fit the
-# sockets in one turn only, which is the lid's key.
-LID_MAGNET = (6.0, 3.0)           # [decision] a 6 x 3 mm neodymium disc, N35 or stronger: six
-                                  # in all, marked for polarity before fitting (the guide)
-LID_MAGNET_FIT = 0.1              # [the guide] each pocket over the magnet's diameter
-LID_MAGNET_SKIN = 0.6             # [decision, 0.6-0.8] plastic between a magnet and the joint (3 layers)
-LID_MAG_WALL = 1.0                # [decision, 0.85-1.2] round each pocket and socket
-LID_MAG_ANGLES = (25.0, 95.0, 145.0)  # [decision] the joints, polar degrees (0 = +x, 90 = the front):
-                                  # uneven, so the lid goes on one way round; all in front of the
-                                  # board's back edge, clear of the board, its parts and the feet
-LID_SOCKET_ROOM = 0.15            # [decision] the socket deeper than the lid's boss, so the base's
-                                  # foot, not the bosses, sits on the lid
-# Stage 18 (scb-q21, Adam: "Can the magnets be dropped in mid-print instead?"): the LED band's
-# 45 degree shelf leans over the base's pockets 1 above them, so a magnet cannot go in from
-# above once the base is printed. Each base magnet is dropped in at a pause instead: its
-# pocket's top is a layer line, the magnet's top a little under it, and the layers after the
-# pause bridge over it and close it in LID_MAGNET_CAP of solid. The lid's magnets still go in
-# from underneath after printing (their pockets open on the bed).
-LAYER_H = 0.2                     # [Adam's Bambu profile, 0.2 layers, the first 0.2 too] the pause's layer
-LID_MAGNET_T_TOL = 0.05           # [guess, sellers quote +-0.05 to 0.1] a 3 mm disc's thickness either way
-LID_MAGNET_TOP_GAP = 0.15         # [decision, 0.1-0.2 with the tolerance] a nominal magnet's top under the
-                                  # pause's layer, so the nozzle clears it
-LID_MAGNET_CAP = 0.6              # [decision, 0.6 or more: 3 layers] solid printed over each base magnet
+# --- the lid's fixing: snaps (stage 19, scb-yx3) ---------------------------------
+# Adam, 9 Dec: "some version of that push fit ... rather than magnets and screws ... if the
+# whole thing could just fit together without fixtures that would be much better." Until
+# stage 19 three pairs of 6 x 3 magnets held the lid (scb-8mc), the base's dropped in at a
+# pause in its print (scb-q21). Now four snaps as the head's lid's (stage 17c): each the stem's
+# arm (SNAP_ARC, SNAP_T, SNAP_HOOK, SNAP_BACK, SNAP_END, the strain limit) with 17c's hook (45
+# degree back face, 30 degree lead-in), LID_SNAP_FIT and LID_SNAP_PRELOAD. Each arm is a piece
+# of the lid's lip, running along it from a post at its root and bending in along its print
+# layers; its hook clicks over a catch on the base's wall at its foot: a block from the base's
+# foot, its face straight up BASE_CATCH[2], then 45 degrees back into the wall. The preload
+# pulls the lid up onto the base's foot, so it does not rattle. A firm pull, or a coin in the
+# notch at the back, takes it off.
+# Not 17c's 45 degree underside: under it the arm rises 12.6 and its hook would sit at z 12 to
+# 14, in the LED band (whose shelf leans in from the wall from z 5.1). So each arm stands on
+# the bed through a slot in the lid's floor, free along its underside as the head's arm is over
+# its slit, and the whole snap is under z 5. The base's wall leans in at the foot (about 35
+# degrees along x), so the catch's face is straight up where the hook works.
+# The catches are the lid's key, as the magnets' bosses were: uneven round the rim, each fits
+# the lip's gap at its arm and lands on the lip anywhere else; and two arms run each way round,
+# each catch FIT from its gap's end, so the lid cannot turn in its place either.
+BASE_SNAP_ANGLES = (30.0, 101.0, 210.0, 326.0)  # [decision] each hook's middle, polar degrees (0 = +x,
+                                  # 90 = the front): between the feet, clear of the corbels (-10, 80,
+                                  # 170) and of the board at the back; uneven, so the lid goes on one
+                                  # way round only
+BASE_SNAP_TURN = (1, -1, 1, -1)   # [decision] which way each arm runs from its root to its tip: +1
+                                  # anticlockwise seen from above. Both ways, so the lid cannot turn
+BASE_SNAP_TOP = 4.9               # [decision, 4.8-5.0] each arm's top over the bed: under the LED band's
+                                  # shelf (z 5.1 at the wall's face, leaning in) and the board (5.35)
+BASE_CATCH = (4.0, 0.7, 0.8)      # [decision] each catch: wide along the wall (17c's rib, LID_RIB); its
+                                  # face this far inside the wall's face at the hook's top, so the hook
+                                  # clears the wall over the catch by 0.2; its face straight up from the
+                                  # base's foot, before its 45 degree top
+BASE_SNAP_OUT = 0.8               # [decision, 0.5 or more: the guide's gap with both walls straight up]
+                                  # the slot in the lid's floor outside each arm, so the arm does not
+                                  # print onto the floor (it bends in, never out)
+BASE_PRY = (12.0, 1.5, 270.0)     # [decision] the pry notch in the lid's rim, under the base's foot:
+                                  # wide, deep, polar degrees (the back, under the ports, between two
+                                  # feet). A coin in it levers the lid off
 
 # --- feet (scb-wza) ----------------------------------------------------------------
 FOOT = (10.0, 3.0)                # [guess: to buy] self-adhesive rubber bumper feet, across and tall
@@ -477,20 +485,24 @@ KEY_MASS = 6.0                    # [guess] g, a switch and its stabilisers, eac
 TEAR_ANGLES = (0.0, 45.0)         # [decision, stage 18] the tear checked level and 45 degrees down
                                   # and forward (scb-wa6: pulled straight down it cannot tip)
 
-# --- ballast (stage 18, scb-apk; Adam 9 Dec: "add some lead shot to the base") -------------
-# Pockets on the lid's top face, open upwards as the lid prints (underside down), filled with
-# lead shot and flooded with thin epoxy, levelled at the rim: the epoxy holds the shot and
-# seals it in, so no cap is needed (a printed cap glued over it is the other way). Under the
-# board and round it, inside the lid's lip, clear of the pins, the bosses, the base's corbels
-# and joints, the feet's recesses, and the ESP32's antenna (lead near it detunes it).
-LEAD_FILL = 7.4                   # [guess, 7.0-7.6] g/cm3 of shot set in epoxy: lead 11.34 x 0.62
-                                  # packed (round shot, 2 mm or smaller) and epoxy 1.15 in the rest
+# --- ballast (stage 18, scb-apk; stage 19, scb-qog) -------------------------------------
+# Pockets on the lid's top face, open upwards as the lid prints (underside down), filled level
+# with their rims. Under the board and round it, inside the lid's lip, clear of the pins, the
+# bosses, the base's corbels, the snaps, the feet's recesses, and the ESP32's antenna (metal
+# near it detunes it). The filler is not chosen yet (scb-qog; Adam, 9 Dec: "I was joking about
+# lead shot"): steel balls set in epoxy, or tungsten putty pressed in, once a tear test says
+# how much weight it needs. Until stage 19 it was lead shot in epoxy (LEAD_FILL 7.4).
+BALLAST_FILLS = {"steel balls in epoxy": 4.7,  # [estimate] 1.5 mm carbon steel balls (7.85) about
+                                               # 0.6 packed, epoxy (1.15) in the rest
+                 "tungsten putty": 10.0}       # [estimate] the sellers give no density
+BALLAST_FILL = "steel balls in epoxy"  # [decision, scb-qog: not chosen] the filler the tip check counts
 BALLAST_WALL = 1.2                # [decision, 1.2-1.6] a pocket's raised wall (three lines)
 BALLAST_FLOOR = 0.6               # [decision, LID_SKIN] the pocket's floor over the bed, and over a
                                   # foot's recess
-BALLAST_BOARD_CLEAR = 0.5         # [decision, 0.4-0.8] the pockets' rim and the epoxy under the board
+BALLAST_BOARD_CLEAR = 1.0         # [decision, scb-qog: the putty may conduct] the pockets' rim and the
+                                  # filler under the board (0.5 until stage 19)
 ANTENNA_KEEPOUT = 15.0            # [guess, Espressif's advice for metal near the module's antenna]
-                                  # no lead within this of the ESP32-S3-MINI-1's antenna end in plan
+                                  # no filler within this of the ESP32-S3-MINI-1's antenna end in plan
 ANTENNA_L = 6.5                   # [guess, the module's drawing class] the antenna, at U5's +y end
 
 # --- cable and strip up the stem --------------------------------------------
