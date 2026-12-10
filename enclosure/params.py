@@ -554,7 +554,9 @@ BASE_PRY = (12.0, 1.5, 270.0)     # [decision] the pry notch in the lid's rim, u
                                   # feet). A coin in it levers the lid off
 
 # --- feet (scb-wza) ----------------------------------------------------------------
-FOOT = (10.0, 3.0)                # [guess: to buy] self-adhesive rubber bumper feet, across and tall
+FOOT = (10.0, 3.1)                # [listing] Happy Bananas clear domed self-adhesive bumpers (Amazon
+                                  # B094ZTVRWL, 24 a pack, ordered 9 Dec 2026): "base adhesive section
+                                  # diameter 10 mm; depth 3.1 mm", across at the base and tall, domed
 FOOT_RECESS = 0.6                 # [decision, 0.4-0.8] each sits in a recess in the lid's underside
 FOOT_ANGLES = (0.0, 60.0, 120.0, 180.0, 240.0, 300.0)  # [decision] six round the rim
 FOOT_RIM = 1.2                    # [decision] the recess's edge inside the lid's rim
@@ -637,6 +639,10 @@ SNAP_ANGLES = (90.0, 270.0)       # [decision] the arms front and back, across t
                                   # top spigot leans 10 (at 0 and 180 they would be 35)
 KEY_ANGLE = 0.0                   # [decision] the key, between the arms
 SLEEVE_WALL = 3.0                 # [decision, 2.5-4] the socket round a spigot
+SOCKET_RIM = 1.0                  # [decision, stage 22, scb-21j: two lines and a bit] the head socket's
+                                  # 45 degree roof came out through the sleeve's flat top in a knife
+                                  # edge (0.60 at its thinnest over 0.8 of it); a step this thick
+                                  # instead (socket_rim)
 SLEEVE_BOT_MIN = 1.0              # sleeve bottom above the tallest connector near it
 # Moulded snaps (the guide's pattern): two curved arms in each spigot's wall,
 # bending sideways along their print layers, a hook at the free end.
@@ -837,8 +843,8 @@ HEAD_BED_CHAMFER = 35.0           # [decision, 32-45] the front's edges on the b
 # lip's is an overhang as the body prints), so a firm pull, a coin in the pry notch, takes
 # the lid off without breaking anything; the ribs' back ends are the lid's stop.
 LID_SNAP_X = 26.0                 # [decision, 24-30] each hook's middle, x from the lid's middle: its
-                                  # rib clear of the strip's hairpin and bend (x up to 22) and of
-                                  # the rocker; the arm runs outwards from its root
+                                  # rib clear of the strip's hairpin and bend (x up to 22); the arm
+                                  # runs outwards from its root
 LID_RIB = (4.0, 0.5, 1.0)         # [decision] each rib: wide (x), its gap over (under) the printer's
                                   # body, and its gap under the strip pocket's skin; in front of the
                                   # LED rib it joins the wall. 0.5 past each end of its hook (HOOK_W),
@@ -859,16 +865,34 @@ HAND_FINGER = (16.0, 95.0)        # [guess] a finger with its tip, across, and h
 HAND_STICK = (7.0, 150.0)         # [guess] a pencil's blunt end, for where the finger is too fat
 HAND_TOOL = (3.0, 150.0)          # [guess] a flat spudger's or a fingernail's edge, for beside the lid's
                                   # ribs, where the stick does not fit between a rib and the wall
-ROCKER_SLACK = 100.0              # [decision, scb-2aw: "about 100"] the rocker's wires' slack, so the
-                                  # lid lies down beside the head with its wires on
-# The power rocker in the head (scb-k49). It fits nowhere on the base (scb-d5u); of stage
-# 17's three places in the head Adam picked C, "centred high", 9 Dec: centred on the back
-# face, its body square to the face. Stage 17c (scb-2aw): the back face is the lid, so the
-# rocker is in the lid, thinned from inside to ROCKER_PANEL round its opening.
-ROCKER_HEAD_AT = (0.0, 62.0)      # [decision, Adam 2026-12-09] x, and its centre's height
-                                  # above the head's floor (head frame)
-ROCKER_LEAD_X = -9.0              # [decision, -6 to -12] where its two wires run down: left of the
-                                  # strip's riser and hairpin (x -2.5 to 18), right of the data plug
+# The power rocker in the head (scb-k49). It fits nowhere on the base (scb-d5u). Stages 17b
+# to 21 it sat centred high on the head's back face, from 17c in the lid (scb-2aw). Stage 22
+# (scb-s0v; Adam, 9 Dec 2026: "move the rocker under the head with the small pod. with a
+# three to four mil pod under the floor"): it points up through the head's floor, in front
+# of the stem and under the printer, its long side across, and is pressed from below. Flush
+# with the floor it does not fit: the printer's underside is 17.7 over the floor's outside,
+# and the rocker takes 20.5 (ROCKER_PANEL + ROCKER_DEPTH + ROCKER_CLEAR). So its panel is the
+# bottom of a pod under the floor, and its pad the pod's underside. The head prints front
+# down, so the pod's front face slopes 45 degrees up to the floor.
+ROCKER_FLOOR_AT = (0.0, 32.0)     # [decision, scb-2x9's probe] its middle on the head's floor, head
+                                  # frame x and y: on the middle line, its clip room starting at the
+                                  # socket's buttress's foot (y 26.2) and ending inside the floor's
+                                  # flat outside (to y 38.9)
+ROCKER_POD = 4.0                  # [decision, Adam 9 Dec: 3-4] the panel's outside this far under the
+                                  # floor's outside. 2.8 is the least (the rocker 0.5 under the
+                                  # printer); 4.0 leaves 1.7 over its tabs, for the wires' solder
+                                  # joints and heat-shrink and the "about" in ROCKER_DEPTH; 3.5
+                                  # would leave 1.2
+ROCKER_POD_WALL = 2.0             # [decision, 1.6-3] the pod's walls round the clip room, five lines;
+                                  # a pod the size of the pad (ROCKER_PAD_MARGIN) would leave 0.95
+ROCKER_PLUG = (-19.0, 12.0, 13.0)  # [decision] the rocker's XH-2 plug, mated (the housing on J2's
+                                  # leads, the header on the rocker's), lying along y under the
+                                  # printer, left of the socket's buttress: its middle's x, its back
+                                  # end's y, its middle's height over the floor's outside (the
+                                  # rocker's tabs' height)
+ROCKER_LEAD_UP = 24.5             # [decision] J2's leads rise out of the socket to this over the
+                                  # floor's outside, behind the printer, before they turn left over
+                                  # the strip's twist and down to the plug
 LED_BEAM = 60.0                   # [guess, 50-70] a strip LED's light, degrees off the way it faces
 LED_RIB = (1.2, 3.8)              # [decision] the channel's ribs: thick, and out from the wall. Stage
                                   # 17c (scb-2aw, the body printed front down): the front rib only, its
@@ -923,11 +947,13 @@ ROCKER_CLEAR = 0.5                # [decision, 0.3-1.0] least gap from the rocke
 ROCKER_LEADS = 2                  # [KiCad] J2, an XH-2 (B2B-XH-A): two leads up the bore to the head.
                                   # Its housing (XH2_HOUSING) cannot pass the bore beside the strip's
                                   # housing and J8's and J9's seven leads (bore_passes), so the leads go
-                                  # up crimped (XH_CRIMP), J2's housing crimped on in the base. Stage 17c
-                                  # (scb-2aw): the rocker is in the lid, so in the head a second XH-2
-                                  # housing goes onto their crimped ends and plugs onto a 2-pin XH header
-                                  # on short leads soldered to the rocker's tabs: the lid unplugs
-                                  # (rocker_plug_room leaves it room)
+                                  # up crimped (XH_CRIMP), J2's housing crimped on in the base. In the
+                                  # head a second XH-2 housing goes onto their crimped ends and plugs
+                                  # onto a 2-pin XH header on short leads soldered to the rocker's tabs
+                                  # (stage 17c, scb-2aw), so the rocker unplugs; since stage 22 the plug
+                                  # lies under the printer (ROCKER_PLUG) and is plugged in before the
+                                  # printer goes in
+XH_PLUG_L = 14.0                  # [guess] an XH housing plugged onto its header, along the wires
 XH_CRIMP = (1.6, 1.4)             # [guess, JST's SXH-001T-P0.6 drawing class] an XH crimp terminal,
                                   # wide x thick: what passes if the leads go up crimped, not bare
 USB_CUT = (14.0, 9.0, 3.0)        # [Fusion] "DC USB holes": USB-C opening w, h, r. Since

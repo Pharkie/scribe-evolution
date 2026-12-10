@@ -138,14 +138,14 @@ def _segments(tris: np.ndarray, z: float) -> np.ndarray:
     return np.take_along_axis(xy, order[:, :, None], 1)
 
 
-def _fill(seg: np.ndarray, x0: float, y0: float, w: int, h: int) -> np.ndarray:
-    """Pixels whose centres are inside the outline (even-odd), (h, w) bool."""
+def _fill(seg: np.ndarray, x0: float, y0: float, w: int, h: int, res: float = RES) -> np.ndarray:
+    """Pixels res across whose centres are inside the outline (even-odd), (h, w) bool."""
     if len(seg) == 0:
         return np.zeros((h, w), bool)
     p, q = seg[:, 0], seg[:, 1]
     lo, hi = np.minimum(p[:, 1], q[:, 1]), np.maximum(p[:, 1], q[:, 1])
-    r0 = np.clip(np.ceil((lo - y0) / RES - 0.5), 0, h).astype(np.int64)
-    r1 = np.clip(np.ceil((hi - y0) / RES - 0.5), 0, h).astype(np.int64)
+    r0 = np.clip(np.ceil((lo - y0) / res - 0.5), 0, h).astype(np.int64)
+    r1 = np.clip(np.ceil((hi - y0) / res - 0.5), 0, h).astype(np.int64)
     n = r1 - r0
     keep = n > 0
     p, q, r0, n = p[keep], q[keep], r0[keep], n[keep]
@@ -153,27 +153,27 @@ def _fill(seg: np.ndarray, x0: float, y0: float, w: int, h: int) -> np.ndarray:
         return np.zeros((h, w), bool)
     idx = np.repeat(np.arange(len(n)), n)
     rows = r0[idx] + np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)
-    yc = y0 + (rows + 0.5) * RES
+    yc = y0 + (rows + 0.5) * res
     pi, qi = p[idx], q[idx]
     x = pi[:, 0] + (yc - pi[:, 1]) * (qi[:, 0] - pi[:, 0]) / (qi[:, 1] - pi[:, 1])
-    cols = np.clip(np.ceil((x - x0) / RES - 0.5), 0, w).astype(np.int64)
+    cols = np.clip(np.ceil((x - x0) / res - 0.5), 0, w).astype(np.int64)
     tog = np.zeros((h, w + 1), np.uint8)
     np.add.at(tog, (rows, cols), 1)
     # parity only, so uint8 may wrap
     return (np.cumsum(tog, axis=1, dtype=np.uint8) & 1).astype(bool)[:, :w]
 
 
-def _edt(b: np.ndarray) -> np.ndarray:
+def _edt(b: np.ndarray, res: float = RES) -> np.ndarray:
     """Each True pixel's distance in mm to the nearest False one (inf if none)."""
     if b.all():
         return np.full(b.shape, np.inf)
-    return ndimage.distance_transform_edt(b) * RES
+    return ndimage.distance_transform_edt(b) * res
 
 
-def grow(b: np.ndarray, d: float) -> np.ndarray:
+def grow(b: np.ndarray, d: float, res: float = RES) -> np.ndarray:
     if not b.any():
         return b.copy()
-    return _edt(~b) <= d + RES / 2
+    return _edt(~b, res) <= d + res / 2
 
 
 def shrink(b: np.ndarray, d: float) -> np.ndarray:
@@ -485,26 +485,94 @@ def _window(cur, below, below2, core) -> list[dict]:
 THIN = 0.8                      # mm: a wall thinner than this is reported
 THIN_AREA = 0.3                 # mm2 in a layer: smaller specks are not
 THIN_LAYERS = 3                 # ...nor what lasts fewer layers than this
+# Two passes (scb-21j, stage 22): at RES the head body took 173 s, too slow to
+# gate every part. So the whole part is scanned first at COARSE, looser than
+# the real test (an opening by a disc THIN + 2 COARSE across, pieces over
+# THIN_AREA / 4 no more than THIN + 3 COARSE across), and only each layer's
+# candidates are scanned again at RES by the real test, in one window
+# THIN_MARGIN round each group of them.
+COARSE = 0.15                   # mm: the first pass's pixel
+THIN_MARGIN = 2.0               # mm round each candidate, for the second pass
 
 
-def thin_walls(tris: np.ndarray, limit: float = THIN) -> list[dict]:
+def _thin_pieces(seg: np.ndarray, x0: float, y0: float, w: int, h: int, limit: float,
+                 res: float, area: float, most: float) -> list[dict]:
+    """One layer's thin pieces (seg, its outline) at res, in the window
+    from (x0, y0), w by h pixels: what an opening by a disc limit
+    across does not reach, each piece of area or more whose deepest pixel
+    is under most across. Each: x, y (its middle), area, t (its least
+    width), box (x0, y0, x1, y1)."""
+    b = _fill(seg, x0, y0, w, h, res)
+    out = []
+    if not b.any():
+        return out
+    d = _edt(b, res)
+    thin = b & ~grow(d > limit / 2 + res / 2, limit / 2, res)
+    if not thin.any():
+        return out
+    lab, k = ndimage.label(thin, structure=_EIGHT)
+    idx = np.arange(1, k + 1)
+    areas = ndimage.sum(np.ones(lab.shape), lab, idx) * res * res
+    dms = ndimage.maximum(d, lab, idx)
+    mid = ndimage.center_of_mass(np.ones(lab.shape), lab, idx)
+    for a, dm, (r, c), sl in zip(areas, dms, mid, ndimage.find_objects(lab)):
+        if a >= area and 2 * dm < most:
+            out.append(dict(x=x0 + (c + 0.5) * res, y=y0 + (r + 0.5) * res, area=float(a), t=float(2 * dm),
+                            box=(x0 + sl[1].start * res, y0 + sl[0].start * res, x0 + sl[1].stop * res,
+                                 y0 + sl[0].stop * res)))
+    return out
+
+
+def thin_walls(tris: np.ndarray, limit: float = THIN, one_pass: bool = False) -> list[dict]:
     """Every place in a part, laid as printed, where a slice is narrower
     than limit: what an opening by a disc limit across does not reach, in
     pieces over THIN_AREA, grouped down the layers by where they are (2 mm
     cells), kept if they last THIN_LAYERS layers. Each place: x, y (laid
     frame), z0, z1 (its first and last layer's middles), t (its least width,
     twice the deepest pixel's distance to the outside), layers, area (its
-    biggest piece in a layer, mm2). Thinnest first."""
+    biggest piece in a layer, mm2). Thinnest first. In two passes (COARSE,
+    then RES round what it found), or with one_pass the whole part at RES."""
     allv = tris.reshape(-1, 3)
     lo, hi = allv.min(0), allv.max(0)
-    x0, y0 = lo[0] - 1.0, lo[1] - 1.0
-    w = int(math.ceil((hi[0] - x0 + 1.0) / RES))
-    h = int(math.ceil((hi[1] - y0 + 1.0) / RES))
     n = int(math.ceil((hi[2] - lo[2]) / LAYER - 1e-6))
     vz = tris[:, :, 2].ravel()
     nz = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])[:, 2]
     sl = tris[np.abs(nz) > 1e-9][:, :, 2]
     slope = np.stack([sl.min(1), sl.max(1)], 1)
+
+    def frame(res):
+        x0, y0 = lo[0] - 1.0, lo[1] - 1.0
+        return x0, y0, int(math.ceil((hi[0] - x0 + 1.0) / res)), int(math.ceil((hi[1] - y0 + 1.0) / res))
+
+    def fine(seg, cands):
+        """The real test at RES, in one window THIN_MARGIN round each group
+        of candidates (their boxes so grown overlap); a piece counts only if
+        its middle is in its group's box."""
+        boxes = [list(c["box"]) for c in cands]
+        merged = True
+        while merged:
+            merged = False
+            for i in range(len(boxes)):
+                for j in range(i + 1, len(boxes)):
+                    a, b = boxes[i], boxes[j]
+                    if a[0] - 2 * THIN_MARGIN <= b[2] and b[0] - 2 * THIN_MARGIN <= a[2] and \
+                            a[1] - 2 * THIN_MARGIN <= b[3] and b[1] - 2 * THIN_MARGIN <= a[3]:
+                        boxes[i] = [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
+                        del boxes[j]
+                        merged = True
+                        break
+                if merged:
+                    break
+        got = {}
+        for bx0, by0, bx1, by1 in boxes:
+            x0, y0 = bx0 - THIN_MARGIN, by0 - THIN_MARGIN
+            w = int(math.ceil((bx1 - bx0 + 2 * THIN_MARGIN) / RES))
+            h = int(math.ceil((by1 - by0 + 2 * THIN_MARGIN) / RES))
+            for f in _thin_pieces(seg, x0, y0, w, h, limit, RES, THIN_AREA, limit - RES):
+                if bx0 - 0.5 <= f["x"] <= bx1 + 0.5 and by0 - 0.5 <= f["y"] <= by1 + 0.5:
+                    got[(round(f["x"], 1), round(f["y"], 1))] = f
+        return list(got.values())
+
     found, prev = [], []
     for li in range(n):
         z = lo[2] + (li + 0.5) * LAYER
@@ -512,21 +580,13 @@ def thin_walls(tris: np.ndarray, limit: float = THIN) -> list[dict]:
                 not ((slope[:, 0] < z) & (slope[:, 1] > z - LAYER)).any():
             found += [dict(f, z=z) for f in prev]          # the same slice as the layer below
             continue
-        b = _fill(_segments(tris, z), x0, y0, w, h)
-        prev = []
-        if b.any():
-            d = _edt(b)
-            thin = b & ~grow(d > limit / 2 + RES / 2, limit / 2)
-            if thin.any():
-                lab, k = ndimage.label(thin, structure=_EIGHT)
-                idx = np.arange(1, k + 1)
-                areas = ndimage.sum(np.ones(lab.shape), lab, idx) * RES * RES
-                deep = ndimage.maximum(d, lab, idx)
-                mid = ndimage.center_of_mass(np.ones(lab.shape), lab, idx)
-                for a, dm, (r, c) in zip(areas, deep, mid):
-                    if a >= THIN_AREA and 2 * dm < limit - RES:
-                        prev.append(dict(x=x0 + (c + 0.5) * RES, y=y0 + (r + 0.5) * RES, area=float(a),
-                                         t=float(2 * dm)))
+        seg = _segments(tris, z)
+        if one_pass:
+            prev = _thin_pieces(seg, *frame(RES), limit, RES, THIN_AREA, limit - RES)
+        else:
+            cands = _thin_pieces(seg, *frame(COARSE), limit + 2 * COARSE, COARSE, THIN_AREA / 4,
+                                 limit + 3 * COARSE)
+            prev = fine(seg, cands) if cands else []
         found += [dict(f, z=z) for f in prev]
     cells: dict = {}
     for f in found:
@@ -568,16 +628,21 @@ def main(argv: list[str]) -> int:
     `slicecheck.py --npz FILE`: the objects model.py saved (o0_s0, o0_s1, o1_s0
     ...: object, solid), their findings as JSON on stdout, a list per object.
     model.py runs that in a few processes at once while it builds on.
-    `slicecheck.py --thin FILE.stl ...`: each file's thin walls (thin_walls)."""
+    `slicecheck.py --thin FILE.stl ...`: each file's thin walls (thin_walls);
+    --thin-one-pass the same at RES all over (slow, for comparison);
+    --thin-json FILE.stl: one file's, as JSON, for model.py."""
     import json
     import time
-    if argv[:1] == ["--thin"]:
+    if argv[:1] in (["--thin"], ["--thin-one-pass"]):
         for path in argv[1:]:
             t = time.time()
-            fs = thin_walls(stl_triangles(path))
+            fs = thin_walls(stl_triangles(path), one_pass=argv[0] == "--thin-one-pass")
             print(f"{'THIN' if fs else 'ok  '} {path.split('/')[-1]}  ({time.time() - t:.1f} s)")
             for f in fs:
                 print("     " + describe_thin(f))
+        return 0
+    if argv[:1] == ["--thin-json"]:
+        print(json.dumps(thin_walls(stl_triangles(argv[1])), default=float))
         return 0
     if argv[:1] == ["--npz"]:
         with np.load(argv[1]) as z:
