@@ -554,7 +554,9 @@ BASE_PRY = (12.0, 1.5, 270.0)     # [decision] the pry notch in the lid's rim, u
                                   # feet). A coin in it levers the lid off
 
 # --- feet (scb-wza) ----------------------------------------------------------------
-FOOT = (10.0, 3.0)                # [guess: to buy] self-adhesive rubber bumper feet, across and tall
+FOOT = (10.0, 3.1)                # [listing] Happy Bananas clear domed self-adhesive bumpers (Amazon
+                                  # B094ZTVRWL, 24 a pack, ordered 9 Dec 2026): "base adhesive section
+                                  # diameter 10 mm; depth 3.1 mm", across at the base and tall, domed
 FOOT_RECESS = 0.6                 # [decision, 0.4-0.8] each sits in a recess in the lid's underside
 FOOT_ANGLES = (0.0, 60.0, 120.0, 180.0, 240.0, 300.0)  # [decision] six round the rim
 FOOT_RIM = 1.2                    # [decision] the recess's edge inside the lid's rim

@@ -3033,14 +3033,19 @@ def ballast():
 
 def lid_hardware():
     """The feet, for the viewer and the checks: each bumper in its recess
-    (stage 19: the six magnets went, scb-yx3)."""
+    (stage 19: the six magnets went, scb-yx3), a dome FOOT[0] across at its
+    flat base, stuck to the recess's floor, and FOOT[1] tall (stage 22, the
+    ordered bumpers' listing; until then a cylinder)."""
+    from build123d import Sphere
     feet = None
     fd, fh = P.FOOT
+    R = ((fd / 2) ** 2 + fh * fh) / (2 * fh)       # the dome's sphere
     for ang in P.FOOT_ANGLES:
         x, y = foot_xy(ang)
-        f = Cylinder(fd / 2, fh).moved(Pos(x, y, P.FOOT_RECESS - fh / 2))
+        f = Sphere(R).moved(Pos(x, y, P.FOOT_RECESS - fh + R)) & \
+            Box(fd + 2, fd + 2, fh).moved(Pos(x, y, P.FOOT_RECESS - fh / 2))
         feet = f if feet is None else feet + f
-    return [named(feet, f"Feet ({len(P.FOOT_ANGLES)} bumpers, {fd:g} x {fh:g}, to buy)", "comp")]
+    return [named(feet, f"Feet ({len(P.FOOT_ANGLES)} clear domed bumpers, {fd:g} x {fh:g})", "comp")]
 
 
 def foot_xy(ang):
@@ -6188,7 +6193,8 @@ def main():
               # the switch's clear top housing and metal pins (Adam, 9 Dec); Plynth
               # keeps the glb's 0.3 alpha for a clear part (at most 0.45)
               "finishes": [["^Top housing$", "clear"], ["^Pins$", "metal"],
-                           ["^Printer brackets", "clear"], ["^Printer mounting screws", "metal"]],
+                           ["^Printer brackets", "clear"], ["^Printer mounting screws", "metal"],
+                           ["^Feet ", "clear"]],
               # overlaps by design, which Plynth lists as expected and does not count
               # (stage 16, scb-sjd)
               "clash_ok": CLASH_OK,
