@@ -5442,8 +5442,13 @@ def test_print():
     up from its edge (down, in use) so it stands on the table with the
     switch's pins and the stabiliser housings clear, and holds the 1.5 plate
     flat. The cap prints on its flat underside, dome up, as the real ones.
-    Returns [(name, laid solid)], each with its lowest point on z 0."""
-    pl = plate()[0]
+    Returns [(name, laid solid)], each with its lowest point on z 0. Stage 23:
+    TEST_MATED, TEST_LABELS and TEST_LAID are filled afresh, and this piece
+    is cut from the plate without its arrows, so it stays as printed."""
+    TEST_MATED.clear()
+    TEST_LABELS.clear()
+    TEST_LAID.clear()
+    pl = plate(with_arrows=False)[0]
     u = 2 * (P.STAB_OFFSET_2U + P.TEST_MARGIN_U)
     v0, v1 = P.SW_R - P.TEST_MARGIN_V[0], P.SW_R + P.TEST_MARGIN_V[1]
     win = Box(u, v1 - v0, P.PLATE_CLIP_T + 0.02).moved(Pos(0, (v0 + v1) / 2, (PLATE_TOP + PLATE_BOT) / 2))
@@ -5510,33 +5515,42 @@ def socket_ladder():
 def joint_coupons():
     """Test prints 6 (scb-sjo): the stem's two snap joints, each as two short
     pieces cut from the real parts, as little plastic as tests the click.
-    Joint 1, stem to base: the switch plate's spigot on a disc of the plate
-    (it prints as the plate does, flat, the spigot up), and the stem's foot cut
-    to a ring round its socket, SLEEVE_WALL past its groove and over its roof
-    (it prints as the stem does, upright, the socket's mouth on the bed).
-    Joint 2, stem to head: the stem's top from just under its tilted face
-    (upright, as the stem), and the head's sleeve on a square of its floor,
-    on its side as the head body prints (stage 17c; until then the socket's
-    mouth was on the bed, and that piece passed Test prints 6). Each
-    piece has its joint's number cut 0.4 into a top face.
-    Returns [(name, laid solid)]."""
-    from build123d import FontStyle, Text
+    Joint F (joint 1 until stage 23), stem to base: the switch plate's spigot
+    on a disc of the plate (it prints as the plate does, flat, the spigot
+    up), and the stem's foot cut to a ring round its socket, SLEEVE_WALL past
+    its groove and over its roof (it prints as the stem does, upright, the
+    socket's mouth on the bed). Joint G (joint 2), stem to head: the stem's
+    top from under its tilted face (upright, as the stem), and the head's
+    sleeve on a square of its floor, on its side as the head body prints
+    (stage 17c; until then the socket's mouth was on the bed, and that piece
+    passed Test prints 6). Stage 23 (scb-wmy): each piece is labelled, F1
+    and F2, G1 and G2, side by side when home: F1 on the disc, now wide
+    enough to show beside the foot's ring, reading in towards it, and F2
+    on from it up the ring's side (its top, on the flare, is 4.7 wide);
+    G1 up the stem's flank, which goes 10 further down for it, G2 up the
+    sleeve's flat, both over the key. The plate's spigot, the stem's top
+    and the sleeve carry their joint's arrows, as the real parts do; the
+    foot's is on the pole, outside the ring. Returns [(name, laid
+    solid)]."""
     L = P.STEM_SPIGOT_L
     roof_top = L + 0.5 + P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2       # above the socket's mouth
-
-    def mark(n, x, y, z, turn=0.0):
-        txt = extrude(Text(str(n), font_size=4.5, font_style=FontStyle.BOLD), 0.4)
-        return txt.moved(Rot(0, 0, turn)).moved(Pos(x, y, z - 0.4))
-
-    r_disc = P.SPIGOT_R + 5.2
-    a1 = plate()[0] & Cylinder(r_disc, L + 10).moved(Pos(0, 0, PLATE_TOP + (L + 10) / 2 - 3))
-    a1 -= mark(1, -(P.SPIGOT_R + r_disc) / 2, 0, PLATE_TOP, 90)
     z_top = PLATE_TOP + roof_top + P.SLEEVE_WALL
     r_ring = P.SPIGOT_R + P.FIT + P.SNAP_HOOK + 0.2 + P.SLEEVE_WALL + 0.2
+    r_disc = r_ring + 6.4                                           # stage 23: was SPIGOT_R + 5.2
+    a1 = biggest(plate(with_arrows=False)[0] & Cylinder(r_disc, L + 10).moved(Pos(0, 0, PLATE_TOP + (L + 10) / 2 - 3)))
+    a1 = cut_arrows(a1, "plate", joints="F")
+    a1 = test_label("test_joint1_plate", a1, "F1", 4.5, (-(r_ring + r_disc + 0.5) / 2, 0, PLATE_TOP), (1, 0, 0),
+                    (0, 0, 1))
     a2 = stem(led=False)[0] & Cylinder(r_ring, z_top - PLATE_TOP + 1).moved(Pos(0, 0, (z_top + PLATE_TOP - 1) / 2))
-    a2 -= mark(1, -(P.CABLE_BORE / 2 + 2.4), 0, z_top, 90)
-    b1 = stem(led=False)[0] & Box(80, 80, 60).moved(Pos(0, 0, HEAD_Z0 - 4.6 + 30))
-    b1 -= mark(2, 0, -12.9, HEAD_Z0, 90).moved(TILT)
+    a2 = test_label("test_joint1_foot", a2, "F2", 6.0, (-r_ring, 0, PLATE_TOP + 7.5), (0, 0, 1), (-1, 0, 0),
+                    deep=0.6, inside=0.8)                  # round (r 15): 0.45 deep at its edges
+    z_b1 = HEAD_Z0 - 15.0                                           # stage 23: was 4.6 under HEAD_Z0
+    b1 = stem(led=False)[0] & Box(80, 80, 60).moved(Pos(0, 0, z_b1 + 30))
+    zg = z_b1 + 5.0                                                 # G1's middle, up the flare at +x
+    rg, slope = flare_r(zg), (flare_r(zg + 0.5) - flare_r(zg - 0.5))
+    nrm = Vector(1.0, 0.0, -slope).normalized()
+    b1 = test_label("test_joint2_stem", b1, "G1", 3.5, (rg, 0, zg), Vector(slope, 0.0, 1.0).normalized(), nrm,
+                    deep=0.6, inside=0.75)
     sl_top = HEAD_Z0 + L + 2
     r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
     # stage 17c (scb-2aw): the head body prints front down, so its sleeve prints on its side; the
@@ -5544,13 +5558,33 @@ def joint_coupons():
     # the buttress's cut (the window stops short of the strip's pocket on the floor)
     win = Box(2 * (r_sl + 0.4), 2 * (r_sl + 1), sl_top + 1 - (HEAD_Z0 - 1)).moved(Pos(0, 0, (sl_top + HEAD_Z0) / 2))
     b2 = head_local(guide=False, rim=False)[0] & win     # its inner fin would come 0.9 into the window
-    b2 -= mark(2, -(r_sl + P.SPIGOT_R + P.FIT - (sl_top - HEAD_Z0 - L - 0.5)) / 2, 0, sl_top, 90)
-    up = (TILT * Pos(0, 0, 30)).position - (TILT * Pos(0, 0, 0)).position
-    TEST_MATED["1"] = [("1: the plate's spigot", a1, (0, 0, -30)), ("1: the stem's foot", a2, (0, 0, 0))]
-    TEST_MATED["2"] = [("2: the stem's top", b1, (-up.X, -up.Y, -up.Z)), ("2: the head's sleeve", b2.moved(TILT),
-                                                                             (0, 0, 0))]
-    return [("test_joint1_plate", laid(a1)), ("test_joint1_foot", laid(a2)),
-            ("test_joint2_stem", laid(b1)), ("test_joint2_head", laid(b2.moved(Rot(-90, 0, 0))))]
+    # G2 on the sleeve's flat at +x (sleeve_solid), beside G's arrow, reading up the sleeve
+    b2 = test_label("test_joint2_head", b2.moved(TILT), "G2", 4.5,
+                    (TILT * Pos(r_sl, 8.75, HEAD_Z0 + P.HEAD_WALL + 6.3)).position, tilted((0, 0, 1)),
+                    tilted((1, 0, 0)))
+    up = tilted((0, 0, 30))
+    TEST_MATED["F"] = [("test_joint1_plate", "the plate's spigot", a1, (0, 0, -30)),
+                       ("test_joint1_foot", "the stem's foot", a2, (0, 0, 0))]
+    TEST_MATED["G"] = [("test_joint2_stem", "the stem's top", b1, (-up.X, -up.Y, -up.Z)),
+                       ("test_joint2_head", "the head's sleeve", b2, (0, 0, 0))]
+    return [("test_joint1_plate", lay("test_joint1_plate", a1)), ("test_joint1_foot", lay("test_joint1_foot", a2)),
+            ("test_joint2_stem", lay("test_joint2_stem", b1)),
+            ("test_joint2_head", lay("test_joint2_head", b2, TILT.inverse(), Rot(-90, 0, 0)))]
+
+
+def tilted(v):
+    """A direction in the head's frame, in the world's (TILT turns it)."""
+    return (TILT * Pos(*v)).position - (TILT * Pos(0, 0, 0)).position
+
+
+def flare_r(z):
+    """The stem's outside radius at height z on the head's flare (UC_HEAD_FLARE),
+    from its sections, ignoring their lean back (under 2.2)."""
+    pts = [(head_flare_z(zu), r) for zu, r, _ in P.UC_HEAD_FLARE]
+    for (z0, r0), (z1, r1) in zip(pts, pts[1:]):
+        if z0 <= z <= z1:
+            return r0 + (r1 - r0) * (z - z0) / (z1 - z0)
+    sys.exit(f"flare_r: z {z:.2f} is off the head's flare ({pts[0][0]:.2f} to {pts[-1][0]:.2f})")
 
 
 def mark(text, size, x, y, z, turn=0.0, deep=0.4):
@@ -5562,8 +5596,106 @@ def mark(text, size, x, y, z, turn=0.0, deep=0.4):
 
 
 # Each test pair as it goes together, in the model's frame, filled by the test pieces' builders
-# (stage 21): {pair: [(label, solid, the way it pulls off), ...]}
+# (stage 21; stage 23 adds each piece's print file, None for a bought part, the real board):
+# {joint: [(piece, what, solid, the way it pulls off), ...]}
 TEST_MATED = {}
+# Each test piece's label (stage 23, scb-wmy; Adam, 10 Dec 2026: "if part A and another part go
+# together... they should be called A1 and A2... if three parts go together, C1, C2, C3"): a
+# letter for the joint, a number for the piece, the two side by side and lined up when the joint
+# is home. {piece: [(label, its middle, its up, its face's normal), ...]}, model frame, by test_label()
+TEST_LABELS = {}
+# Each test piece's way from the model's frame to its print file's, filled by lay() (stage 23)
+TEST_LAID = {}
+# Test pieces from before the rule, with why each has no label; a reprint labels it first
+TEST_UNLABELLED = {
+    "test_switch_plate": "Test prints 3's switch plate piece, passed (9 Dec); on no plate, kept as printed",
+    "test_led_channel": "Test prints 3's LED channel, passed (9 Dec); on no plate, kept as printed",
+    "test_cap": "Test prints 5's cap, passed (9 Dec, scb-bni.1); kept as printed",
+    **{f"test_socket_{round(f * 100)}": "Test prints 4's socket fit ladder, which set 0.25 (9 Dec); on no "
+       "plate, kept as printed, its fit its mark" for f in P.TEST_SOCKET_FITS},
+}
+
+
+def test_label(piece, solid, text, size, origin, x_dir, normal, deep=0.4, inside=0.98):
+    """solid with piece's label cut in (stage 23, scb-wmy): text, size tall,
+    bold, deep into the face whose outward normal is normal, centred on
+    origin and reading along x_dir, model frame. At least inside of it must
+    be in the solid (less on a round face). Kept in TEST_LABELS."""
+    n, x = Vector(*normal).normalized(), Vector(*x_dir).normalized()
+    o = Vector(*origin)
+    mk = mark_on(text, size, (o.X, o.Y, o.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), deep)
+    if vol(mk & solid) < inside * vol(mk):
+        sys.exit(f"test label: {piece}'s {text} is only {vol(mk & solid):.1f} of {vol(mk):.1f} mm3 in it")
+    o2 = o + n * 0.5                                # the 0.45 over it, off the face: nothing may stand there
+    over = mark_on(text, size, (o2.X, o2.Y, o2.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), 0.45)
+    if vol(over & solid) > (1.0 - inside + 0.02) * vol(over):
+        sys.exit(f"test label: {piece}'s {text} is covered: {vol(over & solid):.1f} of the {vol(over):.1f} mm3 "
+                 "over it is solid")
+    TEST_LABELS.setdefault(piece, []).append((text, o, n.cross(x), n))
+    return solid - mk
+
+
+def lay(piece, solid, *turns):
+    """solid laid as piece prints: turned by each of turns in order, then
+    laid() (its lowest point on z 0, centred on whole millimetres). The way
+    from the model's frame goes in TEST_LAID (stage 23)."""
+    q, way = solid, Location()
+    for t in turns:
+        q, way = q.moved(t), t * way
+    bb = q.bounding_box()
+    t = Pos(-round(bb.center().X), -round(bb.center().Y), -bb.min.Z)
+    TEST_LAID[piece] = t * way
+    return q.moved(t)
+
+
+def test_label_checks(pieces):
+    """Stage 23 (scb-wmy): every test piece written has one label, but those
+    in TEST_UNLABELLED; no two share one; each is a joint's letter and the
+    piece's number, the numbers 1 up; a joint's printed pieces are its
+    TEST_MATED's, and two that go together have their labels side by side
+    when home (within 30) and the same way up (within 40 degrees); each
+    TEST_PRINTS label starts with its piece's. [failure, ...]"""
+    fails = []
+    seen = {}
+    for n in [n for n, _ in pieces if n not in TEST_HELD]:
+        labs = TEST_LABELS.get(n, [])
+        if n in TEST_UNLABELLED:
+            if labs:
+                fails.append(f"test labels: {n} is in TEST_UNLABELLED but has {labs[0][0]}")
+            continue
+        if len(labs) != 1:
+            fails.append(f"test labels: {n} has {len(labs)} labels ({', '.join(t for t, *_ in labs) or 'none'}), "
+                         "not one")
+            continue
+        t = labs[0][0]
+        if not re.fullmatch(r"[A-Z][1-9]", t):
+            fails.append(f"test labels: {n}'s {t!r} is not a joint's letter and the piece's number")
+        if t in seen:
+            fails.append(f"test labels: {n} and {seen[t]} are both {t}")
+        seen[t] = n
+    for j in sorted({t[0] for t in seen}):
+        nums = sorted(int(t[1:]) for t in seen if t[0] == j)
+        if nums != list(range(1, len(nums) + 1)):
+            fails.append(f"test labels: joint {j}'s pieces are numbered {nums}, not 1 up")
+    for j, ps in TEST_MATED.items():
+        printed = [q for q, _, _, _ in ps if q is not None]
+        for q in printed:
+            if TEST_LABELS.get(q) and TEST_LABELS[q][0][0][0] != j:
+                fails.append(f"test labels: {q} goes with joint {j} but is labelled {TEST_LABELS[q][0][0]}")
+        for a, b in zip(printed, printed[1:]):
+            if not TEST_LABELS.get(a) or not TEST_LABELS.get(b):
+                continue
+            (ta, ca, ua, _), (tb, cb, ub, _) = TEST_LABELS[a][0], TEST_LABELS[b][0]
+            if (ca - cb).length > 30.0:
+                fails.append(f"test labels: {ta} and {tb} are {(ca - cb).length:.0f} apart home, not side by side")
+            if ua.normalized().dot(ub.normalized()) < math.cos(math.radians(40.0)):
+                fails.append(f"test labels: {ta} and {tb} are not the same way up home")
+    for e in TEST_PRINTS:
+        n = e["name"]
+        if TEST_LABELS.get(n) and not e["label"].startswith(TEST_LABELS[n][0][0] + ":"):
+            fails.append(f"test labels: {n}'s TEST_PRINTS label {e['label']!r} does not start "
+                         f"{TEST_LABELS[n][0][0]}:")
+    return fails
 
 
 def write_test_pairs(folder):
@@ -5574,13 +5706,14 @@ def write_test_pairs(folder):
     groups = []
     x = 0.0
     for key, pieces in TEST_MATED.items():
-        bb = Compound(children=[q for _, q, _ in pieces]).bounding_box()
+        bb = Compound(children=[q for _, _, q, _ in pieces]).bounding_box()
         dx = x - bb.min.X
         for state, k in (("mated", 0.0), ("apart", 1.0)):
             kids = []
-            for i, (lab, q, (px, py, pz)) in enumerate(pieces):
+            for i, (piece, what, q, (px, py, pz)) in enumerate(pieces):
+                lab = TEST_LABELS[piece][0][0] if TEST_LABELS.get(piece) else key
                 kids.append(named(q.moved(Pos(dx + k * px, k * py + (0 if k == 0 else bb.size.Y + 60),
-                                              k * pz)), f"{lab} ({state})", "test" if i == 0 else "white"))
+                                              k * pz)), f"{lab}: {what} ({state})", "test" if i == 0 else "white"))
             groups.append(Compound(children=kids, label=f"{key} {state}"))
         x += bb.size.X + 40
     export_gltf(Compound(children=groups, label="Test pairs"), str(folder / "assembly.glb"), binary=True)
@@ -5627,15 +5760,19 @@ def base_lid_test():
     band += (ell_loft(zs, 0.0) - ell_loft([P.LID_FLOOR - 1] + zs[1:-1] + [z_top + 1], WALL)) & \
         port_sector(P.LID_FLOOR, z_top)
     band = biggest(band)
-    TEST_MATED["B"] = [("B: the lid's rim", rim, (0, 0, -25)), ("B: the base's foot", band, (0, 0, 0))]
     t = math.radians(135.0)
+    along = (math.cos(t - math.pi / 2), math.sin(t - math.pi / 2), 0.0)   # each reads round, its top out
     w_in = WALL + P.FIT + 2.0                          # the lip's inner face, in from the outside
     r_m = ell_r((a - (w_in + r) / 2, b_ - (w_in + r) / 2), t)
-    rim -= mark("B", 5.5, r_m * math.cos(t), r_m * math.sin(t), P.LID_FLOOR, 45.0)
+    rim = test_label("test_base_lid_rim", rim, "B1", 5.5, (r_m * math.cos(t), r_m * math.sin(t), P.LID_FLOOR),
+                     along, (0, 0, 1))
     a9, b9 = ell_ab(z_top)
     r_b = ell_r((a9 - LED_W_THICK / 2, b9 - LED_W_THICK / 2), t)
-    band -= mark("B", 7.0, r_b * math.cos(t), r_b * math.sin(t), z_top, 45.0)
-    return [("test_base_lid_rim", laid(rim)), ("test_base_lid_band", laid(band))]
+    band = test_label("test_base_lid_band", band, "B2", 7.0, (r_b * math.cos(t), r_b * math.sin(t), z_top),
+                      along, (0, 0, 1))
+    TEST_MATED["B"] = [("test_base_lid_rim", "the lid's rim", rim, (0, 0, -25)),
+                       ("test_base_lid_band", "the base's foot", band, (0, 0, 0))]
+    return [("test_base_lid_rim", lay("test_base_lid_rim", rim)), ("test_base_lid_band", lay("test_base_lid_band", band))]
 
 
 def plate_test():
@@ -5644,8 +5781,10 @@ def plate_test():
     bed; and a band of the base round all three corbels' catches and the
     back's tongue slots, from 3.0 under the plate's underside to 0.6 over
     the lintels, bottom down as the base prints, the back's openings closed
-    so the ring is whole. C is cut into the plate's top, in the front left
-    key's place, and into the band's outside there. Returns [(name, laid
+    so the ring is whole. Stage 23 (scb-wmy): C1 is cut into the plate's
+    top on the front split, past C's arrow, and C2 into the top of a tab on
+    the band's outside there, standing on the bed (the band's own top is
+    1.7 wide), so the two sit side by side home. Returns [(name, laid
     solid)]."""
     pl = plate()[0]
     r_c, a_out, z_h, z_c = plate_hook_sizes()
@@ -5654,15 +5793,17 @@ def plate_test():
     zs = [z0 + i * (PLATE_BOT - z0) / 3 for i in range(4)]
     band += ((ell_loft(zs, 0.0) - ell_loft([z0 - 1] + zs[1:-1] + [PLATE_BOT + 1], WALL)) &
              port_sector(z0, PLATE_BOT)) - plate_slots()
-    band = biggest(band)
-    TEST_MATED["C"] = [("C: the switch plate", pl, (0, 0, 30)), ("C: the base's band", band, (0, 0, 0))]
-    t = math.radians(135.0 + P.SPLIT_TURN)          # the front left key's middle
-    pl -= mark("C", 9.0, 19.0 * math.cos(t), 19.0 * math.sin(t), PLATE_TOP, 135.0 + P.SPLIT_TURN - 90)
-    zm = (z0 + z1) / 2
-    R = outside_r(zm, t)
-    band -= mark_on("C", 5.0, (R * math.cos(t), R * math.sin(t), zm), (-math.sin(t), math.cos(t), 0),
-                    (math.cos(t), math.sin(t), 0))
-    return [("test_plate", laid(pl)), ("test_plate_band", laid(band))]
+    t = math.radians(90.0 + P.SPLIT_TURN)              # the front split, C's arrow's
+    u, along = (math.cos(t), math.sin(t)), (math.sin(t), -math.cos(t), 0.0)   # each reads round, its top out
+    r0, r1 = min(outside_r(z0, t), outside_r(z1, t)) - 0.6, outside_r(z1, t) + 9.0
+    tab = Box(r1 - r0, 14.0, z1 - z0).moved(Pos((r0 + r1) / 2, 0, (z0 + z1) / 2)).moved(Rot(0, 0, math.degrees(t)))
+    band = biggest(band + (tab - ell_loft([z0 - 1, (z0 + z1) / 2, z1 + 1], WALL)))
+    pl = test_label("test_plate", pl, "C1", 7.0, (34.0 * u[0], 34.0 * u[1], PLATE_TOP), along, (0, 0, 1))
+    rm = (outside_r(z1, t) + r1) / 2
+    band = test_label("test_plate_band", band, "C2", 6.0, (rm * u[0], rm * u[1], z1), along, (0, 0, 1))
+    TEST_MATED["C"] = [("test_plate", "the switch plate", pl, (0, 0, 30)),
+                       ("test_plate_band", "the base's band", band, (0, 0, 0))]
+    return [("test_plate", lay("test_plate", pl)), ("test_plate_band", lay("test_plate_band", band))]
 
 
 def board_test():
@@ -5680,13 +5821,10 @@ def board_test():
     (a0, b0), (a1, b1) = ell_ab(P.LID_FLOOR), ell_ab(4.5)
     keep &= extrude(Plane.XY.offset(-1) * Ellipse(min(a0, a1) - w - 0.2, min(b0, b1) - w - 0.2), 40)
     jig = biggest(lid(whole=False)[0] & keep)
-    board = ref_pcb()[0]
-    TEST_MATED["D"] = [("D: the board", board, (0, 0, 30)), ("D: the lid's floor", jig, (0, 0, 0))]
-    mk = mark("D", 14.0, *test_board_mark_xy(), P.LID_FLOOR)
-    if vol(mk & jig) < 0.98 * vol(mk):
-        sys.exit(f"board test: its D is only {vol(mk & jig):.1f} of {vol(mk):.1f} mm3 in the floor")
-    jig -= mk
-    return [("test_board_jig", laid(jig))]
+    jig = test_label("test_board_jig", jig, "D1", 12.0, (*test_board_mark_xy(), P.LID_FLOOR), (1, 0, 0), (0, 0, 1))
+    TEST_MATED["D"] = [(None, "the real RevA board", ref_pcb()[0], (0, 0, 30)),
+                       ("test_board_jig", "the lid's floor", jig, (0, 0, 0))]
+    return [("test_board_jig", lay("test_board_jig", jig))]
 
 
 def test_board_mark_xy():
@@ -5719,14 +5857,20 @@ def peg_ladder():
         for x, y in ((x1, y1), (x2, y2)):
             pg, g = peg(x, y, d)
             bar = bar - g + pg
-        if round(d * 100) == round(P.PEG_D * 100):
-            TEST_MATED["E"] = [("E: the board", ref_pcb()[0], (0, 0, 30)), (f"E: the {d:.2f} bar", bar, (0, 0, 0))]
         u = math.radians(ang)                        # J10's pins' relief is the bar's middle
         mk = mark(f"{d:.2f}", 6.0, mx - 19.0 * math.cos(u), my - 19.0 * math.sin(u), P.LID_FLOOR, ang)
         if vol(mk & bar) < 0.98 * vol(mk):
             sys.exit(f"peg ladder: its {d:.2f} is only {vol(mk & bar):.1f} of {vol(mk):.1f} mm3 in the bar")
         bar -= mk
-        out.append((f"test_pegs_{round(d * 100)}", laid(bar)))
+        name = f"test_pegs_{round(d * 100)}"         # stage 23 (scb-wmy): E1 to E5, past J10's relief
+        bar = test_label(name, bar, f"E{len(out) + 1}", 6.0, (mx + 19.0 * math.cos(u), my + 19.0 * math.sin(u),
+                                                              P.LID_FLOOR), (math.cos(u), math.sin(u), 0), (0, 0, 1))
+        if round(d * 100) == round(P.PEG_D * 100):
+            TEST_MATED["E"] = [(None, "the real RevA board", ref_pcb()[0], (0, 0, 30)), (name, f"the {d:.2f} bar", bar,
+                                                                                        (0, 0, 0))]
+        out.append((name, lay(name, bar)))
+    if "E" not in TEST_MATED:
+        sys.exit(f"peg ladder: PEG_D {P.PEG_D} is none of its bars {P.PEG_LADDER}")
     return out
 
 
@@ -5739,8 +5883,10 @@ def head_lid_test():
     back's rounds, the walls, the four ribs and their lips, the pry notch;
     the socket's sleeve left out over the floor; front down (its cut face on
     the bed) as the body prints. Each hook's rib is held by the back it
-    joins, as in the body. A is cut into the lid's inside and into the
-    frame's right side. Returns [(name, laid solid)]."""
+    joins, as in the body. Stage 23 (scb-wmy): A1 is cut into the lid's
+    inside, bottom right seen from behind, and A2 into the bottom right
+    rib's inner face, so A1 stands over A2 home (until then an A on each,
+    the frame's on its right side's outside). Returns [(name, laid solid)]."""
     (cx, cy, cz), (w, d, h) = head_box()
     hx, hz, y_out = head_seam()
     y_p, y_top, A, B, a_out, y_g = lid_snap_sizes()
@@ -5756,15 +5902,19 @@ def head_lid_test():
     thin = P.TEST_LID_THIN
     lid_ -= Box(2 * (hx - 5.0), thin + 1, 2 * 21.0).moved(Pos(cx, y_p - thin + (thin + 1) / 2, cz))
     lid_ += lid_arms()
-    TEST_MATED["A"] = [("A: the lid", lid_, (0, -40, 0)), ("A: the body's back", frame, (0, 0, 0))]
-    # laid as each prints, then the marks: Rot(90) takes (x, y, z) to (x, -z, y), the lid's
-    # outer face down; Rot(-90) takes them to (x, z, -y), the body's front down
-    lid_ = lid_.moved(Rot(90, 0, 0))
-    lid_ -= mark("A", 20.0, cx, -cz, y_p - thin)
-    # the frame's on its right side's flat, between the back's round and the cut, upright as it prints
-    frame -= mark_on("A", 7.0, (cx + w / 2, (y_out + P.HEAD_R + y_cut) / 2, cz), (0, 0, 1), (1, 0, 0))
-    frame = frame.moved(Rot(-90, 0, 0))
-    return [("test_head_lid", laid(lid_)), ("test_head_lid_frame", laid(frame))]
+    # A1 on the lid's thinned inside, A2 on the bottom right rib's inner face (from behind: x
+    # +; A's arrow on the real parts is on the left), each reading from the front, its top up
+    x_r = P.LID_SNAP_X - P.LID_RIB[0] / 2
+    lid_ = test_label("test_head_lid", lid_, "A1", 12.0, (x_r - 2.0, y_p - thin, cz - a_out + P.HOOK_T + 13.0),
+                      (-1, 0, 0), (0, 1, 0))
+    frame = test_label("test_head_lid_frame", frame, "A2", 6.0, (x_r, y_g - 4.0, cz - A - 0.9 - 3.0),
+                       (0, -1, 0), (-1, 0, 0))
+    TEST_MATED["A"] = [("test_head_lid", "the lid", lid_, (0, -40, 0)),
+                       ("test_head_lid_frame", "the body's back", frame, (0, 0, 0))]
+    # laid as each prints: Rot(90) takes (x, y, z) to (x, -z, y), the lid's outer face down;
+    # Rot(-90) takes them to (x, z, -y), the body's front down
+    return [("test_head_lid", lay("test_head_lid", lid_, Rot(90, 0, 0))),
+            ("test_head_lid_frame", lay("test_head_lid_frame", frame, Rot(-90, 0, 0)))]
 
 
 def test_led_channel():
@@ -5805,6 +5955,9 @@ def write_test_print(folder=OUT):
     files, fails, true = [], [], []
     tol, ang = P.PRINT_MESH
     pieces = test_print()
+    fails += test_label_checks(pieces)              # stage 23 (scb-wmy)
+    print("   test pieces' labels (scb-wmy): " + ", ".join(
+        f"{TEST_LABELS[n][0][0]} {n}" for n, _ in pieces if TEST_LABELS.get(n)))
     folder.mkdir(parents=True, exist_ok=True)
     for name, part in pieces:
         if name in TEST_HELD:
@@ -6148,49 +6301,52 @@ BLACK = {"material": "PLA+", "colour": "Black", "hex": "#1A1A1A"}
 # plate's (scb-aeh), and both stem joints as they come apart (scb-z2i)
 TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 10",
                  "filament": BLACK, "note": note} for n, lab, note in (
-    ("test_head_lid", "A: the head's lid",
-     "Outer face down, as the lid, its four arms up; A on its inside. No rocker opening: the rocker moves "
+    ("test_head_lid", "A1: the head's lid",
+     "Outer face down, as the lid, its four arms up; A1 on its inside. No rocker opening: the rocker moves "
      "to the head's underside (scb-s0v)"),
-    ("test_head_lid_frame", "A: the head body's back, round the opening",
-     "Front down, as the head body: it stands on its cut edge, the back's rounds up; A on its right side. "
-     "Put the lid's arms into the opening, either way up, and push it in square until all four click and "
-     "it sits flush on the ribs' ends. A coin in the notch under its bottom edge levers it out"),
-    ("test_base_lid_rim", "B: the base's lid, its rim",
-     "Underside down, as the lid: its four arms stand on the bed in their slots; B on its floor"),
-    ("test_base_lid_band", "B: the base's foot",
-     "Bottom down, as the base: its four catches rise from the bed inside the wall; B on its top. Set "
-     "the two Bs together and push the rim up into it until all four click and it sits tight on the "
-     "foot. A coin in the notch at the back levers it off"),
-    ("test_plate", "C: the switch plate, whole",
+    ("test_head_lid_frame", "A2: the head body's back, round the opening",
+     "Front down, as the head body: it stands on its cut edge, the back's rounds up; A2 on the bottom "
+     "right rib's inner face, seen from behind. Put the lid's arms into the opening, A1 by A2, and push "
+     "it in square until all four click and it sits flush on the ribs' ends. A coin in the notch under "
+     "its bottom edge levers it out"),
+    ("test_base_lid_rim", "B1: the base's lid, its rim",
+     "Underside down, as the lid: its four arms stand on the bed in their slots; B1 on its floor"),
+    ("test_base_lid_band", "B2: the base's foot",
+     "Bottom down, as the base: its four catches rise from the bed inside the wall; B2 on its top. Set "
+     "B1 by B2 and push the rim up into it until all four click and it sits tight on the foot. A coin "
+     "in the notch at the back levers it off"),
+    ("test_plate", "C1: the switch plate, whole",
      "Bottom down, as the plate: its six snap arms stand on the bed in their slots, two at each corbel; "
-     "C on its top"),
-    ("test_plate_band", "C: the base's band round the plate",
-     "Bottom down, as the base: three catches on its wall, the two tongue slots at the back; C on its "
-     "outside. Tilt the plate in back first, its tongues into the slots, C over C, then press it down at "
+     "C1 on its top at the front, by the arrow"),
+    ("test_plate_band", "C2: the base's band round the plate",
+     "Bottom down, as the base: three catches on its wall, the two tongue slots at the back; C2 on a tab "
+     "outside it at the front. Tilt the plate in back first, its tongues into the slots, C1 by C2, then "
+     "press it down at "
      "each catch until both its hooks click under their lintels. To take it out: push each arm in with a "
      "fingernail between it and the wall, the front catch's first, lifting that side; then tilt it up and "
      "draw it forward"),
-    ("test_board_jig", "D: the lid's floor under the board",
-     "Underside down, as the lid: its four hooks' arms stand on the bed in their slots; D on its floor, "
+    ("test_board_jig", "D1: the lid's floor under the board",
+     "Underside down, as the lid: its four hooks' arms stand on the bed in their slots; D1 on its floor, "
      "under the board. Set the real RevA board on the pegs, its flat to the flat's two hooks, and press "
      "it down until all four hooks click over its edge and it sits on the bosses. To take it off: push "
      "each hook out with a thumbnail and lift that side"),
-    ) + tuple((f"test_pegs_{round(d_ * 100)}", f"E: the {d_:.2f} peg bar",
-               f"Underside down, as the lid; {d_:.2f} on its top. Press the real board's H1 and H2 holes "
+    ) + tuple((f"test_pegs_{round(d_ * 100)}", f"E{i_ + 1}: the {d_:.2f} peg bar",
+               f"Underside down, as the lid; {d_:.2f} and E{i_ + 1} on its top. Press the real board's H1 and H2 holes "
                f"(the two nearest its flat, 64.1 apart) down over both pegs: the size to keep goes "
-               f"on with a firm push, stays put and comes off by hand") for d_ in P.PEG_LADDER) + (
-    ("test_joint1_plate", "1: joint 1, the plate's spigot",
-     "Bottom down, as the plate, the spigot up; 1 on its disc. Made afresh: its hooks now have release "
-     "faces"),
-    ("test_joint1_foot", "1: joint 1, the stem's foot",
-     "Upright, the socket's mouth on the bed, as the stem; 1 on its top. Push the spigot up into it, the "
-     "key in its slot, until both hooks click; then pull them apart, firmly: the hooks' 45 degree release "
-     "faces let go"),
-    ("test_joint2_stem", "2: joint 2, the stem's top",
-     "Upright, as the stem; 2 on its tilted top"),
-    ("test_joint2_head", "2: joint 2, the head's sleeve",
-     "On its side, as the head body; 2 on its top. Push the stem's top into the sleeve, the key in its "
-     "slot, until both hooks click; then pull them apart, firmly: the hooks' 35 degree release faces let go"),
+               f"on with a firm push, stays put and comes off by hand") for i_, d_ in enumerate(P.PEG_LADDER)) + (
+    ("test_joint1_plate", "F1: joint F, the plate's spigot",
+     "Bottom down, as the plate, the spigot up; F1 on its disc, F's arrow up the key. Made afresh: its "
+     "hooks now have release faces"),
+    ("test_joint1_foot", "F2: joint F, the stem's foot",
+     "Upright, the socket's mouth on the bed, as the stem; F2 up its side. Push the spigot up into it, "
+     "F1 by F2, the key in its slot, until both hooks click; then pull them apart, firmly: the hooks' 45 "
+     "degree release faces let go"),
+    ("test_joint2_stem", "G1: joint G, the stem's top",
+     "Upright, as the stem; G1 up its side over the key, G's arrow up the key"),
+    ("test_joint2_head", "G2: joint G, the head's sleeve",
+     "On its side, as the head body; G2 and G's arrow up the sleeve's flat side. Push the stem's top "
+     "into the sleeve, G1 by G2, the key in its slot, until both hooks click; then pull them apart, "
+     "firmly: the hooks' 35 degree release faces let go"),
     )]
 TEST_PLATES += [{"name": "Test prints 10", "filament": BLACK,
                  "note": "Stage 21. A and B, each lid's snaps whole (Test prints 9's lone hooks slid off, "
@@ -6200,8 +6356,8 @@ TEST_PLATES += [{"name": "Test prints 10", "filament": BLACK,
                          "pulled up by its spigot, and come out again with a fingernail? D, the board on the "
                          "lid's floor (scb-aeh): does it press on with four clicks, sit without rattle, and lift "
                          "off with the hooks pushed out? E, the pegs 3.00 to 3.20: which goes into the board's "
-                         "holes with a firm push and holds? That size becomes PEG_D. 1 and 2, the stem's "
-                         "joints afresh (scb-z2i): do they still click, sit without wobble, and now pull apart "
+                         "holes with a firm push and holds? That size becomes PEG_D. F and G (1 and 2 "
+                         "until stage 23), the stem's joints afresh (scb-z2i): do they still click, sit without wobble, and now pull apart "
                          "with a firm pull?"}]
 
 
