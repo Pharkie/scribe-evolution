@@ -108,9 +108,10 @@ LIP_GAP = 0.5                     # [decision, 0.4-0.6] the cap's outer edge to 
                                   # the same all through the travel (both upright); under
                                   # CAP_CLEAR (0.5) it would rub a cap that wobbles, over 0.6
                                   # it reads as a dark ring
-STOP_RIB = (1.6, 0.4, 4.0)        # [decision] the plate's stop rib under each cap: wide, in
+STOP_RIB = (1.6, 0.4, 14.0)       # [decision] the plate's stop rib under each cap: wide, in
                                   # from the cap's outer edge, and its ends this far from each
-                                  # split's line (the plate's screws sit under the splits)
+                                  # split's line: clear of the plate's snap arms (stage 21; 4.0
+                                  # while the plate's screws sat under the splits)
 BTN_T = 5.0                       # [Fusion] button_layer_thickness
 BTN_Z0 = 27.0                     # [Fusion] cap underside (deck top 25 + button_travel 2)
 BTN_TRAVEL = 2.0                  # [Fusion] button_travel; concept keeps 2 at the switch
@@ -257,11 +258,29 @@ POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above 
                                   # with the cap down on the rim (the hard stop, so this
                                   # gap is fixed); was 0.5, lowered to keep CAP_ROOF over
                                   # the pocket's outer corner once SW_R moved out
-PLATE_SCREW = "M3 x 6 into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] 3, one in each corbel
-                                  # (stage 15; the note said 4, but the fourth split, at 270 +
-                                  # SPLIT_TURN, is over the barrel jack J12, 2.2 under the plate)
-CORBEL_SPLITS = (0, 90, 180)      # [decision] the splits (before SPLIT_TURN) with a corbel and screw
-PLATE_SCREW_L = 6.0               # [decision] the plate screws' length under the head
+CORBEL_SPLITS = (0, 90, 180)      # [decision] the splits (before SPLIT_TURN) with a corbel; not
+                                  # the fourth, at 270 + SPLIT_TURN, over the barrel jack J12
+# The plate's snaps (stage 21, scb-aeh; Adam, 9 Dec, of the board and the key plate: "yes, snap
+# both"): no screws. At each corbel two of the one hook's arms (HOOK_*) stand on the bed in a slot
+# through the plate's edge, tip to tip either side of the split, and their hooks click under a
+# lintel on the base wall over the corbel. A key press pushes the plate onto its corbels; the hooks
+# only take a cap being pulled off, so their tops are square (HOOK_BACK 90, as the stem's joint 2
+# that clicked on Test prints 9): each holds until its arm reaches the strain limit bent upwards,
+# about 24 N, so the four beside one key hold about 5 times a 20 N pull. For service, push each
+# arm in with a fingernail between it and the wall and lift that side (assembly guide).
+PLATE_CATCH_R = 44.6              # [decision] the catches' face, out from the axis: the base wall's
+                                  # inside under the plate at the sides, so a catch stands on it
+PLATE_HOOK_GAP = 2.0              # [decision] the base's cheek between a split's two windows
+PLATE_CHEEK = 1.5                 # [decision] the cheeks at a catch's ends, along the wall
+PLATE_LINTEL_Z = 22.7             # [decision] the lintels' underside: high enough that each catch
+                                  # leaves the strip's way in, to 1.0 over the plate's underside,
+                                  # and rises off the wall at 45 degrees (the front, where the wall
+                                  # under the plate is 45.9 out) before it reaches the hook
+PLATE_LINTEL = 1.5                # [decision] each lintel over its window, tall
+PLATE_ARM_TOP = 24.5              # [decision] each arm's top: CAP_CLEAR under the caps pressed home
+                                  # (25.0), as tall as it can be: a square hook holds until its arm
+                                  # bends up, so the hold goes as its height squared (24.4: 96 N for
+                                  # the four beside a key)
 # The plate's back (scb-gz3, stage 16): no screw can go at the fourth split, so two tongues on
 # the plate's back edge, PLATE_TONGUE_SPREAD either side of it, go into slots in the base wall.
 # The plate goes in tilted, back down: tongues into their slots, then the front down onto its
@@ -272,19 +291,16 @@ PLATE_TONGUE = (6.0, 1.0, 1.0)    # [decision, w 5-8, reach 0.9-1.2, t 1.0] alon
 PLATE_TONGUE_SPREAD = 18.0        # [decision, 15-20] degrees each side of the back split: clear
                                   # of the barrel jack's opening, which reaches the plate there
 PLATE_TONGUE_DROP = 0.4           # [decision, 0.35-0.5] the slot's floor under the tongue
-INSERT_OD = 4.5                   # [decision] the M3 x 4 insert's knurl, across (make not chosen)
-INSERT_WALL = 1.5                 # [decision, the brief's floor, 1.5-2.0] plastic all round an
-                                  # insert, its whole length: the inner face, the sides and, at
-                                  # the outer side, to the LED strip's path (scb-8ag: 0.25 until
-                                  # stage 15, which a hot insert would burst)
-CORBEL_W = 8.0                    # [decision, 7.5-9] a corbel across, along the wall: the insert
-                                  # and 1.75 each side
+CORBEL_TOP = 4.0                  # [decision, 3-5] each corbel's top, in from the strip's path,
+                                  # that the plate rests on (stage 21: until then the plate screw's
+                                  # insert and 1.5 round it set it, 7.5)
+CORBEL_W = 6.0                    # [decision, 5-8] a corbel across, along the wall (stage 21: 8.0,
+                                  # the insert and 1.75 each side)
 CORBEL_CLEAR = 1.0                # [decision, 0.5-1.5] a corbel's foot and its 45 degree underside
                                   # past the board's edge and over its parts. Stage 15: a corbel
-                                  # stands on a pillar from the base's foot, outside the board, so
-                                  # it reaches in over the board's edge to the insert, which sits
-                                  # inside the strip's path (scb-fob: until then each corbel grew
-                                  # from the wall through the strip's channel)
+                                  # stands on a pillar from the base's foot, outside the board, and
+                                  # reaches in over the board's edge where it must (scb-fob: until
+                                  # then each corbel grew from the wall through the strip's channel)
 PLATE_EDGE_FIT = 0.3              # [decision] plate's edge to the base wall
 PLATE_WALL = 1.6                  # [decision, Adam 2026-12-07: plate option C, 1.2-2.0]
                                   # the base wall beside the plate and above it, at its
@@ -331,7 +347,7 @@ SPLIT_TURN = KEY_TURN             # [decision, Adam 9 Dec 2026: "Yes, turn the c
                                   # split lines (Fusion's BTN_SPLIT_DEG, on the axes) turned
                                   # with the keys, so every switch sits in the middle of its
                                   # cap with its stabilisers square to the arc and the load
-                                  # centred (scb-s7i). The corbels, the plate's screws and its
+                                  # centred (scb-s7i). The corbels, the plate's snaps and its
                                   # stop rib turn with the splits
 
 # --- the deck and walls (LED band rules) ------------------------------------
@@ -424,25 +440,84 @@ BOSS_H = 3.35                     # [decision, Adam 2026-12-07: rocker option R1
 LID_RELIEF = 0.6                  # [decision, 0.5-0.8] the lid's floor recessed under the
                                   # board, so the pins clear it by PIN_CLEAR
 BOSS_D = 7.0                      # [decision, 6-8]
-SCREW = "M3 x 6 pan head into a heat-set insert M3 x 4 (OD 4.5)"  # [decision] was M3 x 8,
-                                  # which would poke 1.05 out of the lid's underside now
-SCREW_L = 6.0                     # [decision, 5-6] the board screws' length under the head
-INSERT_L = 4.0                    # [standard] the M3 x 4 insert's length
-INSERT_HOLE_D = 4.0               # [decision, 3.9-4.2] for an M3x4x4.5 insert
-INSERT_ROOM = 0.75                # [decision, 0.5-1.0] the insert's hole deeper than the
-                                  # insert, for the plastic it pushes down and the screw's tip
+# The board's fixing (stage 21, scb-aeh; Adam, 9 Dec: "if the whole thing could just fit together
+# without fixtures that would be much better"): no screws or inserts. A printed peg on each boss
+# goes up through the board's hole (H1 to H4), a light push fit, so the board cannot shift; four
+# hooks on the lid, the one hook (HOOK_*), click over its edge and hold it down on the bosses by
+# HOOK_PRELOAD, so it cannot rattle. Nothing above the board could press it instead: the base
+# reaches over its edge only at two corbels and the band's shelf, and pressing from the base
+# would set the lid's seat on its foot by the board's thickness and the bosses' print (0.1 to
+# 0.2 either way). With the lid off, push each hook out with a thumbnail and lift the board off.
+PEG_D = 3.10                      # [decision, 3.00-3.20: Test prints 10's peg ladder will tell] each
+                                  # peg across, in the board's 3.2 hole: a light push fit
+PEG_LADDER = (3.00, 3.05, 3.10, 3.15, 3.20)  # [decision] Test prints 10, E: one bar a peg size, its
+                                  # two pegs as H1 and H2, 64.1 apart, so the board's own holes try them
+PEG_TIP = 1.0                     # [decision] the peg over the board's top
+PEG_CHAMFER = 0.4                 # [decision] its tip's 45 degree chamfer, to find the hole
+PEG_FILLET = 0.4                  # [decision] its root's round, in a groove let into the boss's
+                                  # top, so the board still sits flat on the boss
+BOARD_HOOKS = (("arc", 36.0, -1), ("arc", 144.0, 1), ("flat", -13.0, 1), ("flat", 13.0, -1))
+                                  # [decision] each hook's middle on the board's edge: on its
+                                  # round edge by board-frame degrees (0 = +x, the flat at 90), or
+                                  # on the flat by x; and which way its arm runs from its root to
+                                  # its tip (+1 anticlockwise, or +x). The round edge has room for
+                                  # an arm under the LED band's shelf only in front of H1 and H2;
+                                  # the flat's middle is the module's antenna, which overhangs it
+BOARD_HOOK_TOP = 9.6              # [decision] each arm's top over the bed: over its hook's lead-in
 LID_FLOOR = 2.0                   # [decision, Adam 2026-12-07: rocker option R1, 2-3] was 2.5
-LID_SKIN = 0.6                    # [decision, 0.6-1.0] least floor under an insert's hole
-                                  # (three layers)
 PIN_CLEAR = 1.5                   # [decision, 1.2-2] the board's pins to the lid
 
+# --- the one snap hook (stage 21, scb-fa4) -------------------------------------
+# Test prints 9: neither lid's hook clicked (Adam: "too stiff or its hook doesn't reach the
+# catch"). Each was the stem's 0.6 hook, 2.0 wide, 1.2 back from an 8.4 arm's tip. It
+# overlapped its catch 0.5 with the arm straight, 0.4 home and 0.1 after the lid's 0.2 of
+# float and 0.1 of print error (the guide needs 0.3), on 1.5 lines that print round. The
+# catch bore on the hook's near end, 6.2 from the root, not its middle: there the base's arm
+# was 26.6 N/mm at 2.81% strain, where the check had said 1.53%. And its 45 degree back face
+# lay on a 45 degree catch with the arm still bent, so it never sprang free, where joint 2's
+# square hook drops 0.4 into its groove. This is the one hook the head's lid, the base's lid,
+# the key plate and the board share: an arm along the edge it holds, bending along its print
+# layers, the hook at its tip, its catch the other part's edge or a block on it. With the arm
+# straight it overlaps its catch 0.7; home 0.6; after HOOK_FLOAT and 0.1 of print error, 0.3.
+HOOK_PROUD = 0.8                  # [decision, the guide's detent: 2 lines] out of the arm's face
+HOOK_TIP = 0.4                    # [decision] its flat tip, along the push: two layers
+HOOK_LEAD = 30.0                  # [decision, the guide's ramp] the lead-in, degrees from the push:
+                                  # the catch rides up it, about 1.06 x the arm's force to push on
+HOOK_BACK = 45.0                  # [decision] the back face, degrees from the push: as steep as
+                                  # prints, for in the lids and the board it is an underside as the
+                                  # part prints. It pulls the part home with the preload, and lets
+                                  # go to a firm pull or a coin (1.86 x the arm's force). The plate's
+                                  # is square (PLATE_HOOK_BACK): there it faces up as the plate prints
+HOOK_W = 3.0                      # [decision] the hook along the arm, flush with its tip
+HOOK_ARM = 12.0                   # [decision] the arm's free length, root to tip: the hook's near
+                                  # end, where its catch bears going in, 9.0 from the root
+HOOK_T = 1.2                      # [decision, as SNAP_T] the arm's thickness, three lines
+HOOK_FIT = 0.1                    # [decision, was LID_SNAP_FIT] the arm's face inside its catch's
+HOOK_PRELOAD = 0.1                # [decision, was LID_SNAP_PRELOAD] the arm still bent this far home,
+                                  # so the back face pulls the part onto its seat: no rattle
+HOOK_ROOM = 1.3                   # [decision] the gap behind an arm: the 0.8 it bends going in (the
+                                  # catch 0.1 tight) and the guide's 0.5 still open
+HOOK_POST = 3.0                   # [decision, was LID_SNAP_POST] the post an arm stands from, along
+HOOK_FLOAT = 0.2                  # [decision] the most a part with hooks may shift towards one (FIT)
+HOOK_CATCH_W = 5.0                # [decision] a catch along the arm: 1.0 past each end of its hook
+HOOK_HELD = 0.3                   # [the guide] the overlap left after the float, 0.1 of print error
+                                  # and the preload
+# Test prints 10 tests each lid's snaps whole, as the guide asks: Test prints 9's lone hooks had
+# nothing holding them square, and slid off (scb-fa4)
+TEST_BOARD_MARGIN = 4.0           # [decision] Test prints 10, D: the lid's floor kept this far past
+                                  # the board's edge, round its hooks' slots (2.6 past it)
+TEST_RIM = 11.0                   # [decision] the base's lid test: its floor kept whole this far in
+                                  # from the base's outside, past each arm's slot and post
+TEST_WEB = 0.6                    # [decision] its floor inside that: three layers, so the rim stays
+                                  # round, as the lid's whole floor keeps it
+TEST_LID_THIN = 1.8               # [decision] the head's lid test: taken off its inside face, 21 or
+                                  # more from the arms' posts, leaving 1.2 of lid
 # --- the lid's fixing: snaps (stage 19, scb-yx3) ---------------------------------
 # Adam, 9 Dec: "some version of that push fit ... rather than magnets and screws ... if the
 # whole thing could just fit together without fixtures that would be much better." Until
 # stage 19 three pairs of 6 x 3 magnets held the lid (scb-8mc), the base's dropped in at a
-# pause in its print (scb-q21). Now four snaps as the head's lid's (stage 17c): each the stem's
-# arm (SNAP_ARC, SNAP_T, SNAP_HOOK, SNAP_BACK, SNAP_END, the strain limit) with 17c's hook (45
-# degree back face, 30 degree lead-in), LID_SNAP_FIT and LID_SNAP_PRELOAD. Each arm is a piece
+# pause in its print (scb-q21). Now four snaps with the one hook (HOOK_*; stage 19 had the
+# stem's arm and 0.6 hook, which did not click on Test prints 9, scb-fa4). Each arm is a piece
 # of the lid's lip, running along it from a post at its root and bending in along its print
 # layers; its hook clicks over a catch on the base's wall at its foot: a block from the base's
 # foot, its face straight up BASE_CATCH[2], then 45 degrees back into the wall. The preload
@@ -456,18 +531,21 @@ PIN_CLEAR = 1.5                   # [decision, 1.2-2] the board's pins to the li
 # The catches are the lid's key, as the magnets' bosses were: uneven round the rim, each fits
 # the lip's gap at its arm and lands on the lip anywhere else; and two arms run each way round,
 # each catch FIT from its gap's end, so the lid cannot turn in its place either.
-BASE_SNAP_ANGLES = (30.0, 101.0, 210.0, 326.0)  # [decision] each hook's middle, polar degrees (0 = +x,
+BASE_SNAP_ANGLES = (30.0, 98.0, 210.0, 326.0)  # [decision] each hook's middle, polar degrees (0 = +x,
                                   # 90 = the front): between the feet, clear of the corbels (-10, 80,
                                   # 170) and of the board at the back; uneven, so the lid goes on one
-                                  # way round only
+                                  # way round only. Stage 21: 98, was 101, so the longer arm's slot
+                                  # keeps 1.0 from the foot's recess at 120
 BASE_SNAP_TURN = (1, -1, 1, -1)   # [decision] which way each arm runs from its root to its tip: +1
                                   # anticlockwise seen from above. Both ways, so the lid cannot turn
-BASE_SNAP_TOP = 4.9               # [decision, 4.8-5.0] each arm's top over the bed: under the LED band's
-                                  # shelf (z 5.1 at the wall's face, leaning in) and the board (5.35)
-BASE_CATCH = (4.0, 0.7, 0.8)      # [decision] each catch: wide along the wall (17c's rib, LID_RIB); its
-                                  # face this far inside the wall's face at the hook's top, so the hook
-                                  # clears the wall over the catch by 0.2; its face straight up from the
-                                  # base's foot, before its 45 degree top
+BASE_SNAP_TOP = 5.2               # [decision, 5.1-5.3] each arm's top over the bed: under the board
+                                  # (5.35), and 1.1 under the LED band's shelf where the arm stands
+                                  # (it leans in from z 5.1 at the wall's face). Stage 21: was 4.9
+BASE_CATCH = (HOOK_CATCH_W, 1.1, 0.6)  # [decision] each catch: wide along the wall; its face this far
+                                  # inside the wall's face at the hook's top, so the hook's tip clears
+                                  # the wall over the catch by 0.4 with the arm straight; its face
+                                  # straight up from the base's foot (stage 21: 0.6, was 0.8, so the
+                                  # taller hook stays under the shelf), before its 45 degree top
 BASE_SNAP_OUT = 0.8               # [decision, 0.5 or more: the guide's gap with both walls straight up]
                                   # the slot in the lid's floor outside each arm, so the arm does not
                                   # print onto the floor (it bends in, never out)
@@ -512,7 +590,7 @@ BALLAST_FILLS = {"steel balls in epoxy": 4.7,  # [estimate] 1.5 mm carbon steel 
                  "tungsten putty": 10.0}       # [estimate] the sellers give no density
 BALLAST_FILL = "steel balls in epoxy"  # [decision, scb-qog: not chosen] the filler the tip check counts
 BALLAST_WALL = 1.2                # [decision, 1.2-1.6] a pocket's raised wall (three lines)
-BALLAST_FLOOR = 0.6               # [decision, LID_SKIN] the pocket's floor over the bed, and over a
+BALLAST_FLOOR = 0.6               # [decision, three layers] the pocket's floor over the bed, and over a
                                   # foot's recess
 BALLAST_BOARD_CLEAR = 1.0         # [decision, scb-qog: the putty may conduct] the pockets' rim and the
                                   # filler under the board (0.5 until stage 19)
@@ -574,6 +652,17 @@ SNAP_T = 1.2                      # [decision, 1.2-1.6] arm thickness, three lin
 SNAP_H = 3.2                      # [decision, 3-5] the arm's height at its tip, 0.4 under
                                   # the hook (was 4.0)
 SNAP_HOOK = 0.6                   # [decision, the sofa's] hook proud of the spigot
+STEM_HOOK_W = 2.0                 # [decision] the hook along its arm, flush with its tip (stage
+                                  # 21: its middle was 1.2 back, which put its near end 6.2 out
+                                  # and the arm at 2.00% strain)
+STEM_RELEASE = (45.0, 35.0)       # [decision] each stem joint's hooks' release face, degrees from
+                                  # the push: joint 1 (the plate's spigot in the stem's foot) and
+                                  # joint 2 (the stem's top in the head). Stage 21 (scb-z2i; Adam, 9
+                                  # Dec: "I assumed that all joints were reversible"): until then
+                                  # square, so a joint never came apart. Joint 2's spigot leans 10
+                                  # degrees as the stem prints, so 35 keeps both hooks' faces 45 or
+                                  # more off the bed. Each groove's floor is the matching cone, 0.1
+                                  # under the face
 SNAP_SLIT = 1.0                   # [the guide] the gap under an arm (an overhang side)
 SNAP_BACK = 0.8                   # [decision, 0.7-1.0] the gap behind an arm, more than it
                                   # bends going in (SNAP_HOOK + 0.1); was 0.6
@@ -736,8 +825,9 @@ HEAD_BED_CHAMFER = 35.0           # [decision, 32-45] the front's edges on the b
 # degrees from the full inside 14 in (y_out + 14) to the opening 3 in (y_out + 3).
 # The lid snaps on (Adam, 9 Dec: "some version of that push fit ... rather than magnets and
 # screws ... if the whole thing could just fit together without fixtures"; the stem's joints
-# passed Test prints 6). Four of the stem's arms (SNAP_ARC, SNAP_T, SNAP_H, SNAP_HOOK,
-# SNAP_SLIT, SNAP_END and the strain limit) stand on the lid's inside, two near its top edge
+# passed Test prints 6). Four arms with the one hook (HOOK_*; until stage 21 the stem's arms,
+# which did not click on Test prints 9, scb-fa4), SNAP_H at the tip, over a SNAP_SLIT, and the
+# strain limit, stand on the lid's inside, two near its top edge
 # and two near its bottom, each bending along its print layers as the stem's do, its
 # underside rising 45 degrees from its root. Each hook clicks past the lip at the back end of
 # a rib that rises from the body's front wall over the printer's top (under its bottom): at
@@ -749,14 +839,11 @@ HEAD_BED_CHAMFER = 35.0           # [decision, 32-45] the front's edges on the b
 LID_SNAP_X = 26.0                 # [decision, 24-30] each hook's middle, x from the lid's middle: its
                                   # rib clear of the strip's hairpin and bend (x up to 22) and of
                                   # the rocker; the arm runs outwards from its root
-LID_SNAP_FIT = 0.1                # [decision] each arm's outer face under its rib's lip: a light fit
-LID_SNAP_PRELOAD = 0.1            # [decision] each arm still bent this far with the lid home, so its
-                                  # hook's 45 degree back face pulls the lid onto the ribs' ends and
-                                  # the top and bottom pairs press against each other: no rattle
-LID_SNAP_POST = 3.0               # [decision] the post each arm stands from: along the edge, and thick
 LID_RIB = (4.0, 0.5, 1.0)         # [decision] each rib: wide (x), its gap over (under) the printer's
                                   # body, and its gap under the strip pocket's skin; in front of the
-                                  # LED rib it joins the wall
+                                  # LED rib it joins the wall. 0.5 past each end of its hook (HOOK_W),
+                                  # not HOOK_CATCH_W's 1.0: wider, a flat tool from behind no longer
+                                  # reaches the strip's pocket beside it
 LID_CRUSH = (0.1, 0.5)            # [decision] two crush ribs on each of the lid's side edges: into the
                                   # opening's side past FIT, and round; from 1.0 under the face, unseen
 LID_PRY = (12.0, 1.5)             # [decision] the pry notch in the body under the lid's bottom edge,
