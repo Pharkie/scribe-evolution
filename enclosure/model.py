@@ -6269,6 +6269,12 @@ def main():
     viewer = {"title": "Scribe Evolution enclosure", "floor_z": -(P.FOOT[1] - P.FOOT_RECESS),   # on its feet
               "hidden": ["References/Ref stem (Urban Circles)", "Assembly aids/Screwdriver PH1 at the right screw"],
               "frame": "Base shell", "storage_prefix": "scribe-enclosure",
+              # *** TEST PRINTS ARE A KIND (Adam, 10 Dec 2026), as on SofaPanel: one
+              # eye at the top of Plynth's Browser hides or shows them all, and they
+              # start hidden so the page opens on the model. Every test print's
+              # name is "Test ... (as printed)".
+              "kinds": [{"name": "Test prints", "match": r"^Test .+ \(as printed\)$", "badge": "TEST",
+                         "hidden": True}],
               # the switch's clear top housing and metal pins (Adam, 9 Dec); Plynth
               # keeps the glb's 0.3 alpha for a clear part (at most 0.45)
               "finishes": [["^Top housing$", "clear"], ["^Pins$", "metal"],
