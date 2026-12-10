@@ -639,6 +639,10 @@ SNAP_ANGLES = (90.0, 270.0)       # [decision] the arms front and back, across t
                                   # top spigot leans 10 (at 0 and 180 they would be 35)
 KEY_ANGLE = 0.0                   # [decision] the key, between the arms
 SLEEVE_WALL = 3.0                 # [decision, 2.5-4] the socket round a spigot
+SOCKET_RIM = 1.0                  # [decision, stage 22, scb-21j: two lines and a bit] the head socket's
+                                  # 45 degree roof came out through the sleeve's flat top in a knife
+                                  # edge (0.60 at its thinnest over 0.8 of it); a step this thick
+                                  # instead (socket_rim)
 SLEEVE_BOT_MIN = 1.0              # sleeve bottom above the tallest connector near it
 # Moulded snaps (the guide's pattern): two curved arms in each spigot's wall,
 # bending sideways along their print layers, a hook at the free end.

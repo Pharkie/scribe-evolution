@@ -2199,6 +2199,20 @@ def socket_side_cut(z0, length, back=90.0):
     return c
 
 
+def socket_rim():
+    """Stage 22 (scb-21j): the head socket's 45 degree roof (socket_cut)
+    came out through the sleeve's flat top (sleeve_solid) in a knife edge,
+    under two lines for its last 0.8 (0.60 at its thinnest, the thin-wall
+    scan). This round hole, SOCKET_RIM wider than where the roof comes out,
+    cuts it back to a square edge SOCKET_RIM thick. Head frame."""
+    r = P.SPIGOT_R + P.FIT
+    z_c = HEAD_Z0 + P.STEM_SPIGOT_L + 0.5          # where the roof starts, r out
+    z1 = HEAD_Z0 + P.STEM_SPIGOT_L + 2             # the sleeve's top
+    rho = r - (z1 - z_c) + P.SOCKET_RIM
+    z_lo = z_c + (r - rho) - 0.01
+    return Cylinder(rho, z1 + 1 - z_lo).moved(Pos(0, 0, (z1 + 1 + z_lo) / 2))
+
+
 def sleeve_solid():
     """The socket's sleeve inside the head, and what holds it as the body
     prints on its front (stage 17c): a round boss sticking out of a wall, so
@@ -2441,11 +2455,13 @@ def head_lid_local():
     return lid + lid_arms()
 
 
-def head_local(guide=True):
+def head_local(guide=True, rim=True):
     """The head body and its lid, head frame (stage 17c, scb-2aw). guide:
     with the hairpin's guide (stage 20; the joint 2 test piece leaves it
     out, so Test prints 9's file stays as printed). Stage 22 (scb-s0v): the
-    rocker's pod under the floor, its opening and clip room."""
+    rocker's pod under the floor, its opening and clip room. rim: the
+    socket's top cut back to a square edge (stage 22, scb-21j; the joint 2
+    test piece leaves it out, so Test prints 10's file stays as it is)."""
     (cx, cy, cz), (w, d, h) = head_box()
     body = head_outer() + rocker_pod() - head_inside() - head_opening()
     front = cy + d / 2
@@ -2460,6 +2476,8 @@ def head_local(guide=True):
     if guide:
         body += hairpin_guide()[0]
     body -= socket_side_cut(HEAD_Z0, P.STEM_SPIGOT_L, P.STEM_RELEASE[1])
+    if rim:
+        body -= socket_rim()
     body -= bracket_seats()
     body -= head_rocker_cuts()
     return body, head_lid_local()
@@ -2632,6 +2650,10 @@ def lid(whole=True):
     # degree feet cut back where pins come near (J1's legs, 4.8 from H4)
     for f in P.PCB_PIN_FIELDS.values():
         plate_ -= pin_field(f, P.LID_RELIEF_MARGIN, P.LID_FLOOR - P.LID_RELIEF, P.LID_RELIEF + 1.6) - bosses
+    # stage 22 (scb-21j): and between two reliefs that come within two lines of each other,
+    # which left a ridge of floor under two lines (whole only: Test prints 10's D stays as it is)
+    for g in pin_gaps() if whole else ():
+        plate_ -= extrude(Plane.XY.offset(P.LID_FLOOR - P.LID_RELIEF) * g, P.LID_RELIEF + 1.6) - bosses
     if whole:
         plate_ -= fill                      # the pockets, open upwards (they print so)
     # the board's fixing (stage 21, scb-aeh): a peg on each boss, in a groove for its root's
@@ -2932,6 +2954,51 @@ def antenna_box():
     return x0, y1 - P.ANTENNA_L, x1, y1
 
 
+def pin_face(f, grow):
+    """A connector's pins under the board (PCB_PIN_FIELDS) in plan, as the
+    rounded box round its pads, grown by grow (pin_field's outline)."""
+    x0, y0, x1, y1, r = f
+    r += grow
+    (x0, y0), (x1, y1) = pcb_xy(x0, y0), pcb_xy(x1, y1)
+    s = Pos((x0 + x1) / 2, (y0 + y1) / 2) * Rectangle(x1 - x0 + 2 * r, y1 - y0 + 0.001) if y1 > y0 else None
+    if x1 > x0:
+        q = Pos((x0 + x1) / 2, (y0 + y1) / 2) * Rectangle(x1 - x0, y1 - y0 + 2 * r)
+        s = q if s is None else s + q
+    for x in {x0, x1}:
+        for y in {y0, y1}:
+            c = Pos(x, y) * Circle(r)
+            s = c if s is None else s + c
+    return s
+
+
+def closing_gaps(shapes):
+    """Where two of shapes (faces in plan) come within a little over THIN
+    of each other (stage 22, scb-21j): the pieces a closing by a disc that
+    wide adds between them, each a face. Whatever is left between them is
+    narrower than two lines, so it goes too."""
+    from build123d import Kind, offset
+    sys.path.insert(0, str(HERE))
+    from slicecheck import THIN
+    d = THIN / 2 + 0.05
+    grown = [f_ for s_ in shapes for f_ in offset(s_, d, kind=Kind.ARC).faces()]
+    merged, kept = grown[0], shapes[0]
+    for f_ in grown[1:]:
+        merged = merged + f_                       # those that now overlap shrink back as one
+    for s_ in shapes[1:]:
+        kept = kept + s_
+    gaps = offset(merged.clean(), -d, kind=Kind.ARC) - kept
+    return [f_ for f_ in gaps.faces() if f_.area > 0.05]     # the closing's own rounding aside
+
+
+def pin_gaps():
+    """closing_gaps of the pins' reliefs under the board (stage 22, scb-21j:
+    between J11's and J12's, and J1's and J12's, a ridge of the lid's floor
+    0.6 wide and LID_RELIEF tall was left)."""
+    if "pin_gaps" not in _BALLAST:
+        _BALLAST["pin_gaps"] = closing_gaps([pin_face(f, P.LID_RELIEF_MARGIN) for f in P.PCB_PIN_FIELDS.values()])
+    return _BALLAST["pin_gaps"]
+
+
 def ballast_faces():
     """The lid's ballast pockets in plan (stage 18, scb-apk), as (void, wall):
     void, where the filler goes, is everything inside the lid's lip (at the
@@ -2941,7 +3008,7 @@ def ballast_faces():
     wall is the rest of the region, raised to the rim but where the lid must
     stay down (the pins, the corbels, the snaps). Under the board and round
     it."""
-    if _BALLAST:
+    if "faces" in _BALLAST:
         return _BALLAST["faces"]
     from build123d import offset
     top = ballast_top()
@@ -2951,22 +3018,9 @@ def ballast_faces():
     w = P.BALLAST_WALL
     keep_void, keep_wall = [], []
 
-    def pin2d(f, grow):
-        x0, y0, x1, y1, r = f
-        r += grow
-        (x0, y0), (x1, y1) = pcb_xy(x0, y0), pcb_xy(x1, y1)
-        s = Pos((x0 + x1) / 2, (y0 + y1) / 2) * Rectangle(x1 - x0 + 2 * r, y1 - y0 + 0.001) if y1 > y0 else None
-        if x1 > x0:
-            q = Pos((x0 + x1) / 2, (y0 + y1) / 2) * Rectangle(x1 - x0, y1 - y0 + 2 * r)
-            s = q if s is None else s + q
-        for x in {x0, x1}:
-            for y in {y0, y1}:
-                c = Pos(x, y) * Circle(r)
-                s = c if s is None else s + c
-        return s
     for f in P.PCB_PIN_FIELDS.values():
-        keep_void.append(pin2d(f, P.LID_RELIEF_MARGIN + w))
-        keep_wall.append(pin2d(f, P.LID_RELIEF_MARGIN))
+        keep_void.append(pin_face(f, P.LID_RELIEF_MARGIN + w))
+        keep_wall.append(pin_face(f, P.LID_RELIEF_MARGIN))
     boss_r = P.BOSS_D / 2 + 1.5 + 0.3                # past the boss's 45 degree foot (on its edge, the fuse fails)
     bosses = None
     for hx, hy in P.PCB_HOLES.values():
@@ -2999,6 +3053,11 @@ def ballast_faces():
     wall = region
     for k in keep_wall:
         wall = wall - k
+    # stage 22 (scb-21j): where two of those come within two lines of each other they left a
+    # sliver of wall between them, under two lines (0.57 between J11's and J12's pins, 0.60
+    # between J1's and J12's, the thin-wall scan): the wall there is two lines or none
+    for g in closing_gaps(keep_wall):
+        wall = wall - g
     wall = wall.fix()                       # its cuts can leave an invalid face, which no fuse takes
     if not (void.is_valid and wall.is_valid):
         sys.exit("ballast: the pockets' outline is not a valid face")
@@ -5308,7 +5367,7 @@ def joint_coupons():
     # piece is the sleeve, its buttress and a square of the floor, laid as the body, standing on
     # the buttress's cut (the window stops short of the strip's pocket on the floor)
     win = Box(2 * (r_sl + 0.4), 2 * (r_sl + 1), sl_top + 1 - (HEAD_Z0 - 1)).moved(Pos(0, 0, (sl_top + HEAD_Z0) / 2))
-    b2 = head_local(guide=False)[0] & win                # its inner fin would come 0.9 into the window
+    b2 = head_local(guide=False, rim=False)[0] & win     # its inner fin would come 0.9 into the window
     b2 -= mark(2, -(r_sl + P.SPIGOT_R + P.FIT - (sl_top - HEAD_Z0 - L - 0.5)) / 2, 0, sl_top, 90)
     up = (TILT * Pos(0, 0, 30)).position - (TILT * Pos(0, 0, 0)).position
     TEST_MATED["1"] = [("1: the plate's spigot", a1, (0, 0, -30)), ("1: the stem's foot", a2, (0, 0, 0))]
