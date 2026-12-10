@@ -30,7 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, Location, Part, Plane, Vector,
+from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, GeomType, Location, Part, Plane, Vector,
                        Polyline, Pos, Rot, Spline, Line, Wire, export_gltf, export_stl,
                        fillet, import_step, import_stl, loft, make_face, revolve, Mesher, extrude,
                        Cone, Rectangle, RectangleRounded, FilletPolyline, sweep)
@@ -5569,7 +5569,10 @@ def print_file_true(part, paths, zs):
     """How far each print file's mesh is from the solid it was made from, in
     sections at heights zs of the laid part (scb-7hy): each point of the
     exact section's edges, every 0.05 along, to the nearest point of the
-    mesh's section. [(file name, worst, (z, x, y))]"""
+    mesh's section. A height within 0.01 of a flat face square to z goes up
+    0.03 until it is clear: cut there, the exact section is the face's own
+    outline and the mesh's is not (stage 21: the lid's quarter height, 2.4,
+    was a hook's underside, 0.092 "off"). [(file name, worst, (z, x, y))]"""
     import numpy as np
     from scipy.spatial import cKDTree
     from OCP.BRepAdaptor import BRepAdaptor_Curve
@@ -5578,6 +5581,13 @@ def print_file_true(part, paths, zs):
     from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
     sys.path.insert(0, str(HERE))
     from slicecheck import _segments
+    flats = [f.center().Z for f in part.faces() if f.geom_type == GeomType.PLANE and abs(f.normal_at().Z) > 0.999]
+
+    def clear(z):
+        while any(abs(z - h) < 0.01 for h in flats):
+            z += 0.03
+        return round(z, 3)
+    zs = [clear(z) for z in zs]
     exact = {}
     for z in zs:
         op = BRepAlgoAPI_Section(part.wrapped, gp_Pln(gp_Pnt(0, 0, z), gp_Dir(0, 0, 1)))
