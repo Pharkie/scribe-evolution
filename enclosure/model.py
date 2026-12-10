@@ -4091,11 +4091,18 @@ def checks(fast=False):
     fails += f_
     notes += n_
     # the plate drops in square from above the lip to its seat (stage 5
-    # found it 90.3 along y through a rim opening of 89.0)
+    # found it 90.3 along y through a rim opening of 89.0). Stage 21: less its
+    # notches outside the snap arms, where the lintels pass through it (its
+    # hooks bend past them: plate_hook_checks)
     c_top = lip_top(lip_rs()[0])
     drop = extrude(Plane.XY.offset(PLATE_BOT + 0.01) * oval(*plate_outline()), c_top + 2 - PLATE_BOT)
+    a_out = plate_hook_sizes()[1]
+    for ang in CORBEL_ANGLES:
+        ends = [root for a_, sd, mid, tip, root, post in plate_hook_at() if a_ == ang]
+        drop -= arc_band(min(ends), max(ends), a_out, 60.0, PLATE_BOT, c_top + 3)
     v = vol(drop & b)
-    notes.append(f"the plate's outline swept from its seat up past the lip meets the base: {v:.2f} mm3")
+    notes.append(f"the plate's outline, less its notches outside the snap arms, swept from its seat up past the "
+                 f"lip meets the base: {v:.2f} mm3")
     if v > 0.01:
         fails.append(f"the plate cannot drop in square: its outline swept up from its seat meets the base ({v:.1f} mm3)")
     # (stage 18: the rocker's clash check against the board, the keys and the
