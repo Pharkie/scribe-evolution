@@ -4878,9 +4878,10 @@ def cap_laid():
     return c.moved(sh), [(v.X, v.Y) for v in axes]
 
 
-def cap_thin_walls(stl, axes):
+def cap_thin_walls(stl, axes, found=None):
     """The thin-wall scan (slicecheck.thin_walls) of a cap's print file
-    (scb-byb). Two kinds of thin place are known and left to other checks:
+    (scb-byb), or what it found if given. Two kinds of thin place are known
+    and left to other checks:
     a socket's boss (within STEM_BOSS_D / 2 + 0.6 of its axis: socket_checks)
     and, in the first 0.8 over the bed, the web where the switch pocket's
     45 degree mouth meets a stabiliser pocket's 75 degree one (under one line
@@ -4888,7 +4889,7 @@ def cap_thin_walls(stl, axes):
     layers). Anything else thinner than THIN fails. Returns (fails, notes)."""
     sys.path.insert(0, str(HERE))
     from slicecheck import THIN, describe_thin, stl_triangles, thin_walls
-    found = thin_walls(stl_triangles(stl))
+    found = thin_walls(stl_triangles(stl)) if found is None else found
     boss = [f for f in found if min(math.hypot(f["x"] - x, f["y"] - y) for x, y in axes) <= P.STEM_BOSS_D / 2 + 0.6]
     web = [f for f in found if f not in boss and f["z1"] < 0.8]
     rest = [f for f in found if f not in boss and f not in web]
@@ -5787,8 +5788,11 @@ def write_prints(folder=OUT):
     0.029. Returns the names written, the slicecheck's output and the
     failures."""
     import trimesh
+    sys.path.insert(0, str(HERE))
+    from slicecheck import THIN, THIN_AREA, THIN_LAYERS, describe_thin
     files, fails, true = [], [], []
     tol, ang = P.PRINT_MESH
+    scans = {}
     for name, part in print_parts():
         stl = folder / f"{name}.stl"
         mesh_afresh(part, tol, ang)
@@ -5797,10 +5801,10 @@ def write_prints(folder=OUT):
         files.append(stl)
         if name in ("cap_2", "cap_3", "cap_4"):            # the same shape as cap_1's file
             continue
-        if name == "cap_1":
-            f_, n_ = cap_thin_walls(stl, cap_laid()[1])
-            fails += f_
-            print("  ", n_[0])
+        # the thin-wall scan of every part's file (stage 22, scb-21j; until then cap 1's only),
+        # each in its own process while the rest are written and checked
+        scans[name] = subprocess.Popen([sys.executable, str(HERE / "slicecheck.py"), "--thin-json", str(stl)],
+                                       stdout=subprocess.PIPE, text=True)
         bb = part.bounding_box()
         zs = [round(bb.min.Z + (bb.max.Z - bb.min.Z) * f, 2) for f in (0.25, 0.5, 0.75)]
         zs += [round(13.0 + laid_shift(base()[0]), 2)] if name == "base" else []   # model z 13
@@ -5811,6 +5815,22 @@ def write_prints(folder=OUT):
                              f"more than PRINT_TRUE {P.PRINT_TRUE}")
     r = subprocess.run([sys.executable, str(HERE / "slicecheck.py")] + [str(f) for f in files],
                        capture_output=True, text=True)
+    counts = []
+    for name, pr in scans.items():
+        out, _ = pr.communicate()
+        if pr.returncode:
+            fails.append(f"thin walls: the scan of {name}.stl stopped ({pr.returncode})")
+            continue
+        found = json.loads(out)
+        if name == "cap_1":
+            f_, n_ = cap_thin_walls(folder / f"{name}.stl", cap_laid()[1], found)
+            fails += f_
+            print("  ", n_[0])
+            continue
+        counts.append(f"{name} {len(found)}")
+        fails += [f"thin walls: {name}.stl, {describe_thin(f)}" for f in found]
+    print(f"   thin walls (scb-21j, every part's print file but cap 1's, above): places under {THIN:g} "
+          f"over {THIN_AREA:g} mm2 a layer for {THIN_LAYERS} layers or more: " + ", ".join(counts))
     print(f"   print files true to their solids (scb-7hy, worst of 3 sections each, the base's also at model z 13; "
           f"need {P.PRINT_TRUE:g}): "
           + ", ".join(true))
