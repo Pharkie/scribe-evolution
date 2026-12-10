@@ -4567,7 +4567,7 @@ def board_hold_checks():
         fails.append(f"the board's hooks: {100 * s_:.2f}% strain going on (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
     where = ", ".join(f"{at:g} degrees" if kind == "arc" else f"the flat at x {at:+g}" for kind, at, _ in P.BOARD_HOOKS)
     notes = [f"the board (stage 21, scb-aeh): on a peg in each hole, {P.PEG_D:g} in the {P.PCB_HOLE_D:g} hole "
-             f"({gap:.2f} a side, Test prints 10's ladder will set it), {P.PEG_TIP:g} over the board; held down by "
+             f"({gap:.3f} a side; Adam's 3.15 after Test prints 10's D and E, scb-4cr), {P.PEG_TIP:g} over the board; held down by "
              f"{n} of the one hook (HOOK_*) on arms {P.BOARD_HOOK_TOP:g} tall, at {where} (board frame): home they "
              f"press its top edge {held:.3f} mm3 ({n * home:.1f} N down onto the bosses: no rattle), lifted 0.5 "
              f"{lifted:.3f}: held; going on, the board meets the lid {worst:.3f}; each arm's room ({bend:.1f}) "

@@ -448,8 +448,12 @@ BOSS_D = 7.0                      # [decision, 6-8]
 # reaches over its edge only at two corbels and the band's shelf, and pressing from the base
 # would set the lid's seat on its foot by the board's thickness and the bosses' print (0.1 to
 # 0.2 either way). With the lid off, push each hook out with a thumbnail and lift the board off.
-PEG_D = 3.10                      # [decision, 3.00-3.20: Test prints 10's peg ladder will tell] each
-                                  # peg across, in the board's 3.2 hole: a light push fit
+PEG_D = 3.15                      # [decision, Adam 10 Dec 2026, scb-4cr, scb-d0x; 3.10-3.20] each peg
+                                  # across, in the board's 3.2 hole: a light push fit. Test prints 10:
+                                  # D held RevA on all four pegs at 3.10 ("very precisely", but "the top
+                                  # two pegs are a little looser than I'd like"); E's 3.20 held it on
+                                  # two pegs "quite firmly", and on four could be "too sticky". Adam:
+                                  # "go with 3.15 and just call it": no reprint
 PEG_LADDER = (3.00, 3.05, 3.10, 3.15, 3.20)  # [decision] Test prints 10, E: one bar a peg size, its
                                   # two pegs as H1 and H2, 64.1 apart, so the board's own holes try them
 PEG_TIP = 1.0                     # [decision] the peg over the board's top
