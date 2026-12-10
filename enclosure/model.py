@@ -822,6 +822,173 @@ def plate_wall_least():
                for z in wall_zs()[::5] for d in range(0, 360, 3))
 
 
+# ---------------------------------------------------------------- which way round (stage 23)
+def arrows():
+    """Every push fit's two orientation arrows (stage 23, scb-6cl; Adam, 10
+    Dec 2026: a block arrow on both parts, pointing the same way and lined
+    up when the joint is home, where it won't be seen once assembled). Each
+    (joint, part, frame, length, width, origin, along, normal, deep, r,
+    where): cut deep into part's face whose outward normal is normal,
+    centred on origin and pointing along along; frame "head" is the head's
+    own (TILT takes it to the world); r, the face's round about the z axis
+    (the stem's pole), else the face is flat. arrow_axes() gives each
+    joint's push. Every arrow but A's on the head's lid is on an upright face as it
+    prints or on a top face: one pointing up has 45 degree ceilings, one
+    across has ceilings ARROW_DEEP wide (bridges)."""
+    D, d = P.ARROW_DEEP, P.ARROW_DEEP_THIN
+    t = math.radians(90.0 + P.SPLIT_TURN)              # the front corbel's split (80 degrees)
+    u, v = (math.cos(t), math.sin(t), 0.0), (-math.sin(t), math.cos(t), 0.0)
+    r_c = corbel_rs(90.0 + P.SPLIT_TURN)[0] + 0.7 + 7.5 / 2
+    z_c = P.LID_FLOOR + 4.5
+
+    def at(r, side=0.0, z=0.0):
+        return (r * u[0] + side * v[0], r * u[1] + side * v[1], z)
+    k = (math.cos(math.radians(P.KEY_ANGLE)), math.sin(math.radians(P.KEY_ANGLE)), 0.0)
+    rk = P.SPIGOT_R + 1.0                              # the key's face
+    L = P.STEM_SPIGOT_L
+    (cx, cy, cz), _ = head_box()
+    y_p, y_top, A, B, a_out, y_g = lid_snap_sizes()
+    x_r = -(P.LID_SNAP_X - P.LID_RIB[0] / 2)           # the bottom left rib's inner face (from behind)
+    r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
+    up = (0.0, 0.0, 1.0)
+    W, H = "world", "head"
+    return [
+        ("A", "head_lid", H, 14.0, 9.0, (x_r, y_p, cz - a_out + P.HOOK_T + 10.0), up, (0.0, 1.0, 0.0), D, None,
+         "on the lid's inside face, bottom left seen from behind, over the bottom left arm, pointing up; "
+         "inside the head once the lid is on"),
+        ("A", "head", H, 8.5, 6.0, (x_r, y_g - 3.5, cz - A - 0.9 - 4.25), up, (1.0, 0.0, 0.0), D, None,
+         "on the bottom left rib's inner face, just in from the opening, pointing up; under the printer"),
+        ("B", "lid", W, 8.5, 6.5, at(33.0, 0.0, ballast_top()), u, up, D, None,
+         "on the lid's front ballast rim, in front of the board's flat, pointing out at the front corbel's "
+         "foot (12 o'clock); inside the base once the lid is on"),
+        ("B", "base", W, 7.5, 5.5, at(r_c, -P.CORBEL_W / 2, z_c), u, (-v[0], -v[1], 0.0), D, None,
+         "on the front corbel's right side (from above, the front away), low, pointing out (12 o'clock); inside "
+         "the base, between the lid and the switch plate"),
+        ("C", "plate", W, 7.4, 6.0, at(20.3, 0.0, PLATE_TOP), u, up, d, None,
+         "on the plate's top on the front split, from the spigot out, pointing at the front corbel "
+         "(12 o'clock); under the stem's pole"),
+        ("C", "base", W, 7.5, 5.5, at(r_c, P.CORBEL_W / 2, z_c), u, v, D, None,
+         "on the front corbel's left side (from above, the front away), low, pointing out (12 o'clock); inside "
+         "the base, between the lid and the switch plate"),
+        ("F", "plate", W, 10.0, 2.8, (rk * k[0], rk * k[1], PLATE_TOP + L / 2), up, k, d, None,
+         "on the plate's spigot's key, pointing up; in the stem's socket"),
+        ("F", "stem", W, 12.0, 8.0, (P.POLE_R * k[0], P.POLE_R * k[1], (PLATE_TOP + POLE_TOP) / 2), up, k, D,
+         P.POLE_R, "on the stem's pole over its socket's key slot, pointing up; behind the caps"),
+        ("G", "stem", H, 10.0, 2.8, (rk * k[0], rk * k[1], HEAD_Z0 + L / 2), up, k, d, None,
+         "on the stem's top spigot's key, pointing up; in the head's sleeve"),
+        ("G", "head", H, 10.0, 5.0, (r_sl, 3.0, HEAD_Z0 + P.HEAD_WALL + 1.1 + 5.0), up, (1.0, 0.0, 0.0), D,
+         None, "on the sleeve's outside over its key slot, inside the head, pointing up; seen through the "
+         "open back while the head goes on, under the printer once it is in"),
+    ]
+
+
+def arrow_axes():
+    """Each push fit's axis, world (point, direction): the way its arrows
+    line up (stage 23). A, the head's lid, pushes in along the head's y."""
+    o = TILT * Pos(0, 0, 0)
+    (cx, cy, cz), _ = head_box()
+
+    def tilt(v):
+        return (TILT * Pos(*v)).position - o.position
+    z = Vector(0, 0, 1)
+    return {"A": ((TILT * Pos(cx, 0, cz)).position, tilt((0, 1, 0))), "B": (Vector(0, 0, 0), z),
+            "C": (Vector(0, 0, 0), z), "F": (Vector(0, 0, 0), z),
+            "G": ((TILT * Pos(0, 0, HEAD_Z0)).position, tilt((0, 0, 1)))}
+
+
+def arrow_cut(length, width, origin, along, normal, deep, r=None, out=0.5, inn=None):
+    """A block arrow (stage 23): a 90 degree head width across, its shaft half
+    as wide, length from tail to tip along along, centred on origin; the solid
+    from out over its face to inn into it (inn None: deep). On a round face
+    (r, about the z axis) both are taken square to the face."""
+    inn = deep if inn is None else inn
+    n, a = Vector(*normal).normalized(), Vector(*along).normalized()
+    h, s = width / 2, width / 4
+    x0, x1 = -length / 2, length / 2
+    pts = [(x0, -s), (x1 - h, -s), (x1 - h, -h), (x1, 0), (x1 - h, h), (x1 - h, s), (x0, s)]
+    o = Vector(*origin)
+    if r is None:
+        pl = Plane(origin=o + n * out, x_dir=a, z_dir=n)
+        return extrude(pl * make_face(Polyline(*pts, close=True)), amount=out + inn, dir=tuple(-n))
+    sag = r - math.sqrt(r * r - h * h)
+    pl = Plane(origin=o + n * (out + 0.01), x_dir=a, z_dir=n)
+    prism = extrude(pl * make_face(Polyline(*pts, close=True)), amount=out + inn + sag + 0.02, dir=tuple(-n))
+    return prism & (Cylinder(r + out, 400) - Cylinder(r - inn, 401))
+
+
+def cut_arrows(part, name, frame="world", joints=None):
+    """part with its arrows (arrows()) cut in, joints' only if given; frame,
+    the part's own."""
+    for j, p, f, *spec, _ in arrows():
+        if p == name and (joints is None or j in joints):
+            c = arrow_cut(*spec)
+            part -= c.moved(TILT) if f == "head" and frame == "world" else c
+    return part
+
+
+def arrow_checks(fast=False):
+    """Stage 23 (scb-6cl): each push fit has an arrow on both its parts, the
+    two pointing the same way (within 11 degrees) and lined up: at the same
+    angle round the joint's axis (within 15) if they point along the push,
+    else on one line (within 5) seen along it. Unless fast, each lies wholly
+    in its face: its floor 0.3 deep and a rim round it solid, the 0.5 over
+    it clear. Returns (fails, notes)."""
+    fails, notes = [], []
+    if P.KEY_ANGLE != 0.0:
+        fails.append("arrows: G's on the head's sleeve is on its flat at +x, so KEY_ANGLE must be 0")
+    o = TILT * Pos(0, 0, 0)
+
+    def world(f, c, v):
+        if f != "head":
+            return Vector(*c), Vector(*v)
+        return (TILT * Pos(*c)).position, (TILT * Pos(*v)).position - o.position
+    got = {}
+    for j, p, f, ln, w, c, a, n, dp, r, where in arrows():
+        got.setdefault(j, []).append((p, *world(f, c, a)))
+        notes.append(f"arrow {j} ({ln:g} x {w:g}, {dp:g} deep): {where}")
+    for j, (pt, ax) in arrow_axes().items():
+        two = got.get(j, [])
+        if len(two) != 2:
+            fails.append(f"arrows: joint {j} has {len(two)} arrows, not one on each part")
+            continue
+        (p1, c1, d1), (p2, c2, d2) = two
+        d1, d2, ax = d1.normalized(), d2.normalized(), ax.normalized()
+        if d1.dot(d2) < 0.98:
+            fails.append(f"arrows: {j}'s on the {p1} and the {p2} point {math.degrees(math.acos(max(-1, min(1, d1.dot(d2))))):.0f} degrees apart")
+        if abs(d1.dot(ax)) > 0.9:
+            e1, e2 = c1 - pt, c2 - pt
+            e1, e2 = e1 - ax * e1.dot(ax), e2 - ax * e2.dot(ax)
+            off = math.degrees(math.acos(max(-1.0, min(1.0, e1.normalized().dot(e2.normalized())))))
+            if off > 15.0:
+                fails.append(f"arrows: {j}'s on the {p1} and the {p2} are {off:.0f} degrees apart round its axis")
+        else:
+            e = c2 - c1
+            e -= ax * e.dot(ax)
+            dd = (d1 - ax * d1.dot(ax)).normalized()
+            off = (e - dd * e.dot(dd)).length
+            if off > 5.0:
+                fails.append(f"arrows: {j}'s on the {p1} and the {p2} are {off:.1f} off one line, seen along its push")
+    if fast:
+        return fails, notes
+    body, hl = head_local()
+    shapes = {"base": (base()[0], "world"), "lid": (lid()[0], "world"), "plate": (plate()[0], "world"),
+              "stem": (stem()[0], "world"), "head": (body, "head"), "head_lid": (hl, "head")}
+    for j, p, f, ln, w, c, a, n, dp, r, where in arrows():
+        s, frame = shapes[p]
+
+        def piece(length, width, out, inn):
+            q = arrow_cut(length, width, c, a, n, dp, r, out, inn)
+            return q.moved(TILT) if f == "head" and frame == "world" else q
+        clear = vol(piece(ln, w, 0.5, -0.05) & s)
+        floor = piece(ln, w, -(dp + 0.02), dp + 0.3)
+        rim = piece(ln + 0.8, w + 0.8, -0.05, dp) - piece(ln, w, 0.0, dp + 0.1)
+        f_in, r_in = vol(floor & s) / vol(floor), vol(rim & s) / vol(rim)
+        if clear > 0.01 or f_in < 0.99 or r_in < 0.99:
+            fails.append(f"arrows: {j}'s on the {p} is not wholly in its face ({clear:.2f} mm3 over it, "
+                         f"{100 * f_in:.0f}% of its floor and {100 * r_in:.0f}% of its rim solid)")
+    return fails, notes
+
+
 def base_shell():
     # the sections above the lid (stage 4: was >= 2.0, which put z 2.05 after
     # LID_FLOOR 2.5, so the loft folded back on itself at the foot and the
@@ -841,7 +1008,7 @@ def base_shell():
     shell -= above_dome()
     shell -= wall_cuts()
     shell -= plate_slots()                  # scb-gz3: the plate's back tongues
-    return shell
+    return cut_arrows(shell, "base")        # stage 23 (scb-6cl): B's and C's
 
 
 def base():
@@ -1298,7 +1465,9 @@ def plate_catches():
     return out - strip_path()
 
 
-def plate():
+def plate(with_arrows=True):
+    """The switch plate; without arrows, none cut in (joint F's test piece
+    cuts its own, so C's is not on it)."""
     p = extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_outline()), P.PLATE_CLIP_T)
     p += plate_tongues()
     p -= Cylinder(P.CABLE_BORE / 2, 10).moved(Pos(0, 0, PLATE_TOP))
@@ -1307,6 +1476,8 @@ def plate():
     p += spigot(PLATE_TOP, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[0])
     p += stop_ribs()
     p = p - plate_arm_slots() + plate_arms()       # stage 21 (scb-aeh): its snaps, where its screws were
+    if with_arrows:
+        p = cut_arrows(p, "plate")                 # stage 23 (scb-6cl): C's and F's
     return [named(p, "Switch plate with stem spigot", "plate")]
 
 
@@ -1691,6 +1862,7 @@ def stem(led=True):
     s -= socket_cut(PLATE_TOP, P.STEM_SPIGOT_L, P.STEM_RELEASE[0])
     s += spigot(HEAD_Z0, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[1]).moved(TILT)
     s -= bore_path(P.CABLE_BORE / 2)
+    s = cut_arrows(s, "stem")                  # stage 23 (scb-6cl): F's and G's
     if led:
         s += led_housing()
     return [named(s, "Stem", "white")]
@@ -2452,7 +2624,7 @@ def head_lid_local():
     t, F = P.HEAD_WALL, P.FIT
     lid = Box(2 * hx - 2 * F, t, 2 * hz - 2 * F).moved(Pos(cx, y_out + t / 2, cz))
     lid += lid_crush_ribs()
-    return lid + lid_arms()
+    return cut_arrows(lid + lid_arms(), "head_lid", "head")    # stage 23 (scb-6cl): A's
 
 
 def head_local(guide=True, rim=True):
@@ -2480,6 +2652,7 @@ def head_local(guide=True, rim=True):
         body -= socket_rim()
     body -= bracket_seats()
     body -= head_rocker_cuts()
+    body = cut_arrows(body, "head", "head")    # stage 23 (scb-6cl): A's and G's
     return body, head_lid_local()
 
 
@@ -2672,6 +2845,8 @@ def lid(whole=True):
     plate_ -= slots + rooms
     plate_ += base_lid_arms()
     plate_ -= base_pry_notch()
+    if whole:                               # stage 23 (scb-6cl): B's, on the ballast's rim
+        plate_ = cut_arrows(plate_, "lid")
     return [named(plate_, "Lid with PCB bosses", "white")]
 
 
@@ -4080,7 +4255,7 @@ def checks(fast=False):
     b, ld, pl = base()[0], lid()[0], plate()[0]
     for f_, n_ in (corbel_checks(b, ld), led_checks(st, b, pl, ld), ring_checks(b), ballast_checks(b, ld),
                          base_snap_checks(b, ld), plate_hook_checks(b, pl), stem_joint_checks(b, ld, pl, st),
-                         lead_checks(b, pl, st, ld) if LEAD_ROUTES else ([], [])):
+                         lead_checks(b, pl, st, ld) if LEAD_ROUTES else ([], []), arrow_checks(fast)):
         fails += f_
         notes += n_
     if fast:

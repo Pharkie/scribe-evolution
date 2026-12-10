@@ -516,6 +516,14 @@ TEST_WEB = 0.6                    # [decision] its floor inside that: three laye
                                   # round, as the lid's whole floor keeps it
 TEST_LID_THIN = 1.8               # [decision] the head's lid test: taken off its inside face, 21 or
                                   # more from the arms' posts, leaving 1.2 of lid
+# --- which way round: an arrow on both parts of every push fit (stage 23, scb-6cl) ---------
+# Adam, 10 Dec 2026: a block arrow on both parts, pointing the same way and lined up when the
+# joint is home, where it won't be seen once assembled ("a block arrow pointing upwards at 12
+# o'clock"; for the stem's joints "an arrow where the slot is", "seeing where the key is will
+# be good"). Each is cut into its face (arrows(), model.py)
+ARROW_DEEP = 0.6                  # [decision] three layers on a top face; on an upright face its
+                                  # ceilings are 0.6 bridges, or 45 degrees where it points up
+ARROW_DEEP_THIN = 0.4             # [decision] into the 1.5 switch plate, and into a key 1.0 proud
 # --- the lid's fixing: snaps (stage 19, scb-yx3) ---------------------------------
 # Adam, 9 Dec: "some version of that push fit ... rather than magnets and screws ... if the
 # whole thing could just fit together without fixtures that would be much better." Until
