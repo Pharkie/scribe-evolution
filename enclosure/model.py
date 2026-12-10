@@ -5597,7 +5597,7 @@ def mark(text, size, x, y, z, turn=0.0, deep=0.4):
 
 # Each test pair as it goes together, in the model's frame, filled by the test pieces' builders
 # (stage 21; stage 23 adds each piece's print file, None for a bought part, the real board):
-# {joint: [(piece, what, solid, the way it pulls off), ...]}
+# {joint: [(piece, what, solid, the way it pulls off), ...]}. The how-tos draw them (test_howtos)
 TEST_MATED = {}
 # Each test piece's label (stage 23, scb-wmy; Adam, 10 Dec 2026: "if part A and another part go
 # together... they should be called A1 and A2... if three parts go together, C1, C2, C3"): a
@@ -5719,6 +5719,178 @@ def write_test_pairs(folder):
     export_gltf(Compound(children=groups, label="Test pairs"), str(folder / "assembly.glb"), binary=True)
     (folder / "viewer.json").write_text(json.dumps({"title": "Scribe Evolution test pairs", "floor_z": 0,
                                                     "storage_prefix": "scribe-test-pairs"}))
+
+
+# Where each joint's how-to pictures look from: a direction towards the camera, model frame,
+# chosen so both labels show in both pictures (stage 23, scb-1ov; test_howtos fails the build
+# if one is hidden). A joint not here is seen from over its labels' faces (howto_view)
+HOWTO_VIEW = {
+    "A": (-0.55, 1.0, 0.35),        # from inside the head: A1 on the lid's inside, A2 on the rib's inner face
+    "B": (0.45, -0.45, 0.77),       # down across the ring to B1 and B2 at its back left
+    "C": (-0.1, -0.55, 0.83),       # down from the back to C1 and C2 at the front
+    "D": (0.25, -1.0, 0.5),         # low, to see D1 under the board lifted off it
+    "E": (0.25, -1.0, 0.5),
+    "F": (-0.6, -0.45, 0.75),       # from the left, over F1 on the disc and F2 on the foot's ring
+    "G": (1.0, 0.45, 0.3),          # from the key's side, where G1 and G2 are
+}
+
+
+def howto_view(joint):
+    """HOWTO_VIEW's direction for joint; for one not there, from over its
+    labels' faces and a little from the front left (stage 23)."""
+    import numpy as np
+    if joint in HOWTO_VIEW:
+        return np.array(HOWTO_VIEW[joint], float)
+    n = np.zeros(3)
+    for q, *_ in TEST_MATED[joint]:
+        if TEST_LABELS.get(q):
+            v = TEST_LABELS[q][0][3]
+            n += (v.X, v.Y, v.Z)
+    return n / max(np.linalg.norm(n), 1e-9) + np.array([-0.3, -0.45, 0.5])
+
+
+def loc_np(loc):
+    """A Location as numpy (R, t): a point p goes to R @ p + t."""
+    import numpy as np
+    o = (loc * Pos(0, 0, 0)).position
+    R = np.column_stack([[d.X, d.Y, d.Z] for d in ((loc * Pos(*e)).position - o
+                                                   for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1)))])
+    return R, np.array([o.X, o.Y, o.Z])
+
+
+def plate_meshes(path):
+    """{print file's name: (vertices, faces)} for each part of a plate's
+    3MF as plynth plates wrote it (stage 23): its mesh in its own frame
+    there, centred on x and y, its z kept. A part the 3MF moves within its
+    object fails the build: nothing here guesses how."""
+    import zipfile
+    import xml.etree.ElementTree as ET
+    import numpy as np
+    m3 = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
+    with zipfile.ZipFile(path) as z:
+        model = ET.fromstring(z.read("3D/3dmodel.model"))
+        cfg = ET.fromstring(z.read("Metadata/model_settings.config"))
+    mesh = {}
+    for ob in model.iter(m3 + "object"):
+        me = ob.find(m3 + "mesh")
+        if me is not None:
+            mesh[ob.get("id")] = (
+                np.array([[float(x.get(k)) for k in "xyz"] for x in me.iter(m3 + "vertex")]),
+                np.array([[int(x.get(k)) for k in ("v1", "v2", "v3")] for x in me.iter(m3 + "triangle")]))
+    out = {}
+    for part in cfg.iter("part"):
+        meta = {m.get("key"): m.get("value") for m in part.findall("metadata")}
+        name = Path(meta["name"]).stem
+        if [float(x) for x in meta["matrix"].split()] != [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]:
+            sys.exit(f"how-tos: {path.name} moves {name} within its object ({meta['matrix']}), which "
+                     "plate_meshes does not undo")
+        if part.get("id") not in mesh:
+            sys.exit(f"how-tos: {path.name}'s {name} has no mesh")
+        out[name] = mesh[part.get("id")]
+    return out
+
+
+def test_howtos(folder, pieces):
+    """A how-to sheet for each test plate (stage 23, scb-1ov; Adam, 10 Dec
+    2026: "your diagram of head lid doesn't represent the part"), drawn
+    from the plate's own meshes: plynth plates writes each plate's 3MF, as
+    it is sent to the printer, and each joint whose pieces are on it is
+    drawn from those meshes, moved from the bed back to where each sits in
+    the model (TEST_LAID), pulled apart along its push and home, each
+    piece tagged with its printed label where it is cut. A real part that
+    goes with a joint, the RevA board, is drawn from its model and named
+    as not printed. The build fails if a drawn piece is not the one
+    printed (its box off its laid solid's or its place in the model by
+    0.05, or its volume by 1%), if a joint is on no test plate, or if a
+    label is hidden in either picture. pieces: write_test_print's.
+    Returns ([{"file", "title"}, ...], fails, notes)."""
+    import numpy as np
+    import howto
+    fails, notes, sheets = [], [], []
+    r = subprocess.run(["plynth", "plates", str(folder), "--json", "--no-slice"], capture_output=True, text=True)
+    if r.returncode:
+        return [], [f"how-tos: plynth plates {folder} failed: {(r.stderr or r.stdout).strip()[-400:]}"], []
+    plates = [p for p in json.loads(r.stdout)["plates"] if p.get("test")]
+    laid = dict(pieces)
+    drawn = {}                                   # piece: (plate, vertices in the model's frame, faces)
+    for p in plates:
+        for q, (v, f) in plate_meshes(folder / p["file"]).items():
+            if q not in laid or q not in TEST_LAID:
+                continue
+            bb = laid[q].bounding_box()
+            v = v + (bb.center().X, bb.center().Y, 0.0)
+            lo, hi = np.array([bb.min.X, bb.min.Y, bb.min.Z]), np.array([bb.max.X, bb.max.Y, bb.max.Z])
+            off = max(np.abs(v.min(0) - lo).max(), np.abs(v.max(0) - hi).max())
+            t = v[f]
+            mv = abs(np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum()) / 6.0
+            if off > 0.05 or abs(mv / vol(laid[q]) - 1.0) > 0.01:
+                fails.append(f"how-tos: {p['name']}'s {q} is not its print file: its box is {off:.2f} off, its "
+                             f"volume {mv:.0f} against {vol(laid[q]):.0f} mm3")
+                continue
+            R, tt = loc_np(TEST_LAID[q].inverse())
+            drawn[q] = (p, v @ R.T + tt, f)
+    for j, ps in TEST_MATED.items():
+        for q, what, s, _ in ps:
+            if q is None:
+                continue
+            if q not in drawn:
+                fails.append(f"how-tos: joint {j}'s {q} is on no test plate, so it cannot be drawn")
+                continue
+            v = drawn[q][1]
+            bb = s.bounding_box()
+            off = max(np.abs(v.min(0) - (bb.min.X, bb.min.Y, bb.min.Z)).max(),
+                      np.abs(v.max(0) - (bb.max.X, bb.max.Y, bb.max.Z)).max())
+            if off > 0.05:
+                fails.append(f"how-tos: {q} drawn from its plate is {off:.2f} off where it sits in the model")
+    if fails:
+        return [], fails, notes
+    for old in folder.glob("howto_*.png"):
+        old.unlink()
+    for p in plates:
+        rows = []
+        for j, ps in TEST_MATED.items():
+            if not any(q is not None and drawn[q][0] is p for q, *_ in ps):
+                continue
+            meshes, tags, legend, push = [], [], [], None
+            for k, (q, what, s, pull) in enumerate(ps):
+                pull = np.array(pull, float)
+                if q is None:
+                    vt, ft = s.tessellate(0.1, 0.3)
+                    v, f, rgb = np.array([[a.X, a.Y, a.Z] for a in vt]), np.array(ft), howto.REAL_RGB
+                    legend.append(("RevA", rgb, f"{what}, not printed"))
+                else:
+                    _, v, f = drawn[q]
+                    lab, at, _, _ = TEST_LABELS[q][0]
+                    rgb = howto.PIECE_RGB[1 + (int(lab[1:]) - 1) % 3]   # E4, E5: a ladder runs past 3
+                    tags.append((lab, rgb, np.array([at.X, at.Y, at.Z]), pull, len(meshes)))
+                    legend.append((lab, rgb, f"{what}: {q}" + ("" if drawn[q][0] is p else
+                                                                f", on {drawn[q][0]['name']}")))
+                if np.linalg.norm(pull) > 0:
+                    c = (v.min(0) + v.max(0)) / 2
+                    push = (c + pull * 0.85, c + pull * 0.2)
+                meshes.append((v, f, rgb, pull))
+            view = howto_view(j)
+            fit = np.vstack([np.vstack([v, v + pl]) for v, _, _, pl in meshes])
+            pics = {}
+            for key, k in (("apart", 1.0), ("home", 0.0)):
+                img, vw, pid = howto.render([(v + k * pl, f, rgb) for v, f, rgb, pl in meshes], view, 620, 470,
+                                            fit=fit)
+                items = [(lab, rgb, at + k * pl) for lab, rgb, at, pl, _ in tags]
+                for lab, rgb, at, pl, i in tags:
+                    if not howto.seen(pid, vw, at + k * pl, i):
+                        fails.append(f"how-tos: {lab} is hidden in joint {j}'s {key} picture; turn HOWTO_VIEW['{j}']")
+                pics[key] = (img, vw, items) + ((push,) if key == "apart" else ())
+            steps = " ".join(e["note"] for q, *_ in ps for e in TEST_PRINTS if e["name"] == q)
+            rows.append({"title": f"Joint {j}", "steps": steps, "legend": legend, **pics})
+            notes.append(f"how-to: joint {j} drawn on {p['name']} from {', '.join(q for q, *_ in ps if q)}")
+        if not rows:
+            notes.append(f"how-to: {p['name']} has no joint to draw ({', '.join(x['name'] for x in p['parts'])})")
+            continue
+        out = folder / f"howto_{p['id']}.png"
+        howto.sheet(f"How-to: {p['name']}", f"Drawn from {p['file']}, the meshes sent to the printer. "
+                    "The arrow is the push.", rows, out)
+        sheets.append({"file": out.name, "title": f"How-to: {p['name']}"})
+    return sheets, fails, notes
 
 
 def mark_on(text, size, origin, x_dir, normal, deep=0.4):
@@ -6517,10 +6689,16 @@ def main():
         for n in prune_prints(T, written_tests(pieces)):
             print(f"   removed {T.name}/{n}: the build no longer makes it")
         export_gltf(Compound(children=[test_group(pieces)], label="Test prints"), str(T / "assembly.glb"), binary=True)
-        (T / "viewer.json").write_text(json.dumps({
-            "title": "Scribe Evolution test prints", "floor_z": 0, "storage_prefix": "scribe-button-test",
-            "prints": TEST_PRINTS, "plates": TEST_PLATES}, indent=1))
-        print("wrote the test print and its viewer in", T)
+        viewer = {"title": "Scribe Evolution test prints", "floor_z": 0, "storage_prefix": "scribe-button-test",
+                  "prints": TEST_PRINTS, "plates": TEST_PLATES}
+        (T / "viewer.json").write_text(json.dumps(viewer, indent=1))
+        sheets, hfails, hnotes = test_howtos(T, pieces)          # stage 23 (scb-1ov): from the plates
+        for n in hnotes:
+            print("  ", n)
+        if hfails:
+            sys.exit("\n".join("CHECK FAILED: " + f for f in hfails))
+        (T / "viewer.json").write_text(json.dumps({**viewer, "drawings": sheets}, indent=1))
+        print("wrote the test print, its how-tos and its viewer in", T)
         write_test_pairs(OUT / "test_pairs")
         print("wrote the test pairs, mated and pulled apart, in", OUT / "test_pairs")
         if "BAD" in sc:
@@ -6623,6 +6801,13 @@ def main():
               "motions": [{"label": "Press cap 1", "nodes": ["Key cap 1"],
                            "joints": [{"slide": [0, 0, -1], "min": 0, "max": P.REST_GAP, "label": "Press"}],
                            "frames": [[0, 0], [600, P.REST_GAP], [1200, P.REST_GAP], [1800, 0]]}]}
+    (OUT / "viewer.json").write_text(json.dumps(viewer, indent=1))
+    sheets, hfails, hnotes = test_howtos(OUT, pieces)            # stage 23 (scb-1ov): from the plates
+    for n in hnotes:
+        print("  ", n)
+    if hfails:
+        sys.exit("\n".join("CHECK FAILED: " + f for f in hfails))
+    viewer["drawings"] = DRAWINGS + sheets
     (OUT / "viewer.json").write_text(json.dumps(viewer, indent=1))
     print("wrote", OUT / "assembly.glb", "and viewer.json;", write_drawing())
 
