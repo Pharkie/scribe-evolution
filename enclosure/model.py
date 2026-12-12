@@ -840,6 +840,7 @@ def arrows():
     u, v = (math.cos(t), math.sin(t), 0.0), (-math.sin(t), math.cos(t), 0.0)
     r_c = corbel_rs(90.0 + P.SPLIT_TURN)[0] + 0.7 + 7.5 / 2
     z_c = P.LID_FLOOR + 4.5
+    # (6.5 long: at 7.5 the arrow's tail left 0.7 of the corbel's inner end, a thin wall (scb-21j); now 1.2)
 
     def at(r, side=0.0, z=0.0):
         return (r * u[0] + side * v[0], r * u[1] + side * v[1], z)
@@ -861,13 +862,13 @@ def arrows():
         ("B", "lid", W, 8.5, 6.5, at(33.0, 0.0, ballast_top()), u, up, D, None,
          "on the lid's front ballast rim, in front of the board's flat, pointing out at the front corbel's "
          "foot (12 o'clock); inside the base once the lid is on"),
-        ("B", "base", W, 7.5, 5.5, at(r_c, -P.CORBEL_W / 2, z_c), u, (-v[0], -v[1], 0.0), D, None,
+        ("B", "base", W, 6.5, 5.5, at(r_c, -P.CORBEL_W / 2, z_c), u, (-v[0], -v[1], 0.0), D, None,
          "on the front corbel's right side (from above, the front away), low, pointing out (12 o'clock); inside "
          "the base, between the lid and the switch plate"),
         ("C", "plate", W, 7.4, 6.0, at(20.3, 0.0, PLATE_TOP), u, up, d, None,
          "on the plate's top on the front split, from the spigot out, pointing at the front corbel "
          "(12 o'clock); under the stem's pole"),
-        ("C", "base", W, 7.5, 5.5, at(r_c, P.CORBEL_W / 2, z_c), u, v, D, None,
+        ("C", "base", W, 6.5, 5.5, at(r_c, P.CORBEL_W / 2, z_c), u, v, D, None,
          "on the front corbel's left side (from above, the front away), low, pointing out (12 o'clock); inside "
          "the base, between the lid and the switch plate"),
         ("F", "plate", W, 10.0, 2.8, (rk * k[0], rk * k[1], PLATE_TOP + L / 2), up, k, d, None,
