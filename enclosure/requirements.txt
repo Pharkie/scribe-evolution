@@ -12,3 +12,6 @@ scipy==1.18.1
 networkx==3.7
 lxml==6.2.1
 rtree==1.4.1
+# pillow lays out the test prints' how-to sheets (howto.py, stage 23), as uv resolved it on
+# 10 Dec 2026
+pillow==13.0.0
