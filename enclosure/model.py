@@ -3006,10 +3006,11 @@ def lid_shell(whole):
         x, y = foot_xy(ang)
         plate_ -= Cylinder(P.FOOT[0] / 2 + 0.2, P.FOOT_RECESS + 1).moved(Pos(x, y, (P.FOOT_RECESS - 1) / 2))
     # the snaps (stage 19, scb-yx3): the lip and the floor cut away round each
-    # arm, the arms put in standing on the bed
+    # arm, the arms put in standing on the bed, and the pry notch at the back
     slots, rooms = base_snap_rooms()
     plate_ -= slots + rooms
     plate_ += base_lid_arms()
+    plate_ -= base_pry_notch()
     if whole:                               # stage 23 (scb-6cl): B's, on the ballast's rim
         plate_ = cut_arrows(plate_, "lid")
     return plate_
@@ -3267,6 +3268,16 @@ def base_catches():
         out = c if out is None else out + c
     zs = [z0] + [row[0] for row in P.BASE_ELLIPSES if z0 + 0.5 < row[0] < 12.0] + [12.0]
     return out & ell_loft(zs, 1.0)
+
+
+def base_pry_notch():
+    """The pry notch (stage 19): in the lid's rim at BASE_PRY[2] (the back),
+    BASE_PRY[0] wide and [1] deep, from 0.1 inside the base wall's inside
+    (the lip's outside at its foot, which it leaves whole) out through the
+    rim, under the base's foot: a coin in it levers the lid down off it."""
+    w, d, ang = P.BASE_PRY
+    r_in = wall_r(P.LID_FLOOR, math.radians(ang)) - 0.1
+    return Box(20, w, d + 1).moved(Pos(r_in + 10, 0, P.LID_FLOOR - d + (d + 1) / 2)).moved(Rot(0, 0, ang))
 
 
 _BALLAST = {}
@@ -4602,7 +4613,7 @@ def base_snap_checks(b, ld):
     key: turned any half degree from its place, some catch lands on the lid's
     lip (by the gaps' angles, and by the solids one degree each way). The
     slots keep 1.0 from the feet's recesses and the arms LEAD_GAP from the
-    leads; strain and forces as 17c's. Returns (fails, notes)."""
+    leads; strain and forces as 17c's; the pry notch. Returns (fails, notes)."""
     fails = []
     hooks = base_lid_hooks()
     ring = Cylinder(70, 20).moved(Pos(0, 0, 8)) - Cylinder(40, 30).moved(Pos(0, 0, 8))   # the rim, where the snaps are
@@ -4663,6 +4674,14 @@ def base_snap_checks(b, ld):
     hang = (m_lid + P.BOARD_MASS + m_fill) / 1000.0 * 9.81
     if n * pull < 5 * hang:
         fails.append(f"the base's lid's snaps: {n * pull:.0f} N to pull off, under 5 x the {hang:.1f} N hanging on them")
+    # the pry notch: through the rim under the base's foot, past the wall's inside, with lid under it
+    w, d, a = P.BASE_PRY
+    pn = base_pry_notch()
+    reach = wall_r(P.LID_FLOOR, math.radians(a)) - pn.moved(Rot(0, 0, -a)).bounding_box().min.X
+    under = P.LID_FLOOR - d
+    if vol(pn & ld) > 0.001 or under < 0.4 - 1e-6 or reach < 0.05:
+        fails.append(f"the base's lid's pry notch: {vol(pn & ld):.3f} mm3 of lid left in it, {under:.2f} of lid "
+                     f"under it, or it stops {-reach:.2f} short of the wall's inside")
     z_g, h0, z_lead = base_snap_heights()
     notes = [f"the base's lid (stage 19, scb-yx3): {n} snaps at {', '.join(f'{a_:g}' for a_ in P.BASE_SNAP_ANGLES)} "
              f"degrees, the one hook (stage 21: HOOK_ARM {P.HOOK_ARM:g}, HOOK_T {P.HOOK_T:g}, HOOK_PROUD "
@@ -4681,7 +4700,8 @@ def base_snap_checks(b, ld):
              f"lead-in), {n * push:.0f} N in all",
              f"the base's lid's key: the catches fit the lip's gaps in one turn only (checked every half degree; "
              f"turned 1 degree its lip meets them by {turned:.2f} mm3); the slots keep {gf:.2f} from the feet's "
-             f"recesses, the arms {gl:.2f} from the leads"]
+             f"recesses, the arms {gl:.2f} from the leads; the pry notch {w:g} wide and {d:g} deep at {a:g} "
+             f"degrees, {under:.2f} of lid under it"]
     return fails, notes
 
 
@@ -6141,7 +6161,7 @@ def base_lid_test():
     the guide asks after Test prints 9's lone hooks slid apart. The lid's rim
     all round: its floor whole TEST_RIM in from the outside, TEST_WEB thick
     inside that (the lid's whole floor keeps it round), the lip, the four arms
-    in their slots; underside down as the lid prints. And
+    in their slots and the pry notch; underside down as the lid prints. And
     the base's foot all round, up to the LED band's shelf at its full
     thickness, which stiffens the ring as it does the base: its wall, its
     four catches and the corbels' feet, the back's openings closed so the
@@ -6154,7 +6174,7 @@ def base_lid_test():
     r = P.TEST_RIM
     rim = outer - extrude(Plane.XY.offset(P.TEST_WEB) * Ellipse(a - r, b_ - r), 5.0) + lip
     slots, rooms = base_snap_rooms()
-    rim = rim - slots - rooms + base_lid_arms()
+    rim = rim - slots - rooms + base_lid_arms() - base_pry_notch()
     z_top = P.LED_BAND_Z[0] - 1.2                     # the channel floor's underside: the shelf in full
     band = base()[0] & Box(200, 200, z_top - P.LID_FLOOR).moved(Pos(0, 0, (z_top + P.LID_FLOOR) / 2))
     zs = [P.LID_FLOOR + i * (z_top - P.LID_FLOOR) / 4 for i in range(5)]
@@ -6652,7 +6672,9 @@ PART_PRINTS = [
      "note": "Underside down, the board's bosses and pegs up, its eight snap arms standing on the bed in their "
              "slots; no supports. Six bumper feet in its recesses. Press the board down onto the pegs until its "
              "four hooks click over its edge (push each out with a thumbnail to lift it off). It goes on one way "
-             "round only and snaps up into the base; pull it off by hand. Ballast (scb-qog, not chosen yet: steel "
+             "round only and snaps up into the base. To remove it, pull by hand or look along the seam "
+             "below the USB-C and barrel jack, between the two rear feet. Slip the edge of a coin into the "
+             "shallow 12 mm wide notch there and gently lever the lid down. Ballast (scb-qog, not chosen yet: steel "
              "balls set in epoxy, or tungsten putty pressed in): fill the pockets level with their rims, which "
              "stop 1.0 under the board"},
     {"name": "head_body", "label": "Head body", "file": "head_body.3mf", "filament": {"material": "PLA", "colour": "white"},
@@ -6759,7 +6781,8 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
     ("test_base_lid_band", "B2: the base's foot",
      "Bottom down, as the base: its four catches rise from the bed inside the wall; B2 on its top. Set "
      "B1 by B2 and push the rim up into it until all four click and it sits tight on the foot. "
-     "Pull the rim off by hand"),
+     "Pull apart by hand or use a coin in the shallow notch in B1 at the seam. Looking down from B2 "
+     "with the B marks at 12 o’clock, find it halfway between 4 and 5 o’clock"),
     ("test_plate", "C1: the switch plate, whole",
      "Bottom down, as the plate: its six snap arms stand on the bed in their slots, two at each corbel; "
      "C1 on its top at the front, by the arrow"),
@@ -6796,7 +6819,7 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
 TEST_PLATES += [{"name": "Test prints 10", "filament": BLACK,
                  "note": "Stage 21. A and B, each lid's snaps whole (Test prints 9's lone hooks slid off, "
                          "scb-fa4): does each lid push on with four clicks, sit without rattling, hold when "
-                         "pulled, and release cleanly (A with a coin, B by hand)? C, the switch plate whole in a "
+                         "pulled, and release without breaking (B by hand or with a coin)? C, the switch plate whole in a "
                          "band of the base (scb-aeh): does it click home at all three catches, hold when "
                          "pulled up by its spigot, and come out again with a fingernail? D, the board on the "
                          "lid's floor (scb-aeh): does it press on with four clicks, sit without rattle, and lift "

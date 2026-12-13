@@ -533,7 +533,8 @@ ARROW_DEEP_THIN = 0.4             # [decision] into the 1.5 switch plate, and in
 # of the lid's lip, running along it from a post at its root and bending in along its print
 # layers; its hook clicks over a catch on the base's wall at its foot: a block from the base's
 # foot, its face straight up BASE_CATCH[2], then 45 degrees back into the wall. The preload
-# pulls the lid up onto the base's foot, so it does not rattle. A firm pull by hand releases it (Test B, scb-hgm).
+# pulls the lid up onto the base's foot, so it does not rattle. A firm pull, or a coin in the
+# notch at the back, takes it off.
 # Not 17c's 45 degree underside: under it the arm rises 12.6 and its hook would sit at z 12 to
 # 14, in the LED band (whose shelf leans in from the wall from z 5.1). So each arm stands on
 # the bed through a slot in the lid's floor, free along its underside as the head's arm is over
@@ -560,6 +561,10 @@ BASE_CATCH = (HOOK_CATCH_W, 1.1, 0.6)  # [decision] each catch: wide along the w
 BASE_SNAP_OUT = 0.8               # [decision, 0.5 or more: the guide's gap with both walls straight up]
                                   # the slot in the lid's floor outside each arm, so the arm does not
                                   # print onto the floor (it bends in, never out)
+BASE_PRY = (12.0, 1.5, 270.0)     # [decision] the pry notch in the lid's rim, under the base's foot:
+                                  # wide, deep, polar degrees (the back, under the ports, between two
+                                  # feet). A coin in it levers the lid off
+
 # --- feet (scb-wza) ----------------------------------------------------------------
 FOOT = (10.0, 3.1)                # [listing] Happy Bananas clear domed self-adhesive bumpers (Amazon
                                   # B094ZTVRWL, 24 a pack, ordered 9 Dec 2026): "base adhesive section
