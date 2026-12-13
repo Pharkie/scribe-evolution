@@ -1,6 +1,6 @@
 """The real RevA board, from Dutchman Electronics' read of its KiCad file, as simple boxes the model can use.
 
-    uv run -q --with build123d --with scipy python enclosure/pcb_step.py
+    enclosure/py enclosure/pcb_step.py
 
 Reads the board's assembled STEP (the enclosure version, made 13 Dec 2026 from
 RevA's KiCad file by Dutchman Electronics; scb-7b5c) and the KiCad file for the
@@ -149,7 +149,7 @@ def main():
     parts.sort(key=lambda p: (-p["box"][5], p["ref"]))
     OUT.write_text(json.dumps({"source": "Dutchman Electronics' read of RevA's KiCad file (Dutchman export 13Dec26, enclosure version)",
                                "frame": "board: mm from the circle's centre, +y to the flat; z from the underside",
-                               "board": board, "look": {"components": len(kids)}, "parts": parts}, indent=1))
+                               "board": board, "look": {"components": len(kids), "cx": CX, "cy": CY}, "parts": parts}, indent=1))
     print(f"wrote {OUT}: board {board}, {len(parts)} parts, worst match {cost[rows, cols].max():.2f}")
 
 
