@@ -122,4 +122,3 @@ void overlay(Pixel *pixels, int count, uint8_t held, const Map *map = nullptr)
     }
 }
 }
-
