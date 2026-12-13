@@ -3135,10 +3135,10 @@ def bracket_seats():
 
 # How the head goes together (stage 17c, scb-2aw): the printer goes in from the
 # front, everything else from behind with the lid off. head_checks() checks each step.
-# Stage 22 (scb-s0v): the rocker goes in from below, and its plug under the printer.
+# Stage 22 (scb-s0v): the rocker goes in from below, and its plug behind the printer.
 HEAD_ASSEMBLY = [
     "The rocker: solder a 2-pin XH header on two short wires to its tabs, heat-shrink over each; feed the "
-    "header and wires up through the opening in the pod under the head's floor, in front of the socket, "
+    "header and wires up through the opening in the pod under the head's floor, behind the socket, "
     "then push the rocker in from below, body first, its long side across, until its clips snap over the "
     "panel.",
     "Lay the LED strip in its housing on the stem's front half (H1) and the printer's data and power leads "
@@ -3151,10 +3151,9 @@ HEAD_ASSEMBLY = [
     "slot's end, the bend under the outer fin; then press the strip into its pocket all round, its edge "
     "past the pocket's hook, with a pencil's blunt end (a finger is too fat past the back's 45 degree "
     "closing), and a fingernail or a spudger beside each of the lid's ribs and by the socket.",
-    "J2's two wires: take them up behind where the printer goes and left over the strip's twist; their "
-    "housing is on (the stem is in two halves, so it never went up the bore), and, reaching in through "
-    "the printer's port, plug it onto the rocker's header; lay the plug on the floor "
-    "left of the socket's buttress, along the head, under where the printer goes.",
+    "Bring J2 up between the sleeve and switch. With the back open, connect it to the switch "
+    "harness and lay the mated pair across the rear cavity above the right lower lid rib. Loop the "
+    "switch wires back above the tabs. Keep the lid arms and screw paths clear.",
     "Draw the printer's two leads out through the port and plug them into the printer's back (the data plug "
     "top left and the power plug top right, seen from behind), the printer outside.",
     "Slide the printer in through the port, back first, the leads going in ahead of it, until the bezel "
@@ -3263,9 +3262,10 @@ def lead_paths():
     (xd, yd), (xp, yp) = LEAD_AT["data"], LEAD_AT["power"]
     zb = HEAD_Z0 + P.LED_UNDER_Z
     z0 = HEAD_Z0 + 1
-    return [([(xd, yd, z0), (xd, yd, zb), (xd, yb, zb), (xd, yb, HEAD_Z0 + 32), (sx, yb, HEAD_Z0 + 32), (sx, yb, cz + sz),
+    yd_up, yp_up = P.PRINTER_RISE_Y
+    return [([(xd, yd, z0), (xd, yd, zb), (xd, yd_up, zb), (xd, yd_up, HEAD_Z0 + 25), (xd, yb, HEAD_Z0 + 32), (sx, yb, HEAD_Z0 + 32), (sx, yb, cz + sz),
               (sx, y_plug, cz + sz)], 5),
-            ([(xp, yp, z0), (xp, yp, zb), (xp, yb - 5, zb), (xp, yb - 5, HEAD_Z0 + 32), (30.0, yb - 5, HEAD_Z0 + 32),
+            ([(xp, yp, z0), (xp, yp, zb), (xp, yp_up, zb), (xp, yp_up, HEAD_Z0 + 25), (xp, yb - 5, HEAD_Z0 + 32), (30.0, yb - 5, HEAD_Z0 + 32),
               (30.0, yb - 5, cz + pz), (px, y_plug, cz + pz)], 2)]
 
 
@@ -3844,48 +3844,39 @@ def screwdriver_look(k):
 
 
 def rocker_at():
-    """The rocker's middle on its panel's outside, the pod's underside (stage
-    22, scb-s0v: under the head's floor, in front of the stem, its long side
-    across; stages 17b to 21 it was on the back face, then in the lid):
-    (x, y, z), head frame."""
+    """Panel centre under the rear curve, behind the stem, in the head frame."""
     x, y = P.ROCKER_FLOOR_AT
     return x, y, HEAD_Z0 - P.ROCKER_POD
 
 
 def rocker_pod():
-    """The pod under the head's floor (stage 22, scb-s0v): ROCKER_POD_WALL
-    round the rocker's opening and its clip room, its underside the panel
-    and the bezel's pad, ROCKER_POD under the floor's outside. The body
-    prints front down (+y down), so the pod's front face rises 45 degrees
-    from its underside's front edge into the floor and the front's round;
-    its back and sides stand straight up as it prints. Head frame, nothing
-    of it inside the head."""
+    """Rear saddle. The small flat sits just below the floor tangent.
+    Grow the cheeks into the R14 round, keeping the leading edge printable
+    front down. The rear edge runs into the shell below the lid seam."""
     x, y, z = rocker_at()
     (bw, bh), (fw, fh), _ = rocker_dims()
-    c, t = P.ROCKER_CLIP_ROOM, P.ROCKER_POD_WALL
-    hx_ = (bw + fw) / 2 + c + t
-    y0, y1 = y - ((bh + fh) / 2 + c + t), y + (bh + fh) / 2 + c + t
-    zt = HEAD_Z0 + P.HEAD_WALL
-    prof = [(0, y0, zt), (0, y0, z), (0, y1, z), (0, y1 + zt - z, zt)]
-    pod = extrude(make_face(Polyline(*prof, close=True)), amount=hx_, both=True, dir=(1, 0, 0)).moved(Pos(x, 0, 0))
-    return pod - head_inner()
+    t = P.ROCKER_CLIP_ROOM + P.ROCKER_POD_WALL
+    w, h = bw + fw + 2*t, bh + fh + 2*t
+    sections = [Pos(x,y+shift,z+dz) * RectangleRounded(w+2*side,h+2*grow,r)
+                for dz,side,grow,shift,r in [(0,0,0,0,3.6), (1,1,0.6,0.4,4.5),
+                                             (4,3.5,1.8,1.1,6), (10,6,3,2,7)]]
+    return loft(sections, ruled=True) - head_inner()
 
 
 def head_rocker_cuts():
-    """The rocker's opening through the pod's underside, square to it: the
-    body plus ROCKER_FIT, through ROCKER_PANEL, the fit tested on Test prints
-    3 (there too the 8.3 ran up the wall as it printed, its end a bridge
-    across the 13.0); over it the clip room, ROCKER_CLIP_ROOM past the
-    opening each side, on up through the floor into the head. As the body
-    prints front down, the clip room's back end is a flat ceiling held at
-    both sides, a bridge of 16.1 x 5.0. Head frame."""
+    """The proven panel opening with clip clearance through the curved back."""
     x, y, z = rocker_at()
     t = P.ROCKER_PANEL
-    (bw, bh), (fw, fh), _ = rocker_dims()
+    (bw,bh), (fw,fh), _ = rocker_dims()
     c = P.ROCKER_CLIP_ROOM
-    hole = Box(bw + fw, bh + fh, t + 2).moved(Pos(x, y, z + t / 2))
-    top = HEAD_Z0 + P.HEAD_WALL + 1.0
-    room = Box(bw + fw + 2 * c, bh + fh + 2 * c, top - z - t).moved(Pos(x, y, (z + t + top) / 2))
+    hole = Box(bw+fw,bh+fh,t+2).moved(Pos(x,y,z+t/2))
+    depth = P.ROCKER_DEPTH
+    # Split the rear bridge into two printable steps. Keep full relief
+    # for the first 5 mm inside the panel, then step in by 0.9 mm.
+    step, inset = 5.0, 0.9
+    room = Box(bw+fw+2*c,bh+fh+2*c,step).moved(Pos(x,y,z+t+step/2))
+    room += Box(bw+fw+2*c,bh+fh+2*c-inset,depth-step).moved(
+        Pos(x,y+inset/2,z+t+(step+depth)/2))
     return hole + room
 
 
@@ -3902,9 +3893,7 @@ def head_rocker():
 
 
 def rocker_dims():
-    """The rocker's sizes across x and along y in the head frame (stage 25b:
-    turned 90 degrees, ROCKER_TURNED, its long side along y): (body, fit,
-    bezel), each (x, y)."""
+    """Body, fit and bezel sizes in the mounted orientation, each (x, y)."""
     out = []
     for v in (P.ROCKER_BODY, P.ROCKER_FIT, P.ROCKER_BEZEL):
         out.append((v[1], v[0]) if P.ROCKER_TURNED else tuple(v))
@@ -3919,43 +3908,33 @@ def rocker_handover():
 
 
 def rocker_lead_path():
-    """J2's two leads in the head, then the rocker's short wires on from the
-    plug, as one path (stage 25b, scb-4zi): from the bore up to the band
-    under the printer, back in its right lane to LEAD_BACK_Y, up to
-    ROCKER_LEAD_UP (over the lid's lower rib, behind the strip), right to
-    the plug's x, down and forward into the plug's back end, through the
-    plug (ROCKER_PLUG, lying along y) and on to the rocker's tabs at its
-    back end. Every bend WIRE_BEND_MIN. Head frame."""
-    hx, hy = LEAD_AT["rocker"]
-    px, py, pz = P.ROCKER_PLUG
-    zb, zu, zw = HEAD_Z0 + P.LED_UNDER_Z, HEAD_Z0 + P.ROCKER_LEAD_UP, HEAD_Z0 + pz
-    x, y, z = rocker_at()
-    (bw, bh), _, _ = rocker_dims()
-    ye = y - bh / 2 - bundle_d(2) / 2 - 0.1
-    yb = P.LEAD_BACK_Y
-    return [(hx, hy, HEAD_Z0 + 1), (hx, hy, zb), (hx, yb, zb), (hx, yb, zu), (px, yb, zu), (px, yb, zw), (px, ye, zw)]
+    """Rise ahead of the switch. Cross the rear cavity through the inline
+    connector, then return above the switch and turn down onto its tabs."""
+    hx,hy = LEAD_AT["rocker"]
+    px,py,pz = P.ROCKER_PLUG
+    x,y,z = rocker_at()
+    high = HEAD_Z0+pz
+    zb = HEAD_Z0+P.LED_UNDER_Z
+    back = P.ROCKER_RETURN_Y
+    turn = px+P.XH_PLUG_L+P.WIRE_BEND_MIN+0.5
+    return [(hx,hy,HEAD_Z0+1),(hx,hy,zb),(hx,py,zb),(hx,py,high),
+            (turn,py,high),(turn,back,high),(x,back,high),
+            (x,back,z+P.ROCKER_PANEL+P.ROCKER_DEPTH)]
 
 
 def rocker_lead_lengths():
-    """(J2's leads from the bore to the plug's back end, the rocker's short
-    wires from the plug's front end to its tabs), along rocker_lead_path()."""
+    """Lengths to each end of the mated connector along the rounded route."""
     pts = rocker_lead_path()
-    px, py, pz = P.ROCKER_PLUG
-    zw = HEAD_Z0 + pz
-    r = P.WIRE_BEND_MIN
-    up = FilletPolyline(*pts[:-1], (px, py, zw), radius=r).length
-    on = pts[-1][1] - (py + P.XH_PLUG_L)
-    return up, on
+    px,py,pz = P.ROCKER_PLUG
+    up = FilletPolyline(*pts[:4], (px,py,HEAD_Z0+pz), radius=P.WIRE_BEND_MIN).length
+    return up, FilletPolyline(*pts,radius=P.WIRE_BEND_MIN).length-up-P.XH_PLUG_L
 
 
 def rocker_plug():
-    """The rocker's XH-2 plug, mated (stage 22): J2's leads' housing on the
-    rocker's header, XH2_HOUSING across and tall by XH_PLUG_L along the
-    wires, lying along y under the printer on the leads' path, from
-    ROCKER_PLUG's back end. Head frame."""
-    px, py, pz = P.ROCKER_PLUG
-    w_, d_ = P.XH2_HOUSING
-    return Box(w_, P.XH_PLUG_L, d_).moved(Pos(px, py + P.XH_PLUG_L / 2, HEAD_Z0 + pz))
+    """Mated connector across the rear opening, accessible with the lid off."""
+    px,py,pz = P.ROCKER_PLUG
+    w,d = P.XH2_HOUSING
+    return Box(P.XH_PLUG_L,d,w).moved(Pos(px+P.XH_PLUG_L/2,py,HEAD_Z0+pz))
 
 
 def rocker_leads_local():
@@ -3972,7 +3951,7 @@ def head_rocker_parts():
     body, bezel = head_rocker()
     return [named((body + bezel).moved(TILT), "Power rocker (under the head, on J2)", "stab"),
             named(rocker_leads_local()[0].moved(TILT), "Rocker leads (to J2)", "comp"),
-            named(rocker_plug().moved(TILT), "Rocker's XH-2 plug, mated (under the printer)", "plate")]
+            named(rocker_plug().moved(TILT), "Rocker's XH-2 plug, mated (behind the printer)", "plate")]
 
 
 def rocker_light():
@@ -4026,21 +4005,22 @@ def rocker_light():
     return rays, blocked
 
 
-def rocker_finger():
-    """A finger on the rocker's paddle from below, square to it (along the
-    head's -z: down and forward by the lean), HAND_FINGER across and 60
-    long, its end on the paddle. World."""
-    x, y, z = rocker_at()
-    fr = P.HAND_FINGER[0] / 2
-    zp = z - P.ROCKER_BEZEL_T
-    return Cylinder(fr, 60.0).moved(Pos(x, y, zp - 30.0)).moved(TILT)
+def rocker_finger(side, angle, travel):
+    """A 16 mm finger at either end, vertically up or reaching from behind.
+    The round tip follows the rocker through its estimated travel. World."""
+    from build123d import Sphere
+    x,y,z = rocker_at()
+    r = P.HAND_FINGER[0]/2
+    centre = TILT * Pos(x+side*4, y, z-P.ROCKER_BEZEL_T+travel-r)
+    finger = Sphere(r) + Cylinder(r,60-r).moved(Pos(0,0,-(60-r)/2))
+    return finger.moved(Rot(-angle,0,0)).moved(Pos(*centre.position))
 
 
 def rocker_checks(body_h, lid_h):
     """The rocker under the head's floor (stage 22, scb-s0v): its pod, pad,
     panel and opening; going in from below; its gaps to everything in the
     head, and the printer over it; the pod and bezel to the stem; its leads
-    and its plug under the printer; a finger on its paddle from below; the
+    and its plug behind the printer; a finger on its paddle from below; the
     LED band. The lid carries nothing. Returns (fails, notes)."""
     fails, notes = [], []
     pr = printer_parts()
@@ -4058,16 +4038,11 @@ def rocker_checks(body_h, lid_h):
     # the pod: its underside ROCKER_POD under the floor's outside, the pad (the bezel and
     # ROCKER_PAD_MARGIN past it) flat on it, the pod clear of the stem
     pod = rocker_pod()
-    pbb = pod.bounding_box()
     pad_in = Box(zw + 2 * m, zh + 2 * m, 0.2).moved(Pos(x, y, z + 0.1))
     pad_in -= Box(bw + fw, bh + fh, 1.0).moved(Pos(x, y, z + 0.1))   # round its opening
     flat = vol(pad_in & body_h) / pad_in.volume
-    y_flat = cy + d / 2 - P.HEAD_R                                     # where the floor's flat outside ends
-    notes.append(f"the rocker (stage 22): under the head's floor at ({x:g}, {y:g}), its long side across, in a "
-                 f"pod {pbb.size.X:.1f} wide, {2 * (y - pbb.min.Y):.1f} long and {P.ROCKER_POD:g} deep under the "
-                 f"floor's outside, its front face 45 degrees up to the floor; its pad ({zw + 2 * m:g} x "
-                 f"{zh + 2 * m:g}) {100 * flat:.0f}% on the pod's underside; the pod's underside runs y "
-                 f"{pbb.min.Y:.1f} to {2 * y - pbb.min.Y:.1f}, the floor's flat to y {y_flat:.1f}")
+    notes.append(f"Rear rocker at ({x:g}, {y:g}), seat {P.ROCKER_POD:g} below the floor tangent. "
+                 f"Pad {zw+2*m:g} x {zh+2*m:g}, {100*flat:.1f}% supported.")
     if flat < 0.999:
         fails.append(f"the rocker's pad is not flat on the pod ({100 * flat:.1f}% on it)")
     # the panel: ROCKER_PANEL round the opening, out to the clips' room, nothing over it there
@@ -4102,9 +4077,8 @@ def rocker_checks(body_h, lid_h):
               ("the lid's ribs", snap_ribs()), ("the lid's arms", lid_arms()), ("its plug", plug)]
     g = [(gap(rb, p_), what) for what, p_ in things]
     top = z + t + P.ROCKER_DEPTH
-    under = cz - P.PRN_BODY_WH[1] / 2
-    notes.append(f"the rocker's body, its tabs' top {top - HEAD_Z0:.1f} over the floor's outside, {under - top:.1f} "
-                 f"under the printer ({under - HEAD_Z0:.1f} over the floor's outside); least gaps: "
+    notes.append(f"the rocker's body, its tabs' top {top - HEAD_Z0:.1f} over the floor's outside, behind "
+                 f"the printer; least gaps: "
                  + ", ".join(f"{what} {v:.1f}" for v, what in sorted(g)[:6]))
     for v, what in g:
         if v < P.ROCKER_CLEAR - 1e-6:
@@ -4125,7 +4099,7 @@ def rocker_checks(body_h, lid_h):
     px, py, pz = P.ROCKER_PLUG
     notes.append(f"the rocker's leads ({bundle_d(2):.2f} round): J2's two from the top spigot's face (head frame "
                  f"({hx_:.2f}, {hy_:.2f}, {hz_:.1f}), world ({hw_.X:.1f}, {hw_.Y:.1f}, {hw_.Z:.1f})) up to "
-                 f"{P.ROCKER_LEAD_UP:g} over the floor behind the printer, left to x {px:g}, down and forward under "
+                 f"{P.ROCKER_LEAD_UP:g} over the floor behind the printer, across to x {px:g} behind "
                  f"the printer to the plug, {up:.0f} long; the rocker's two short wires from the plug to its tabs "
                  f"{on:.0f}; {L:.0f} in all, every bend {P.WIRE_BEND_MIN}; least gaps: "
                  + ", ".join(f"{what} {v:.1f}" for v, what in sorted(wl)[:6]))
@@ -4133,35 +4107,29 @@ def rocker_checks(body_h, lid_h):
         need = LEAD_GAP if what in ("the printer's leads", "the strip") else 0.0
         if v < need - 1e-6 and "rocker's body" not in what:
             fails.append(f"the rocker's leads come {v:.2f} from {what} (need {need:g})")
-    # its plug, under the printer: in nothing but the leads, plugged in with the printer out
+    # its plug, behind the printer: in nothing but the leads, plugged in with the printer out
     rg = [(gap(plug, p_), what) for what, p_ in things if what != "its plug"] + \
          [(gap(plug, body_h), "the head body"), (gap(plug, rb), "the rocker")]
-    port = (cy + d / 2) - (py + P.XH_PLUG_L)
     notes.append(f"the rocker's XH-2 plug, mated ({P.XH2_HOUSING[0]:g} x {P.XH2_HOUSING[1]:g} x {P.XH_PLUG_L:g}), "
-                 f"lies along y under the printer at x {px:g}, y {py:g} to {py + P.XH_PLUG_L:g}, {pz:g} over the "
-                 f"floor, its front end {port:.0f} in from the head's front face: plugged in through the "
-                 f"printer's port before the printer goes in; least gaps: "
+                 f"runs along x from {px:g} to {px + P.XH_PLUG_L:g} at y {py:g}, {pz:g} above "
+                 f"the floor, reached through the open back; least gaps: "
                  + ", ".join(f"{what} {v:.1f}" for v, what in sorted(rg)[:5]))
     for v, what in rg:
         if v < 0.3:
             fails.append(f"the rocker's plug comes {v:.2f} from {what} (need 0.3)")
     # a finger on the paddle, from below
-    fg = rocker_finger()
-    lift = P.FOOT[1] - P.FOOT_RECESS
-    world = [("the head body", body_h.moved(TILT)), ("the stem", st.moved(TILT)), ("the base", base()[0]),
-             ("the switch plate", plate()[0])] + [(f"cap {k + 1}", c_) for k, c_ in enumerate(caps())]
-    fgs = sorted((gap(fg, s_), what) for what, s_ in world)
-    pw_ = (TILT * Pos(x, y, z - P.ROCKER_BEZEL_T)).position
-    below = [s_ for what, s_ in world[2:]]
-    col = Box(1.0, 1.0, pw_.Z).moved(Pos(pw_.X, pw_.Y, pw_.Z / 2))
-    tops = [(col & s_).bounding_box().max.Z for s_ in below if vol(col & s_) > 0.001]
-    clear = pw_.Z - max(tops) if tops else pw_.Z
-    notes.append(f"a {P.HAND_FINGER[0]:g} finger reaches the paddle from below, square to it, 60 long: least gaps "
-                 + ", ".join(f"{what} {v:.1f}" for v, what in fgs[:3]) + f"; the paddle is {pw_.Z + lift:.0f} above "
-                 f"the table, {clear:.0f} clear straight down to the keys and the base")
-    if fgs[0][0] < 0:
-        fails.append(f"a finger cannot reach the rocker's paddle from below: it meets {fgs[0][1]}")
-    # the LED band
+    # Check the resting and depressed paddle on both ends, straight up
+    # and from the rear. The base and keys are below the finger's reach.
+    world = [("head", body_h.moved(TILT)), ("stem", st.moved(TILT))]
+    low = max(c.bounding_box().max.Z for c in caps())
+    for angle in (0, 20):
+        samples = [rocker_finger(side,angle,travel) for side in (-1,1) for travel in (0,2)]
+        g, what = min((gap(fg,part),name) for fg in samples for name,part in world)
+        above = min(fg.bounding_box().min.Z for fg in samples)-low
+        notes.append(f"Rocker reach {angle} degrees from vertical, both ends, 0 and 2 mm stroke: "
+                     f"least gap {g:.2f} to {what}, {above:.1f} above keys.")
+        if g <= 0 or above <= 0:
+            fails.append(f"rocker finger blocked at {angle} degrees, {what} gap {g:.2f}, keys {above:.2f}")
     n, blocked = rocker_light()
     notes.append(f"the LED band: of {n} rays from the strip's LEDs (within {P.LED_BEAM:g} degrees of the wall they "
                  f"face), {blocked} meet the rocker; it is {gap(rb + bz, strip):.1f} from the strip (up to {P.ROCKER_SHADE_MAX:.2%} accepted)")
@@ -4407,7 +4375,7 @@ def head_checks():
         fails.append(f"SCREWDRIVER's shaft {sl:g} is under the {need:.1f} to the screw and 10 to hold")
     # the lid: in its opening FIT round, flush, on the ribs' ends; with its hooks bent in it
     # comes straight off backwards (and goes on) clear of the body, and nothing is fixed to it
-    # (stage 22, scb-s0v: the rocker, its leads and its plug are under the printer)
+    # (stage 22, scb-s0v: the rocker, its leads and its plug are behind the printer)
     hooks = lid_hooks()
     plain = lid_h - hooks - lid_crush_ribs()
     flush = lid_h.bounding_box().min.Y - y_out
@@ -6955,7 +6923,16 @@ def write_prints(folder=OUT):
         stl = folder / f"{name}.stl"
         mesh_afresh(part, tol, ang)
         export_stl(part, str(stl), tolerance=tol, angular_tolerance=ang)
-        trimesh.load(str(stl)).export(str(folder / f"{name}.3mf"))
+        mesh = trimesh.load(str(stl))
+        if name == "head_body":
+            # STL float rounding collapses a few triangles at the R14 tangencies.
+            # Remove only zero-area faces and verify the closed shell.
+            mesh.update_faces(mesh.area_faces > 0)
+            mesh.remove_unreferenced_vertices()
+            if not mesh.is_volume:
+                fails.append("head_body: exported mesh is not a closed volume")
+            mesh.export(str(stl))
+        mesh.export(str(folder / f"{name}.3mf"))
         files.append(stl)
         checks.add(stl)
         if name in ("cap_2", "cap_3", "cap_4"):            # the same shape as cap_1's file
@@ -7250,7 +7227,7 @@ CLASH_OK = [
     ["^Head lid", "^Head body$"],
     # the screwdriver reaches the printer's right screw through the open back, drawn with the lid on
     ["^Screwdriver ", "^Head lid"],
-    # the rocker's plug, under the printer, sits on its leads (stage 22)
+    # the rocker's plug, behind the printer, sits on its leads (stage 22)
     ["^Rocker's XH-2 plug", "^Rocker leads \\(to J2\\)$"],
     # stage 18 (scb-da8): each lead group starts in its plug's top; J7's ends at the
     # base strip's right end; J8's, J9's and J2's run on up the bore, drawn there apart

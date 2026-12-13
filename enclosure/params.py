@@ -878,39 +878,17 @@ HAND_FINGER = (16.0, 95.0)        # [guess] a finger with its tip, across, and h
 HAND_STICK = (7.0, 150.0)         # [guess] a pencil's blunt end, for where the finger is too fat
 HAND_TOOL = (3.0, 150.0)          # [guess] a flat spudger's or a fingernail's edge, for beside the lid's
                                   # ribs, where the stick does not fit between a rib and the wall
-# The power rocker in the head (scb-k49). It fits nowhere on the base (scb-d5u). Stages 17b
-# to 21 it sat centred high on the head's back face, from 17c in the lid (scb-2aw). Stage 22
-# (scb-s0v; Adam, 9 Dec 2026: "move the rocker under the head with the small pod. with a
-# three to four mil pod under the floor"): it points up through the head's floor, in front
-# of the stem and under the printer, its long side across, and is pressed from below. Flush
-# with the floor it does not fit: the printer's underside is 17.7 over the floor's outside,
-# and the rocker takes 20.5 (ROCKER_PANEL + ROCKER_DEPTH + ROCKER_CLEAR). So its panel is the
-# bottom of a pod under the floor, and its pad the pod's underside. The head prints front
-# down, so the pod's front face slopes 45 degrees up to the floor.
-ROCKER_FLOOR_AT = (32.0, 12.0)   # [decision, Adam 13 Dec (scb-hqgf): "turned 90 degrees beside the stem"]
-                                  # its middle on the head's floor, head frame x and y: right of the
-                                  # lid's lower rib (x 22 to 26), its pod's outer side on the floor's
-                                  # flat (x 39.8); with the stem centred (HEAD_FWD 0) the middle of
-                                  # the floor is the sleeve's (r 14) and its buttress's
-ROCKER_TURNED = True              # [decision, Adam 13 Dec] its long side runs front to back (y), its
-                                  # tabs at the back end; ROCKER_BODY, _BEZEL and _FIT stay as measured
-                                  # (long side first) and the model turns them
-ROCKER_POD = 4.0                  # [decision, Adam 9 Dec: 3-4] the panel's outside this far under the
-                                  # floor's outside. 2.8 is the least (the rocker 0.5 under the
-                                  # printer); 4.0 leaves 1.7 over its tabs, for the wires' solder
-                                  # joints and heat-shrink and the "about" in ROCKER_DEPTH; 3.5
-                                  # would leave 1.2
-ROCKER_POD_WALL = 2.0             # [decision, 1.6-3] the pod's walls round the clip room, five lines;
-                                  # a pod the size of the pad (ROCKER_PAD_MARGIN) would leave 0.95
-ROCKER_PLUG = (32.0, -19.0, 13.0)  # [decision, stage 25b] the rocker's XH-2 plug, mated (the housing on J2's
-                                  # leads, the header on the rocker's), lying along y behind the
-                                  # printer, in line with the rocker's tabs (at its back end): its
-                                  # middle's x, its back end's y, its middle's height over the floor's
-                                  # outside (the rocker's tabs' height). With the stem centred the
-                                  # printer's back is 5.7 behind the stem's axis: the plug is plugged
-                                  # in from behind, lid off, printer in
-ROCKER_LEAD_UP = 24.5             # [decision] J2's leads cross the lid's lower rib (top 18.2 over the
-                                  # floor) at this height over the floor's outside, behind the strip
+# Rear rocker (scb-g6k9). The tabs now rise behind the printer. The
+# centred seat clears the lid catches and leaves the base and stem alone.
+# Provisional wire routes assume insulated leads and a mated XH pair.
+PRINTER_RISE_Y = (-17.6, -18.4)  # [trial] data and power turn up ahead of the rocker
+ROCKER_RETURN_Y = -29.0           # [trial] switch harness returns behind the connector
+ROCKER_FLOOR_AT = (0.0, -25.6)    # [decision, scb-g6k9] centred under the rear round
+ROCKER_TURNED = False             # long axis across the head
+ROCKER_POD = 0.35                 # [trial] seat drop below the floor tangent
+ROCKER_POD_WALL = 2.2             # [trial] extra material around the clip recess
+ROCKER_PLUG = (13.0, -17.6, 27.5)  # [trial] left end of mated XH-2, running along x
+ROCKER_LEAD_UP = ROCKER_PLUG[2]
 LED_BEAM = 60.0                   # [guess, 50-70] a strip LED's light, degrees off the way it faces
 LED_RIB = (1.2, 3.8)              # [decision] the channel's ribs: thick, and out from the wall. Stage
                                   # 17c (scb-2aw, the body printed front down): the front rib only, its
@@ -970,8 +948,8 @@ ROCKER_LEADS = 2                  # [KiCad] J2, an XH-2 (B2B-XH-A): two leads up
                                   # up crimped (XH_CRIMP), J2's housing crimped on in the base. In the
                                   # head a second XH-2 housing goes onto their crimped ends and plugs
                                   # onto a 2-pin XH header on short leads soldered to the rocker's tabs
-                                  # (stage 17c, scb-2aw), so the rocker unplugs; since stage 22 the plug
-                                  # lies under the printer (ROCKER_PLUG) and is plugged in before the
+                                  # (stage 17c, scb-2aw), so the rocker unplugs; the plug now
+                                  # lies behind the printer (ROCKER_PLUG) and is plugged in before the
                                   # printer goes in
 XH_PLUG_L = 14.0                  # [guess] an XH housing plugged onto its header, along the wires
 XH_CRIMP = (1.6, 1.4)             # [guess, JST's SXH-001T-P0.6 drawing class] an XH crimp terminal,
