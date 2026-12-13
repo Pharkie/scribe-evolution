@@ -583,9 +583,8 @@ PRINT_MESH = (0.01, 0.03)         # [decision, stage 20, scb-7hy] a print file's
 PRINT_TRUE = 0.05                 # [decision, stage 20, scb-7hy] the most a print file's mesh may be off its solid
 PRINT_SOLID = 0.8                 # [guess] share of a printed part that is plastic: its 3 mm walls
                                   # are mostly perimeters
-PRINTER_MASS = 160.0              # [guess] g, the CSN-A4L with a full roll (the manual gives none):
-                                  # Cashino lists 100 g without a paper-load specification.
-                                  # https://www.made-in-china.com/video-channel/cashino_CYkRZczdlshQ_Compact-Embedded-Thermal-Printer-Module-RS232-TTL-USB.html
+# [measured] 115 g with a nearly full roll, 13 Dec 2026 (scb-8uv).
+PRINTER_MASS = 130.0              # [decision] g, measured printer plus 15 g allowance
 BOARD_MASS = 25.0                 # [guess] g, RevA with its parts
 KEY_MASS = 6.0                    # [guess] g, a switch and its stabilisers, each of four keys
 
