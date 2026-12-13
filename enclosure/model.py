@@ -272,8 +272,9 @@ def parts_far_from(solid, parts, reach, slack=0.25):
         bx = box_of(s)
         a0, a1 = np.array([bx.min.X, bx.min.Y, bx.min.Z]), np.array([bx.max.X, bx.max.Y, bx.max.Z])
         gap = np.maximum(0.0, np.maximum(lo - a1, a0 - hi))
-        if np.sqrt((gap ** 2).sum(1)).min() > reach + slack:
-            out.add(r)
+        if np.sqrt((gap ** 2).sum(1)).min() > reach + slack and not solid.is_inside(
+                Vector((a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2, (a0[2] + a1[2]) / 2)):
+            out.add(r)              # (a part wholly inside the solid is 0 from it, far from every surface)
     return out
 
 
