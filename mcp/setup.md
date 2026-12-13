@@ -10,7 +10,7 @@ node mcp/setup.js connect
 ```
 
 The command looks for Scribe Evolution HTTP services using Bonjour, checks
-that the configuration and printer list agree on the local printer ID,
+that the capabilities and printer list agree on the local printer ID,
 and registers the one matching board with Codex. For multiple boards,
 pass the selected origin, for example
 `node mcp/setup.js connect http://scribe-desk.local`. On other operating

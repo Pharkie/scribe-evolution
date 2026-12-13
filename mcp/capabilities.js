@@ -72,6 +72,8 @@ const deviceSchema = z.object({
   firmwareVersion: z.string().min(1).optional(),
   maxCharacters: z.number().int().positive(),
   printTracking: z.boolean().optional(),
+  httpAccess: z.enum(["trusted-lan", "read-only", "local-print"]).optional(),
+  settingsRevisionChecks: z.boolean().optional(),
   settingsRevision: z.string().min(1).optional(),
   memoRevisionChecks: z.boolean().optional()
 });
@@ -102,12 +104,13 @@ function printerView(device, discovered, Refusal) {
 export function registerCapabilities(tool, api, grants, Refusal, toolNames) {
   tool("get_capabilities", "Report firmware support, byte limits and the tools and grants available in this MCP session.",
     z.strictObject({}), async () => {
-      const device = deviceSchema.parse((await api("config")).device);
+      const device = deviceSchema.parse((await api("capabilities")).device);
       const discovered = device.printerId ? undefined : printerList.parse(await api("printers"));
       return {
         printer: printerView(device, discovered, Refusal),
         print: { maxBytes: device.maxCharacters, columns, tracking: device.printTracking === true },
-        settingsRevisionChecks: device.settingsRevision !== undefined,
+        httpAccess: device.httpAccess ?? "legacy",
+        settingsRevisionChecks: device.settingsRevisionChecks ?? (device.settingsRevision !== undefined),
         memoRevisionChecks: device.memoRevisionChecks === true,
         grants: [...grants].sort(),
         tools: [...toolNames].sort()
@@ -117,7 +120,7 @@ export function registerCapabilities(tool, api, grants, Refusal, toolNames) {
   tool("get_status", "Read the local printer's paper, power guard, queue and MQTT connection, plus discovered online printers.",
     z.strictObject({}), async () => {
       const [rawConfig, rawPrinter, rawDiscovered] = await Promise.all([
-        api("config"), api("printer"), api("printers")
+        api("capabilities"), api("printer"), api("printers")
       ]);
       const { device, mqtt } = configSchema.parse(rawConfig);
       const status = printerState.parse(rawPrinter);

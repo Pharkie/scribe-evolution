@@ -61,7 +61,13 @@ export async function runBuildResult({ project, runId, result, send, printerId }
     }
   };
 
-  const config = await getJson("config");
+  let config = await getJson("capabilities");
+  if (config.status === 404) {
+    await wait(120);
+    config = await getJson("config");
+  }
+  if (config.body?.device?.httpAccess === "read-only")
+    throw Error("This board is read-only. No print request was made.");
   const parsed = boardConfig.safeParse(config.body);
   if (config.status !== 200 || !parsed.success)
     throw Error("The board must advertise print tracking and a printer ID. No print request was made.");

@@ -19,7 +19,7 @@ function setup() {
       assert.equal(request.redirect, "error");
       calls.push([request.method, url.pathname + url.search,
         request.body === undefined ? undefined : JSON.parse(request.body)]);
-      if (url.pathname === "/api/config") return Response.json(state.config);
+      if (url.pathname === "/api/capabilities") return Response.json(state.config);
       if (url.pathname === "/api/print-status")
         return Response.json(state.status[1], { status: state.status[0] });
       assert.equal(url.pathname, "/api/print-local");
@@ -48,7 +48,7 @@ test("verified tracked sends wait between requests and reuse a deterministic run
   assert.equal(result.existing, false);
   assert.match(result.requestId, /^[a-f0-9]{8}-[a-f0-9]{4}-8[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
   assert.deepEqual(calls, [
-    ["GET", "/api/config", undefined], 100,
+    ["GET", "/api/capabilities", undefined], 100,
     ["GET", "/api/print-status?id=" + result.requestId, undefined], 100,
     ["POST", "/api/print-local", { message: expectedText, requestId: result.requestId }]
   ]);

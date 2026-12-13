@@ -26,6 +26,11 @@ async function get(url, path) {
   const response = await fetch(new URL("/api/" + path, url), {
     headers: { "X-Scribe-Request": "1" }, signal: AbortSignal.timeout(9000), redirect: "error"
   });
+  if (path === "capabilities" && response.status === 404) {
+    await response.body?.cancel();
+    await new Promise(resolve => setTimeout(resolve, 120));
+    return get(url, "config");
+  }
   if (!response.ok) throw Error("Board refused " + path + " (" + response.status + ").");
   return response.json();
 }
@@ -35,7 +40,7 @@ export async function identify(url) {
   if (!["http:", "https:"].includes(base.protocol) || base.href !== base.origin + "/")
     throw Error("Supply a board origin only.");
   const address = await boardAddress(base);
-  const { device } = await get(address, "config");
+  const { device } = await get(address, "capabilities");
   const { ourPrinterId, discoveredPrinters } = await get(address, "printers");
   if (!device?.printerId || device.printerId !== ourPrinterId || !device.firmwareVersion ||
       !device.printerName || !Array.isArray(discoveredPrinters))

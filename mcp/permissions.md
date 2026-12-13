@@ -7,7 +7,35 @@ LAN can call the same firmware API directly. Keep the board on a trusted
 network and keep its HTTP port off the public internet. A printer ID or local
 grant does not authenticate a caller to the board.
 
-## Proposed board permissions
+## Optional limits for dedicated boards
+
+The standard build reports `trusted-lan` in `GET /api/capabilities`. The
+following optional build flags limit **all HTTP API clients equally**,
+including the owner. The firmware checks this inside the shared request
+guard. New routes are denied unless explicitly included.
+
+| Build flag | Reported mode | HTTP requests the board permits |
+| --- | --- | --- |
+| Neither | `trusted-lan` | Existing web and API behaviour |
+| `-DSCRIBE_HTTP_READ_ONLY` | `read-only` | GET capabilities, printer state, reduced printer list and print receipts |
+| `-DSCRIBE_HTTP_LOCAL_PRINT` | `local-print` | Same reads plus POST /api/print-local |
+
+These are experimental options for a separately provisioned board with
+USB recovery available. Use **one** flag only. To build the read-only
+variant without uploading it, run
+`PLATFORMIO_BUILD_FLAGS="-DSCRIBE_HTTP_READ_ONLY" pio run -e s3-pcb-dev`.
+Check that the flag is present in the compiler commands before deployment.
+Use the normal build without either flag for USB recovery.
+
+**Keep the standard build if you need the web interface or WiFi setup.**
+Both restricted builds deny the setup API even in access-point mode.
+Static pages may load, but web settings and maintenance calls are disabled.
+Configure networking first. Neither mode changes physical button behaviour,
+inbound MQTT subscriptions or scheduled jobs. Local-print mode allows any
+client with HTTP access to submit local text. There are no per-client
+credentials or revocation on the board yet.
+
+## Proposed per-client permissions
 
 Add authentication to the existing request guard and require a capability
 for each protected operation. Apply the same policy to requests from

@@ -13,9 +13,13 @@ Anyone who can reach the board and satisfy the guard can use the HTTP API.
 The MCP bridge enables discovery and previews by default. Its `local` and
 `mqtt` grants independently enable the corresponding print tools.
 
+Use `device.httpAccess` to check the board's [HTTP limits](../mcp/permissions.md).
+A 404 on the capabilities route indicates older firmware. Only in that case
+does the bridge request the full settings document to obtain this metadata.
+
 ## Print and verify
 
-1. Read `GET /api/config` for the local printer ID, name, UTF-8 byte limit
+1. Read `GET /api/capabilities` for the local printer ID, name, UTF-8 byte limit
    and print tracking support. Use `GET /api/printer` to check the local
    paper state, power guard and queue. Paper out or printer error can hold
    an accepted job in the queue.

@@ -32,7 +32,7 @@ function setup() {
   }, async (path, ...args) => {
     assert.deepEqual(args, []);
     reads.push(path);
-    return structuredClone(board[path]);
+    return structuredClone(board[path === "capabilities" ? "config" : path]);
   }, new Set(["mqtt", "local"]), Refusal, names);
   function call(name, args = {}) {
     const { schema, run } = registry.get(name);
@@ -48,12 +48,12 @@ test("capabilities expose the board's byte limit, feature support and live tool 
   assert.deepEqual(await call("get_capabilities"), {
     printer: { printerId: "abcd1234", name: "Desk", firmwareVersion: "1.2.3" },
     print: { maxBytes: 1000, columns: 32, tracking: true },
-    settingsRevisionChecks: true,
+    httpAccess: "legacy", settingsRevisionChecks: true,
     memoRevisionChecks: true,
     grants: ["local", "mqtt"],
     tools: ["get_capabilities", "get_status", "preview_print"]
   });
-  assert.deepEqual(reads, ["config"]);
+  assert.deepEqual(reads, ["capabilities"]);
 });
 
 test("legacy capabilities use discovery identity and report absent feature flags", async () => {
@@ -64,7 +64,7 @@ test("legacy capabilities use discovery identity and report absent feature flags
   assert.deepEqual(result.print, { maxBytes: 640, columns: 32, tracking: false });
   assert.equal(result.settingsRevisionChecks, false);
   assert.equal(result.memoRevisionChecks, false);
-  assert.deepEqual(reads, ["config", "printers"]);
+  assert.deepEqual(reads, ["capabilities", "printers"]);
 });
 
 test("status reports paper, queue, power guard, MQTT and only approved online fields", async () => {
@@ -76,7 +76,7 @@ test("status reports paper, queue, power guard, MQTT and only approved online fi
     mqtt: { enabled: true, connected: false },
     online: [{ printerId: "abcd2345", name: "Studio", status: "online", paper: null }]
   });
-  assert.deepEqual(reads, ["config", "printer", "printers"]);
+  assert.deepEqual(reads, ["capabilities", "printer", "printers"]);
 });
 
 test("status handles absent MQTT telemetry and rejects mismatched identity and malformed readings", async () => {

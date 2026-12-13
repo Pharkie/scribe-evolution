@@ -31,6 +31,13 @@ async function setup(t, allow = "local,mqtt") {
       assert.equal(req.url.split("=")[1], board.posts.at(-1)[1].requestId);
       return res.end(JSON.stringify({ state: "sent" }));
     }
+    if (req.url === "/api/capabilities") {
+      if (board.legacy) return res.writeHead(404).end(JSON.stringify({ error: "Not found" }));
+      if (board.denied) return res.writeHead(403).end(JSON.stringify({ error: "Disabled" }));
+      return res.end(JSON.stringify({ device: { printerName: "Desk", maxCharacters: 1000,
+        printTracking: board.tracking, httpAccess: board.mode ?? "trusted-lan" } }));
+    }
+    if (req.url === "/api/config") board.configReads = (board.configReads ?? 0) + 1;
     const data = {
       "/api/events": { printerId: board.id, bootId: "aa", sequence: 1, uptimeMs: 300,
         events: [{ sequence: 1, button: 2, press: "long", uptimeMs: 200 }] },
@@ -152,5 +159,28 @@ test("an events-only client reads gestures without a write grant", async t => {
   assert.ok(tools.every(tool => tool.annotations.readOnlyHint));
   const result = await call("read_button_events", {});
   assert.equal(result.structuredContent.events[0].press, "long");
+  assert.deepEqual(board.posts, []);
+});
+
+test("discovery and preview avoid settings and only legacy 404 permits a fallback", async t => {
+  const { board, call } = await setup(t);
+  board.mode = "read-only";
+  const preview = await call("preview_print", local);
+  assert.equal(preview.structuredContent.enabled, false);
+  assert.equal(board.configReads, undefined);
+  board.denied = true;
+  assert.equal((await call("list_printers", {})).isError, true);
+  assert.equal(board.configReads, undefined);
+  board.legacy = true;
+  assert.equal((await call("list_printers", {})).structuredContent.local.name, "Desk");
+  assert.equal(board.configReads, 1);
+});
+
+test("a changed board policy invalidates a previously allowed send", async t => {
+  const { board, prepare, call } = await setup(t);
+  const job = await prepare(remote);
+  board.mode = "local-print";
+  assert.equal((await call("send_message", job)).isError, true);
+  assert.equal((await call("preview_print", local)).structuredContent.enabled, true);
   assert.deepEqual(board.posts, []);
 });

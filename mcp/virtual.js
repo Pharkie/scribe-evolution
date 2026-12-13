@@ -78,6 +78,10 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
         }
         switch (pathname) {
           case "/api/memos": return json(memos);
+          case "/api/capabilities": {
+            const { settingsRevision, ...identity } = device;
+            return json({ device: { ...identity, settingsRevisionChecks: true, httpAccess: "trusted-lan" }, mqtt: config.mqtt });
+          }
           case "/api/config": return json(config);
           case "/api/printers": return json({ ourPrinterId: printerId, count: 1, discoveredPrinters: [remote] });
           case "/api/printer": return json({ paper: "in", paperOutSinceMs: null, leftOff: false, waiting: 0 });

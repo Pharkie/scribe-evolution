@@ -37,7 +37,7 @@ const run = { send: true, project: "Scribe Evolution", runId: "demo-42", result:
 const deps = {
   url: "http://demo.invalid",
   fetchBoard: async (url, options) => {
-    if (url.pathname === "/api/config") return Response.json({
+    if (url.pathname === "/api/capabilities") return Response.json({
       device: { printerId: board.printerId, printTracking: true, maxCharacters: 1000 }
     });
     if (url.pathname === "/api/print-status") return jobs.has(url.searchParams.get("id"))
