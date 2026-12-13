@@ -573,9 +573,7 @@ FOOT_RECESS = 0.6                 # [decision, 0.4-0.8] each sits in a recess in
 FOOT_ANGLES = (0.0, 60.0, 120.0, 180.0, 240.0, 300.0)  # [decision] six round the rim
 FOOT_RIM = 1.2                    # [decision] the recess's edge inside the lid's rim
 
-# --- standing up to a paper tear (scb-wza) ------------------------------------------
-TEAR_FORCE = 3.0                  # [guess] N, level, at the paper exit, in the worst direction:
-                                  # tearing 57 mm thermal paper on the printer's edge
+# --- standing stability without ballast (scb-65z) ---
 PLA_DENSITY = 1.24                # [standard] g/cm3
 PRINT_MESH = (0.01, 0.03)         # [decision, stage 20, scb-7hy] a print file's mesh: linear deflection
                                   # (mm, absolute) and angular (rad). build123d asks OCCT for a relative
@@ -586,23 +584,20 @@ PRINT_TRUE = 0.05                 # [decision, stage 20, scb-7hy] the most a pri
 PRINT_SOLID = 0.8                 # [guess] share of a printed part that is plastic: its 3 mm walls
                                   # are mostly perimeters
 PRINTER_MASS = 160.0              # [guess] g, the CSN-A4L with a full roll (the manual gives none):
-                                  # Adam to weigh it
+                                  # Cashino lists 100 g without a paper-load specification.
+                                  # https://www.made-in-china.com/video-channel/cashino_CYkRZczdlshQ_Compact-Embedded-Thermal-Printer-Module-RS232-TTL-USB.html
 BOARD_MASS = 25.0                 # [guess] g, RevA with its parts
 KEY_MASS = 6.0                    # [guess] g, a switch and its stabilisers, each of four keys
-TEAR_ANGLES = (0.0, 45.0)         # [decision, stage 18] the tear checked level and 45 degrees down
-                                  # and forward (scb-wa6: pulled straight down it cannot tip)
 
 # --- ballast (stage 18, scb-apk; stage 19, scb-qog) -------------------------------------
 # Pockets on the lid's top face, open upwards as the lid prints (underside down), filled level
 # with their rims. Under the board and round it, inside the lid's lip, clear of the pins, the
 # bosses, the base's corbels, the snaps, the feet's recesses, and the ESP32's antenna (metal
-# near it detunes it). The filler is not chosen yet (scb-qog; Adam, 9 Dec: "I was joking about
-# lead shot"): steel balls set in epoxy, or tungsten putty pressed in, once a tear test says
-# how much weight it needs. Until stage 19 it was lead shot in epoxy (LEAD_FILL 7.4).
+# near it detunes it). Leave the pockets empty. Keep the optional load cases
+# for structural checks on the snaps and joints.
 BALLAST_FILLS = {"steel balls in epoxy": 4.7,  # [estimate] 1.5 mm carbon steel balls (7.85) about
                                                # 0.6 packed, epoxy (1.15) in the rest
                  "tungsten putty": 10.0}       # [estimate] the sellers give no density
-BALLAST_FILL = "steel balls in epoxy"  # [decision, scb-qog: not chosen] the filler the tip check counts
 BALLAST_WALL = 1.2                # [decision, 1.2-1.6] a pocket's raised wall (three lines)
 BALLAST_FLOOR = 0.6               # [decision, three layers] the pocket's floor over the bed, and over a
                                   # foot's recess

@@ -50,7 +50,6 @@ COLOURS = {
     "printer": (0.25, 0.25, 0.28, 1), "white": (0.96, 0.96, 0.93, 1), "cap": (0.98, 0.97, 0.94, 1),
     "plate": (0.9, 0.9, 0.86, 1), "switch": (0.85, 0.2, 0.2, 1), "stab": (0.2, 0.2, 0.22, 1),
     "led": (0.2, 0.9, 1.0, 1), "screw": (0.6, 0.6, 0.65, 1), "test": (0.95, 0.6, 0.2, 1),
-    "ballast": (0.42, 0.44, 0.5, 1),
     "bracket": (0.75, 0.85, 0.95, 0.35), "rocker": (0.9, 0.3, 0.1, 1), "tool": (0.95, 0.75, 0.1, 1),
 }
 
@@ -3450,13 +3449,6 @@ def ballast_solids():
     return fill, raised
 
 
-def ballast():
-    fill = ballast_solids()[0]
-    v = fill.volume / 1000.0
-    g = ", ".join(f"{v * d:.0f} g of {k}" for k, d in P.BALLAST_FILLS.items())
-    return [named(fill, f"Ballast filler in the lid ({v:.1f} cm3: {g})", "ballast")]
-
-
 def lid_hardware():
     """The feet, for the viewer and the checks: each bumper in its recess
     (stage 19: the six magnets went, scb-yx3), a dome FOOT[0] across at its
@@ -5066,20 +5058,16 @@ def ballast_checks(b, ld):
     c = fill.center()
     grams = ", ".join(f"{fill.volume * d_ / 1000.0:.0f} g of {k} ({d_:g} g/cm3)" for k, d_ in P.BALLAST_FILLS.items())
     notes = [f"ballast (scb-apk, scb-qog): {len(fill.solids())} pockets in the lid, {fill.volume / 1000:.1f} cm3 of "
-             f"filler (not chosen): {grams}; its middle at ({c.X:.1f}, {c.Y:.1f}); floor "
+             f"optional capacity (leave empty): {grams}; its middle at ({c.X:.1f}, {c.Y:.1f}); floor "
              f"{P.BALLAST_FLOOR:g} over the bed, rim and filler at z {ballast_top():.2f} ({g:.2f} under the board), "
              f"{pins:.2f} from the pins, {ga:.1f} from the ESP32's antenna; walls {thin:.2f} at the least"]
     return fails, notes
 
 
 def tip_check():
-    """scb-wza: does Scribe Evolution stand up when paper is torn off at the
-    printer? Masses from the parts' own volumes (PLA_DENSITY x PRINT_SOLID)
-    and the bought parts (PRINTER_MASS, BOARD_MASS, KEY_MASS), each at its
-    centre; the feet's centres are the support. A level force F at the paper
-    exit, h above the table, tips it when F h passes W times the distance
-    from the centre of mass to the feet's outline in F's direction. Checked
-    every 5 degrees round. Returns (fails, notes)."""
+    """Check the unballasted centre of mass against the feet at rest.
+    The owner steadies the head while tearing paper (scb-65z).
+    """
     from build123d import CenterOf
     g_mm3 = P.PLA_DENSITY * P.PRINT_SOLID / 1000.0
     items = []
@@ -5093,9 +5081,6 @@ def tip_check():
         p = (cap_frame(k) * Pos(0, P.SW_R, PLATE_TOP - 2.0)).position
         items.append((P.KEY_MASS, (p.X, p.Y, p.Z)))
     lift = P.FOOT[1] - P.FOOT_RECESS                    # the table is under the feet
-    (hx, hy, hz), _ = head_box()
-    ex = (TILT * Pos(0, hy + P.HEAD_BOX[1] / 2 + P.PRN_BEZEL_T, hz + P.PRN_BODY[1] / 2)).position   # the bezel's top front
-    h = ex.Z + lift
     feet = [foot_xy(a) for a in P.FOOT_ANGLES]
 
     def edge(cx, cy, d):
@@ -5113,50 +5098,19 @@ def tip_check():
                 t = min(t, s_)
         return t
 
-    def forces(its):
-        """(grams, centre of mass, the worst level pull (N, towards, edge), a
-        level pull straight forward, and one 45 degrees down and forward) at
-        the paper exit. Down and forward: F tips it when F (h + a) / sqrt 2
-        passes W e, a being how far the exit is in front of the front feet's
-        tipping line (scb-wa6, stage 16's numbers)."""
-        m = sum(w for w, _ in its)
-        cx, cy, cz = (sum(w * p[i] for w, p in its) / m for i in range(3))
-        W = m / 1000.0 * 9.81
-        worst = min((W * edge(cx, cy, d) / h, d, edge(cx, cy, d)) for d in range(0, 360, 5))
-        e = edge(cx, cy, 90)
-        a = ex.Y - (cy + e)
-        return m, (cx, cy, cz), worst, W * e / h, W * e * math.sqrt(2) / (h + a)
-
-    fill = ballast_solids()[0]
-    c = fill.center()
-
-    def filler(k):
-        return fill.volume * P.BALLAST_FILLS[k] / 1000.0, (c.X, c.Y, c.Z)
-    lead = filler(P.BALLAST_FILL)                   # the filler counted (scb-qog: not chosen)
-    m0, _, worst0, fwd0, d450 = forces(items)
-    m, (cx, cy, cz), worst, fwd, d45 = forces(items + [lead])
-    each = []
-    for k, dens in P.BALLAST_FILLS.items():         # stage 19: each filler, for the choice (scb-qog)
-        g_, _, w_, f_, d_ = forces(items + [filler(k)])
-        each.append(f"{k} ({dens:g} g/cm3) {filler(k)[0]:.0f} g: {w_[0]:.2f} N level towards {w_[1]}, {f_:.2f} "
-                    f"straight forward, {d_:.2f} 45 degrees down and forward")
-    W = m / 1000.0 * 9.81
-    # what would stand the tear: weight on the axis, low down; feet further
-    # out; or the head and printer back over the axis
-    need_g = P.TEAR_FORCE * h / worst[2] / 9.81 * 1000.0 - m
-    need_t = P.TEAR_FORCE * h / W
-    mh = sum(w for w, p in items if p[2] > HEAD_Z0 - 5)          # the head, the printer and the stem's top
-    back = min((W * edge(cx, cy - mh * P.HEAD_FWD / m, d) / h, d) for d in range(0, 360, 5))
-    notes = [f"tip: {m:.0f} g in all ({sum(w for w, _ in items[:-5 - 1]):.0f} printed at {P.PRINT_SOLID:g} solid, "
-             f"printer {P.PRINTER_MASS:g}, ballast {lead[0]:.0f} of {P.BALLAST_FILL}), centre of mass ({cx:.1f}, "
-             f"{cy:.1f}) at {cz + lift:.0f} "
-             f"above the table, the head {P.HEAD_FWD:g} in front of the axis; paper exit {h:.0f} up; on {len(feet)} "
-             f"feet it tips at {worst[0]:.2f} N level at the exit towards {worst[1]} degrees, {fwd:.2f} N level "
-             f"straight forward, {d45:.2f} N pulled 45 degrees down and forward (without ballast {worst0[0]:.2f} "
-             f"towards {worst0[1]}, {fwd0:.2f} and {d450:.2f}; tear force taken {P.TEAR_FORCE:g} N). To stand "
-             f"{P.TEAR_FORCE:g} N level: {need_g:.0f} g more on the axis, or feet {need_t:.0f} from the centre of "
-             f"mass (now {worst[2]:.0f}); the head back over the axis gives only {back[0]:.2f} N",
-             "tip, by ballast filler (scb-qog, not chosen), it tips at: " + "; ".join(each)]
+    m = sum(w for w, _ in items)
+    cx, cy, cz = (sum(w * p[i] for w, p in items) / m for i in range(3))
+    # Feet are ordered anticlockwise. A positive signed distance to every
+    # side puts the mass projection strictly inside their convex polygon.
+    margin = min(((x1 - x0) * (cy - y0) - (y1 - y0) * (cx - x0)) /
+                 math.hypot(x1 - x0, y1 - y0)
+                 for (x0, y0), (x1, y1) in zip(feet, feet[1:] + feet[:1]))
+    if margin <= 0:
+        return [f"standing stability: centre of mass margin {margin:.2f} mm"], []
+    notes = [f"Standing without ballast, estimated mass {m:.0f} g including {P.PRINTER_MASS:g} g "
+             f"for the printer with paper. Centre of mass ({cx:.1f}, {cy:.1f}) at {cz + lift:.1f} mm "
+             f"above the table, {margin:.1f} mm inside the support polygon.",
+             "Steady the head with one hand while tearing paper with the other."]
     # the rocker's paddle under the head (stage 22, scb-s0v), pressed from below square to it: up,
     # and back by the head's lean. For each direction d every 5 degrees, the tipping line through
     # the feet's outline there: the press tips it about that line when its moment passes the
@@ -5179,15 +5133,11 @@ def tip_check():
             if mom > 1e-9:
                 best = min(best, (W_ * e / mom, d_))
         return best
-    pr_, pr0 = press(items + [lead]), press(items)
-    notes.append(f"tip: pressing the rocker's paddle from below, square to it (up, and back by the lean), "
-                 f"{pp.Z + lift:.0f} above the table, tips it at {pr_[0]:.2f} N, rocking it towards {pr_[1]} degrees "
-                 f"(without ballast {pr0[0]:.2f}): a thumb under the paddle, fingers over the head's front")
-    fails = []
-    if worst[0] < P.TEAR_FORCE:
-        fails.append(f"tip: a {P.TEAR_FORCE:g} N tear at the paper exit tips it over (it tips at {worst[0]:.2f} N, "
-                     f"towards {worst[1]} degrees)")
-    return fails, notes
+    pr_ = press(items)
+    notes.append(f"Rocker press without ballast, estimated tipping force {pr_[0]:.2f} N "
+                 f"towards {pr_[1]} degrees. Support the head when pressing the rocker.")
+    return [], notes
+
 
 
 BOSS_GAP_MIN = 0.1     # a boss moves with the stem, guided by it, down into its housing's opening
@@ -6660,11 +6610,7 @@ def write_prints(folder=OUT):
 # Checks that fail today and wait for the owner (stage 5): each is printed as
 # OPEN with its reason instead of stopping the build. Take a key out once he
 # has chosen, so the check gates again.
-OPEN = {
-    "tip": "scb-qog: the ballast filler is not chosen (steel balls in epoxy or tungsten putty, after a tear "
-           "test); what fits in the lid is modelled and counted, and neither stands the guessed 3 N tear "
-           "(scb-65z, a spring-scale pull, would settle the number)",
-}
+OPEN = {}
 
 # Checks taken out with what they checked: printed on every build so nobody
 # looks for them (stage 18).
@@ -6701,12 +6647,10 @@ PART_PRINTS = [
              "four hooks click over its edge (push each out with a thumbnail to lift it off). It goes on one way "
              "round only and snaps up into the base. To remove it, pull by hand or look along the seam "
              "below the USB-C and barrel jack, between the two rear feet. Slip the edge of a coin into the "
-             "shallow 12 mm wide notch there and gently lever the lid down. Ballast (scb-qog, not chosen yet: steel "
-             "balls set in epoxy, or tungsten putty pressed in): fill the pockets level with their rims, which "
-             "stop 1.0 under the board"},
+             "shallow 12 mm wide notch there and gently lever the lid down. Leave the ballast pockets empty."},
     {"name": "head_body", "label": "Head body", "file": "head_body.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Front down, the printer's port on the bed and the open back up; no supports. The rocker clips "
-             "into the pod under its floor from below; the lid snaps into its back"},
+             "into the pod under its floor from below. The lid snaps into its back. Steady the head with one hand while tearing paper with the other."},
     {"name": "head_lid", "label": "Head lid", "file": "head_lid.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Outer face down, its four snap arms up; no supports. It snaps into the head body's back; a "
              "coin in the notch under its bottom edge levers it out"},
@@ -6879,8 +6823,6 @@ CLASH_OK = [
     # bundle in the head and from J2 in the base, where each picks the other up
     ["^Printer leads", "^Printer leads"],
     ["^Rocker leads", "^Rocker leads"],
-    # the ballast filler fills the lid's pockets to their rim (stage 18)
-    ["^Lid with PCB bosses$", "^Ballast filler"],
     # the base's lid's hooks press its catches by HOOK_PRELOAD (stage 19; base_snap_checks gates it)
     ["^Lid with PCB bosses$", "^Base shell$"],
     # the lid's hooks press the board's edge down by HOOK_PRELOAD (stage 21; board_hold_checks gates it)
@@ -6934,7 +6876,7 @@ def assembly(press=0.0, test_pieces=None):
     grp("PCB RevA", ref_pcb())
     # the switch alone, beside the model, standing on the table
     grp("Components", [switch_look("Baby Kangaroo switch (MX, plate mount)", Pos(-90, 0, P.BK_BELOW + P.BK_PIN_L))])
-    grp("Base", base() + lid() + plate() + lid_hardware() + ballast())
+    grp("Base", base() + lid() + plate() + lid_hardware())
     sd = switch_dummies(press=press)
     sd[1] = stabiliser_look(sd[1].label, press)
     grp("Keys", [Compound(children=caps(press), label="Key caps"),
