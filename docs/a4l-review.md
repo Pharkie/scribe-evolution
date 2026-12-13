@@ -9,7 +9,7 @@ lists DLE EOT 1–4 as real-time status requests. They do not set heat.
 The error byte’s bit 6 can mean head temperature **or voltage**. It cannot
 establish which came first. Check the exact replacement revision with Cashino.
 
-## What the firmware does
+## Historical behaviour before the commissioning hold
 
 At 862c791, normal boot queues an automatic setup or ready slip. UART
 initialisation and a two-second delay are sufficient to send it. DTR is
@@ -37,22 +37,11 @@ or mechanics. The results describe hazards, not acceptance criteria.
 | Temperature/voltage bit while ready | First report still leaves ready, second holds |
 | Two all-zero replies after that fault | Invalid fixed bits accepted as ready |
 
-## Before connecting a replacement
+## Current status
 
-1. Keep printer power and data disconnected during development. Verify
-   boot, reset and reload traffic on a dummy serial receiver. Include
-   late, absent, corrupt and conflicting replies and continuous jobs.
-2. Require an explicit first-print action for commissioning. Stop on the
-   first fault, reject incomplete or malformed reports, and latch the hold
-   through silence. Require operator clearance after a fault or reload.
-   Eliminate the automatic recovery slip and automatic backlog release.
-3. Obtain Cashino’s confirmation of the exact unit’s supply, interface,
-   busy signal and recovery requirements. Establish a verified way to
-   gate each job without polling during printing. A timer alone is insufficient.
-4. Have the rail and independent shutdown protection checked under a
-   representative dummy load, including startup and simultaneous LED load.
-   Verify a stalled controller cannot leave the head energised indefinitely.
-   Review those results before authorising any live test.
+See the [commissioning record](a4l-commissioning.md) for the replacement
+policy and remaining tests. Adam and the electrical engineer confirmed the
+nominal 9 V RevA rail. No voltage change is proposed.
 
 The LED indications use cached state and estimates only. They provide
 no thermal protection. An agent or web preview only changes LEDs.

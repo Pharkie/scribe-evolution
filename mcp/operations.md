@@ -27,11 +27,10 @@ The board itself still uses the trusted LAN model described in
 | `POST /api/content/poke` | `generate_content` with the `content` grant. |
 | `POST /api/content/user-message` | Owner interface formats user messages for its print flow. MCP handles user text through its print preview and scoped print tools. |
 | `GET /api/jobs/{id}` | Polled internally for jobs started by the generation tools. The owner interface polls its own jobs. |
-| `POST /api/leds/test` | `led_feedback` plays one cycle of a built-in effect with the `leds` grant. Optional `region` takes `A`, `B`, `C`, `D`, `buttons`, `S` (stem), `H` (head) or `all` (default). Calibration and continuous effects stay in the owner interface. |
-| `POST /api/leds/test` | `led_signal` previews A, B, C, D, printing, paper or fault with the `leds` grant. No button action or printer traffic. |
+| `POST /api/leds/test` | `led_feedback` plays one cycle of a built-in effect with the `leds` grant. Optional `region` takes `A`, `B`, `C`, `D`, `buttons`, `S` (stem), `H` (head) or `all` (default). Calibration and continuous effects stay in the owner interface. `led_signal` previews A, B, C, D, printing, paper or fault with the `leds` grant. No button action or printer traffic. |
 | `POST /api/leds/off` | `leds_off` stops manual effects and previews with the `leds` grant. Live signals remain active. |
 | `POST /api/leds/power-cycle` | Owner-only hardware maintenance. |
-| `POST /api/printer/power-cycle` | Owner-only hardware maintenance. |
+| `POST /api/printer/power-cycle` | Disabled during A4L commissioning. Returns 409. |
 | `POST /api/print-ap-details` | Owner-only output that includes the setup AP password. |
 | `GET /api/diagnostics` | Owner-only board diagnostics. MCP exposes selected status and capability fields through its read tools. |
 | `GET /api/wifi-scan` | Owner-only network setup in both setup AP and normal modes. |

@@ -503,7 +503,7 @@ void MQTTManager::queueInboundPrint(const String& payload)
     if (!enqueuePrint(printMessage, PrintSource::MQTT))
     {
         // enqueuePrint logged the full queue
-        LOG_WARNING("MQTT", "Inbound message dropped: print queue full");
+        LOG_WARNING("MQTT", "Inbound message dropped: local printer blocked or busy");
         return;
     }
 

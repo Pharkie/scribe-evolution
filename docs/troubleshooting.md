@@ -5,36 +5,27 @@ power, see the [Hardware Guide](hardware.md).
 
 ## Nothing prints
 
-**Power first.** Most printing problems are power problems.
-
-- The printer needs its own 5 V supply that can give 2.4 A or more. A USB port
-  or the board's pins cannot run it. A weak supply often lets the board and web
-  page work while printing fails, prints faintly, or resets the board.
-- Use one power source for the board at a time: USB while developing, the
-  shared 5 V supply in normal use.
-
-**Then the printer itself.** Disconnect everything but power, hold the
-printer's front button and switch it on. It should print a test page. If it
-does not, the printer or its paper is at fault, not Scribe Evolution.
-See the [CSN-A4L manual](https://www.manualslib.com/manual/3035820/Cashino-Csn-A4l.html).
+Check `GET /api/printer` for `leftOff` and `printBlockedReason`.
+Current RevA builds deliberately leave the printer disconnected during
+[A4L commissioning](a4l-commissioning.md). Do not retry jobs, power cycle
+or connect another printer to clear the hold.
 
 **Then the paper.** Thermal paper only, 57.5 ± 0.5 mm wide, rolls up to 30 mm
 across, printed side facing out.
 
-**Then the connection.** Check the printer's TX pin in Settings → Device matches
-how the printer is wired, and that the board and printer share ground.
+**Then the connection.** RevA printer pins are fixed. See the [wiring notes](hardware.md).
 
 ## Can't connect to WiFi
 
 - The board only sees 2.4 GHz networks.
 - Check the network name and password in Settings → WiFi.
 - If the board cannot join, it starts its own setup network (`Scribe-setup`)
-  and prints a setup slip with the password. Join it and follow the
+  and shows the password in the local USB setup banner. Join it and follow the
   [Quick Start Guide](quick-start.md), Step 5.
 
 ## Can't open the web page
 
-- Try the address on the setup slip or in the serial log (an IP address) as
+- Try the address in the serial log (an IP address) as
   well as `http://scribe-<name>.local`. Some networks and devices do not pass
   `.local` names; the IP address always works.
 - A blank or half-loaded page after building it yourself: you uploaded the

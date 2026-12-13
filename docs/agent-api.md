@@ -21,8 +21,9 @@ does the bridge request the full settings document to obtain this metadata.
 
 1. Read `GET /api/capabilities` for the local printer ID, name, UTF-8 byte limit
    and print tracking support. Use `GET /api/printer` to check the local
-   paper state, power guard and queue. Paper out or printer error can hold
-   an accepted job in the queue.
+   paper state, power guard and queue. A true `leftOff` blocks local submission. Show
+   `printBlockedReason` and do not retry. Both current builds enforce the
+   [A4L commissioning hold](a4l-commissioning.md).
 2. For MQTT, use `GET /api/printers` to check the contact's advertised ID and
    name. Routing uses the name in the MQTT topic. A shared name can deliver
    the message to multiple subscribers. Use a uniquely named configured
@@ -102,4 +103,4 @@ operations beyond the core print contract. See [MCP tools and owner exceptions](
 | `GET /api/setup`, `POST /api/setup` | Read or save initial setup in access-point mode. Saving schedules a restart. |
 | `POST /api/test-mqtt` | Test broker settings. |
 | `POST /api/leds/test`, `POST /api/leds/off`, `POST /api/leds/power-cycle` | Preview an LED effect, switch off the strip or queue an LED power cycle. |
-| `POST /api/printer/power-cycle`, `POST /api/print-ap-details` | Queue a printer power cycle or print fallback access-point credentials. |
+| `POST /api/printer/power-cycle`, `POST /api/print-ap-details` | Power cycling disabled (409). AP slip refused during lockout (503). |

@@ -22,6 +22,7 @@
 #include "core/logging.h"
 #include "core/LogManager.h"
 #include "core/print_queue.h"
+#include "hardware/dtr_trace.h"
 #include "core/worker.h"
 #include "hardware/hardware_buttons.h"
 #include "content/content_generators.h"
@@ -38,40 +39,6 @@ String deviceBootTime = "";
 static unsigned heapFreeK() { return ESP.getFreeHeap() / 1024; }
 static unsigned heapLargestK() { return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024; }
 
-// The startup slip (STA) or the setup slip with the AP details (setup mode),
-// queued at the end of setup(); the printer task prints it once the printer
-// has settled
-static void enqueueStartupSlip()
-{
-  String slip;
-  if (isAPMode())
-  {
-    slip = generateAPDetailsContent();
-    if (slip.length() == 0)
-    {
-      LOG_ERROR("BOOT", "Setup slip has no content, not printed");
-      return;
-    }
-  }
-  else
-  {
-    NameBuf mdnsName = getMdnsHostname();
-    const char *mdnsHostname = mdnsName.c_str();
-    String serverInfo = "Web interface: ";
-    if (mdnsHostname != nullptr && mdnsHostname[0] != '\0')
-    {
-      serverInfo += String(mdnsHostname) + ".local or ";
-    }
-    serverInfo += WiFi.localIP().toString();
-    slip = "SCRIBE READY\n\n" + serverInfo;
-  }
-
-  if (!enqueuePrint(slip, PrintSource::STARTUP))
-  {
-    LOG_ERROR("BOOT", "Startup slip not queued");
-  }
-}
-
 void setup()
 {
   // 1. Rails and inputs, before anything can take long. Both eFuse enables and
@@ -84,8 +51,9 @@ void setup()
     pinMode(pin, OUTPUT);
     digitalWrite(pin, LOW);
   }
-  // DTR (GPIO 15) probe before the printer's rail comes on; logged below
-  printerManager.probeDtrBeforePower();
+  pinMode(BOARD_PRINTER_DTR_PIN, INPUT);
+  pinMode(BOARD_PRINTER_TX_PIN, INPUT);
+  pinMode(BOARD_PRINTER_RX_PIN, INPUT);
   // Reset reason and the crash-loop record (logs nothing yet); safe mode is known from here
   systemHealthBegin();
 
@@ -196,25 +164,7 @@ void setup()
     LOG_ERROR("BOOT", "Configuration system initialization failed");
   }
 
-  // Initialize printer hardware (eFuse + UART only, no commands sent yet).
-  // In safe mode the eFuse stays LOW: the printer task switches it on for the
-  // first print job, then waits the settle time.
-  if (isSafeMode())
-  {
-    LOG_WARNING("BOOT", "Safe mode: printer stays off until the first print job");
-  }
-  else if (printerLeftOff())
-  {
-    // systemHealthReport() logged why: the last boot restarted at switch-on
-    LOG_NOTICE("BOOT", "Printer stays off: left off after a restart at switch-on");
-  }
-  else
-  {
-    printerManager.initialize();
-  }
-
-  // The printer task prints every job; before each job it waits until
-  // printerSettleMs after the eFuse came on, and it configures the printer per job
+  // Only a verified, explicitly confirmed job can request printer power.
   startPrinterTask();
 
   if (!isSafeMode())
@@ -251,12 +201,6 @@ void setup()
   StatusLed::setSolid(CRGB::White, "Boot complete");
   delay(200);
   // Now updateStatusLED() in loop() will take over with WiFi status
-
-  // No startup slip in safe mode: the printer is off until something asks for a print
-  if (!isSafeMode() && !printerLeftOff())
-  {
-    enqueueStartupSlip();
-  }
 
   // One line an agent can grep for: "BOOT: ready"
   float bootSeconds = (millis() - bootStartTime) / 1000.0f;
@@ -298,10 +242,8 @@ void postSetup()
 #ifndef RELEASE_BUILD
 // USB bench demo. The ordinary boot animation and saved settings stay intact.
 // One line starts a single pass. Wait for each finite effect to finish.
-static void pollRegionDemo()
+static void pollRegionDemo(bool start)
 {
-  static constexpr char command[] = "LEDDEMO";
-  static size_t matched = 0;
   using LedRegions::Region;
   struct Step { Region region; const char *label; uint32_t colour; };
   static constexpr Step steps[] = {
@@ -312,24 +254,7 @@ static void pollRegionDemo()
   constexpr size_t total = sizeof(steps) / sizeof(steps[0]);
   static size_t next = total;
   static bool running = false;
-  for (int budget = 32; budget && Serial.available(); --budget)
-  {
-    int c = Serial.read();
-    if (c == '\n')
-    {
-      if (matched == sizeof(command)-1)
-      {
-        next = 0;
-        running = true;
-      }
-      matched = 0;
-    }
-    else if (c != '\r')
-    {
-      if (matched < sizeof(command)-1 && c == command[matched]) ++matched;
-      else matched = sizeof(command);
-    }
-  }
+  if (start) { next = 0; running = true; }
   if (!running || (next && ledEffects().isEffectRunning())) return;
   if (next == total)
   {
@@ -359,6 +284,41 @@ static void pollRegionDemo()
 }
 #endif
 
+
+static void pollBenchCommands()
+{
+  static char line[32];
+  static size_t length = 0;
+  static bool invalid = false;
+#ifndef RELEASE_BUILD
+  bool demo = false;
+  pollDtrTrace();
+#endif
+  for (int budget = 32; budget && Serial.available(); --budget)
+  {
+    const int c = Serial.read();
+    if (c == '\n')
+    {
+      if (!invalid)
+      {
+        if (length && line[length-1] == '\r') --length;
+        line[length] = 0;
+#ifndef RELEASE_BUILD
+        if (!strcmp(line, "DTRTRACE")) startDtrTrace();
+        if (!strcmp(line, "LEDDEMO")) demo = true;
+#endif
+        confirmPrinterJob(line);
+      }
+      length = 0;
+      invalid = false;
+    }
+    else if (c <= 0 || length >= sizeof(line)-1) invalid = true;
+    else line[length++] = char(c);
+  }
+#ifndef RELEASE_BUILD
+  pollRegionDemo(demo);
+#endif
+}
 
 static LedFeedback::State stripState()
 {
@@ -403,9 +363,7 @@ void loop()
   // Update LED effects
   if (!isSafeMode()) ledOutputTick(stripState());
   ledEffects().update();
-#ifndef RELEASE_BUILD
-  if (!isSafeMode()) pollRegionDemo();
-#endif
+  if (!isSafeMode()) pollBenchCommands();
 
   // Handle MQTT connection and messages (only in STA mode when MQTT enabled)
   if (!isSafeMode() && currentWiFiMode == WIFI_MODE_STA_CONNECTED && isMQTTEnabled())

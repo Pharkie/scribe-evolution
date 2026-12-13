@@ -14,6 +14,7 @@
 #include <core/worker.h>
 #include <core/system_health.h>
 #include <hardware/printer.h>
+#include <core/print_queue.h>
 
 // Written by the esp-mqtt task, read by async_tcp and loop(): always under
 // discoveryMutex(). Capped at maxOtherPrinters; stale entries expire.
@@ -86,7 +87,7 @@ void publishPrinterStatus()
     doc["chipModel"] = ESP.getChipModel();
     doc["mdns"] = String(getMdnsHostname().c_str()) + ".local";
     doc["ipAddress"] = WiFi.localIP().toString();
-    doc["status"] = "online";
+    doc["status"] = printerBlockReason() ? "offline" : "online";
     doc["lastPowerOn"] = getDeviceBootTime();
     doc["timezone"] = getRuntimeConfig().timezone; // The zone the owner set, not the build default
     doc["paper"] = PrinterManager::paperStateName(printerManager.paperState());
@@ -243,9 +244,12 @@ void handlePrinterDiscovery()
     // carries it
     static PaperState lastPaper = PaperState::UNKNOWN;
     PaperState paper = printerManager.paperState();
-    if (paper != lastPaper)
+    static bool lastBlocked = true;
+    const bool blocked = printerBlockReason() != nullptr;
+    if (paper != lastPaper || blocked != lastBlocked)
     {
         lastPaper = paper;
+        lastBlocked = blocked;
         if (MQTTManager::instance().isConnected())
         {
             submitStatusJob();

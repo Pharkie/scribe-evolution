@@ -189,9 +189,9 @@ void handlePrintLocal(AsyncWebServerRequest *request)
         return;
     }
 
-    if (printerLeftOff())
+    if (const char *reason = printerBlockReason())
     {
-        sendErrorResponse(request, 503, "Printer left off: the board restarted when it switched it on. Check its wiring, then restart Scribe Evolution.");
+        sendErrorResponse(request, 503, reason);
         return;
     }
 
@@ -236,7 +236,7 @@ void handlePrintLocal(AsyncWebServerRequest *request)
     if (!enqueuePrint(message, PrintSource::WEB, trackingSlot))
     {
         finishTrackedPrint(trackingSlot, PrintHistory::Unknown);
-        sendErrorResponse(request, 503, "Printer busy: too many messages waiting, try again shortly");
+        sendErrorResponse(request, 503, "Local printing unavailable. Check printer status");
         return;
     }
     request->send(200);

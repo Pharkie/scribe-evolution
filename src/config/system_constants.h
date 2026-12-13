@@ -102,17 +102,11 @@ static const int defaultPrinterTxPin = BOARD_PRINTER_TX_PIN; // Board-specific p
 // on one queue, printed by one task that owns the UART
 static const uint32_t printerTaskStackBytes = 6144;   // Printer task stack
 static const UBaseType_t printerTaskPriority = 2;     // Above loop (1), below async_tcp (3)
-static const int printQueueDepth = 6;                 // Jobs waiting to print; a full queue is refused, not waited on
-static const unsigned long printerSettleMs = 2000;    // After the eFuse switches the printer on, wait this long before its first byte
-static const unsigned long printerPowerCycleOffMs = 1500; // A power-cycle holds the printer eFuse LOW this long, so the rail falls and a tripped eFuse re-arms
-static const unsigned long printerStatusReplyMs = 200; // Status queries (DLE EOT 1-4, printer.cpp): no reply byte within this counts as fine (the printer answers in 1-2 ms)
-static const unsigned long printerPowerGuardMs = 3000; // A restart this soon after the printer eFuse went HIGH leaves the printer off for the next boot (system_health.h)
-static const unsigned long printerIdleCheckMs = 2000; // With no job waiting, the printer task wakes this often and asks the printer if it has been quiet long enough
-static const unsigned long printerLineMs = 400;       // Pacing: a printed line (text, header or feed) is taken to print in this long, about 10 mm/s at 4 mm a line against the manual's 90 mm/s maximum. Double the first estimate until a print is timed on the board (two printers lost, 8 Dec 2026)
-static const unsigned long printerJobGapMs = 4000;    // Pacing: the least time a job is given to print before the next job's first byte
-static const char paperBackMessage[] = "Scribe Evolution is back. Thanks for the new paper."; // Printed alone, paced, when the paper comes back, before the waiting jobs
-static const unsigned long printerQuietBeforeAskMs = 30000; // No status question until this long after the last byte of the last job: longer than any print, so the printer is never asked while it may still be printing (8 Dec 2026)
-static const bool printerDtrFlowControl = false;      // DTR is only read and logged until the owner has read the probe lines (printer.cpp)
+static const int printQueueDepth = 1; // Includes the job awaiting local approval
+static const unsigned long printerSettleMs = 2000;
+static const unsigned long printerStatusReplyMs = 200; // Any timeout ends the session
+static const unsigned long printerPowerGuardMs = 3000;
+static const unsigned long printerApprovalMs = 30000;
 
 // Worker task (src/core/worker.*): the only task that generates content and
 // calls APIClient. Web content runs as a job in a slot the page polls.
@@ -147,7 +141,7 @@ static const unsigned long reconnectIntervalMs = ScribeTime::Seconds(15);  // Ga
 static const unsigned long wifiConnectTimeoutMs = ScribeTime::Seconds(15); // 15 seconds timeout for WiFi connection
 static const char *fallbackAPSSID = "Scribe-setup";
 // Fallback AP password: random per device, made on first use and kept in NVS
-// (namespace "scribe-ap"), printed on the setup slip. Filled by network.cpp
+// (namespace "scribe-ap"), shown in the local setup banner. Filled by network.cpp
 // at the start of connectToWiFi(), before anything reads it.
 static const int fallbackAPPasswordLength = 10;
 extern char fallbackAPPassword[fallbackAPPasswordLength + 1];

@@ -32,19 +32,15 @@ The image is `scribe-<env>-complete.bin`, one file flashed at address `0x0`:
 
 The firmware is built for the PCB only. For an ESP32-S3 mini or ESP32-C3 dev board, [release v0.2.2](https://github.com/Pharkie/scribe-evolution/releases/tag/v0.2.2) has the last pre-built images.
 
-## Step 4: Power up!
+## Step 4: Power up the board
 
-1. **Disconnect** your ESP32
-2. Connect the thermal printer to the PCB. GPIO43 (default; configurable) connects to printer RX.
-3. **Power up** your ESP32. Cross fingers 🤞
-
-> 💡 **Power**: Use a separate 2.4A+ power supply for the thermal printer. Most USB ports can't power your thermal printer, due to the high power demands. With low current, you will get weird behaviour.
-
-> Don't let the printer draw power from your board pins - always a separate power supply.
+Leave printer power and data disconnected for [A4L commissioning](a4l-commissioning.md).
+Both current source builds lock out local printing. Older binaries can
+print automatically at boot.
 
 ## Step 5: Setup
 
-1. **Connect** to the setup network `Scribe-setup`. The password is unique to your printer. It is printed on the setup slip when the printer enters setup mode (and shown in the serial banner).
+1. **Connect** to the setup network `Scribe-setup`. The password is unique to your printer. Read the local USB serial banner in setup mode. Automatic setup slips are disabled.
 2. **Open browser** and visit `http://192.168.4.1` or wait for the Scribe Evolution setup page to appear.
 3. **Configure your settings**:
    - WiFi

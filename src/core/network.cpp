@@ -27,7 +27,7 @@ static bool apStaRetryActive = false;
 
 // Random, made once per device and kept in its own NVS namespace, so it is
 // not the same on every unit or in the public repo. The owner learns it from
-// the setup slip the printer prints in AP mode (and the serial log).
+// the local serial banner in AP mode.
 static void initFallbackAPPassword()
 {
     if (fallbackAPPassword[0] != '\0')
@@ -225,7 +225,6 @@ void startFallbackAP()
         lastApStaRetry = millis();
         apStaRetryActive = false;
         IPAddress apIP = WiFi.softAPIP();
-        // The setup slip prints the same password: it is what the owner needs
         LOG_NOTICE("WIFI", "Setup mode: join '%s', password %s, then open http://%s/settings/",
                    fallbackAPSSID, fallbackAPPassword, apIP.toString().c_str());
 

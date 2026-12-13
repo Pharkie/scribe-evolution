@@ -13,12 +13,12 @@ takes over the trail. The assigned button action still runs as configured.
 
 | Signal | Meaning |
 | --- | --- |
-| Green head pulse | Sending a slip and allowing time for it to print. This follows the queue estimate, at least 4 seconds after sending or 400 ms per line. It cannot confirm movement or completion. |
+| Green head pulse | Sending a slip or awaiting completion. Available as a preview during commissioning. |
 | Amber head pulse | Reported paper out, which can also mean an open lid. Cancels the trail. |
 | Slow red pulse across the strip | Reported printer error, printer left off by the startup guard, or a failed send. Overrides other effects. |
 
 These signals use existing reports. They cannot detect a jam or guarantee
-that the printer is safe. A missing reply can currently clear a fault.
+that the printer is safe. A missing reply stops commissioning.
 See the [A4L review](a4l-review.md). Safe mode leaves the strip off.
 
 Use **Settings → LEDs → Preview live feedback** to try the seven signals

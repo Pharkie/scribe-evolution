@@ -67,23 +67,10 @@ except on `POST /api/setup`, which calls `isRateLimitedInAnyMode()`.
 - `POST /api/print-local` takes `{"message": "Text to print"}` and answers
   200 with an empty body once queued. Settings → Automations documents this
   handoff for Apple Shortcuts and external schedulers.
-- `GET /api/printer` answers 200 `{"paper": "in"|"out"|"error"|"unknown",
-  "paperOutSinceMs": ms since boot | null, "waiting": n}` from atomics (no
-  lock), polled by the home page every `paperPollIntervalMs` (5 s). The
-  state comes from the printer task's idle questions only
-  (`src/hardware/CLAUDE.md`). Nothing is refused for it: prints sent while
-  paper is out or the printer is in error wait in the queue (a full queue is
-  still a 503). `/api/diagnostics`, the MQTT status message and
-  `/api/printers` carry `paper` too. What each state means and what the page
-  shows: `docs/web-notes.md`.
-- `GET /api/printer` and `/api/diagnostics` also carry `"leftOff": bool`:
-  true when the last boot restarted within `printerPowerGuardMs` of
-  switching the printer on (`src/hardware/CLAUDE.md`). Then
-  `POST /api/print-local`, `/api/print-ap-details` and
-  `/api/printer/power-cycle` answer 503 `{"error": "Printer left off: the
-  board restarted when it switched it on. Check its wiring, then restart
-  Scribe Evolution."}` before any job starts; the page disables the Scribe
-  button while this printer is selected.
+- `GET /api/printer` and diagnostics report cached paper state,
+  paperOutSinceMs, leftOff and printBlockedReason. GET /api/printer adds
+  waiting. Local admission is blocked in both builds during A4L verification.
+  Local print and AP slip return 503 while blocked. No held backlog.
 - `POST /api/leds/test`, `/api/leds/off` and `/api/test-mqtt` answer 200 with
   an empty body, or non-200 `{"error"}`. `POST /api/config` answers 200 once
   the settings are saved; the strip is reinitialised after the reply, so a
@@ -125,8 +112,8 @@ must carry `wifi.password`, or it gets 400 `{error}`. To join an open network
 send `"wifi": {"ssid": "...", "openNetwork": true}`, which clears the stored
 WiFi password (the flag is not stored). `/api/test-mqtt` uses the stored
 password only for the stored server, port and username.
-`/api/print-ap-details` prints the AP password instead of returning it. `POST /api/printer/power-cycle` queues a printer eFuse off/on on the
-print queue (200 empty body, 503 when the queue is full).
+`/api/print-ap-details` never returns the password.
+`POST /api/printer/power-cycle` is disabled (409).
 `POST /api/leds/power-cycle` queues an LED strip eFuse off/on on the worker
 (200 empty body, 503 when the work queue is full, 409 in safe mode).
 

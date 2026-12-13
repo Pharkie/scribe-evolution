@@ -131,7 +131,7 @@ async function resolve(route, recipient, message) {
   if (route === "local") {
     const { paper, leftOff } = z.object({ paper: z.string(), leftOff: z.boolean() })
       .parse(await api("printer"));
-    if (leftOff) throw new Refusal("Local printer is switched off after a fault.");
+    if (leftOff) throw new Refusal("Local printing is blocked. Check printer status before proceeding.");
     return { permitted, tracking, source: local.printerId, target: local, paper, payload: { message } };
   }
   const saved = contacts.get(key(recipient));

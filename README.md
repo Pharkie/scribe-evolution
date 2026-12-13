@@ -6,6 +6,11 @@
   </picture>
 </p>
 
+> [!WARNING]
+> Local printing is locked in current source builds pending
+> [A4L commissioning](docs/a4l-commissioning.md). Leave replacements
+> disconnected. Older images can print at boot.
+
 <br>
 <br>
 

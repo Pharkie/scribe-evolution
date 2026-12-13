@@ -43,7 +43,7 @@ async function setup(t, allow = "local,mqtt") {
         events: [{ sequence: 1, button: 2, press: "long", uptimeMs: 200 }] },
       "/api/printers": { ourPrinterId: board.id, discoveredPrinters: board.online },
       "/api/config": { device: { printerName: "Desk", maxCharacters: 1000, printTracking: board.tracking, owner: "private" } },
-      "/api/printer": { paper: "in", leftOff: false }
+      "/api/printer": board.printer ?? { paper: "in", leftOff: false }
     };
     res.end(JSON.stringify(data[req.url]));
   });
@@ -183,4 +183,14 @@ test("a changed board policy invalidates a previously allowed send", async t => 
   assert.equal((await call("send_message", job)).isError, true);
   assert.equal((await call("preview_print", local)).structuredContent.enabled, true);
   assert.deepEqual(board.posts, []);
+});
+
+test("a safety stop invalidates a local preview without blocking remote delivery", async t => {
+  const { board, call, prepare } = await setup(t);
+  const slip = await prepare(local);
+  board.printer = { paper: "unknown", leftOff: true };
+  assert.equal((await call("print_local", slip)).isError, true);
+  assert.equal((await call("preview_print", local)).isError, true);
+  assert.deepEqual(board.posts, []);
+  await prepare(remote);
 });

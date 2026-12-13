@@ -32,7 +32,9 @@
 // null unless it holds prints)
 static void addPaperState(JsonDocument &doc)
 {
-    doc["leftOff"] = printerLeftOff();
+    const char *reason = printerBlockReason();
+    doc["leftOff"] = reason != nullptr;
+    doc["printBlockedReason"] = reason;
     PaperState state = printerManager.paperState();
     doc["paper"] = PrinterManager::paperStateName(state);
     if (paperStateHolds(state))
@@ -593,9 +595,9 @@ void handlePrintAPDetails(AsyncWebServerRequest *request)
         return;
     }
 
-    if (printerLeftOff())
+    if (const char *reason = printerBlockReason())
     {
-        sendErrorResponse(request, 503, "Printer left off: the board restarted when it switched it on. Check its wiring, then restart Scribe Evolution.");
+        sendErrorResponse(request, 503, reason);
         return;
     }
 
@@ -607,7 +609,7 @@ void handlePrintAPDetails(AsyncWebServerRequest *request)
 
     if (!enqueuePrint(content, PrintSource::WEB))
     {
-        sendErrorResponse(request, 503, "Printer busy: too many messages waiting, try again shortly");
+        sendErrorResponse(request, 503, "Local printing unavailable. Check printer status");
         return;
     }
     request->send(200);
@@ -615,23 +617,5 @@ void handlePrintAPDetails(AsyncWebServerRequest *request)
 
 void handlePrinterPowerCycle(AsyncWebServerRequest *request)
 {
-    if (isRateLimited())
-    {
-        sendRateLimitResponse(request);
-        return;
-    }
-
-    if (printerLeftOff())
-    {
-        sendErrorResponse(request, 503, "Printer left off: the board restarted when it switched it on. Check its wiring, then restart Scribe Evolution.");
-        return;
-    }
-
-    // The printer task does it, in order with the prints
-    if (!enqueuePowerCycle())
-    {
-        sendErrorResponse(request, 503, "Printer busy: too many jobs waiting, try again shortly");
-        return;
-    }
-    request->send(200);
+    sendErrorResponse(request, 409, "Remote printer power cycling disabled for A4L safety");
 }

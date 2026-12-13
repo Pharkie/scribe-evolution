@@ -243,7 +243,7 @@
                   <p x-show="config.leds.count < 6" class="text-sm">Custom ranges need at least six LEDs.</p>
                   <p x-show="config.leds.activeCount !== config.leds.count" class="text-sm text-amber-700 dark:text-amber-300">Restart the board to activate the saved strip length before testing.</p>
                   <h3 class="font-medium">Preview live feedback</h3>
-                  <p class="text-sm">Follow a button colour up the stem to the head, or preview a printer signal. These tests only light the strip. Printing time is estimated.</p>
+                  <p class="text-sm">Follow a button colour up the stem to the head, or preview a printer signal. These tests only light the strip. Green previews printer activity.</p>
                   <div class="grid grid-cols-2 gap-2">
                     <template x-for="signal in signals" :key="signal[0]">
                       <button type="button" @click="previewSignal(signal)" x-text="signal[1]"

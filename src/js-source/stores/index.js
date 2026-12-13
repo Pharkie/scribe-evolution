@@ -166,8 +166,7 @@ export function createIndexStore() {
       return `Printer "${name}" is no longer available. Select a printer to send to.`;
     },
 
-    // The board restarted the moment it switched this printer on, so the
-    // firmware left it off (GET /api/printer "leftOff")
+    // Local admission is closed during commissioning, faults and active jobs.
     get printerLeftOff() {
       return this.printerState !== null && this.printerState.leftOff === true;
     },
@@ -193,7 +192,7 @@ export function createIndexStore() {
     // The Scribe button queues rather than prints while this printer waits,
     // and names the reason it is disabled while the printer is left off
     get submitLabel() {
-      if (this.localPrinterLeftOff) return "Printer left off";
+      if (this.localPrinterLeftOff) return "Local printing unavailable";
       return this.selectedPrinter === "local-direct" && this.printsHeld
         ? "Queue"
         : "Scribe";

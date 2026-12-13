@@ -33,8 +33,7 @@ void handleTestWiFi(AsyncWebServerRequest *request);
 // The AP password is never returned by any API; the device prints it instead.
 void handlePrintAPDetails(AsyncWebServerRequest *request);
 
-// POST /api/printer/power-cycle: queues a printer eFuse off/on (200, empty
-// body), run by the printer task after the jobs ahead of it; 503 if the queue is full
+// Power cycling is refused, including when a fault is latched.
 void handlePrinterPowerCycle(AsyncWebServerRequest *request);
 
 #endif // API_SYSTEM_HANDLERS_H

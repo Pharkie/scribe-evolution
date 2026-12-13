@@ -18,7 +18,7 @@ ESP32-S3 Mini and ESP32-C3 Mini dev boards are no longer supported. To use one, 
 
 - **Wires** - For connections between components
 - **USB cable** - For power and programming
-- **5V USB power supply** - Must be capable of higher currents (2.4A+ recommended, only needed during thermal printing)
+- **RevA board supply** - Follow the approved board power specification. J9 is a regulated output.
 - **3D printed enclosure** – base, split stem and printer head.
 
 ### Components
@@ -77,78 +77,20 @@ Some thermal paper is treated against fading and can last 35+ years. If using Sc
 
 ## Pin-out and Wiring
 
-### ESP32 to CSN-A4L Printer Connection
-
-The project uses ESP32 UART for bidirectional communication with the printer:
-
-| Printer Pin | ESP32 Pin                        | Power Supply Pin | Description                    |
-| ----------- | -------------------------------- | ---------------- | ------------------------------ |
-| TTL RX      | GPIO 43 by default, configurable | -                | MCU Transmit to printer        |
-| TTL TX      | GPIO 44 by default, configurable | -                | Printer status/feedback to MCU |
-| TTL GND     | GND                              | GND              | Common Ground                  |
-| Power VH    | -                                | 5V               | Printer VIN                    |
-| Power GND   | GND                              | GND              | Printer GND                    |
-
-**Note:** The PCB's default pins (printer TX 43, RX 44, DTR 15) are in `src/config/boards/esp32s3_custom_pcb.h`; Settings → Device can change the TX pin. The printer supports bidirectional communication for status queries and realtime feedback.
-
-**Optional printer connections:**
-
-- TTL NC = Not Connected should be.. not connected.
-- TTL DTR (Data Terminal Ready) - optional flow control
-
-Unused wires can be removed from the connector to reduce clutter and confusion.
-
-### Power Requirements
-
-> [!IMPORTANT]
-> Power safety
->
-> - Never power the printer directly from the ESP32 — you may damage the microcontroller.
-> - Power the ESP32 from only one source at a time: either USB (during programming) OR the 5V pin (during operation).
-> - Use a dedicated 5V power supply capable of 2.4A+ for the shared power rail.
-
-### Wiring Diagram
-
-```
-5V Power Supply
-├── VCC → Printer Power VH
-├── GND → Common Ground Rail
-│
-ESP32 (the PCB has this wiring built in)
-├── GND → Common Ground Rail
-├── 5V ← Power Supply
-├── GPIO43 (default; configurable) → Printer TTL RX
-└── USB ← cable to PC when programming
-│
-Thermal Printer (CSN-A4L)
-├── Power VH ← 5V Power Supply VCC
-├── Power GND → Common Ground Rail
-├── TTL RX ← ESP32 TX (GPIO43 default; configurable)
-└── TTL GND → Common Ground Rail
-```
+RevA has fixed signals. From the ESP32, GPIO43 transmits to the printer,
+GPIO44 receives and GPIO15 observes DTR. J8 carries data and J9 supplies
+the printer. The 11 October 2025 RevA production design uses U7, U10
+and the output filter for the nominal 9 V printer rail. The owner and
+electrical engineer have checked this design for the 5–9 V TTL A4L.
+Do not apply the printer rail voltage to logic pins or use it to infer
+the barrel input voltage.
 
 ## CSN-A4L Printer
 
 > [!WARNING]
-> Keep replacement A4Ls disconnected from Scribe pending [safety review and validation](a4l-review.md).
-> Normal boot can print automatically. The historical test notes below are not clearance to connect a replacement.
-
-### Power
-
-The CSN-A4L thermal printer cannot be powered via typical USB ports on e.g. your PC because they don't provide enough power. It requires dedicated power.
-
-- **Power connector**: 3-pin (2 pins used)
-- **Voltage**: 5V
-- **Current**: High current during printing is reason for 2.4A+ power supply requirement.
-
-### Testing
-
-To test your printer:
-
-1. Hold down the front button
-2. Apply 5V power to the POWER connector (2 pins)
-3. The printer should perform a self-test and print a test pattern
-4. You could use a bench power supply with crocodile clips for initial testing
+> Keep replacement A4Ls disconnected pending [commissioning](a4l-commissioning.md).
+> Older firmware may print automatically on boot. Both current source
+> builds hold the rail off. Verify the actual image before bench work.
 
 ### Printer manual
 
@@ -156,7 +98,7 @@ https://www.manualslib.com/manual/3035820/Cashino-Csn-A4l.html
 
 ## Assembly Instructions
 
-Verify printing works before assembly.
+Dry-fit with printer power and data disconnected.
 
 ### Assembly Process
 
@@ -171,7 +113,7 @@ Verify printing works before assembly.
 
 3. **Test**
    - Connect power and test basic functionality
-   - Print a test page to verify operation
+   - Check the LED previews without a printer
    - Check for any shorts or connection issues
 
 4. **Final Assembly**
@@ -205,16 +147,9 @@ That status bit does not distinguish the two causes.
 Nobody knows which part broke the printer: status questions while it was
 printing, prints sent back to back straight after a new roll, or the heat
 command Scribe Evolution sent before every print, which the printer's
-manual does not list. So the firmware no longer does any of them:
-
-- It asks the printer for its status only while it is idle, at least 30 s
-  after the last print was sent. The timer cannot verify physical completion.
-- It sends each print only once the one before has had time to print
-  (0.4 s a line, at least 4 s), so prints never go out in a burst. After a
-  new roll the "paper back" message prints alone, then the waiting prints
-  one at a time.
-- It sends no heat command: the printer heats as its own self-test does.
-- It never prints a job twice.
+manual does not list. The [offline review](a4l-review.md) records the
+earlier mitigation and its weaknesses. The current build disables
+automatic printing, recovery, power cycling and polling.
 
 How to tell a burnt-out head: the printer feeds paper but prints blank,
 its own self-test included (hold the front button while switching it on),
@@ -232,7 +167,7 @@ command repairs it.
 
 **Printer not powering on:**
 
-- Check 5V supply capacity (needs 2.4A+)
+- Check the commissioning hold before diagnosing a power fault
 - Verify power connector wiring
 - Test power supply voltage under load
 

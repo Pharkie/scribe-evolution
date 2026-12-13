@@ -22,24 +22,12 @@ detail behind them.
 
 ## GET /api/printer
 
-- `paper`: `out` also covers an open lid (the printer never reports its
-  cover); `error` covers error bits and offline. `paperOutSinceMs` is when
-  the printer stopped being ready, null unless prints are held. `waiting`
-  counts the queue, held jobs included.
-- The page shows "Out of paper. Prints wait until a new roll is in." or
-  "Printer error. Prints wait until it clears." with the waiting count, and
-  each printer card "Out of paper" or "Printer error". While this printer
-  waits, the Scribe button reads "Queue" (still enabled), and after a print
-  "Waiting to print" instead of the confetti. The store calls it from
-  `pollPaper()`.
-- `/api/diagnostics` carries `paper` and `paperOutSinceMs`; the MQTT status
-  message carries `paper`, published at once when it changes. `/api/printers`
-  passes each discovered printer's `paper` on (null from older firmware;
-  older firmware may send `lidOpen`, which the page does not show).
-- `leftOff`: the home page shows "Printer left off. The board restarted the
-  moment it switched the printer on. Check the printer's wiring, then restart
-  Scribe Evolution." and disables the Scribe button while this printer is
-  selected.
+The page reads cached state only. A true `leftOff` closes local admission.
+Display `printBlockedReason` and disable local submission. An unknown paper
+state provides no evidence of readiness. `paperOutSinceMs` timestamps a
+paper or error stop. `waiting` counts pending USB confirmation only.
+No fault releases waiting jobs. MQTT advertises the local destination as
+offline while blocked. Outbound delivery to other printers remains available.
 
 ## Other endpoints
 

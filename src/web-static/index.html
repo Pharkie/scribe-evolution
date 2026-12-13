@@ -236,17 +236,13 @@
                     </div>
                   </template>
 
-                  <!-- Printer left off after a restart at switch-on (GET /api/printer) -->
+                  <!-- Local print safety gate (GET /api/printer) -->
                   <template x-if="printerLeftOff">
                     <div
                       class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 text-red-800 dark:text-red-200"
                       role="status"
                     >
-                      <p class="font-semibold">
-                        Printer left off. The board restarted the moment it
-                        switched the printer on. Check the printer's wiring,
-                        then restart Scribe Evolution.
-                      </p>
+                      <p class="font-semibold" x-text="printerState.printBlockedReason || 'Local printer switched off'"></p>
                     </div>
                   </template>
 
@@ -257,10 +253,10 @@
                       role="status"
                     >
                       <p class="font-semibold" x-show="paperOut">
-                        Out of paper. Prints wait until a new roll is in.
+                        Check the roll and lid. This job will not resume automatically.
                       </p>
                       <p class="font-semibold" x-show="printerError">
-                        Printer error. Prints wait until it clears.
+                        Printer stopped. Inspect it before another test.
                       </p>
                       <p
                         x-show="printerState.waiting > 0"

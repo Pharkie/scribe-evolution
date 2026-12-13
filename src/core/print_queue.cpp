@@ -15,29 +15,10 @@
 
 // The printer task only publishes activity. The loop drives the LEDs.
 static std::atomic<PrintActivity> activity{PrintActivity::Idle};
-static std::atomic<uint32_t> activityEnd{0};
-
-static void showPrintResult(bool sent, uint32_t end)
-{
-    activityEnd.store(end);
-    activity.store(sent ? PrintActivity::Printing : PrintActivity::Failed);
-}
-
-PrintActivity printActivity()
-{
-    auto phase = activity.load();
-    if ((phase == PrintActivity::Printing || phase == PrintActivity::Failed) &&
-        int32_t(millis() - activityEnd.load()) >= 0)
-    {
-        if (activity.compare_exchange_strong(phase, PrintActivity::Idle))
-            return PrintActivity::Idle;
-    }
-    return phase;
-}
+PrintActivity printActivity() { return activity.load(); }
 
 struct PrintJob
 {
-    bool powerCycle = false; // A printer power-cycle request, not a slip
     String timestamp; // Printed inverted at the top of the slip
     String text;
     PrintSource source;
@@ -47,11 +28,34 @@ struct PrintJob
 static QueueHandle_t printQueue = nullptr;
 static TaskHandle_t printerTask = nullptr;
 
-// Printer task only: when the last byte of the last job left the UART, and
-// how long that job may take to print
-static bool jobSent = false;
-static unsigned long lastSentMs = 0;
-static unsigned long lastPrintMs = 0;
+enum class Phase : uint8_t { Locked, Available, Pending, Running, Finished, Fault };
+static std::atomic<Phase> phase{Phase::Locked};
+static std::atomic<uint32_t> challenge{0};
+static std::atomic<bool> approved{false};
+
+const char *printerBlockReason()
+{
+    if (!PrinterSafety::revA.verified()) return "Local printing locked pending A4L hardware verification";
+    if (printerLeftOff() || isSafeMode()) return "Printer disabled by the boot safety guard";
+    switch (phase.load())
+    {
+    case Phase::Available: return nullptr;
+    case Phase::Pending: return "One job awaits local USB confirmation";
+    case Phase::Running: return "Printer session in progress";
+    case Phase::Finished: return "Commissioning session finished. Printer power off";
+    case Phase::Fault: return "Printer safety stop. Inspect before any further test";
+    default: return "Printer unavailable";
+    }
+}
+
+void confirmPrinterJob(const char *line)
+{
+    const uint32_t id = challenge.load();
+    if (!id || phase.load() != Phase::Pending) return;
+    char expected[24];
+    snprintf(expected, sizeof(expected), "CONFIRM %08lX", (unsigned long)id);
+    if (strcmp(expected, line) == 0) approved.store(true);
+}
 
 const char *printSourceName(PrintSource source)
 {
@@ -65,14 +69,13 @@ const char *printSourceName(PrintSource source)
         return "button";
     case PrintSource::MQTT:
         return "MQTT";
-    case PrintSource::STARTUP:
-        return "startup";
     }
     return "unknown";
 }
 
 bool printQueueBegin()
 {
+    if (!PrinterSafety::revA.verified()) return true; // No queue allocation during lockout
     if (printQueue != nullptr)
     {
         return true;
@@ -88,258 +91,106 @@ bool printQueueBegin()
 
 bool enqueuePrint(const String &text, PrintSource source, int trackingSlot)
 {
-    if (printerLeftOff())
+    Phase expected = Phase::Available;
+    if (printerBlockReason() || text.isEmpty() ||
+        !phase.compare_exchange_strong(expected, Phase::Pending))
     {
-        LOG_ERROR("PRINTQ", "%s job dropped: printer left off after a restart at switch-on", printSourceName(source));
+        LOG_WARNING("PRINTQ", "%s refused by printer safety gate", printSourceName(source));
         return false;
     }
-    if (printQueue == nullptr)
-    {
-        LOG_ERROR("PRINTQ", "%s job refused: print queue not created", printSourceName(source));
-        return false;
-    }
-
-    PrintJob *job = new PrintJob{false, getFormattedDateTime(), text, source, trackingSlot};
-    if (xQueueSend(printQueue, &job, 0) != pdTRUE)
+    PrintJob *job = new PrintJob{getFormattedDateTime(), text, source, trackingSlot};
+    if (job->text.length() != text.length() || xQueueSend(printQueue, &job, 0) != pdTRUE)
     {
         delete job;
-        LOG_WARNING("PRINTQ", "%s job refused: queue full (%d jobs waiting)",
-                    printSourceName(source), printQueueDepth);
+        phase.store(Phase::Fault);
         return false;
     }
-    LOG_NOTICE("PRINTQ", "%s job queued, %u chars, %u waiting",
-               printSourceName(source), text.length(), (unsigned)uxQueueMessagesWaiting(printQueue));
     return true;
 }
 
-bool enqueuePowerCycle()
-{
-    if (printerLeftOff())
-    {
-        LOG_ERROR("PRINTQ", "Power-cycle refused: printer left off after a restart at switch-on");
-        return false;
-    }
-    if (printQueue == nullptr)
-    {
-        LOG_ERROR("PRINTQ", "Power-cycle refused: print queue not created");
-        return false;
-    }
-    PrintJob *job = new PrintJob{true, String(), String(), PrintSource::WEB, 0};
-    if (xQueueSend(printQueue, &job, 0) != pdTRUE)
-    {
-        delete job;
-        LOG_WARNING("PRINTQ", "Power-cycle refused: queue full (%d jobs waiting)", printQueueDepth);
-        return false;
-    }
-    LOG_NOTICE("PRINTQ", "Power-cycle queued, %u waiting", (unsigned)uxQueueMessagesWaiting(printQueue));
-    return true;
-}
+unsigned printQueueWaiting() { return phase.load() == Phase::Pending ? 1u : 0u; }
 
-unsigned printQueueWaiting()
+// The only friend with access to the powered UART. No retry or recovery slip.
+class PrinterSession
 {
-    return printQueue == nullptr ? 0 : (unsigned)uxQueueMessagesWaiting(printQueue);
-}
-
-// A status question goes out only while the printer cannot still be
-// printing: powered, past its settle time after power-on, and
-// printerQuietBeforeAskMs (or the last job's print time, if longer) since the
-// last byte of the last job. The caller is the printer task between jobs, so
-// no job is being sent. Jobs held in the queue were not sent and do not count.
-static bool quietEnoughToAsk()
-{
-    if (!printerManager.isReady() || millis() - printerManager.getPowerOnMs() < printerSettleMs)
+public:
+    static PaperState run(const PrintJob &job)
     {
-        return false;
-    }
-    unsigned long quietMs = lastPrintMs > printerQuietBeforeAskMs ? lastPrintMs : printerQuietBeforeAskMs;
-    return !jobSent || millis() - lastSentMs >= quietMs;
-}
-
-// Asks the printer for its state, on the watchdog (each of the four
-// queries waits up to printerStatusReplyMs)
-static PaperState askPrinter()
-{
-    esp_task_wdt_add(NULL);
-    PaperState state = printerManager.queryStatus();
-    esp_task_wdt_delete(NULL);
-    return state;
-}
-
-static const char *holdName(PaperState state)
-{
-    return state == PaperState::OUT ? "paper out" : "printer error";
-}
-
-// Sends one slip, paced: its first byte goes only once the last job has had
-// its estimated print time (printerLineMs a line, at least printerJobGapMs)
-// since its last byte left the UART. Nothing goes out in a burst. Returns
-// the ms it took to send.
-static unsigned long sendPaced(const String &header, const String &text, int trackingSlot = 0)
-{
-    if (jobSent)
-    {
-        unsigned long since = millis() - lastSentMs;
-        if (since < lastPrintMs)
+        auto &p = printerManager;
+        if (!PrinterSafety::revA.verified() || !approved.exchange(false) ||
+            phase.load() != Phase::Running || printerLeftOff() || isSafeMode())
+            return PaperState::ERROR;
+        p.initialize();
+        if (!p.isReady()) return PaperState::ERROR;
+        delay(printerSettleMs);
+        if (!p.isReady()) return PaperState::ERROR;
+        const auto state = p.queryStatus();
+        if (state != PaperState::IN) return state;
+        p.paper.store(uint32_t(state));
+        activity.store(PrintActivity::Sending);
+        if (p.printWithHeader(job.timestamp, job.text) <= 0) return PaperState::ERROR;
+        activity.store(PrintActivity::Printing);
+        PrinterSafety::Completion completion;
+        using Result = PrinterSafety::Completion::Result;
+        while (p.isReady() && !p.uart->available())
         {
-            vTaskDelay(pdMS_TO_TICKS(lastPrintMs - since));
+            const auto r = completion.sample(PrinterSafety::revA, millis() - p.getPowerOnMs(),
+                                             digitalRead(BOARD_PRINTER_DTR_PIN));
+            if (r == Result::Complete && p.isReady()) return PaperState::IN;
+            if (r == Result::Fault) break;
+            esp_task_wdt_reset();
+            delay(1);
         }
-    }
-    unsigned long start = millis();
-    esp_task_wdt_add(NULL);
-    activity.store(PrintActivity::Sending);
-    int lines = printerManager.printWithHeader(header, text);
-    esp_task_wdt_delete(NULL);
-    finishTrackedPrint(trackingSlot, lines > 0 ? PrintHistory::Sent : PrintHistory::Failed);
-    jobSent = true;
-    lastSentMs = millis();
-    unsigned long printMs = (unsigned long)lines * printerLineMs;
-    lastPrintMs = printMs > printerJobGapMs ? printMs : printerJobGapMs;
-    showPrintResult(lines > 0, lastSentMs + lastPrintMs);
-    return lastSentMs - start;
-}
-
-// While the printer is out of paper or in error: print nothing (jobs wait in
-// the queue in order) and keep asking while idle. Returns once two checks
-// in a row find it ready (or silent, which never holds prints). If the
-// paper was out, the back message is sent first, alone and paced; the held
-// jobs then go one at a time, each paced, through the normal path.
-static void waitWhileHeld()
-{
-    PaperState state = printerManager.paperState();
-    PaperState lastHold = state;
-    unsigned long heldSince = printerManager.paperOutSinceMs();
-    bool paperWasOut = state == PaperState::OUT;
-    LOG_WARNING("PRINTER", "%s, %u waiting: prints wait until it is ready", holdName(state),
-                printQueueWaiting());
-    while (paperStateHolds(state))
-    {
-        vTaskDelay(pdMS_TO_TICKS(printerIdleCheckMs));
-        if (!quietEnoughToAsk())
-        {
-            continue;
-        }
-        state = askPrinter();
-        if (paperStateHolds(state))
-        {
-            lastHold = state;
-            paperWasOut = paperWasOut || state == PaperState::OUT;
-        }
+        return PaperState::ERROR;
     }
 
-    unsigned long heldS = ((uint32_t)millis() - heldSince) / 1000;
-    if (state == PaperState::UNKNOWN)
+    static void finish(PaperState state)
     {
-        LOG_WARNING("PRINTER", "status unknown after %lu s held (no reply), printing %u waiting",
-                    heldS, printQueueWaiting());
-        return;
+        printerManager.powerOffInternal();
+        const bool ok = state == PaperState::IN;
+        printerManager.paper.store(ok ? uint32_t(PaperState::UNKNOWN) :
+                                   (uint32_t(millis()) & ~3u) | uint32_t(state));
+        activity.store(ok || state == PaperState::OUT ? PrintActivity::Idle : PrintActivity::Failed);
+        phase.store(ok ? Phase::Finished : Phase::Fault);
+        clearPrinterPowerMarkIfDue(printerManager.getPowerOnMs());
     }
-    if (!paperWasOut)
-    {
-        LOG_NOTICE("PRINTER", "ready after %lu s (%s), %u waiting", heldS, holdName(lastHold),
-                   printQueueWaiting());
-        return;
-    }
-    LOG_NOTICE("PRINTER", "paper back after %lu s, %u waiting", heldS, printQueueWaiting());
-    ConfigScope configScope;
-    unsigned long sendMs = sendPaced(getFormattedDateTime(), paperBackMessage);
-    LOG_NOTICE("PRINTQ", "back message sent in %lu ms, next job after %lu ms", sendMs, lastPrintMs);
-}
+};
 
-// The only task that writes to the printer. It is on the watchdog only while
-// it prints a job or asks the printer, never while it waits for a job. It
-// asks the printer only while idle (quietEnoughToAsk), never around a job,
-// and paces every job (sendPaced).
 static void printerTaskMain(void *)
 {
-    bool dtrProbed = false;
-
-    for (;;)
+    PrintJob *job = nullptr;
+    if (xQueueReceive(printQueue, &job, portMAX_DELAY) == pdTRUE && job)
     {
-        // The power mark clears once the rail has been on printerPowerGuardMs
-        // (a restart before then leaves the printer off next boot). Wake in
-        // time for it rather than a whole idle check later.
-        unsigned long guardLeftMs = clearPrinterPowerMarkIfDue(printerManager.getPowerOnMs());
-
-        if (paperStateHolds(printerManager.paperState()))
+        const uint32_t start = millis();
+        const uint32_t id = esp_random() | 1u;
+        challenge.store(id);
+        Serial.printf("A4L %s %u bytes. For this job only, within 30 s: CONFIRM %08lX\n",
+                      printSourceName(job->source), (unsigned)job->text.length(), (unsigned long)id);
+        while (!approved.load() && millis() - start < printerApprovalMs) delay(10);
+        challenge.store(0);
+        phase.store(Phase::Running);
+        PaperState result = PaperState::ERROR;
+        if (approved.load() && millis() - start < printerApprovalMs && esp_task_wdt_add(NULL) == ESP_OK)
         {
-            waitWhileHeld();
-        }
-
-        PrintJob *job = nullptr;
-        unsigned long waitMs = (guardLeftMs > 0 && guardLeftMs + 50 < printerIdleCheckMs) ? guardLeftMs + 50
-                                                                                      : printerIdleCheckMs;
-        if (xQueueReceive(printQueue, &job, pdMS_TO_TICKS(waitMs)) != pdTRUE)
-        {
-            // No job for printerIdleCheckMs: ask the printer, so the paper
-            // going out is seen within a few seconds, but only once it has
-            // been quiet long enough that it cannot still be printing. A
-            // hold goes round to waitWhileHeld() at the top.
-            if (quietEnoughToAsk())
-            {
-                askPrinter();
-            }
-            continue;
-        }
-        if (job == nullptr)
-        {
-            continue;
-        }
-
-        // One settings snapshot per job (initialize() reads them)
-        ConfigScope configScope;
-
-        // Safe mode leaves the printer unpowered until the first job asks for it
-        if (!printerManager.isReady() && isSafeMode() && !job->powerCycle)
-        {
-            LOG_NOTICE("PRINTQ", "Safe mode: switching the printer on for the first job");
-            printerManager.initialize();
-        }
-
-        // The printer needs time after its power comes on before it reads
-        // bytes; a reset sent earlier is lost and the slip prints the wrong
-        // way up. Checked before every job, so the first job after a
-        // power-cycle waits too.
-        unsigned long sincePowerOn = millis() - printerManager.getPowerOnMs();
-        if (printerManager.isReady() && sincePowerOn < printerSettleMs)
-        {
-            vTaskDelay(pdMS_TO_TICKS(printerSettleMs - sincePowerOn));
-        }
-
-        if (!dtrProbed && printerManager.isReady())
-        {
-            printerManager.probeDtrAfterPower();
-            dtrProbed = true;
-        }
-
-        if (job->powerCycle)
-        {
-            esp_task_wdt_add(NULL);
-            printerManager.powerCycle();
+            ConfigScope configScope;
+            result = PrinterSession::run(*job);
+            PrinterSession::finish(result);
             esp_task_wdt_delete(NULL);
-            delete job;
-            continue;
         }
-
-        if (!printerManager.isReady())
-        {
-            finishTrackedPrint(job->trackingSlot, PrintHistory::Failed);
-            showPrintResult(false, millis() + printerJobGapMs);
-            LOG_ERROR("PRINTQ", "%s job dropped: printer not ready", printSourceName(job->source));
-            delete job;
-            continue;
-        }
-
-        int dtrStart = printerManager.dtrLevel();
-        unsigned long sendMs = sendPaced(job->timestamp, job->text, job->trackingSlot);
-        LOG_NOTICE("PRINTQ", "%s job sent in %lu ms, %u chars, next job after %lu ms, DTR %d at start, %d at end",
-                   printSourceName(job->source), sendMs, job->text.length(), lastPrintMs, dtrStart,
-                   printerManager.dtrLevel());
+        else PrinterSession::finish(result);
+        finishTrackedPrint(job->trackingSlot, result == PaperState::IN ? PrintHistory::Sent : PrintHistory::Failed);
         delete job;
     }
+    vTaskDelete(nullptr);
 }
 
 bool startPrinterTask()
 {
+    if (!PrinterSafety::revA.verified() || isSafeMode() || printerLeftOff())
+    {
+        LOG_WARNING("PRINTQ", "%s", printerBlockReason());
+        return false;
+    }
     if (printerTask != nullptr)
     {
         return true;
@@ -358,5 +209,6 @@ bool startPrinterTask()
         printerTask = nullptr;
         return false;
     }
+    phase.store(Phase::Available);
     return true;
 }
