@@ -32,6 +32,8 @@
  */
 struct RuntimeConfig
 {
+    // Opaque per-publication token. Never persisted or derived from secrets.
+    char settingsRevision[17] = {};
     // NVS-backed settings (the owner sets them in the web UI)
 
     // Device Configuration (web: device.*)
@@ -171,7 +173,7 @@ public:
      * says why); 503 another save holds the lock or no slot is free ("busy");
      * 500 NVS refused the write (the old values are written back)
      */
-    int update(const ConfigMutator &mutator, String &errorMsg);
+    int update(const ConfigMutator &mutator, String &errorMsg, const char *expectedRevision = nullptr);
 
     /**
      * @brief Apply a JSON settings object (POST /api/config layout) to a
@@ -185,7 +187,7 @@ public:
      * @brief update() with applyJsonToConfig(): validate and save JSON changes
      * @return HTTP status, as update()
      */
-    int applyConfigChanges(JsonObject jsonObj, String &errorMsg);
+    int applyConfigChanges(JsonObject jsonObj, String &errorMsg, const char *expectedRevision = nullptr);
 
     /**
      * @brief Initialize NVS configuration system

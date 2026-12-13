@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include <web/print_tracking.h>
 #include "web_server.h"
+#include <hardware/hardware_buttons.h>
 #include "web_handlers.h"
 #include "api_handlers.h"
 #include "api_system_handlers.h"
@@ -202,9 +204,40 @@ void setupSTAModeRoutes()
     server.onNotFound(handleNotFound);
 }
 
+static void handleButtonEvents(AsyncWebServerRequest *request)
+{
+    static const uint32_t bootNonce = esp_random();
+    ButtonEventHistory snapshot;
+    readButtonEvents(snapshot);
+    JsonDocument doc;
+    doc["printerId"] = getPrinterId();
+    doc["bootId"] = String(bootNonce, HEX);
+    doc["sequence"] = snapshot.sequence;
+    doc["uptimeMs"] = millis();
+    JsonArray events = doc["events"].to<JsonArray>();
+    for (int i = 0; i < snapshot.count; ++i) {
+        const ButtonEvent &event = snapshot.events[(snapshot.next + 16 - snapshot.count + i) % 16];
+        JsonObject item = events.add<JsonObject>();
+        item["sequence"] = event.sequence;
+        item["button"] = event.button;
+        item["press"] = event.longPress ? "long" : "short";
+        item["uptimeMs"] = event.uptimeMs;
+    }
+    String response;
+    serializeJson(doc, response);
+    request->send(200, "application/json", response);
+}
+
 void setupAPIRoutes()
 {
+    server.on("/api/events", HTTP_GET, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handleButtonEvents);
+    }, NULL, handleChunkedUpload);
     // Every /api route goes through guardedHandler (see request_guard.h)
+
+    server.on("/api/print-status", HTTP_GET, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handlePrintStatus);
+    }, NULL, handleChunkedUpload);
 
     // Print endpoint
     server.on("/api/print-local", HTTP_POST, [](AsyncWebServerRequest *request) {

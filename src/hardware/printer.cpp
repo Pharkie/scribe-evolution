@@ -451,16 +451,7 @@ int PrinterManager::printWithHeader(const String& headerText, const String& body
         return 0;
     }
 
-    // Log what we're printing at notice level (show first line of body for context)
-    String preview = bodyText;
-    int newlinePos = preview.indexOf('\n');
-    if (newlinePos > 0) {
-        preview = preview.substring(0, newlinePos);
-    }
-    if (preview.length() > 50) {
-        preview = preview.substring(0, 50) + "...";
-    }
-    LOG_NOTICE("PRINTER", "Printing: %s", preview.c_str());
+    LOG_NOTICE("PRINTER", "Printing %u bytes", (unsigned)bodyText.length());
 
     // Clean both header and body text before printing
     String cleanHeaderText = cleanString(headerText);

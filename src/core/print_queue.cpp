@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include "print_history.h"
 #include "print_queue.h"
 #include <config/config.h>
 #include <core/config_loader.h>
@@ -17,6 +18,7 @@ struct PrintJob
     String timestamp; // Printed inverted at the top of the slip
     String text;
     PrintSource source;
+    int trackingSlot;
 };
 
 static QueueHandle_t printQueue = nullptr;
@@ -61,7 +63,7 @@ bool printQueueBegin()
     return true;
 }
 
-bool enqueuePrint(const String &text, PrintSource source)
+bool enqueuePrint(const String &text, PrintSource source, int trackingSlot)
 {
     if (printerLeftOff())
     {
@@ -74,7 +76,7 @@ bool enqueuePrint(const String &text, PrintSource source)
         return false;
     }
 
-    PrintJob *job = new PrintJob{false, getFormattedDateTime(), text, source};
+    PrintJob *job = new PrintJob{false, getFormattedDateTime(), text, source, trackingSlot};
     if (xQueueSend(printQueue, &job, 0) != pdTRUE)
     {
         delete job;
@@ -99,7 +101,7 @@ bool enqueuePowerCycle()
         LOG_ERROR("PRINTQ", "Power-cycle refused: print queue not created");
         return false;
     }
-    PrintJob *job = new PrintJob{true, String(), String(), PrintSource::WEB};
+    PrintJob *job = new PrintJob{true, String(), String(), PrintSource::WEB, 0};
     if (xQueueSend(printQueue, &job, 0) != pdTRUE)
     {
         delete job;
@@ -149,7 +151,7 @@ static const char *holdName(PaperState state)
 // its estimated print time (printerLineMs a line, at least printerJobGapMs)
 // since its last byte left the UART. Nothing goes out in a burst. Returns
 // the ms it took to send.
-static unsigned long sendPaced(const String &header, const String &text)
+static unsigned long sendPaced(const String &header, const String &text, int trackingSlot = 0)
 {
     if (jobSent)
     {
@@ -163,6 +165,7 @@ static unsigned long sendPaced(const String &header, const String &text)
     esp_task_wdt_add(NULL);
     int lines = printerManager.printWithHeader(header, text);
     esp_task_wdt_delete(NULL);
+    finishTrackedPrint(trackingSlot, lines > 0 ? PrintHistory::Sent : PrintHistory::Failed);
     jobSent = true;
     lastSentMs = millis();
     unsigned long printMs = (unsigned long)lines * printerLineMs;
@@ -294,13 +297,14 @@ static void printerTaskMain(void *)
 
         if (!printerManager.isReady())
         {
+            finishTrackedPrint(job->trackingSlot, PrintHistory::Failed);
             LOG_ERROR("PRINTQ", "%s job dropped: printer not ready", printSourceName(job->source));
             delete job;
             continue;
         }
 
         int dtrStart = printerManager.dtrLevel();
-        unsigned long sendMs = sendPaced(job->timestamp, job->text);
+        unsigned long sendMs = sendPaced(job->timestamp, job->text, job->trackingSlot);
         LOG_NOTICE("PRINTQ", "%s job sent in %lu ms, %u chars, next job after %lu ms, DTR %d at start, %d at end",
                    printSourceName(job->source), sendMs, job->text.length(), lastPrintMs, dtrStart,
                    printerManager.dtrLevel());

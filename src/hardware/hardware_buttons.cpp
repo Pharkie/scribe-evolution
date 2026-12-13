@@ -19,6 +19,27 @@
 
 #include <leds/LedEffects.h>
 
+// No allocation, I/O or network work while recording a gesture.
+static ButtonEventHistory history = {};
+static portMUX_TYPE eventMux = portMUX_INITIALIZER_UNLOCKED;
+
+static void recordButtonEvent(int buttonIndex, bool longPress)
+{
+    const uint32_t now = millis();
+    portENTER_CRITICAL(&eventMux);
+    history.events[history.next] = {++history.sequence, now, (uint8_t)(buttonIndex + 1), longPress};
+    history.next = (history.next + 1) % 16;
+    if (history.count < 16) ++history.count;
+    portEXIT_CRITICAL(&eventMux);
+}
+
+void readButtonEvents(ButtonEventHistory &snapshot)
+{
+    portENTER_CRITICAL(&eventMux);
+    snapshot = history;
+    portEXIT_CRITICAL(&eventMux);
+}
+
 // Thread-safe action tracking with mutex protection
 static volatile bool buttonActionRunning = false;
 static SemaphoreHandle_t buttonActionMutex = nullptr;
@@ -380,8 +401,11 @@ bool handleButtonActionSync(int buttonIndex, bool isLongPress)
     // Trigger LED effect immediately (non-blocking)
     triggerButtonLedEffect(buttonIndex, isLongPress);
 
-    // Execute action based on MQTT configuration
-    if (actionType.length() > 0)
+    if (actionType == "AGENT_EVENT")
+    {
+        if (mqttTopic.isEmpty()) recordButtonEvent(buttonIndex, isLongPress);
+    }
+    else if (actionType.length() > 0)
     {
         if (mqttTopic.length() > 0)
         {
