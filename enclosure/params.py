@@ -1028,5 +1028,6 @@ FOOT_SWITCH_W = 20.0               # [trial] width of the raised seat
 # and does not fail it; thinner than that, or outside every box, still fails. Empty today.
 # Each entry: file (the print file's name, e.g. "head_body.stl"), box ((x0, x1), (y0, y1), (z0, z1))
 # in that file's own frame (the thin place must lie wholly inside it), t (the intended thickness,
-# mm), why (the bead or Adam's words).
+# mm), why (the bead or Adam's words). Give t as the scan measures it, not as drawn: its pixels
+# read a 0.5 wall as about 0.60. A place's x, y is its middle, so the box must take that in.
 THIN_ON_PURPOSE: list[dict] = []   # [decision]
