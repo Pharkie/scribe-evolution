@@ -1905,15 +1905,14 @@ def head_flare_z(z_uc):
 
 
 def stem(led=True, split=False):
-    """The stem as it stands. split=True (stage 25b, not yet in the build:
-    scb-4zi waits on Adam's answer about the tongue): its two halves
-    together, ribs, tongue and snaps included, with the seam's SEAM_FIT
-    between them; split=False: the plain stem of stages 3 to 24. See
-    stem_plain and stem_halves."""
+    """The stem as it stands. split=True (stage 25c, scb-4zi): its two
+    halves, [front (H1), back (H2)], ribs, tongue and snaps included, with the
+    seam's SEAM_FIT between them, as the assembly and the print files have
+    them; split=False: the whole stem as one solid, for the checks that do not
+    look inside the bore (it has no ribs). See stem_plain and stem_halves."""
     if not split:
         return stem_plain(led)
-    front, back = stem_halves()
-    return [named(front + back, "Stem", "white")]
+    return stem_halves()
 
 
 def stem_plain(led=True):
@@ -1949,10 +1948,24 @@ def stem_plain(led=True):
     return [named(s, "Stem", "white")]
 
 
-# ---------------------------------------------------------------- the stem's two halves (stage 25b)
+# ---------------------------------------------------------------- the stem's two halves (stage 25b, 25c)
+# The seam, in the bore's frame (x across, +y the front, z up the bore); both halves print upright
+# on the pole's foot, the seam plane vertical (scb-0fb3, Adam 13 Dec: "Upright"). The back half
+# (y < SEAM_Y) has a rib inside the bore, a floor under a groove, and four snap arms standing in
+# the groove (a finger along z, rooted on a post at its foot, free over a 0.4 slit); the front half
+# has its rib and a tongue into the groove, notched over each arm's hook.
 SEAM_ARM_L = 12.0           # each snap arm's free length along the seam (HOOK_ARM)
 SEAM_ARM_AT = (42.0, 66.0, 90.0, 114.0)   # where each arm's root is, z up the bore (none across the tilt plane, 129.6)
-SEAM_NOTCH = (0.4, 2.7)     # the tongue's notch, y, over the hook (hook 0.55 to 2.55)
+SEAM_POST_L = 2.0           # the post an arm stands from, along z
+SEAM_FLOOR_TOP = 0.5        # the groove's floor, y (the rib's floor is y -0.1 to 0.5: 0.6, a line and a half)
+SEAM_ARM_Y = (0.9, 2.9)     # an arm's y: 0.4 over the floor, to the back half's seam face
+SEAM_HOOK_H = 0.5           # the hook proud of the arm's outer face (x 4.1), 45 degree flanks both ways
+SEAM_HOOK_Y0 = 1.45         # the hook's lowest flank starts here (y); its top ends at 2.85
+SEAM_TIP_Y = 0.9            # the tongue's tip: 0.4 over the groove's floor
+SEAM_NOTCH_Y = (1.4, 3.2)   # the tongue's notch over the hook: 0.5 of tongue stays under it (the ledge)
+SEAM_ARM_X = (2.9, 4.1)     # an arm's x (|x|): 1.2 thick, three lines
+SEAM_TONGUE_X = (4.2, 5.8)  # the tongue's x (|x|), 0.1 off the arm's face
+SEAM_SLOT_X = 6.3           # the groove's outer wall (|x|)
 
 
 def seam_z0():
@@ -1965,66 +1978,79 @@ def seam_box(x0, x1, y0, y1, z0, z1):
     return Box(abs(x1 - x0), y1 - y0, z1 - z0).moved(Pos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
 
 
+def seam_xz(sx, pts, y0, y1):
+    """A prism along y from y0 to y1 on a polygon in (|x|, z), mirrored for sx -1."""
+    prof = make_face(Polyline(*[(sx * x, y0, z) for x, z in pts], close=True))
+    return extrude(prof, amount=y1 - y0, dir=(0, 1, 0))
+
+
 def seam_hook(sx, za):
-    """One arm's hook (bore frame): on the arm's outer face (x' 4.1 from the
-    axis, |x|), at its tip, HOOK_W along the seam, hook_profile's shape in
-    (out, y) with the seam's own 45 degree faces."""
-    xo, w = 4.1, P.HOOK_W
-    h, tip = P.HOOK_PROUD, P.HOOK_TIP
-    y0 = SEAM_NOTCH[0] + 0.15
-    pts = [(xo - 0.3, y0), (xo, y0), (xo + h, y0 + h), (xo + h, y0 + h + tip), (xo, y0 + 2 * h + tip),
-           (xo - 0.3, y0 + 2 * h + tip)]
+    """One arm's hook (bore frame): on the arm's outer face (|x| 4.1), at its
+    tip, HOOK_W along the seam, a trapezoid in (x, y) with 45 degree flanks,
+    its underside cut at 45 degrees too, so it prints upright without a ledge."""
+    xo, w, h = SEAM_ARM_X[1], P.HOOK_W, SEAM_HOOK_H
+    y0 = SEAM_HOOK_Y0
+    pts = [(xo - 0.3, y0), (xo, y0), (xo + h, y0 + h), (xo + h, y0 + h + P.HOOK_TIP), (xo, y0 + 2 * h + P.HOOK_TIP),
+           (xo - 0.3, y0 + 2 * h + P.HOOK_TIP)]
     z1 = za + SEAM_ARM_L
     prof = make_face(Polyline(*[(sx * x, y, z1 - w) for x, y in pts], close=True))
-    return extrude(prof, amount=w, dir=(0, 0, 1))
+    hook = extrude(prof, amount=w, dir=(0, 0, 1))
+    wedge = seam_xz(sx, [(xo - 0.3, z1 - w), (xo, z1 - w), (xo + h, z1 - w + h), (xo + h, z1), (xo - 0.3, z1)], 0, 6)
+    return hook & wedge
 
 
 def seam_features():
     """The seam's pieces in the bore's frame, as prisms along the bore (mitred
-    by the caller): (back_add, back_cut, front_add). The back half has a
-    rib under the seam, 3.4 deep, a slot through it for the tongue (x 4.1 to
-    6.3 from the axis, its inner wall 2.9 to 4.1 cut into snap arms 12 long
-    with 1.0 at each tip and a hook on its face), the front half a rib over
-    the seam and a tongue into the slot, notched over each hook."""
+    by the caller): (back_add, front_add). The back half: a rib 3.0 deep
+    (y) under the seam, its groove (x 2.9 to 6.3, y 0.5 up) cut out, and in
+    the groove four snap arms, each a finger 12 along z on a post, 0.4 over
+    the floor, a hook at its tip. The front half: a rib 1.6 thick over the
+    seam and a tongue into the groove, notched over each hook."""
     ys, f = P.SEAM_Y, P.SEAM_FIT / 2
     xi = P.SEAM_RIB_IN - 0.1
     z0, z1 = seam_z0(), HEAD_Z0 + P.STEM_SPIGOT_L
-    tw, tl = P.SEAM_TONGUE
-    back_add = back_cut = front_add = None
+    back_add = front_add = None
 
     def add(a, b):
         return b if a is None else a + b
     for sx in (-1, 1):
-        back_add = add(back_add, seam_box(sx * xi, sx * 8.0, ys - f - 3.0, ys - f, z0, z1))
-        back_cut = add(back_cut, seam_box(sx * 4.1, sx * 6.3, ys - 5, ys + 1, z0 - 1, z1 + 1))
-        front_add = add(front_add, seam_box(sx * xi, sx * 8.0, ys + f, ys + f + P.SEAM_RIB_FRONT, z0, z1))
-        tongue = seam_box(sx * 4.2, sx * (4.2 + tw), ys + f - tl, ys + f + 0.01, z0, z1)
+        rib = seam_box(sx * xi, sx * 8.0, ys - f - 3.0, ys - f, z0, z1)
+        rib -= seam_box(sx * (xi - 0.1), sx * SEAM_SLOT_X, SEAM_FLOOR_TOP, ys + 1, z0 - 1, z1 + 1)
         for za in SEAM_ARM_AT:
-            back_cut = add(back_cut, seam_box(sx * xi, sx * 4.1, ys - 5, ys + 1, za + SEAM_ARM_L, za + SEAM_ARM_L + 1.0))
-            back_add = add(back_add, seam_hook(sx, za))
-            tongue -= seam_box(sx * 4.15, sx * 5.2, SEAM_NOTCH[0], SEAM_NOTCH[1], za + SEAM_ARM_L - P.HOOK_W - 0.3,
-                               za + SEAM_ARM_L + 0.3)
+            rib += seam_box(sx * SEAM_ARM_X[0], sx * SEAM_ARM_X[1], SEAM_ARM_Y[0], SEAM_ARM_Y[1], za, za + SEAM_ARM_L)
+            rib += seam_box(sx * SEAM_ARM_X[0], sx * SEAM_ARM_X[1], SEAM_FLOOR_TOP - 0.1, SEAM_ARM_Y[1],
+                            za - SEAM_POST_L, za)
+            rib += seam_hook(sx, za)
+        back_add = add(back_add, rib)
+        front_add = add(front_add, seam_box(sx * xi, sx * 8.0, ys + f, ys + f + P.SEAM_RIB_FRONT, z0, z1))
+        tongue = seam_box(sx * SEAM_TONGUE_X[0], sx * SEAM_TONGUE_X[1], SEAM_TIP_Y, ys + f + 0.01, z0, z1)
+        for za in SEAM_ARM_AT:
+            zt = za + SEAM_ARM_L
+            # the notch's roof leans 45 degrees (its outer side lower), so it prints upright
+            tongue -= seam_xz(sx, [(SEAM_ARM_X[1], zt - P.HOOK_W - 0.3), (SEAM_TONGUE_X[0] + 0.7, zt - P.HOOK_W - 0.3),
+                                   (SEAM_TONGUE_X[0] + 0.7, zt), (SEAM_ARM_X[1], zt + 0.8)],
+                              SEAM_NOTCH_Y[0], SEAM_NOTCH_Y[1])
         front_add = add(front_add, tongue)
-    return back_add, back_cut, front_add
+    return back_add, front_add
 
 
 def stem_halves():
     """The stem in two halves, front and back, split along the seam plane
     y = SEAM_Y (stage 25b, scb-4zi; Adam 13 Dec: a seam on the sides, ribs
     inside the bore, the neck's outside stays 18.6): [front (H1), back (H2)].
-    The ribs, tongue, slot, snap arms and hooks follow the bore round its
-    bend at the tilt plane (mitred); each half lies on its seam face to
-    print."""
+    The ribs, tongue, groove, snap arms and hooks follow the bore round its
+    bend at the tilt plane (mitred). Both print upright on the pole's foot
+    (scb-0fb3), as the whole stem did."""
     s = stem_plain(True)[0]
     z_lo = PLATE_TOP - 1
     filled = s + bore_path(P.CABLE_BORE / 2)
-    back_add, back_cut, front_add = seam_features()
+    back_add, front_add = seam_features()
     f = P.SEAM_FIT / 2
     ys = P.SEAM_Y
     front_sp = mitred(seam_box(-30, 30, ys + f, ys + 30, z_lo, 300), z_lo)
     back_sp = mitred(seam_box(-30, 30, ys - 30, ys - f, z_lo, 300), z_lo)
     front = (s & front_sp) + (mitred(front_add, z_lo) & filled)
-    back = (s & back_sp) + (mitred(back_add, z_lo) & filled) - mitred(back_cut, z_lo)
+    back = (s & back_sp) + (mitred(back_add, z_lo) & filled)
     return [named(front, "Stem front half (H1)", "white"), named(back, "Stem back half (H2)", "white")]
 
 
@@ -5814,7 +5840,31 @@ def test_print():
     # with the rocker's pad. Stage 22: the head's pod has the same opening and
     # panel, printed the same way up, so it has no test piece of its own)
     return out + [("test_led_channel", test_led_channel())] + socket_ladder() + joint_coupons() \
-        + head_lid_test() + base_lid_test() + plate_test() + board_test() + peg_ladder()
+        + head_lid_test() + base_lid_test() + plate_test() + board_test() + peg_ladder() + seam_test()
+
+
+def seam_test():
+    """Test prints 11 (stage 25c, scb-4zi): the stem's seam. A length of both
+    halves, z 60 to 106 up the neck, as they print: upright on the cut, the
+    seam face vertical. H1 (the front half, on its side at the front) and H2
+    (the back half) carry the ribs, the groove and tongue, two snap arms
+    each side (roots at 66 and 90) and the strip's housing; H1 pushes onto
+    H2 along y until all four click. Returns [(name, laid solid)]."""
+    z0, z1 = 60.0, 106.0
+    win = Box(80, 80, z1 - z0).moved(Pos(0, 0, (z0 + z1) / 2))
+    front, back = (h & win for h in stem_halves())
+    rn = P.STEM_D / 2
+    zl = (z0 + z1) / 2
+    out = []
+    for piece, sol, text, th in (("test_seam_front", front, "H1", 45.0), ("test_seam_back", back, "H2", -45.0)):
+        t = math.radians(th)
+        n = (math.cos(t), math.sin(t), 0.0)
+        sol = test_label(piece, sol, text, 3.5, (rn * n[0], rn * n[1], zl), (-n[1], n[0], 0.0), n, deep=0.6, inside=0.7)
+        out.append(sol)
+    front, back = out
+    TEST_MATED["H"] = [("test_seam_front", "the stem's front half", front, (0, 30, 0)),
+                       ("test_seam_back", "the stem's back half", back, (0, 0, 0))]
+    return [("test_seam_front", lay("test_seam_front", front)), ("test_seam_back", lay("test_seam_back", back))]
 
 
 def socket_ladder():
@@ -6059,6 +6109,7 @@ HOWTO_VIEW = {
     "E": (0.95, -0.25, 0.17),       # low from the right: E4 on the ladder shows home and apart
     "F": (-0.6, -0.45, 0.75),       # from the left, over F1 on the disc and F2 on the foot's ring
     "G": (1.0, 0.45, 0.3),          # from the key's side, where G1 and G2 are
+    "H": (1.0, 0.0, 0.35),          # from the right: H1 on the front half's side, H2 on the back half's
 }
 
 
@@ -6624,7 +6675,7 @@ def print_parts():
     # flat underside, dome up, as test_cap (scb-iu4: neither had a print file).
     # The four caps are one shape turned 90 degrees apart, so each file is the same.
     c = cap_laid()[0]
-    return [("base", laid(base()[0])), ("stem", laid(stem()[0])), ("lid", laid(lid()[0])),
+    return [("base", laid(base()[0])), ("stem_h1", laid(stem_halves()[0])), ("stem_h2", laid(stem_halves()[1])), ("lid", laid(lid()[0])),
             ("head_body", laid(body.moved(Rot(-90, 0, 0)))), ("head_lid", laid(lid_.moved(Rot(90, 0, 0)))),
             ("switch_plate", laid(plate()[0]))] + [(f"cap_{k + 1}", c) for k in range(4)]
 
@@ -6744,8 +6795,15 @@ PART_PRINTS = [
      "note": "Bottom down, the collar up; no supports and no pause (stage 19: the magnets went). The lid snaps "
              "up into it over the four catches at its foot, and the switch plate down onto the three at its "
              "corbels"},
-    {"name": "stem", "label": "Stem", "file": "stem.3mf", "filament": {"material": "PLA", "colour": "white"},
-     "note": "Upright on its foot, the tilted top and its spigot up"},
+    {"name": "stem_h1", "label": "Stem, front half (H1)", "file": "stem_h1.3mf",
+     "filament": {"material": "PLA", "colour": "white"},
+     "note": "Upright on its foot, the seam face vertical, a brim; the tilted top and its spigot up. Lay the "
+             "LED strip in its housing on the half's inside wall"},
+    {"name": "stem_h2", "label": "Stem, back half (H2)", "file": "stem_h2.3mf",
+     "filament": {"material": "PLA", "colour": "white"},
+     "note": "Upright on its foot, the seam face vertical, a brim; the tilted top and its spigot up. Lay the "
+             "leads in it, click H1 on over the four snap arms, then push the stem into the base and the head "
+             "on top"},
     {"name": "lid", "label": "Lid", "file": "lid.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Underside down, the board's bosses and pegs up, its eight snap arms standing on the bed in their "
              "slots; no supports. Six bumper feet in its recesses. Press the board down onto the pegs until its "
@@ -6891,6 +6949,23 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
      "into the sleeve, G1 by G2, the key in its slot, until both hooks click; then pull them apart, "
      "firmly: the hooks' 35 degree release faces let go"),
     )]
+TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 11",
+                 "filament": BLACK, "note": note} for n, lab, note in (
+    ("test_seam_front", "H1: the stem's front half, a length",
+     "Upright on its cut end, the seam face vertical, a brim; H1 up its right side. The tongue and the notches "
+     "over each hook are on this half; the strip's housing is on its inside wall"),
+    ("test_seam_back", "H2: the stem's back half, a length",
+     "Upright on its cut end, the seam face vertical, a brim; H2 up its right side. Its two snap arms stand "
+     "in the groove. Hold H1 over H2, H1 by H2, the tongue over the groove, and push H1 onto H2 along the "
+     "seam until both arms click, one after the other; then pull them apart, firmly: the hooks' 45 degree "
+     "faces let go"),
+    )]
+TEST_PLATES += [{"name": "Test prints 11", "filament": BLACK,
+                 "note": "Stage 25c. H, the stem's two halves (scb-4zi): a length of each, printed upright as the "
+                         "real halves are. Does H1 push onto H2 with two clicks, sit without rattle or "
+                         "twist, hold when pulled, and come apart with a firm pull without breaking an arm? "
+                         "And did both print: the arms (1.2 thick, 12 long, standing free), the tongue (1.6) "
+                         "and the notches over the hooks?"}]
 TEST_PLATES += [{"name": "Test prints 10", "filament": BLACK,
                  "note": "Stage 21. A and B, each lid's snaps whole (Test prints 9's lone hooks slid off, "
                          "scb-fa4): does each lid push on with four clicks, sit without rattling, hold when "
@@ -6988,7 +7063,7 @@ def assembly(press=0.0, test_pieces=None):
                  Compound(children=sd[1::2], label="Key stabilisers")])
     if test_pieces:
         groups.append(test_group(test_pieces))
-    grp("Stem", stem())
+    grp("Stem", stem(split=True))
     rk, rl, plug = head_rocker_parts()
     grp("Head", head() + [rk])
     grp("LED path", led_path())
