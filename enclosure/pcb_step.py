@@ -58,6 +58,15 @@ def footprints():
     return out
 
 
+def colour_of(node):
+    """The body's colour as #rrggbb: its own, else its first solid's; None when the STEP has none."""
+    for n in (node, *node.solids()):
+        c = n.color
+        if c is not None:
+            return "#%02x%02x%02x" % tuple(round(v * 255) for v in tuple(c)[:3])
+    return None
+
+
 def box_of(shape, rot):
     """(x0, y0, z0, x1, y1, z1, rot or None) of shape in the board's frame: its bounding box,
     or for a part turned off the axes the box in the part's own axes (turned back by rot,
@@ -90,8 +99,10 @@ def main():
     board = {"x": [round(bb.min.X - CX, 3), round(bb.max.X - CX, 3)],
              "y": [round(bb.min.Y + CY, 3), round(bb.max.Y + CY, 3)], "t": round(bb.max.Z - bb.min.Z, 3)}
     # a body, with the "leads" solid that follows it in the file, which is its model's pins
+    kids = list(top.children)           # (grouping a body with its leads takes them out of top)
     bodies = []
-    for n in top.children:
+    for k, n in enumerate(kids):
+        n.index = k
         if n.label.endswith(" leads"):
             if not bodies or bodies[-1][0] != n.label[:-6]:
                 raise SystemExit(f"{n.label} does not follow its body")
@@ -125,6 +136,9 @@ def main():
              "under": round(min(0.0, sh.bounding_box().min.Z), 3),
              "src": ("Dutchman: KiCad stand-in or standard body for this package" if ref in STAND_IN
                      else "Dutchman: the designer's model") + f" ({label.removeprefix('revA_')})"}
+        # for the look (model.py's ref_pcb_look): where the body is among the STEP's components
+        # (its leads follow it), and its colour, which the STEP keeps per solid
+        p["look"] = {"nodes": [n.index for n in nodes], "colour": colour_of(nodes[0])}
         if a is not None:
             p["rot"] = round(a, 3)
         if fp.startswith("CP_Elec_"):
@@ -135,7 +149,7 @@ def main():
     parts.sort(key=lambda p: (-p["box"][5], p["ref"]))
     OUT.write_text(json.dumps({"source": "Dutchman Electronics' read of RevA's KiCad file (Dutchman export 13Dec26, enclosure version)",
                                "frame": "board: mm from the circle's centre, +y to the flat; z from the underside",
-                               "board": board, "parts": parts}, indent=1))
+                               "board": board, "look": {"components": len(kids)}, "parts": parts}, indent=1))
     print(f"wrote {OUT}: board {board}, {len(parts)} parts, worst match {cost[rows, cols].max():.2f}")
 
 
