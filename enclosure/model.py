@@ -4103,8 +4103,43 @@ def led_bend_fail():
     return None
 
 
+_CHECK_TIMES = {"last": 0.0, "rows": []}
+
+
+def tick(label):
+    """Charge the seconds since the last tick (or the start of checks()) to label (scb-rywx).
+    Shapes are cached on first use, so the first check to need one pays for building it."""
+    now = time.time()
+    _CHECK_TIMES["rows"].append((now - _CHECK_TIMES["last"], label))
+    print(f"   check time: {now - _CHECK_TIMES['last']:7.1f} s  {label}", flush=True)
+    _CHECK_TIMES["last"] = time.time()
+
+
+def timed(label, fn):
+    """fn(), its seconds charged to label."""
+    t0 = time.time()
+    r = fn()
+    now = time.time()
+    _CHECK_TIMES["rows"].append((now - t0, label))
+    print(f"   check time: {now - t0:7.1f} s  {label}", flush=True)
+    _CHECK_TIMES["last"] = now
+    return r
+
+
 def checks(fast=False):
-    """Every one fails the build. Returns (fails, notes)."""
+    """Every one fails the build. Returns (fails, notes). Prints each check's seconds and, at
+    the end, the ten slowest (scb-rywx)."""
+    _CHECK_TIMES["rows"].clear()
+    _CHECK_TIMES["last"] = t0 = time.time()
+    r = _checks(fast)
+    rows = sorted(_CHECK_TIMES["rows"], reverse=True)
+    print(f"   checks phase: {time.time() - t0:.1f} s; the ten slowest:")
+    for s_, label in rows[:10]:
+        print(f"     {s_:7.1f} s  {label}")
+    return r
+
+
+def _checks(fast=False):
     fails, notes = [], []
     if led_bend_fail():
         return [led_bend_fail()], notes
@@ -4139,6 +4174,7 @@ def checks(fast=False):
     top, ref = max((s.bounding_box().max.Z, r) for r, _, s in pcb_parts())
     if top > PLATE_BOT - 0.5:
         fails.append(f"board: {ref}'s top {top:.2f} within 0.5 of the plate's underside {PLATE_BOT:.2f}")
+    tick("stack-up, lip, board height (inline; the first use of each cached shape is charged here)")
     # the board's pins clear the lid by PIN_CLEAR, under every connector (stage
     # 6: the board is 1.15 lower, and the old check knew no pins' places)
     ld = lid()[0]
@@ -4149,7 +4185,8 @@ def checks(fast=False):
         if vol(col & ld) > 0.001:
             fails.append(f"pins: {n}'s pins come within {P.PIN_CLEAR} of the lid ({vol(col & ld):.2f} mm3)")
     # the board's fixing (stage 21, scb-aeh): pegs and hooks, no screws
-    f_, n_ = board_hold_checks()
+    tick("board pins to the lid (inline)")
+    f_, n_ = timed("board_hold_checks", board_hold_checks)
     fails += f_
     notes += n_
     # the cap is thick enough over each socket and the pocket
@@ -4236,6 +4273,7 @@ def checks(fast=False):
     if held < P.HOOK_HELD - 1e-9 or P.HOOK_ROOM < over + 0.1 + 0.5 - 1e-9:
         fails.append(f"the one hook: {held:.2f} of overlap left after the float, print error and preload (need "
                      f"{P.HOOK_HELD}), or {P.HOOK_ROOM} behind its arm for {over + 0.1:.1f} of bend and 0.5 open")
+    tick("cap roof, pocket, plate cutouts, hook (inline)")
     # each spigot seats in its socket: nothing of one inside the other
     # (stage 2's hooks sat 0.7 below their groove; seen to fail before the fix)
     st = stem()[0]
@@ -4244,7 +4282,8 @@ def checks(fast=False):
         v = vol(st & other)
         if v > 0.01:
             fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
-    hf, hn = head_checks()
+    tick("stem overlaps (inline)")
+    hf, hn = timed("head_checks", head_checks)
     fails += hf
     notes += hn
     # the stem is solid under its tilted top all round the spigot's foot, so
@@ -4274,23 +4313,30 @@ def checks(fast=False):
                      f"(r {P.CABLE_BORE / 2 - 0.3:.1f}, bent {P.HEAD_TILT / 2:g} degrees at each side of the mitre)")
         for p0, hit in blocked[:3]:
             fails.append(f"the stem's bore is closed in the {what}'s mesh: a ray from {p0} meets a triangle at {hit}")
+    tick("stem top, foot wall, caps to stem, bore rays (inline)")
     # stage 15: the corbels and the plate's snaps against the
     # LED strip's path (scb-fob, scb-8ag), and the strip end to end (scb-1xy)
     b, ld, pl = base()[0], lid()[0], plate()[0]
-    for f_, n_ in (corbel_checks(b, ld), led_checks(st, b, pl, ld), ring_checks(b), ballast_checks(b, ld),
-                         base_snap_checks(b, ld), plate_hook_checks(b, pl), stem_joint_checks(b, ld, pl, st),
-                         lead_checks(b, pl, st, ld) if LEAD_ROUTES else ([], []), arrow_checks(fast)):
+    for name_, fn_ in (("corbel_checks", lambda: corbel_checks(b, ld)),
+                       ("led_checks", lambda: led_checks(st, b, pl, ld)),
+                       ("ring_checks", lambda: ring_checks(b)), ("ballast_checks", lambda: ballast_checks(b, ld)),
+                       ("base_snap_checks", lambda: base_snap_checks(b, ld)),
+                       ("plate_hook_checks", lambda: plate_hook_checks(b, pl)),
+                       ("stem_joint_checks", lambda: stem_joint_checks(b, ld, pl, st)),
+                       ("lead_checks", lambda: lead_checks(b, pl, st, ld) if LEAD_ROUTES else ([], [])),
+                       ("arrow_checks", lambda: arrow_checks(fast))):
+        f_, n_ = timed(name_, fn_)
         fails += f_
         notes += n_
     if fast:
         return fails, notes
-    f_, n_ = switch_turn_checks(b, pl, ld)
+    f_, n_ = timed("switch_turn_checks", lambda: switch_turn_checks(b, pl, ld))
     fails += f_
     notes += n_
-    f_, n_ = plate_back_checks(b, pl)
+    f_, n_ = timed("plate_back_checks", lambda: plate_back_checks(b, pl))
     fails += f_
     notes += n_
-    f_, n_ = stab_checks()
+    f_, n_ = timed("stab_checks", stab_checks)
     fails += f_
     notes += n_
     # each cap clears its neighbours, the pole and the lip all through its
@@ -4339,11 +4385,13 @@ def checks(fast=False):
         least["the stop rib to " + d_.label.split(" (")[0]] = g
         if g < P.CAP_CLEAR - 1e-6:
             fails.append(f"stop rib: it comes {g:.2f} from {d_.label} (need {P.CAP_CLEAR})")
+    tick("cap 1 travel clearances, stop rib (inline)")
     for fn in (cap_gap_gate, cap_flat_ceilings, socket_checks):
-        f_, n_ = fn()
+        f_, n_ = timed(fn.__name__, fn)
         fails += f_
         notes += n_
     notes.append("least gap over the travel (0 to 3, 5 steps): " +", ".join(f"{w} {d:.2f}" for w, d in least.items()))
+    tick("least-gap notes")
     # nothing below the plate hits the base, the board or the plate's neighbours
     # (scb-1k8: against the real RevA, every part where it is; each pair only
     # where their boxes meet, so 139 parts stay quick)
@@ -4366,6 +4414,7 @@ def checks(fast=False):
     notes.append(f"the lid inside the base, its hooks aside: {v:.3f} mm3 of one in the other")
     if v > 0.01:
         fails.append(f"the lid and the base overlap {v:.2f} mm3 (its lip, arms or the base's catches)")
+    tick("parts below the plate against base, board and plate")
     # the board goes in from below on the lid (scb-1k8): each part swept up
     # from 30 under its place meets nothing of the base, J12's nose included
     # (it sits in the wall, which leans in over it)
@@ -4385,7 +4434,8 @@ def checks(fast=False):
     for name, (xc, w, z0, z_sh, z_t) in port_openings().items():
         notes.append(f"{name} opening: {w:.1f} wide at x {xc:.2f}, z {z0:.2f} to {z_sh:.2f}, its 45 degree roof "
                      f"to a {P.PORT_TOP_FLAT:g} flat at z {z_t:.2f}")
-    f_, n_ = tip_check()
+    tick("board sweeps from below, snap arms, port notes")
+    f_, n_ = timed("tip_check", tip_check)
     fails += f_
     notes += n_
     # the plate drops in square from above the lip to its seat (stage 5
@@ -4403,6 +4453,7 @@ def checks(fast=False):
                  f"lip meets the base: {v:.2f} mm3")
     if v > 0.01:
         fails.append(f"the plate cannot drop in square: its outline swept up from its seat meets the base ({v:.1f} mm3)")
+    tick("the plate drops in square, notches aside")
     # (stage 18: the rocker's clash check against the board, the keys and the
     # plate is RETIRED with the rocker's place on the base, scb-d5u)
     return fails, notes
@@ -6158,6 +6209,14 @@ class SliceChecks:
             subprocess.run, [sys.executable, str(HERE / "slicecheck.py"), str(stl)],
             capture_output=True, text=True)))
 
+    def scan(self, stl):
+        """The thin-wall scan of one print file, in the same pool, so slicechecks and
+        scans together never run more than os.cpu_count() // 2 at once (scb-m2jq).
+        Returns a job whose result() is the finished process."""
+        return self.pool.submit(
+            subprocess.run, [sys.executable, str(HERE / "slicecheck.py"), "--thin-json", str(stl)],
+            stdout=subprocess.PIPE, text=True)
+
     def result(self):
         out, stopped = [], []
         for name, job in self.jobs:
@@ -6361,8 +6420,7 @@ def write_prints(folder=OUT):
             continue
         # the thin-wall scan of every part's file (stage 22, scb-21j; until then cap 1's only),
         # each in its own process while the rest are written and checked
-        scans[name] = subprocess.Popen([sys.executable, str(HERE / "slicecheck.py"), "--thin-json", str(stl)],
-                                       stdout=subprocess.PIPE, text=True)
+        scans[name] = checks.scan(stl)
         bb = part.bounding_box()
         zs = [round(bb.min.Z + (bb.max.Z - bb.min.Z) * f, 2) for f in (0.25, 0.5, 0.75)]
         zs += [round(13.0 + laid_shift(base()[0]), 2)] if name == "base" else []   # model z 13
@@ -6377,7 +6435,8 @@ def write_prints(folder=OUT):
     print(f"   slicechecks (scb-gz08): {time.time() - t0:.1f} s waited for after the last file was written")
     counts = []
     for name, pr in scans.items():
-        out, _ = pr.communicate()
+        pr = pr.result()
+        out = pr.stdout
         if pr.returncode:
             fails.append(f"thin walls: the scan of {name}.stl stopped ({pr.returncode})")
             continue
