@@ -60,7 +60,7 @@ test("settings require their own grant and expose only redacted binding data", a
   assert.deepEqual(result.bindings.map(({ button, press }) => [button, press]),
     [1, 2, 3, 4].flatMap(button => [[button, "short"], [button, "long"]]));
   assert.deepEqual(result.bindings[5], {
-    button: 3, press: "long", action: "UNBIDDEN_INK", effect: "none", mqttConfigured: true
+    button: 3, press: "long", action: null, effect: "none", mqttConfigured: true
   });
   assert.doesNotMatch(JSON.stringify(result), /private|gpio|settingsRevision/);
   assert.deepEqual(posts, []);

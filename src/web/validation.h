@@ -58,12 +58,6 @@ ValidationResult validateMessage(const String &message, int maxLength = -1);
 ValidationResult validateJSON(const String &jsonString, const char *requiredFields[], int fieldCount);
 
 /**
- * @brief Check an API key: printable ASCII with no spaces (0x21-0x7E).
- * Keys go into HTTP headers or a URL, so CR, LF and spaces are refused.
- */
-bool isValidApiKey(const String &key);
-
-/**
  * @brief Validate a publish topic: 1..maxMqttTopicLength printable
  * characters, no wildcards (+, #)
  */

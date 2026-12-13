@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "config_loader.h"
-#include <content/ai_provider_factory.h>
 #include <config/config.h>
 #include "nvs_keys.h"
 #include "logging.h"
@@ -250,21 +249,15 @@ bool getNVSBool(Preferences &prefs, const char *key, bool defaultValue)
     return prefs.getBool(key, defaultValue);
 }
 
-// Helper function to validate and get float from NVS with fallback - saves default if missing
-float getNVSFloat(Preferences &prefs, const char *key, float defaultValue, float minVal, float maxVal)
+// Read a retired action as None, preserving the other settings for that press.
+static String readButtonAction(Preferences &prefs, const char *key, const String &defaultValue)
 {
-    if (!prefs.isKey(key))
+    String value = getNVSString(prefs, key, defaultValue, cfgMaxButtonActionLength);
+    String normalized = value;
+    normalized.trim();
+    if (normalized.equalsIgnoreCase("UNBIDDEN_INK") || normalized.equalsIgnoreCase("UNBIDDEN INK"))
     {
-        LOG_NOTICE("CONFIG", "NVS key '%s' missing - saving default value: %.2f", key, defaultValue);
-        prefs.putFloat(key, defaultValue);
-        return defaultValue;
-    }
-    float value = prefs.getFloat(key, defaultValue);
-    if (!(value >= minVal && value <= maxVal)) // also catches NaN
-    {
-        LOG_WARNING("CONFIG", "Invalid NVS value for %s: %.2f, using and saving default: %.2f", key, value, defaultValue);
-        prefs.putFloat(key, defaultValue);
-        return defaultValue;
+        return "";
     }
     return value;
 }
@@ -347,26 +340,9 @@ bool ConfigManager::loadNVSConfigInternal(RuntimeConfig &config)
     config.quoteAPI = quoteAPI;
     config.triviaAPI = triviaAPI;
     config.newsAPI = newsAPI;
-    config.chatgptApiToken = getNVSString(prefs, NVS_CHATGPT_TOKEN, defaultChatgptApiToken, cfgMaxApiKeyLength);
-    config.anthropicApiKey = getNVSString(prefs, NVS_ANTHROPIC_KEY, defaultAnthropicApiKey, cfgMaxApiKeyLength);
-    config.googleApiKey = getNVSString(prefs, NVS_GOOGLE_KEY, defaultGoogleApiKey, cfgMaxApiKeyLength);
-    config.aiProvider = getNVSString(prefs, NVS_AI_PROVIDER, defaultAiProvider, cfgMaxAiProviderLength);
-    config.aiModel = getNVSString(prefs, NVS_AI_MODEL, defaultAiModel, cfgMaxAiModelLength);
-    config.aiTemperature = getNVSFloat(prefs, NVS_AI_TEMPERATURE, defaultAiTemperature, 0.0f, 2.0f);
-    config.aiMaxTokens = getNVSInt(prefs, NVS_AI_MAX_TOKENS, defaultAiMaxTokens, 50, 500);
-    config.chatgptApiEndpoint = chatgptApiEndpoint;
-    config.anthropicApiEndpoint = anthropicApiEndpoint;
-    config.googleApiEndpoint = googleApiEndpoint;
 
     // Load validation configuration (hardcoded from config.h)
     config.maxCharacters = maxCharacters;
-
-    // Load Unbidden Ink settings
-    config.unbiddenInkEnabled = getNVSBool(prefs, NVS_UNBIDDEN_ENABLED, defaultEnableUnbiddenInk);
-    config.unbiddenInkStartHour = getNVSInt(prefs, NVS_UNBIDDEN_START_HOUR, defaultUnbiddenInkStartHour, 0, 24);
-    config.unbiddenInkEndHour = getNVSInt(prefs, NVS_UNBIDDEN_END_HOUR, defaultUnbiddenInkEndHour, 0, 24);
-    config.unbiddenInkFrequencyMinutes = getNVSInt(prefs, NVS_UNBIDDEN_FREQUENCY, defaultUnbiddenInkFrequencyMinutes, minUnbiddenInkFrequencyMinutes, maxUnbiddenInkFrequencyMinutes);
-    config.unbiddenInkPrompt = getNVSString(prefs, NVS_UNBIDDEN_PROMPT, defaultUnbiddenInkPrompt, maxPromptCharacters);
 
     // Load button configuration (4 buttons, 6 fields each = 24 keys)
     for (int i = 0; i < 4; i++)
@@ -374,8 +350,8 @@ bool ConfigManager::loadNVSConfigInternal(RuntimeConfig &config)
         String buttonPrefix = "btn" + String(i + 1) + "_";
 
         // Load button actions from NVS (use defaults if missing)
-        config.buttonShortActions[i] = getNVSString(prefs, (buttonPrefix + "short_act").c_str(), defaultButtonActions[i].shortAction, cfgMaxButtonActionLength);
-        config.buttonLongActions[i] = getNVSString(prefs, (buttonPrefix + "long_act").c_str(), defaultButtonActions[i].longAction, cfgMaxButtonActionLength);
+        config.buttonShortActions[i] = readButtonAction(prefs, (buttonPrefix + "short_act").c_str(), defaultButtonActions[i].shortAction);
+        config.buttonLongActions[i] = readButtonAction(prefs, (buttonPrefix + "long_act").c_str(), defaultButtonActions[i].longAction);
 
         // Load MQTT topics and LED effects
         config.buttonShortMqttTopics[i] = getNVSString(prefs, (buttonPrefix + "short_mq").c_str(), defaultButtonActions[i].shortMqttTopic, maxMqttTopicLength);
@@ -430,24 +406,8 @@ static void fillDefaultConfig(RuntimeConfig &config)
     config.quoteAPI = quoteAPI;
     config.triviaAPI = triviaAPI;
     config.newsAPI = newsAPI;
-    config.chatgptApiToken = defaultChatgptApiToken;
-    config.anthropicApiKey = defaultAnthropicApiKey;
-    config.googleApiKey = defaultGoogleApiKey;
-    config.aiProvider = defaultAiProvider;
-    config.aiModel = defaultAiModel;
-    config.aiTemperature = defaultAiTemperature;
-    config.aiMaxTokens = defaultAiMaxTokens;
-    config.chatgptApiEndpoint = chatgptApiEndpoint;
-    config.anthropicApiEndpoint = anthropicApiEndpoint;
-    config.googleApiEndpoint = googleApiEndpoint;
 
     config.maxCharacters = maxCharacters;
-
-    config.unbiddenInkEnabled = defaultEnableUnbiddenInk;
-    config.unbiddenInkStartHour = defaultUnbiddenInkStartHour;
-    config.unbiddenInkEndHour = defaultUnbiddenInkEndHour;
-    config.unbiddenInkFrequencyMinutes = defaultUnbiddenInkFrequencyMinutes;
-    config.unbiddenInkPrompt = defaultUnbiddenInkPrompt;
 
     // Load default button configuration
     for (int i = 0; i < 4; i++)
@@ -534,20 +494,6 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
             } \
         } while(0)
 
-    #define WRITE_IF_CHANGED_FLOAT(key, newValue) \
-        do { \
-            float currentValue = prefs.getFloat(key, -999999.0f); \
-            if (currentValue != newValue) { \
-                size_t written = prefs.putFloat(key, newValue); \
-                if (written == 0) { \
-                    LOG_ERROR("CONFIG", "Failed to write '%s' to NVS (storage may be full)", key); \
-                    keysFailed++; \
-                } else { \
-                    keysWritten++; \
-                } \
-            } \
-        } while(0)
-
     // Save device configuration (only if changed)
     WRITE_IF_CHANGED_STRING(NVS_DEVICE_OWNER, config.deviceOwner);
     WRITE_IF_CHANGED_STRING(NVS_DEVICE_TIMEZONE, config.timezone);
@@ -564,22 +510,6 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
     WRITE_IF_CHANGED_INT(NVS_MQTT_PORT, config.mqttPort);
     WRITE_IF_CHANGED_STRING(NVS_MQTT_USERNAME, config.mqttUsername);
     WRITE_IF_CHANGED_STRING(NVS_MQTT_PASSWORD, config.mqttPassword);
-
-    // Save AI provider API tokens (other APIs are constants) (only if changed)
-    WRITE_IF_CHANGED_STRING(NVS_CHATGPT_TOKEN, config.chatgptApiToken);
-    WRITE_IF_CHANGED_STRING(NVS_ANTHROPIC_KEY, config.anthropicApiKey);
-    WRITE_IF_CHANGED_STRING(NVS_GOOGLE_KEY, config.googleApiKey);
-    WRITE_IF_CHANGED_STRING(NVS_AI_PROVIDER, config.aiProvider);
-    WRITE_IF_CHANGED_STRING(NVS_AI_MODEL, config.aiModel);
-    WRITE_IF_CHANGED_FLOAT(NVS_AI_TEMPERATURE, config.aiTemperature);
-    WRITE_IF_CHANGED_INT(NVS_AI_MAX_TOKENS, config.aiMaxTokens);
-
-    // Save Unbidden Ink configuration (only if changed)
-    WRITE_IF_CHANGED_BOOL(NVS_UNBIDDEN_ENABLED, config.unbiddenInkEnabled);
-    WRITE_IF_CHANGED_INT(NVS_UNBIDDEN_START_HOUR, config.unbiddenInkStartHour);
-    WRITE_IF_CHANGED_INT(NVS_UNBIDDEN_END_HOUR, config.unbiddenInkEndHour);
-    WRITE_IF_CHANGED_INT(NVS_UNBIDDEN_FREQUENCY, config.unbiddenInkFrequencyMinutes);
-    WRITE_IF_CHANGED_STRING(NVS_UNBIDDEN_PROMPT, config.unbiddenInkPrompt);
 
     // Save button configuration (only if changed)
     for (int i = 0; i < 4; i++)
@@ -692,24 +622,12 @@ bool ConfigManager::applyJsonToConfig(RuntimeConfig &config, JsonObject jsonObj,
         }
     }
 
-    // The model must belong to the provider. Checked only when the request set
-    // one of them, so an old stored value cannot block unrelated saves.
-    JsonObjectConst unbidden = jsonObj["unbiddenInk"];
-    if (!unbidden.isNull() && (!unbidden["aiProvider"].isNull() || !unbidden["aiModel"].isNull())) {
-        AIProviderType providerType = AIProviderFactory::parseProviderType(config.aiProvider);
-        if (!AIProviderFactory::isModelSupported(providerType, config.aiModel)) {
-            errorMsg = "unbiddenInk.aiModel '" + config.aiModel + "' is not available for provider '" + config.aiProvider + "'";
-            return false;
-        }
-    }
-
     // Never stored or sent: always the compile-time values
     config.ledEffects = getDefaultLedEffectsConfig();
     config.jokeAPI = jokeAPI;
     config.quoteAPI = quoteAPI;
     config.triviaAPI = triviaAPI;
     config.newsAPI = newsAPI;
-    config.chatgptApiEndpoint = chatgptApiEndpoint;
     config.wifiConnectTimeoutMs = wifiConnectTimeoutMs;
     config.maxCharacters = maxCharacters;
     return true;

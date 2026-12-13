@@ -48,13 +48,13 @@ test("every firmware API route has documented MCP coverage or an owner exception
   assert.deepEqual([...registered].sort(), documented.sort());
 });
 
-test("operations register only under their grants, with paid generation requiring both grants", () => {
+test("operations register only under their grants", () => {
   for (const [grants, names] of [
     [[], []],
     [["paid"], []],
     [["memos"], ["read_memos", "read_memo", "preview_memo_edit", "apply_memo_edit"]],
     [["content"], ["generate_content"]],
-    [["content", "paid"], ["generate_content", "generate_unbidden_ink"]],
+    [["content", "paid"], ["generate_content"]],
     [["leds"], ["led_feedback", "leds_off"]]
   ]) {
     const { registry } = setup(grants);
@@ -121,7 +121,7 @@ test("memo saves reject stale previews, legacy firmware and invalid UTF-8 byte l
 });
 
 test("generation returns text and supports only the documented generation inputs", async () => {
-  const { call, calls } = setup(["content", "paid"], path => {
+  const { call, calls } = setup(["content"], path => {
     if (path.startsWith("content/")) return { job: 3 };
     assert.equal(path, "jobs/3");
     return { state: "done", header: "TITLE", body: "Text for review" };
@@ -133,11 +133,7 @@ test("generation returns text and supports only the documented generation inputs
   await assert.rejects(call("generate_content", { type: "user-message" }));
   await assert.rejects(call("generate_content", { type: "unbidden-ink" }));
   await assert.rejects(call("generate_content", { type: "joke", target: "local" }));
-  await assert.rejects(call("generate_unbidden_ink", { approvePaid: false }));
-  await assert.rejects(call("generate_unbidden_ink", { approvePaid: true, prompt: "override" }));
-  assert.deepEqual(await call("generate_unbidden_ink", { approvePaid: true }),
-    { type: "unbidden-ink", header: "TITLE", body: "Text for review" });
-  assert.deepEqual(calls, [...types, "unbidden-ink"].flatMap(type => [
+  assert.deepEqual(calls, types.flatMap(type => [
     ["content/" + type, {}], ["jobs/3", undefined]
   ]));
 });

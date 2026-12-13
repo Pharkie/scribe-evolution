@@ -43,12 +43,6 @@ String generateQuoteContent();
 String generateQuizContent();
 
 /**
- * @brief Generate AI content from Unbidden Ink API
- * @return String containing raw Unbidden Ink content (no header)
- */
-String generateUnbiddenInkContent(const String &customPrompt = "");
-
-/**
  * @brief Generate poke content (empty content, just for notification)
  * @return Empty string (poke has no content, just the action header)
  */

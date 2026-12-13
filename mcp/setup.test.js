@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -24,7 +24,7 @@ async function fixture(t, grants = []) {
   async function connect() {
     const client = new Client({ name: "owner-test", version: "1" });
     await client.connect(new StdioClientTransport({ command: process.execPath,
-      args: [join(import.meta.dirname, "server.js")], env: { SCRIBE_PROFILE: path, SCRIBE_ALLOW: "paid,local" } }));
+      args: [join(import.meta.dirname, "server.js")], env: { SCRIBE_PROFILE: path, SCRIBE_ALLOW: "local" } }));
     t.after(() => client.close());
     return (name, args = {}) => client.callTool({ name, arguments: args });
   }
@@ -57,6 +57,22 @@ test("managed setup binds a real MCP session to its board and fails closed on re
   saveProfile(path, { ...loadProfile(path), printerId: "0abc" });
   const wrong = await connect();
   assert.match((await wrong("get_status")).content[0].text, /identity/);
+});
+
+test("legacy profiles ignore the retired paid grant and retain other permissions", async t => {
+  const { path, connect } = await fixture(t, ["content"]);
+  const legacy = { ...loadProfile(path), grants: ["paid", "content"] };
+  await writeFile(path, JSON.stringify(legacy));
+
+  assert.deepEqual(loadProfile(path).grants, ["content"]);
+  const call = await connect();
+  const capabilities = (await call("get_capabilities")).structuredContent;
+  assert.deepEqual(capabilities.grants, ["content"]);
+  assert.ok(capabilities.tools.includes("generate_content"));
+  assert.ok(!capabilities.tools.includes("generate_unbidden_ink"));
+  await assert.rejects(setup(["allow", "paid"], path));
+  await setup(["allow", "local"], path);
+  assert.deepEqual(JSON.parse(await readFile(path, "utf8")).grants, ["content", "local"]);
 });
 
 test("contact aliases and expiring routines need no JSON editing", async t => {

@@ -212,19 +212,6 @@ ValidationResult validateJSON(const String &jsonString, const char *requiredFiel
     return ValidationResult(true);
 }
 
-bool isValidApiKey(const String &key)
-{
-    for (unsigned int i = 0; i < key.length(); i++)
-    {
-        char c = key.charAt(i);
-        if (c < 0x21 || c > 0x7E)
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
 ValidationResult validateMQTTTopic(const String &topic)
 {
     if (topic.length() == 0)

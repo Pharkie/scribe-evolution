@@ -38,38 +38,6 @@ static const int mqttMaxInboundPrintsPerMinute = 10;                           /
 static const uint32_t mqttLoopLockTimeoutMs = 50;                              // loop() skips an MQTT pass rather than wait longer for the lock
 static const uint32_t mqttCallerLockTimeoutMs = 100;                           // startClient (setup) gives up on the lock after this
 
-// Unbidden Ink prompt presets (autoprompts) - optimized for thermal printer output
-static const char *unbiddenInkPromptCreative =
-    "Generate creative content for a thermal printer receipt (max 40 chars/line).\n"
-    "Format: Short title, then content.\n"
-    "Style: Poetic, whimsical, or narrative.\n"
-    "Length: 5-10 lines maximum.\n"
-    "Avoid: Emojis, special characters, markdown.";
-
-static const char *unbiddenInkPromptWisdom =
-    "Share a philosophical insight or life wisdom for printing.\n"
-    "Format: Quote or brief reflection.\n"
-    "Style: Thoughtful, contemplative, meaningful.\n"
-    "Length: 3-6 lines maximum.\n"
-    "Avoid: Clichés, corporate speak, emojis.";
-
-static const char *unbiddenInkPromptHumor =
-    "Create funny content for a thermal printer receipt.\n"
-    "Format: Joke, pun, or witty observation.\n"
-    "Style: Light, clever, unexpected punchline.\n"
-    "Length: 3-8 lines maximum.\n"
-    "Avoid: Offensive content, emojis, complex formatting.";
-
-static const char *unbiddenInkPromptDoctorWho =
-    "Generate Doctor Who-inspired content for printing.\n"
-    "Format: Time travel scenario or alien encounter.\n"
-    "Style: Whimsical sci-fi, British humor, mysterious.\n"
-    "Length: 6-10 lines maximum.\n"
-    "Avoid: Episode spoilers, complex timey-wimey explanations.";
-
-// Default prompt (use Creative as default)
-static const char *defaultUnbiddenInkPrompt = unbiddenInkPromptCreative;
-
 // Default button ACTION configuration (actions, MQTT topics, LED effects)
 // Note: Button GPIO pins are defined in board config files (BOARD_BUTTON_PINS)
 // This struct only contains user-configurable behavior, NOT hardware wiring
@@ -95,10 +63,6 @@ static const ButtonActionConfig defaultButtonActions[] = {
     {"QUOTE", "", "chase_single", "", "", "pulse"},              // Button 2: Quote → (no long action)
     {"QUIZ", "", "chase_single", "", "", "pulse"}                // Button 3: Quiz → (no long action)
 };
-
-// Unbidden Ink frequency validation limits
-constexpr int minUnbiddenInkFrequencyMinutes = 15; // Minimum frequency: 15 minutes
-constexpr int maxUnbiddenInkFrequencyMinutes = 480;
 
 // Hardware button settings
 static const int numHardwareButtons = sizeof(defaultButtonActions) / sizeof(defaultButtonActions[0]); // Automatically calculated
@@ -127,20 +91,8 @@ static const char *jokeAPI = "https://icanhazdadjoke.com/";
 static const char *quoteAPI = "https://zenquotes.io/api/random";
 static const char *triviaAPI = "https://the-trivia-api.com/api/questions?categories=general_knowledge&difficulty=medium&limit=1";
 static const char *newsAPI = "https://feeds.bbci.co.uk/news/rss.xml";
-static const char *chatgptApiEndpoint = "https://api.openai.com/v1/chat/completions"; // ChatGPT API URL (NEVER exposed to frontend)
-static const char *chatgptApiTestEndpoint = "https://api.openai.com/v1/models";       // ChatGPT token test URL (NEVER exposed to frontend)
-static const char *anthropicApiEndpoint = "https://api.anthropic.com/v1/messages";    // Anthropic API URL (NEVER exposed to frontend)
-static const char *googleApiEndpoint = "https://generativelanguage.googleapis.com/v1beta/models/"; // Google Gemini API URL (NEVER exposed to frontend)
-
-// AI Provider Configuration Defaults
-static const char *defaultAiProvider = "openai";    // Default AI provider (openai/anthropic/google)
-static const char *defaultAiModel = "gpt-6-luna";    // Default AI model (must be in the provider's list)
-static const float defaultAiTemperature = 0.7;      // Default temperature (0.0-2.0)
-static const int defaultAiMaxTokens = 150;          // Default max tokens (50-500)
-
 // Application Settings
 static const int maxCharacters = 1000;      // Max characters per message (single source of truth)
-static const int maxPromptCharacters = 500; // Max characters for Unbidden Ink prompts
 static const char *apiUserAgent = "Scribe Evolution (https://github.com/Pharkie/scribe-evolution)";
 
 // Hardware Configuration - GPIO Defaults (can be overridden in runtime config)
@@ -184,8 +136,6 @@ static const unsigned long workerIdleCheckMs = ScribeTime::Seconds(10);   // Wit
 static const int32_t apiConnectTimeoutMs = 5000;            // TCP connect
 static const unsigned long apiHandshakeTimeoutSeconds = 10; // TLS handshake (the core's own default is 120 s)
 static const uint16_t apiReadTimeoutMs = 5000;              // Wait for the reply: joke, quote, quiz, news
-static const uint16_t aiReadTimeoutMs = 15000;              // Wait for the reply: AI providers and the key test
-static const int aiMaxAttempts = 2;                         // AI calls are billed and slow; others get maxRetries
 static const uint32_t apiDnsWorstMs = 15000;                // Not ours to set: WiFi.hostByName() waits up to 15 s
 static const uint32_t apiRequestDeadlineMs = ScribeTime::Seconds(100);
 static_assert(apiRequestDeadlineMs < workerJobHardLimitMs, "an API call must end before the worker's hard limit");
@@ -259,7 +209,7 @@ static const int minJokeLength = 10;                                   // Minimu
 
 // Config string limits: the longest value the settings API accepts and the
 // NVS loader expects. The registry and config_loader.cpp use only these names
-// (with mqttMaxServerLength, maxMqttTopicLength, maxPromptCharacters and
+// (with mqttMaxServerLength, maxMqttTopicLength and
 // MEMO_MAX_LENGTH), so the two cannot drift apart.
 static const int cfgMaxOwnerLength = 32;         // "scribe-" + owner is the mDNS name; also in the MQTT topic
 static const int cfgMaxTimezoneLength = 50;      // IANA name
@@ -267,9 +217,6 @@ static const int cfgMaxSsidLength = 32;          // 802.11 limit
 static const int cfgMaxWifiPasswordLength = 63;  // WPA2 passphrase limit
 static const int cfgMaxMqttUserLength = 100;
 static const int cfgMaxMqttPasswordLength = 100;
-static const int cfgMaxApiKeyLength = 300;
-static const int cfgMaxAiProviderLength = 50;
-static const int cfgMaxAiModelLength = 100;
 static const int cfgMaxButtonActionLength = 20;
 static const int cfgMaxLedEffectLength = 20;
 static const uint32_t configWriterLockTimeoutMs = 2000; // A save waits this long for another, then 503 "busy"

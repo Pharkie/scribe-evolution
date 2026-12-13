@@ -16,22 +16,19 @@ enum class ValidationType {
     IANA_TIMEZONE,       // Valid IANA timezone string
     FIXED_PIN,           // A pin: always refused, every pin is fixed on this board
     RANGE_INT,           // Integer within min/max range
-    RANGE_FLOAT,         // Float within min/max range
     BOOLEAN,             // Boolean true/false
     ENUM_STRING,         // String that must match one of provided options
     HOSTNAME,            // Empty, or a host name / IP: letters, digits, '.', '-'
     PRINTER_NAME,        // Device owner: letters, digits, '-' (used in mDNS name and MQTT topic)
-    MODEL_NAME,          // AI model id: letters, digits, '.', '_', '-' (goes into a URL path)
-    MQTT_TOPIC,          // Empty, or a publish topic accepted by validateMQTTTopic
-    API_KEY              // Empty, or printable ASCII with no spaces (goes into a header or URL)
+    MQTT_TOPIC           // Empty, or a publish topic accepted by validateMQTTTopic
 };
 
 struct ConfigFieldDef {
     const char* jsonPath;           // JSON path like "device.owner" or "buttons.button1.gpio"
     ValidationType validator;       // Validation type to apply
     size_t configFieldOffset;      // Offset in RuntimeConfig struct (use offsetof macro)
-    int minValue;                  // For RANGE_INT/RANGE_FLOAT
-    int maxValue;                  // For RANGE_INT/RANGE_FLOAT
+    int minValue;                  // For RANGE_INT
+    int maxValue;                  // For RANGE_INT
     const char* const* enumValues; // For ENUM_STRING validation
     int enumCount;                 // Number of enum values
     int maxLength;                 // Max string length for string types (matches the NVS loader limit)
@@ -44,10 +41,6 @@ extern const int VALID_BUTTON_ACTIONS_COUNT;
 // Valid LED effects for ENUM_STRING validation  
 extern const char* const VALID_LED_EFFECTS[];
 extern const int VALID_LED_EFFECTS_COUNT;
-
-// Valid AI providers for ENUM_STRING validation
-extern const char* const VALID_AI_PROVIDERS[];
-extern const int VALID_AI_PROVIDERS_COUNT;
 
 // Main configuration field registry - single source of truth
 extern const ConfigFieldDef CONFIG_FIELDS[];

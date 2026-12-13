@@ -24,22 +24,6 @@ constexpr const char *NVS_MQTT_PORT = "mqtt_port";
 constexpr const char *NVS_MQTT_USERNAME = "mqtt_username";
 constexpr const char *NVS_MQTT_PASSWORD = "mqtt_password";
 
-// API Configuration Keys
-constexpr const char *NVS_CHATGPT_TOKEN = "chatgpt_token";
-constexpr const char *NVS_ANTHROPIC_KEY = "anthropic_key";
-constexpr const char *NVS_GOOGLE_KEY = "google_key";
-constexpr const char *NVS_AI_PROVIDER = "ai_provider";
-constexpr const char *NVS_AI_MODEL = "ai_model";
-constexpr const char *NVS_AI_TEMPERATURE = "ai_temp";
-constexpr const char *NVS_AI_MAX_TOKENS = "ai_max_tokens";
-
-// Unbidden Ink Keys
-constexpr const char *NVS_UNBIDDEN_ENABLED = "unbid_enabled";
-constexpr const char *NVS_UNBIDDEN_FREQUENCY = "unbid_freq_min";
-constexpr const char *NVS_UNBIDDEN_START_HOUR = "unbid_start_hr";
-constexpr const char *NVS_UNBIDDEN_END_HOUR = "unbid_end_hr";
-constexpr const char *NVS_UNBIDDEN_PROMPT = "unbidden_prompt";
-
 // LED Configuration Keys
 constexpr const char *NVS_LED_COUNT = "led_count";
 constexpr const char *NVS_LED_BRIGHTNESS = "led_brightness";

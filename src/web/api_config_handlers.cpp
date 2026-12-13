@@ -14,15 +14,12 @@
 #include <core/network.h>
 #include <core/mqtt_handler.h>
 #include <core/system_health.h>
-#include <content/unbidden_ink.h>
-#include <content/ai_provider_factory.h>
 #include <hardware/hardware_buttons.h>
 #include <leds/LedEffects.h>
 #include <FastLED.h>
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <Preferences.h>
-#include <core/worker.h>
 #include <config/system_constants.h>
 #include <memory>
 
@@ -137,101 +134,6 @@ void handleConfigGet(AsyncWebServerRequest *request)
     mqtt["passwordSet"] = config.mqttPassword.length() > 0;
     // Skip MQTT connection check in AP mode to avoid potential blocking
     mqtt["connected"] = (isAPMode() || !config.mqttEnabled) ? false : MQTTManager::instance().isConnected();
-
-    // Unbidden Ink configuration - top-level section matching settings.html
-    JsonObject unbiddenInk = configDoc["unbiddenInk"].to<JsonObject>();
-    unbiddenInk["enabled"] = config.unbiddenInkEnabled;
-    unbiddenInk["startHour"] = config.unbiddenInkStartHour;
-    unbiddenInk["endHour"] = config.unbiddenInkEndHour;
-    unbiddenInk["frequencyMinutes"] = config.unbiddenInkFrequencyMinutes;
-    unbiddenInk["prompt"] = config.unbiddenInkPrompt;
-    unbiddenInk["aiProvider"] = config.aiProvider;
-    unbiddenInk["aiModel"] = config.aiModel;
-    unbiddenInk["aiTemperature"] = config.aiTemperature;
-    unbiddenInk["aiMaxTokens"] = config.aiMaxTokens;
-    // Secrets are never returned: only whether one is stored
-    unbiddenInk["chatgptApiTokenSet"] = config.chatgptApiToken.length() > 0;
-    unbiddenInk["anthropicApiKeySet"] = config.anthropicApiKey.length() > 0;
-    unbiddenInk["googleApiKeySet"] = config.googleApiKey.length() > 0;
-
-    // The providers and models the firmware accepts (the same lists
-    // AIProviderFactory::isModelSupported() checks), so the page offers only
-    // what a save will take. "id" is the value of aiProvider.
-    JsonArray providers = unbiddenInk["aiProviders"].to<JsonArray>();
-    const AIProviderType providerTypes[] = {AIProviderType::OPENAI, AIProviderType::ANTHROPIC, AIProviderType::GOOGLE};
-    for (AIProviderType type : providerTypes)
-    {
-        std::unique_ptr<AIProvider> provider(AIProviderFactory::createProvider(type));
-        String id = provider->getName();
-        id.toLowerCase();
-        JsonObject entry = providers.add<JsonObject>();
-        entry["id"] = id;
-        entry["name"] = provider->getName();
-        JsonArray models = entry["models"].to<JsonArray>();
-        int count = 0;
-        const char **names = provider->getSupportedModels(count);
-        for (int i = 0; i < count; i++)
-        {
-            models.add(names[i]);
-        }
-    }
-
-    // Add prompt presets for quick selection
-    JsonObject prompts = unbiddenInk["promptPresets"].to<JsonObject>();
-    prompts["creative"] = unbiddenInkPromptCreative;
-    prompts["wisdom"] = unbiddenInkPromptWisdom;
-    prompts["humor"] = unbiddenInkPromptHumor;
-    prompts["doctorwho"] = unbiddenInkPromptDoctorWho;
-
-    // Add runtime status for Unbidden Ink
-    if (config.unbiddenInkEnabled)
-    {
-        unsigned long nextTime = getNextUnbiddenInkTime();
-        unsigned long currentTime = millis();
-        bool inWorkingHours = isInWorkingHours();
-
-        // Rollover-safe: the signed difference stays right when millis() wraps
-        if (nextTime != 0 && (long)(nextTime - currentTime) > 0)
-        {
-            // Scheduled in the future
-            unsigned long minutesUntil = (nextTime - currentTime) / (60 * 1000);
-            if (minutesUntil == 0)
-            {
-                unbiddenInk["nextScheduled"] = "< 1 min";
-            }
-            else
-            {
-                unbiddenInk["nextScheduled"] = String(minutesUntil) + (minutesUntil == 1 ? " min" : " mins");
-            }
-
-            // Determine status based on working hours
-            if (inWorkingHours)
-            {
-                unbiddenInk["status"] = "Active";
-            }
-            else
-            {
-                unbiddenInk["status"] = "Waiting for working hours";
-            }
-        }
-        else if (nextTime == 0)
-        {
-            // Not yet scheduled (shouldn't happen in normal operation)
-            unbiddenInk["nextScheduled"] = "-";
-            unbiddenInk["status"] = inWorkingHours ? "Active" : "Waiting for working hours";
-        }
-        else
-        {
-            // Time has passed but not executed yet (edge case)
-            unbiddenInk["nextScheduled"] = "-";
-            unbiddenInk["status"] = inWorkingHours ? "Active" : "Waiting for working hours";
-        }
-    }
-    else
-    {
-        unbiddenInk["nextScheduled"] = "-";
-        unbiddenInk["status"] = "Disabled";
-    }
 
     // Memos are now handled by separate /api/memos endpoint
 
@@ -372,9 +274,6 @@ static void dropEmptySecrets(JsonObject root)
     static const char *const secretPaths[][2] = {
         {"wifi", "password"},
         {"mqtt", "password"},
-        {"unbiddenInk", "chatgptApiToken"},
-        {"unbiddenInk", "anthropicApiKey"},
-        {"unbiddenInk", "googleApiKey"},
     };
     for (const auto &path : secretPaths)
     {
@@ -502,12 +401,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
     int currentMqttPort = currentConfig.mqttPort;
     String currentMqttUsername = currentConfig.mqttUsername;
     String currentMqttPassword = currentConfig.mqttPassword;
-    bool currentUnbiddenEnabled = currentConfig.unbiddenInkEnabled;
-    int currentUnbiddenStartHour = currentConfig.unbiddenInkStartHour;
-    int currentUnbiddenEndHour = currentConfig.unbiddenInkEndHour;
-    int currentUnbiddenFrequency = currentConfig.unbiddenInkFrequencyMinutes;
-    String currentUnbiddenPrompt = currentConfig.unbiddenInkPrompt;
-    String currentChatgptToken = currentConfig.chatgptApiToken;
     String currentWifiSSID = currentConfig.wifiSSID;
     String currentWifiPassword = currentConfig.wifiPassword;
 
@@ -569,21 +462,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
         );
     }
 
-    // Check UnbiddenInk state changes
-    bool unbiddenStateChanged = (currentUnbiddenEnabled != newConfig.unbiddenInkEnabled);
-
-    // Check if UnbiddenInk settings changed (only matters if UnbiddenInk is enabled)
-    bool unbiddenSettingsChanged = false;
-    if (doc["unbiddenInk"].is<JsonObject>() && newConfig.unbiddenInkEnabled) {
-        unbiddenSettingsChanged = (
-            currentUnbiddenStartHour != newConfig.unbiddenInkStartHour ||
-            currentUnbiddenEndHour != newConfig.unbiddenInkEndHour ||
-            currentUnbiddenFrequency != newConfig.unbiddenInkFrequencyMinutes ||
-            currentUnbiddenPrompt != newConfig.unbiddenInkPrompt ||
-            currentChatgptToken != newConfig.chatgptApiToken
-        );
-    }
-
     // Check if WiFi credentials changed
     bool wifiCredentialsChanged = false;
     if (doc["wifi"].is<JsonObject>())
@@ -630,27 +508,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
         // MQTT settings changed but was already enabled - restart cleanly
         LOG_NOTICE("WEB", "MQTT settings updated - requesting restart");
         requestMQTTRestart();
-    }
-
-    // Handle dynamic UnbiddenInk start/stop (startUnbiddenInk refuses in safe mode)
-    if (unbiddenStateChanged)
-    {
-        if (newConfig.unbiddenInkEnabled)
-        {
-            LOG_NOTICE("WEB", "UnbiddenInk enabled - starting scheduler");
-            startUnbiddenInk(true);  // true = immediate scheduling for feedback
-        }
-        else
-        {
-            LOG_NOTICE("WEB", "UnbiddenInk disabled - stopping scheduler");
-            stopUnbiddenInk();
-        }
-    }
-    else if (unbiddenSettingsChanged)
-    {
-        // UnbiddenInk settings changed but was already enabled - restart cleanly
-        LOG_NOTICE("WEB", "UnbiddenInk settings updated - restarting scheduler");
-        restartUnbiddenInk();
     }
 
     // Handle WiFi credential changes requiring restart
@@ -995,71 +852,4 @@ void handleTestMQTT(AsyncWebServerRequest *request)
         LOG_WARNING("WEB", "MQTT test connection failed: %s", errorMsg.c_str());
         sendErrorResponse(request, 400, errorMsg);
     }
-}
-
-void handleTestChatGPT(AsyncWebServerRequest *request)
-{
-    extern String getRequestBody(AsyncWebServerRequest * request);
-
-    // Read body
-    String body = getRequestBody(request);
-    if (body.length() == 0)
-    {
-        sendErrorResponse(request, 400, "Request body is empty");
-        return;
-    }
-
-    JsonDocument doc;
-    DeserializationError err = deserializeJson(doc, body);
-    if (err)
-    {
-        sendValidationError(request, ValidationResult(false, "Invalid JSON format: " + String(err.c_str())));
-        return;
-    }
-
-    // No token: test the key the device holds (it never leaves the device)
-    String token;
-    if (doc["token"].isNull())
-    {
-        token = getRuntimeConfig().chatgptApiToken;
-        if (token.length() == 0)
-        {
-            sendValidationError(request, ValidationResult(false, "No OpenAI API key is saved"));
-            return;
-        }
-    }
-    else if (!doc["token"].is<const char *>())
-    {
-        sendValidationError(request, ValidationResult(false, "Field 'token' must be a string"));
-        return;
-    }
-    else
-    {
-        token = doc["token"].as<String>();
-    }
-    token.trim();
-    if (token.length() == 0)
-    {
-        sendValidationError(request, ValidationResult(false, "API token cannot be blank"));
-        return;
-    }
-    if (token.length() > cfgMaxApiKeyLength)
-    {
-        sendValidationError(request, ValidationResult(false, "API token too long"));
-        return;
-    }
-    if (!isValidApiKey(token))
-    {
-        sendValidationError(request, ValidationResult(false, "API token may contain only printable characters with no spaces"));
-        return;
-    }
-
-    // The worker calls the models endpoint; the page polls GET /api/jobs/{id}
-    uint32_t jobId = submitWebJob(WorkKind::AI_TEST, ContentActionType::UNKNOWN, token);
-    if (jobId == 0)
-    {
-        sendErrorResponse(request, 503, "Busy: too many requests waiting, try again shortly");
-        return;
-    }
-    request->send(202, "application/json", String("{\"job\":") + String(jobId) + "}");
 }

@@ -31,7 +31,7 @@ asked; don't build test envs. A USB port goes in the git-ignored
 ## Rules the code won't tell you
 
 - **Never open `src/config/device_config.h`** or any `device_config.h*` but
-  the example: it holds the owner's real WiFi password and API keys. Read
+  the example: it may hold the owner's real credentials. Read
   `device_config.h.example`. No change may need a new value in his copy.
 - **Never edit `data/`**: `npm run build` generates it.
 - **Never hardcode a GPIO pin outside the board header.** Every pin is fixed
@@ -55,7 +55,7 @@ asked; don't build test envs. A USB port goes in the git-ignored
 
 - Every POST answers **200 with an empty body**, or **non-200 with JSON
   `{"error": "..."}`**; the client reads the body only on failure. Two
-  exceptions: `POST /api/content/{type}` and `/api/test-chatgpt` answer
+  exceptions: `POST /api/content/{type}` answers
   **202 `{"job": id}`** (503 when busy), and the page polls
   `GET /api/jobs/{id}` with `pollJob()` until `{"state":"done","header","body"}`
   or `{"state":"failed","error"}`; `POST /api/config` returns

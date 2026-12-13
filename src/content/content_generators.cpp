@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "content_generators.h"
-#include "ai_provider.h"
-#include "ai_provider_factory.h"
 #include <utils/api_client.h>
 #include <utils/time_utils.h>
 #include <config/config.h>
@@ -9,7 +7,6 @@
 #include <core/config_utils.h>
 #include <core/logging.h>
 #include <core/network.h>
-#include "unbidden_ink.h"
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <WiFi.h>
@@ -116,7 +113,7 @@ String generateCharacterTestContent()
 String generateJokeContent()
 {
     // Try to fetch from API
-    String response = fetchFromAPI(jokeAPI, apiUserAgent, ApiProfile::ORDINARY);
+    String response = fetchFromAPI(jokeAPI, apiUserAgent);
 
     if (response.length() > 0)
     {
@@ -142,7 +139,7 @@ String generateJokeContent()
 String generateQuoteContent()
 {
     // Try to fetch from API
-    String response = fetchFromAPI(quoteAPI, apiUserAgent, ApiProfile::ORDINARY);
+    String response = fetchFromAPI(quoteAPI, apiUserAgent);
 
     if (response.length() > 0)
     {
@@ -178,7 +175,7 @@ String generateQuoteContent()
 String generateQuizContent()
 {
     // Try to fetch from API
-    String response = fetchFromAPI(triviaAPI, apiUserAgent, ApiProfile::ORDINARY);
+    String response = fetchFromAPI(triviaAPI, apiUserAgent);
 
     if (response.length() > 0)
     {
@@ -238,96 +235,6 @@ String generateQuizContent()
     return ""; // Return empty string to indicate failure
 }
 
-String generateUnbiddenInkContent(const String &customPrompt)
-{
-    // Get config
-    const RuntimeConfig &config = getRuntimeConfig();
-
-    // Use custom prompt if provided, otherwise use the saved prompt
-    String prompt = customPrompt.length() > 0 ? customPrompt : getUnbiddenInkPrompt();
-
-    // Parse provider type from config
-    AIProviderType providerType = AIProviderFactory::parseProviderType(config.aiProvider);
-
-    if (providerType == AIProviderType::UNKNOWN)
-    {
-        LOG_ERROR("UNBIDDENINK", "Unknown AI provider '%s' - not generating", config.aiProvider.c_str());
-        return "";
-    }
-
-    // The model must belong to the chosen provider (no silent fallback model)
-    if (!AIProviderFactory::isModelSupported(providerType, config.aiModel))
-    {
-        LOG_ERROR("UNBIDDENINK", "Model '%s' is not a supported %s model", config.aiModel.c_str(),
-                  AIProviderFactory::getProviderName(providerType));
-        return "";
-    }
-
-    // Create provider instance
-    AIProvider *provider = AIProviderFactory::createProvider(providerType);
-    if (provider == nullptr)
-    {
-        LOG_ERROR("UNBIDDENINK", "Failed to create AI provider: %s", config.aiProvider.c_str());
-        return "";
-    }
-
-    // Build provider configuration
-    AIProviderConfig providerConfig;
-    providerConfig.temperature = config.aiTemperature;
-    providerConfig.maxTokens = config.aiMaxTokens;
-
-    // Set API key and endpoint based on provider type
-    switch (providerType)
-    {
-    case AIProviderType::OPENAI:
-        providerConfig.apiKey = config.chatgptApiToken;
-        providerConfig.endpoint = config.chatgptApiEndpoint;
-        providerConfig.model = config.aiModel;
-        break;
-
-    case AIProviderType::ANTHROPIC:
-        providerConfig.apiKey = config.anthropicApiKey;
-        providerConfig.endpoint = config.anthropicApiEndpoint;
-        providerConfig.model = config.aiModel;
-        break;
-
-    case AIProviderType::GOOGLE:
-        providerConfig.apiKey = config.googleApiKey;
-        providerConfig.endpoint = config.googleApiEndpoint;
-        providerConfig.model = config.aiModel;
-        break;
-
-    case AIProviderType::LOCAL:
-        LOG_ERROR("UNBIDDENINK", "LOCAL provider not yet implemented");
-        delete provider;
-        return "";
-
-    default:
-        LOG_ERROR("UNBIDDENINK", "Unknown provider type: %d", static_cast<int>(providerType));
-        delete provider;
-        return "";
-    }
-
-    unsigned long startMs = millis();
-    String content = provider->generateContent(prompt, providerConfig);
-    unsigned long elapsedMs = millis() - startMs;
-    const char *providerName = provider->getName(); // a string literal, valid after delete
-    delete provider;
-
-    if (content.length() > 0)
-    {
-        LOG_NOTICE("UNBIDDENINK", "%s %s replied in %lu ms, %u chars",
-                   providerName, providerConfig.model.c_str(), elapsedMs, content.length());
-        return content;
-    }
-    else
-    {
-        LOG_ERROR("UNBIDDENINK", "%s %s: no content after %lu ms",
-                  providerName, providerConfig.model.c_str(), elapsedMs);
-        return "";
-    }
-}
-
 String generatePokeContent()
 {
     // Poke has no content, just the action header
@@ -353,7 +260,7 @@ String generateNewsContent()
 
     // Fetch the RSS XML content
     // Only the first newsMaxItems items are read; the rest of the feed is not
-    String response = APIClient::instance().fetchFromAPIUntil(url, apiUserAgent, ApiProfile::ORDINARY, "</item>",
+    String response = APIClient::instance().fetchFromAPIUntil(url, apiUserAgent, "</item>",
                                                               newsMaxItems);
 
     if (response.length() == 0)

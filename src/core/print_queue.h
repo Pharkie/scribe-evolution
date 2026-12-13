@@ -21,7 +21,7 @@
 enum class PrintSource : uint8_t
 {
     WEB,     // /api/print-local, /api/print-ap-details
-    CONTENT, // queueContentForPrinting (Unbidden Ink and other generated content)
+    CONTENT, // queueContentForPrinting (generated content)
     BUTTON,  // a hardware button printing locally
     MQTT,    // an inbound MQTT message
     STARTUP  // the startup or setup-mode slip

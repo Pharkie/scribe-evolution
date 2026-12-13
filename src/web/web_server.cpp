@@ -254,12 +254,12 @@ void setupAPIRoutes()
         guardedHandler(request, handlePrintAPDetails);
     }, NULL, handleChunkedUpload);
 
-    // Content generation - POST because it calls external APIs and can spend AI credit.
-    // Parameters stay in the query string (target, message, prompt).
-    server.on("^\\/api\\/content\\/(riddle|joke|quote|quiz|news|poke|unbidden-ink|user-message)$", HTTP_POST, [](AsyncWebServerRequest *request) {
+    // Content generation - POST because it can call external APIs.
+    // Parameters stay in the query string (target, message).
+    server.on("^\\/api\\/content\\/(riddle|joke|quote|quiz|news|poke|user-message)$", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleContentGuarded);
     });
-    // A content or AI test job's state, polled by the page after the 202
+    // A content job's state, polled by the page after the 202
     server.on("^\\/api\\/jobs\\/([0-9]{1,10})$", HTTP_GET, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleJobGet);
     });
@@ -307,11 +307,6 @@ void setupAPIRoutes()
         guardedHandler(request, handleTestMQTT);
     }, NULL, handleChunkedUpload);
 
-    // ChatGPT test endpoint
-    server.on("/api/test-chatgpt", HTTP_POST, [](AsyncWebServerRequest *request) {
-        guardedHandler(request, handleTestChatGPT);
-    }, NULL, handleChunkedUpload);
-
     server.on("/api/leds/test", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleLedEffect);
     }, NULL, handleChunkedUpload);
@@ -323,19 +318,12 @@ void setupAPIRoutes()
     }, NULL, handleChunkedUpload);
 }
 
-// Content generation with the checks the content handler leaves out:
-// rate limit (it calls external APIs) and the prompt length cap
+// Rate-limit content generation before it can call external APIs.
 void handleContentGuarded(AsyncWebServerRequest *request)
 {
     if (isRateLimited())
     {
         sendRateLimitResponse(request);
-        return;
-    }
-    if (request->hasParam("prompt") &&
-        request->getParam("prompt")->value().length() > (size_t)maxPromptCharacters)
-    {
-        sendErrorResponse(request, 400, String("prompt exceeds maximum length of ") + String(maxPromptCharacters) + " characters");
         return;
     }
     handleContent(request);
@@ -391,6 +379,8 @@ void handleWiFiScanThrottled(AsyncWebServerRequest *request)
 
 void setupStaticAssets()
 {
+    server.rewrite("/settings/automations", "/settings/automations.html");
+
     // Font: explicitly disable gzip fallback (no .woff2.gz present / immutable)
     server.serveStatic("/fonts/outfit-variable.woff2", LittleFS, "/fonts/outfit-variable.woff2")
         .setCacheControl("max-age=31536000");

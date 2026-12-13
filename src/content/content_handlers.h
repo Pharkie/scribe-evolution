@@ -38,11 +38,6 @@ void handlePoke(AsyncWebServerRequest* request);
 void handleNews(AsyncWebServerRequest* request);
 
 /**
- * @brief Handle Unbidden Ink content generation request
- */
-void handleUnbiddenInk(AsyncWebServerRequest* request);
-
-/**
  * @brief Generate memo content without queuing
  * @param memoId The memo ID (1-4) to generate content for
  * @return The expanded memo content or empty string if failed
@@ -56,8 +51,8 @@ void handleUserMessage(AsyncWebServerRequest* request);
 
 /**
  * @brief Unified content generation handler (handles all content types via path parameter)
- * @details Replaces individual handlers: riddle, joke, quote, quiz, news, poke, unbidden-ink, user-message
- * Route: /api/content/:type where type = riddle|joke|quote|quiz|news|poke|unbidden-ink|user-message
+ * @details Replaces individual handlers: riddle, joke, quote, quiz, news, poke, user-message
+ * Route: /api/content/:type where type = riddle|joke|quote|quiz|news|poke|user-message
  */
 void handleContent(AsyncWebServerRequest* request);
 

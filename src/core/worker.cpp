@@ -11,7 +11,6 @@
 #include <core/printer_discovery.h>
 #include <core/system_health.h>
 #include <leds/LedEffects.h>
-#include <utils/api_client.h>
 #include <utils/time_utils.h>
 #include <WiFi.h>
 #include <esp_timer.h>
@@ -74,8 +73,7 @@ static std::atomic<uint8_t> jobAction{0};
 // True while a STATUS job waits or runs: at most one at a time
 static std::atomic<bool> statusJobQueued{false};
 
-// The content stock: one finished result for each online type that costs
-// nothing to fetch (no AI: Unbidden Ink spends the owner's API credit).
+// The content stock: one finished result for each online type.
 // Owned by the worker task alone: only workerTaskMain and what it calls read
 // or write these entries, so they need no lock. Other tasks see only
 // stockPublishedAt, an atomic copy of each fetchedAt for /api/diagnostics.
@@ -132,8 +130,6 @@ static String kindName(WorkKind kind, ContentActionType action)
 {
     switch (kind)
     {
-    case WorkKind::AI_TEST:
-        return "ai-test";
     case WorkKind::PUBLISH:
         return "publish";
     case WorkKind::STATUS:
@@ -187,16 +183,6 @@ static bool isStale(const StockEntry &entry, unsigned long now)
 
 static JobResult runJob(const WorkJob &job)
 {
-    if (job.kind == WorkKind::AI_TEST)
-    {
-        String bearer = String("Bearer ") + job.customData;
-        String response = fetchFromAPIWithBearer(chatgptApiTestEndpoint, bearer, apiUserAgent, ApiProfile::AI);
-        if (response.length() == 0)
-        {
-            return {false, String(), String(), "Invalid API key or network error", -1};
-        }
-        return {true, String(), String(), String(), -1};
-    }
     if (job.kind == WorkKind::PUBLISH)
     {
         return {true, job.header, job.customData, String(), -1};
@@ -591,7 +577,7 @@ bool submitLedPowerCycleJob()
     return enqueueWork(job);
 }
 
-uint32_t submitWebJob(WorkKind kind, ContentActionType action, const String &customData)
+uint32_t submitWebJob(ContentActionType action, const String &customData)
 {
     if (jobsMutex == nullptr)
     {
@@ -638,7 +624,7 @@ uint32_t submitWebJob(WorkKind kind, ContentActionType action, const String &cus
         chosen->state = SlotState::PENDING;
     }
 
-    WorkJob *job = new WorkJob{kind, action, customData, Delivery::WEB_RESULT, PrintSource::WEB, id, String(), String()};
+    WorkJob *job = new WorkJob{WorkKind::CONTENT, action, customData, Delivery::WEB_RESULT, PrintSource::WEB, id, String(), String()};
     if (!enqueueWork(job))
     {
         // Give the slot back

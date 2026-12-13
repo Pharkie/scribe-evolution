@@ -46,7 +46,8 @@ node mcp/setup.js history
 | memos | Read and edit memo templates |
 | leds | Play or stop LED effects |
 | content | Generate built-in content, including online feeds |
-| paid | With content, allow an explicitly approved AI generation |
+
+Older profiles can still be loaded. The retired `paid` grant is ignored.
 
 Use a trusted network. Local permissions govern this managed MCP server.
 The board's HTTP API and other clients remain independently accessible.

@@ -99,11 +99,6 @@ export function registerOperations(tool, api, grants, Refusal) {
   if (grants.has("content")) {
     tool("generate_content", "Generate one built-in item as text. Some generators fetch from an online service. This does not print or send.",
       z.strictObject({ type: contentTypes }), async ({ type }) => generate(type), false);
-
-    if (grants.has("paid")) {
-      tool("generate_unbidden_ink", "Generate text using the board’s configured AI provider and stored prompt. This can spend AI credit. Call only when explicitly requested.",
-        z.strictObject({ approvePaid: z.literal(true) }), async () => generate("unbidden-ink"), false);
-    }
   }
 
   if (grants.has("leds")) {

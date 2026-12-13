@@ -7,7 +7,7 @@
 //
 // Producers put a job on the work queue (workQueueDepth deep) and never wait:
 // a full queue is refused at once and the caller reports it (503 on the web;
-// a log line and a red flash for a button; Unbidden Ink reschedules).
+// a log line and a red flash for a button).
 //
 // Each job runs inside its own ConfigScope and is delivered one way:
 // - PRINT: the result goes on the print queue (enqueuePrint)
@@ -20,8 +20,7 @@
 // The worker is the only task that publishes over MQTT.
 //
 // The content stock: the worker keeps one finished result of each online
-// type that costs nothing to fetch (joke, quote, quiz, news; never Unbidden
-// Ink, which spends the owner's AI credit). A CONTENT job of a stocked type
+// type (joke, quote, quiz, news). A CONTENT job of a stocked type
 // takes it and is delivered at once with no fetch; news only if fetched less
 // than newsStockMaxAgeMs ago. When the work queue is empty, with WiFi up, the
 // clock synced and not in safe mode, the worker refills one empty type at a
@@ -45,7 +44,6 @@
 enum class WorkKind : uint8_t
 {
     CONTENT,        // executeContentAction(action, customData)
-    AI_TEST,        // check an OpenAI API key (customData) against the models endpoint
     PUBLISH,        // content already given (header, customData as body): nothing to generate
     STATUS,         // nothing to generate: deliver() builds and publishes the status
     LED_POWER_CYCLE // ledEffects().powerCycle(); no result
@@ -113,7 +111,7 @@ bool submitLedPowerCycleJob();
  * @return the job id (never 0) for GET /api/jobs/{id}, or 0 when no slot is
  * free or the work queue is full (the slot is given back): answer 503
  */
-uint32_t submitWebJob(WorkKind kind, ContentActionType action, const String &customData);
+uint32_t submitWebJob(ContentActionType action, const String &customData);
 
 // A web job as GET /api/jobs/{id} reports it
 enum class WebJobState : uint8_t

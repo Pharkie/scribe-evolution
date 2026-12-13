@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-export const permissions = ["local", "mqtt", "settings", "buttons", "events", "content", "paid", "leds", "memos"];
+export const permissions = ["local", "mqtt", "settings", "buttons", "events", "content", "leds", "memos"];
 export const defaultPath = resolve(process.env.SCRIBE_PROFILE || join(homedir(),
   process.platform === "darwin" ? "Library/Application Support" : ".config", "Scribe Evolution", "profile.json"));
 const name = z.string().trim().min(1).max(80).regex(/^[^\p{C}]+$/u);
@@ -15,8 +15,12 @@ const profileSchema = z.strictObject({
   routine: z.strictObject({ button: z.number().int().min(1).max(4), press: z.enum(["short","long"]),
     file: z.string().min(1).max(4096), expires: z.number().int(), paused: z.boolean() }).nullable()
 });
+const storedProfileSchema = profileSchema.extend({
+  grants: z.array(z.enum([...permissions, "paid"]))
+});
 export function loadProfile(path) {
-  return profileSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+  const profile = storedProfileSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+  return { ...profile, grants: profile.grants.filter(grant => grant !== "paid") };
 }
 export function saveProfile(path, data) {
   const next = profileSchema.parse({ ...data, revision: randomUUID() });

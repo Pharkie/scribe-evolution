@@ -11,7 +11,6 @@ export function createSettingsOverviewStore() {
     memosSaved: false,
     buttonsSaved: false,
     ledsSaved: false,
-    unbiddenInkSaved: false,
     loaded: false,
     error: null,
 
@@ -35,7 +34,6 @@ export function createSettingsOverviewStore() {
         "memos",
         "buttons",
         "leds",
-        "unbiddenInk",
       ];
 
       if (saved && validSavedTypes.includes(saved)) {

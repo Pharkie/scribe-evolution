@@ -94,13 +94,12 @@ operations beyond the core print contract. See [MCP tools and owner exceptions](
 
 | Route | UI operation |
 | --- | --- |
-| `POST /api/content/{type}` | Start a content job for riddle, joke, quote, quiz, news, poke, Unbidden Ink or user message. Some generators use an online service or AI credit. The response is 202 with a job ID. |
-| `GET /api/jobs/{id}` | Poll a content or AI test job for pending, done or failed. Finished results expire. |
+| `POST /api/content/{type}` | Start a content job for riddle, joke, quote, quiz, news, poke or user message. Some generators use an online service. The response is 202 with a job ID. |
+| `GET /api/jobs/{id}` | Poll a content job for pending, done or failed. Finished results expire. |
 | `GET /api/memo/{1–4}`, `GET /api/memos`, `POST /api/memos` | Read one memo, read all four or save memo templates. |
 | `GET /api/diagnostics` | Read firmware, heap, flash, uptime and hardware diagnostics. |
 | `GET /api/wifi-scan`, `POST /api/test-wifi` | Scan nearby WiFi networks or test joining a network. The connection test is available in setup mode. |
 | `GET /api/setup`, `POST /api/setup` | Read or save initial setup in access-point mode. Saving schedules a restart. |
 | `POST /api/test-mqtt` | Test broker settings. |
-| `POST /api/test-chatgpt` | Test a supplied or stored OpenAI key. The response is 202 with a job ID. |
 | `POST /api/leds/test`, `POST /api/leds/off`, `POST /api/leds/power-cycle` | Preview an LED effect, switch off the strip or queue an LED power cycle. |
 | `POST /api/printer/power-cycle`, `POST /api/print-ap-details` | Queue a printer power cycle or print fallback access-point credentials. |

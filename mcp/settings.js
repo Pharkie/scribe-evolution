@@ -35,7 +35,7 @@ const undoTtl = 600_000;
 function bindingView(raw, press) {
   const action = raw[press + "Action"];
   return {
-    action: action === "UNBIDDEN_INK" ? action : actions.safeParse(action).data ?? null,
+    action: actions.safeParse(action).data ?? null,
     effect: effects.safeParse(raw[press + "LedEffect"]).data ?? null,
     mqttConfigured: raw[press + "MqttTopic"] !== ""
   };
