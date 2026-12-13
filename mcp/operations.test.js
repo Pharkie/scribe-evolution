@@ -152,6 +152,10 @@ test("polls a pending content job and submits it only once if it fails", async (
 test("LED tools permit only a one-cycle preset and an explicit stop", async () => {
   const { call, calls } = setup(["leds"], () => {});
   await assert.rejects(call("led_feedback", { effect: "custom" }));
+  await assert.rejects(call("led_feedback", { effect: "pulse", region: "outside" }));
+  assert.deepEqual(await call("led_feedback", { effect: "pulse", region: "S" }),
+    { state: "started", effect: "pulse", region: "S", cycles: 1 });
+  assert.deepEqual(calls.pop(), ["leds/test", { effect: "pulse", cycles: 1, region: "S" }]);
   await assert.rejects(call("led_feedback", { effect: "pulse", cycles: 0 }));
   assert.deepEqual(await call("led_feedback", { effect: "knight_rider" }),
     { state: "started", effect: "knight_rider", cycles: 1 });
