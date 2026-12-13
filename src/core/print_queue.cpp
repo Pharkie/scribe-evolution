@@ -8,9 +8,32 @@
 #include <utils/time_utils.h>
 #include <core/system_health.h>
 #include <esp_task_wdt.h>
+#include <atomic>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
+
+// The printer task only publishes activity. The loop drives the LEDs.
+static std::atomic<PrintActivity> activity{PrintActivity::Idle};
+static std::atomic<uint32_t> activityEnd{0};
+
+static void showPrintResult(bool sent, uint32_t end)
+{
+    activityEnd.store(end);
+    activity.store(sent ? PrintActivity::Printing : PrintActivity::Failed);
+}
+
+PrintActivity printActivity()
+{
+    auto phase = activity.load();
+    if ((phase == PrintActivity::Printing || phase == PrintActivity::Failed) &&
+        int32_t(millis() - activityEnd.load()) >= 0)
+    {
+        if (activity.compare_exchange_strong(phase, PrintActivity::Idle))
+            return PrintActivity::Idle;
+    }
+    return phase;
+}
 
 struct PrintJob
 {
@@ -163,6 +186,7 @@ static unsigned long sendPaced(const String &header, const String &text, int tra
     }
     unsigned long start = millis();
     esp_task_wdt_add(NULL);
+    activity.store(PrintActivity::Sending);
     int lines = printerManager.printWithHeader(header, text);
     esp_task_wdt_delete(NULL);
     finishTrackedPrint(trackingSlot, lines > 0 ? PrintHistory::Sent : PrintHistory::Failed);
@@ -170,6 +194,7 @@ static unsigned long sendPaced(const String &header, const String &text, int tra
     lastSentMs = millis();
     unsigned long printMs = (unsigned long)lines * printerLineMs;
     lastPrintMs = printMs > printerJobGapMs ? printMs : printerJobGapMs;
+    showPrintResult(lines > 0, lastSentMs + lastPrintMs);
     return lastSentMs - start;
 }
 
@@ -298,6 +323,7 @@ static void printerTaskMain(void *)
         if (!printerManager.isReady())
         {
             finishTrackedPrint(job->trackingSlot, PrintHistory::Failed);
+            showPrintResult(false, millis() + printerJobGapMs);
             LOG_ERROR("PRINTQ", "%s job dropped: printer not ready", printSourceName(job->source));
             delete job;
             continue;

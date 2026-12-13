@@ -10,6 +10,7 @@
 #include <core/led_config.h>
 #include <core/logging.h>
 #include <leds/LedEffects.h>
+#include <leds/LedOutput.h>
 #include <ArduinoJson.h>
 #include <FastLED.h>
 
@@ -77,6 +78,27 @@ void handleLedEffect(AsyncWebServerRequest *request)
     if (ledEffects().activeCount() != config.ledCount)
     {
         sendErrorResponse(request, 409, "Restart to activate the saved LED count before testing");
+        return;
+    }
+
+    using LedFeedback::State;
+    const bool journey = effectName == "journey";
+    const State signal = effectName == "printing" ? State::Printing :
+                         effectName == "paper" ? State::Paper :
+                         effectName == "fault" ? State::Fault : State::Idle;
+    if (journey || signal != State::Idle)
+    {
+        if ((journey && (region > Region::Button4 || !preview.get(Region::Stem).count)) ||
+            (!journey && region != Region::All) ||
+            (signal != State::Fault && !preview.get(Region::Head).count))
+        {
+            sendErrorResponse(request, 400, "Check the signal target and LED ranges");
+            return;
+        }
+        if (!ledPreviewSignal(preview, journey ? static_cast<int>(region) : -1, signal))
+            sendErrorResponse(request, 409, "Wait for live feedback or check the LED configuration");
+        else
+            request->send(200);
         return;
     }
 
@@ -424,6 +446,7 @@ void handleLedEffect(AsyncWebServerRequest *request)
     }
 
     // All effects run for a number of cycles; 0 = continuously
+    ledCancelPreview();
     bool success = ledEffects().startEffectCycles(effectName, cycles > 0 ? cycles : 0, c1, c2, c3, region, &preview);
 
     if (success)
@@ -447,6 +470,7 @@ void handleLedOff(AsyncWebServerRequest *request)
     }
 
     // Stop current effect and turn off LEDs
+    ledCancelPreview();
     ledEffects().stopEffect();
 
     LOG_NOTICE("LEDS", "LEDs turned off");

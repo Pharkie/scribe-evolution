@@ -27,6 +27,7 @@
 #include "content/content_generators.h"
 #include "utils/api_client.h"
 #include "leds/LedEffects.h"
+#include "leds/LedOutput.h"
 #include "leds/StatusLed.h"
 
 AsyncWebServer server(webServerPort);
@@ -304,8 +305,8 @@ static void pollRegionDemo()
   using LedRegions::Region;
   struct Step { Region region; const char *label; uint32_t colour; };
   static constexpr Step steps[] = {
-    {Region::Button1, "A red", 0xff0000}, {Region::Button2, "B yellow", 0xffff00},
-    {Region::Button3, "C green", 0x00ff00}, {Region::Button4, "D blue", 0x0000ff},
+    {Region::Button1, "A hot pink", LedRegions::palette[0]}, {Region::Button2, "B turquoise", LedRegions::palette[1]},
+    {Region::Button3, "C violet", LedRegions::palette[2]}, {Region::Button4, "D peach", LedRegions::palette[3]},
     {Region::Stem, "stem cyan", 0x00ffff}, {Region::Head, "head purple", 0xb000ff}
   };
   constexpr size_t total = sizeof(steps) / sizeof(steps[0]);
@@ -359,6 +360,17 @@ static void pollRegionDemo()
 #endif
 
 
+static LedFeedback::State stripState()
+{
+  using LedFeedback::State;
+  const auto activity = printActivity();
+  const auto paper = printerManager.paperState();
+  if (printerLeftOff() || paper == PaperState::ERROR || activity == PrintActivity::Failed)
+    return State::Fault;
+  if (paper == PaperState::OUT) return State::Paper;
+  return activity == PrintActivity::Idle ? State::Idle : State::Printing;
+}
+
 void loop()
 {
   // One settings snapshot for this whole pass
@@ -389,6 +401,7 @@ void loop()
   checkHardwareButtons();
 
   // Update LED effects
+  if (!isSafeMode()) ledOutputTick(stripState());
   ledEffects().update();
 #ifndef RELEASE_BUILD
   if (!isSafeMode()) pollRegionDemo();

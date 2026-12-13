@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "LedOutput.h"
 #include "LedRegions.h"
-#include <atomic>
+
 
 #include <config/config.h>
 #include <core/logging.h>
@@ -303,24 +303,62 @@ bool ledOutputBeginStrip(int pin, CRGB *leds, int count)
 }
 
 static LedRegions::Map outputMap;
+static LedFeedback::Animation feedback;
+static bool feedbackDirty = false;
+static void showLocked();
 
 bool ledOutputConfigureStrip(uint8_t brightness, const LedRegions::Map &map)
 {
     ManagerLock lock(outputMutex, "LEDS", ledOutputLockTimeoutMs);
     if (!lock.isLocked() || map.count != stripOutput.count) return false;
     stripBrightness = brightness;
+    feedback.cancelPreview();
+    feedbackDirty = true;
     outputMap = map;
     return true;
 }
 
-static std::atomic<uint8_t> heldButtons{0};
+// Both the physical scan and tick run on the main loop only.
+static uint8_t heldButtons = 0;
 
 void ledOutputHeldButtons(uint8_t mask)
 {
-    // Retry on the next scan if another output held the mutex too long.
-    static bool retry = false;
-    if (heldButtons.exchange(mask) != mask || retry)
-        retry = !ledShowAll();
+    heldButtons = mask;
+}
+
+void ledOutputTick(LedFeedback::State live)
+{
+    if (!outputMutex) return;
+    ManagerLock lock(outputMutex, "LEDS", ledOutputLockTimeoutMs);
+    if (!lock.isLocked() || !stripOutput.ready) return;
+    if (feedback.tick(millis(), heldButtons, live) || feedbackDirty)
+    {
+        feedbackDirty = false;
+        showLocked();
+    }
+}
+
+bool ledPreviewSignal(const LedRegions::Map &map, int button, LedFeedback::State state)
+{
+    if (!outputMutex) return false;
+    ManagerLock lock(outputMutex, "LEDS", ledOutputLockTimeoutMs);
+    if (!lock.isLocked() || !stripOutput.ready || map.count != stripOutput.count ||
+        feedback.held || (!feedback.preview && feedback.state != LedFeedback::State::Idle))
+        return false;
+    feedback.startPreview(map, button, state, millis());
+    feedbackDirty = true;
+    return true;
+}
+
+void ledCancelPreview()
+{
+    if (!outputMutex) return;
+    ManagerLock lock(outputMutex, "LEDS", ledOutputLockTimeoutMs);
+    if (lock.isLocked() && feedback.preview)
+    {
+        feedback.cancelPreview();
+        feedbackDirty = true;
+    }
 }
 
 bool ledShowAll()
@@ -337,6 +375,12 @@ bool ledShowAll()
         return false;
     }
 
+    showLocked();
+    return true;
+}
+
+static void showLocked()
+{
     // Both frames go out at once; the lock is held until both are done,
     // because the driver reads the item buffers while it sends
     bool statusSending = false;
@@ -354,7 +398,7 @@ bool ledShowAll()
         static CRGB frame[300];
         LedChannel composed = stripOutput;
         for (int i = 0; i < composed.count; ++i) frame[i] = stripOutput.leds[i];
-        LedRegions::overlay(frame, composed.count, heldButtons.load(), &outputMap);
+        feedback.render(frame, outputMap, millis());
         composed.leds = frame;
         encodeFrame(composed, powerLimitedBrightness(frame, composed.count, stripBrightness));
         stripSending = startFrame(stripOutput);
@@ -368,5 +412,4 @@ bool ledShowAll()
     {
         finishFrame(stripOutput);
     }
-    return true;
 }

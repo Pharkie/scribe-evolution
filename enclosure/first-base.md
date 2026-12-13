@@ -25,10 +25,10 @@ Facing the printer                 Assembly view
 
 | Button | Facing the printer | Header | GPIO | Held colour | Modelled path | With 40 mm slack |
 |---|---|---|---:|---|---:|---:|
-| 1 / A | Front left | J6 | 8 | Red | 48 mm | 88 mm |
-| 2 / B | Back left | J5 | 7 | Yellow | 60 mm | 100 mm |
-| 3 / C | Back right | J4 | 6 | Green | 55 mm | 95 mm |
-| 4 / D | Front right | J3 | 5 | Blue | 49 mm | 89 mm |
+| 1 / A | Front left | J6 | 8 | Hot pink | 48 mm | 88 mm |
+| 2 / B | Back left | J5 | 7 | Turquoise | 60 mm | 100 mm |
+| 3 / C | Back right | J4 | 6 | Violet | 55 mm | 95 mm |
+| 4 / D | Front right | J3 | 5 | Soft peach | 49 mm | 89 mm |
 
 The four printed caps are interchangeable. Each switch gets its number from the header it plugs into. In Plynth, Play follows 1 → 2 → 3 → 4. If you used the earlier guide, keep the same physical connections. Its assembly view labelled J3 and J5 in the opposite order.
 

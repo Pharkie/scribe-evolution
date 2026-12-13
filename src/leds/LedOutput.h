@@ -21,7 +21,7 @@
 #define LED_OUTPUT_H
 
 #include <FastLED.h>
-#include "LedRegions.h"
+#include "LedFeedback.h"
 
 /**
  * Creates the output lock and starts the status LED (one WS2812 on
@@ -56,5 +56,10 @@ bool ledShowAll();
 
 // Debounced physical state, bit zero for button 1. Called from the loop.
 void ledOutputHeldButtons(uint8_t mask);
+
+// Automatic feedback is composited over effects before power limiting.
+void ledOutputTick(LedFeedback::State live);
+bool ledPreviewSignal(const LedRegions::Map &map, int button, LedFeedback::State state);
+void ledCancelPreview();
 
 #endif // LED_OUTPUT_H

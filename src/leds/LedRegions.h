@@ -109,15 +109,23 @@ void draw(Pixel *pixels, int count, Region region, Draw render, const Map *map =
     if (pixels && span.count) render(pixels + span.first, span.count);
 }
 
+constexpr uint32_t palette[] = {0xff2080, 0x00e5c6, 0x8020ff, 0xffab80};
+
+template<class Pixel>
+Pixel buttonColour(int i)
+{
+    const uint32_t c = palette[i];
+    return Pixel(c >> 16, (c >> 8) & 255, c & 255);
+}
+
 template<class Pixel>
 void overlay(Pixel *pixels, int count, uint8_t held, const Map *map = nullptr)
 {
-    const Pixel colours[] = {Pixel(255,0,0), Pixel(255,255,0), Pixel(0,255,0), Pixel(0,0,255)};
     for (int i = 0; i < 4; ++i)
     {
         if (!(held & (1u << i))) continue;
         draw(pixels, count, static_cast<Region>(i), [&](Pixel *start, int size) {
-            for (int k = 0; k < size; ++k) start[k] = colours[i];
+            for (int k = 0; k < size; ++k) start[k] = buttonColour<Pixel>(i);
         }, map);
     }
 }

@@ -57,8 +57,8 @@ export function createSettingsLedsStore() {
     automatic: true,
     previewStatus: null,
     labels: {
-      A: ["Button A · 1", "#ff0000"], B: ["Button B · 2", "#ffff00"],
-      C: ["Button C · 3", "#00ff00"], D: ["Button D · 4", "#0000ff"],
+      A: ["Button A · 1", "#ff2080"], B: ["Button B · 2", "#00e5c6"],
+      C: ["Button C · 3", "#8020ff"], D: ["Button D · 4", "#ffab80"],
       S: ["Stem", "#00ffff"], H: ["Head", "#b000ff"],
     },
 
@@ -105,6 +105,26 @@ export function createSettingsLedsStore() {
       this.parts[index].id = id;
       this.automatic = false;
       this.previewStatus = null;
+    },
+
+    signals: [
+      ["A", "A · Hot pink"], ["B", "B · Turquoise"], ["C", "C · Violet"], ["D", "D · Soft peach"],
+      ["printing", "Printing · Green"], ["paper", "Paper out · Amber"], ["fault", "Fault · Red"],
+    ],
+
+    async previewSignal([id, label]) {
+      if (this.previewBlocked || this.testingEffect) return;
+      this.testingEffect = true;
+      this.previewStatus = null;
+      try {
+        const params = id.length === 1 ? { effect: "journey", region: id } : { effect: id };
+        await triggerLedEffect({ ...params, map: this.mapValue });
+        this.previewStatus = label + " preview started";
+      } catch (error) {
+        this.previewStatus = error.message;
+      } finally {
+        this.testingEffect = false;
+      }
     },
 
     async previewPart(part) {

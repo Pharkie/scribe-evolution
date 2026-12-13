@@ -4,6 +4,33 @@ Scribe Evolution can drive a WS2812B (NeoPixel) LED strip. The LEDs play an
 effect when the printer starts, when you press a button, and whenever you test
 one from the web interface. The strip is optional.
 
+## Live feedback
+
+Press A (hot pink), B (turquoise), C (violet) or D (soft peach). The key
+lights immediately, its colour travels up the stem and the head glows
+briefly. The trip takes 1.1 seconds. Held keys stay lit. The latest press
+takes over the trail. The assigned button action still runs as configured.
+
+| Signal | Meaning |
+| --- | --- |
+| Green head pulse | Sending a slip and allowing time for it to print. This follows the queue estimate, at least 4 seconds after sending or 400 ms per line. It cannot confirm movement or completion. |
+| Amber head pulse | Reported paper out, which can also mean an open lid. Cancels the trail. |
+| Slow red pulse across the strip | Reported printer error, printer left off by the startup guard, or a failed send. Overrides other effects. |
+
+These signals use existing reports. They cannot detect a jam or guarantee
+that the printer is safe. A missing reply can currently clear a fault.
+See the [A4L review](a4l-review.md). Safe mode leaves the strip off.
+
+Use **Settings → LEDs → Preview live feedback** to try the seven signals
+with your edited ranges. A preview never fires a button action, prints,
+queries the printer or saves edits. Real feedback takes priority. Status
+previews last 3.2 seconds. The underlying effect continues.
+
+With the MCP `leds` grant call `led_signal` with `{"signal":"D"}` or
+`{"signal":"printing"}`. HTTP clients can POST `{"effect":"journey","region":"D"}`
+or `{"effect":"printing"}` to `/api/leds/test`. Other status names are
+`paper` and `fault`. Stopping effects also stops previews. Live signals remain active.
+
 ## Setting up the strip
 
 - **Pin**: Settings → Device. Only pins that are safe on your board are offered.

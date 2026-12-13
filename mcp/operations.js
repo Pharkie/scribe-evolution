@@ -110,7 +110,13 @@ export function registerOperations(tool, api, grants, Refusal) {
         return { state: "started", ...params };
       }, false);
 
-    tool("leds_off", "Stop the current LED effect on the local board.",
+    tool("led_signal", "Preview a button trail or printer signal on the strip without invoking an action or printing.",
+      z.strictObject({ signal: z.enum(["A", "B", "C", "D", "printing", "paper", "fault"]) }), async ({ signal }) => {
+        await api("leds/test", signal.length === 1 ? { effect: "journey", region: signal } : { effect: signal });
+        return { state: "started", signal };
+      }, false);
+
+    tool("leds_off", "Stop manual LED effects and previews. Live feedback stays active.",
       z.strictObject({}), async () => {
         await api("leds/off", {});
         return { state: "off" };

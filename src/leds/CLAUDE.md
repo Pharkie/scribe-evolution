@@ -92,9 +92,11 @@ strip lengths at 6.25 mm pitch. Confirm the start end, counts and order on
 the assembled unit. Set the final inclusive LED for each section in Settings → LEDs. Swap button labels to match wiring.
 Shorter strips use scaled boundaries. The configured count stays unchanged.
 
-Debounced holds overlay red, yellow, green and blue for buttons 1–4 in the
-output snapshot before current limiting. Releasing reveals the current
-animation, including any configured short or long press action. The status
+Debounced holds use hot pink, turquoise, violet and soft peach for buttons
+1–4. LedFeedback.h draws the press trail and live printer signals in the
+output snapshot before current limiting. Only the loop drives feedback.
+The printer task publishes activity and never waits for the strip.
+Keep previews separate from button actions and printer I/O. The status
 pixel has its own output. Run the standalone test in scripts/tests/led_regions.cpp.
 
 GET /api/config returns leds.map (auto or a saved map), leds.estimate

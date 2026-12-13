@@ -50,4 +50,9 @@ bool enqueuePowerCycle();
 // printed). Any task.
 unsigned printQueueWaiting();
 
+// Passive indication only. Printing includes the estimated paper travel
+// after transmission. Reading this never talks to the printer.
+enum class PrintActivity : uint8_t { Idle, Sending, Printing, Failed };
+PrintActivity printActivity();
+
 #endif // PRINT_QUEUE_H

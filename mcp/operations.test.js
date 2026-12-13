@@ -55,7 +55,7 @@ test("operations register only under their grants", () => {
     [["memos"], ["read_memos", "read_memo", "preview_memo_edit", "apply_memo_edit"]],
     [["content"], ["generate_content"]],
     [["content", "paid"], ["generate_content"]],
-    [["leds"], ["led_feedback", "leds_off"]]
+    [["leds"], ["led_feedback", "led_signal", "leds_off"]]
   ]) {
     const { registry } = setup(grants);
     assert.deepEqual([...registry.keys()], names);
@@ -147,6 +147,17 @@ test("polls a pending content job and submits it only once if it fails", async (
   });
   await assert.rejects(call("generate_content", { type: "joke" }), /could not generate joke content \(job 3\)/);
   assert.deepEqual(calls, [["content/joke", {}], ["jobs/3", undefined], ["jobs/3", undefined]]);
+});
+
+test("LED signals preview only, without button or print requests", async () => {
+  const { call, calls } = setup(["leds"], () => {});
+  for (const signal of ["A", "B", "C", "D", "printing", "paper", "fault"]) {
+    assert.deepEqual(await call("led_signal", { signal }), { state: "started", signal });
+    assert.deepEqual(calls.pop(), ["leds/test", signal.length === 1 ? { effect: "journey", region: signal } : { effect: signal }]);
+  }
+  await assert.rejects(call("led_signal", { signal: "invalid" }));
+  await assert.rejects(call("led_signal", { signal: "A", cycles: 0 }));
+  assert.deepEqual(calls, []);
 });
 
 test("LED tools permit only a one-cycle preset and an explicit stop", async () => {
