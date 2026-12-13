@@ -50,6 +50,7 @@ export function createSettingsButtonsStore() {
         this.config = { buttons: JSON.parse(JSON.stringify(data.buttons)) };
 
         this.originalConfig = {
+          revision: data.device.settingsRevision,
           buttons: JSON.parse(JSON.stringify(this.config.buttons)),
         };
       } catch (error) {
@@ -85,6 +86,7 @@ export function createSettingsButtonsStore() {
           longLedEffect,
         });
         const partialConfig = {
+          ifSettingsRevision: this.originalConfig.revision,
           buttons: {
             button1: actionFields(this.config.buttons.button1),
             button2: actionFields(this.config.buttons.button2),

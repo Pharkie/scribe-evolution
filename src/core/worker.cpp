@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include "print_history.h"
 #include "worker.h"
 #include <config/config.h>
 #include <core/config_loader.h>
@@ -30,6 +31,7 @@ struct WorkJob
     uint32_t webJobId;       // WEB_RESULT
     String topic;            // MQTT_TOPIC
     String header;           // PUBLISH
+    int trackingSlot = 0;
 };
 
 // A web job slot. FREE, or a job from POST until webJobResultTtlMs after it ends.
@@ -282,12 +284,15 @@ static void deliver(const WorkJob &job, JobResult &result)
     {
         if (!result.success)
         {
+            finishTrackedPrint(job.trackingSlot, PrintHistory::Failed);
             LOG_ERROR("WORKER", "%s for %s not sent: %s", kindName(job.kind, job.action).c_str(),
                       job.topic.c_str(), result.error.c_str());
             return;
         }
         // The worker is the only task that publishes; publishMessage logs why it fails
-        if (publishMQTTMessage(job.topic, result.header, result.body))
+        bool published = publishMQTTMessage(job.topic, result.header, result.body);
+        finishTrackedPrint(job.trackingSlot, published ? PrintHistory::Published : PrintHistory::Failed);
+        if (published)
         {
             LOG_NOTICE("WORKER", "%s sent over MQTT to %s", kindName(job.kind, job.action).c_str(),
                        job.topic.c_str());
@@ -556,10 +561,10 @@ bool submitMqttJob(ContentActionType action, const String &topic)
     return enqueueWork(job);
 }
 
-bool submitPublishJob(const String &topic, const String &header, const String &body)
+bool submitPublishJob(const String &topic, const String &header, const String &body, int trackingSlot)
 {
     WorkJob *job = new WorkJob{WorkKind::PUBLISH, ContentActionType::USER_MESSAGE, body, Delivery::MQTT_TOPIC,
-                               PrintSource::WEB, 0, topic, header};
+                               PrintSource::WEB, 0, topic, header, trackingSlot};
     return enqueueWork(job);
 }
 

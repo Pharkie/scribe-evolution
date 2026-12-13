@@ -166,6 +166,8 @@ int ConfigManager::takeFreeSlot()
 // so it reads what it just saved. Writer mutex held.
 void ConfigManager::publishSlot(int slot)
 {
+    snprintf(g_slots[slot].settingsRevision, sizeof(g_slots[slot].settingsRevision),
+             "%08x%08x", (unsigned)esp_random(), (unsigned)esp_random());
     uint32_t now = millis();
     portENTER_CRITICAL(&g_slotMux);
     g_slotRetiredAt[g_current] = now == 0 ? 1 : now;
@@ -625,7 +627,7 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
 
     return true;
 }
-int ConfigManager::update(const ConfigMutator &mutator, String &errorMsg)
+int ConfigManager::update(const ConfigMutator &mutator, String &errorMsg, const char *expectedRevision)
 {
     if (!initialized) {
         errorMsg = "Settings are not ready yet";
@@ -637,6 +639,13 @@ int ConfigManager::update(const ConfigMutator &mutator, String &errorMsg)
     if (!lock.isLocked()) {
         errorMsg = "Settings are busy, try again";
         return 503;
+    }
+
+    // Compare under the same writer lock as the mutation, against the live
+    // slot, even if the caller pinned an earlier snapshot.
+    if (expectedRevision && strcmp(expectedRevision, g_slots[g_current].settingsRevision) != 0) {
+        errorMsg = "Settings changed. Read them again before saving";
+        return 409;
     }
 
     int slot = takeFreeSlot();
@@ -675,6 +684,14 @@ bool ConfigManager::applyJsonToConfig(RuntimeConfig &config, JsonObject jsonObj,
         return false;
     }
 
+    for (int i = 0; i < numHardwareButtons; ++i) {
+        if ((config.buttonShortActions[i] == "AGENT_EVENT" && !config.buttonShortMqttTopics[i].isEmpty()) ||
+            (config.buttonLongActions[i] == "AGENT_EVENT" && !config.buttonLongMqttTopics[i].isEmpty())) {
+            errorMsg = "Clear the MQTT topic for an agent event";
+            return false;
+        }
+    }
+
     // The model must belong to the provider. Checked only when the request set
     // one of them, so an old stored value cannot block unrelated saves.
     JsonObjectConst unbidden = jsonObj["unbiddenInk"];
@@ -698,10 +715,10 @@ bool ConfigManager::applyJsonToConfig(RuntimeConfig &config, JsonObject jsonObj,
     return true;
 }
 
-int ConfigManager::applyConfigChanges(JsonObject jsonObj, String &errorMsg)
+int ConfigManager::applyConfigChanges(JsonObject jsonObj, String &errorMsg, const char *expectedRevision)
 {
     int status = update([jsonObj](RuntimeConfig &config, String &err) { return applyJsonToConfig(config, jsonObj, err); },
-                        errorMsg);
+                        errorMsg, expectedRevision);
     if (status != 200) {
         LOG_WARNING("CONFIG", "Settings not saved (%d): %s", status, errorMsg.c_str());
     }

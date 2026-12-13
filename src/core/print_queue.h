@@ -39,7 +39,7 @@ bool startPrinterTask();
 
 // Queues text to print under the current date and time. Never blocks.
 // Returns false (and logs why) if the queue is full or was never created.
-bool enqueuePrint(const String &text, PrintSource source);
+bool enqueuePrint(const String &text, PrintSource source, int trackingSlot = 0);
 
 // Queues a printer power-cycle (eFuse off, then on), run by the printer task
 // in order with the prints. Never blocks; false (and a log line) if the queue

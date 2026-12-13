@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include <web/print_tracking.h>
 #include "api_system_handlers.h"
 #include <core/worker.h>
 #include "api_handlers.h"
@@ -271,8 +272,11 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
     
     // The worker publishes: async_tcp never waits on the broker. 200 means
     // queued; a publish that then fails is logged by the worker.
-    if (!submitPublishJob(topic, header, bodyContent))
+    int trackingSlot;
+    if (!beginTrackedPrint(request, doc, body, true, trackingSlot)) return;
+    if (!submitPublishJob(topic, header, bodyContent, trackingSlot))
     {
+        finishTrackedPrint(trackingSlot, PrintHistory::Unknown);
         sendErrorResponse(request, 503, "Busy: too many jobs waiting, try again shortly");
         return;
     }

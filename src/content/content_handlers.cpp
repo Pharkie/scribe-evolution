@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include <web/print_tracking.h>
 #include "content_handlers.h"
 #include "memo_handler.h"
 #include <web/validation.h>
@@ -247,8 +248,11 @@ void handlePrintLocal(AsyncWebServerRequest *request)
         return;
     }
 
-    if (!enqueuePrint(message, PrintSource::WEB))
+    int trackingSlot;
+    if (!beginTrackedPrint(request, doc, body, false, trackingSlot)) return;
+    if (!enqueuePrint(message, PrintSource::WEB, trackingSlot))
     {
+        finishTrackedPrint(trackingSlot, PrintHistory::Unknown);
         sendErrorResponse(request, 503, "Printer busy: too many messages waiting, try again shortly");
         return;
     }

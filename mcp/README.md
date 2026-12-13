@@ -1,0 +1,86 @@
+# Scribe Evolution MCP
+
+Codex runs this server over standard input and output. The server talks to a
+Scribe Evolution board over HTTP. Use Node.js 22.7 or later and run the setup
+commands from the repository root. Replace the example URL with your board's
+origin. The computer running Codex needs to be able to reach it.
+
+## Start with discovery
+
+```sh
+npm ci --prefix mcp
+repo="$(pwd -P)"
+node_bin="$(command -v node)"
+codex mcp add scribe-evolution \
+  --env 'SCRIBE_URL=http://scribe-demo.local' \
+  -- "$node_bin" "$repo/mcp/server.js"
+```
+
+Start a new Codex session and ask “Which Scribe Evolution printers are online?”
+`list_printers` reports the local printer, the remote printers your board has
+discovered over MQTT, configured contacts and enabled permissions. With the
+configuration above, `preview_print` can show the exact text and paper status
+for a local preview. Both write tools are disabled.
+
+## Enable printing and messaging
+
+Use discovery to get a remote printer's exact advertised name and printer ID.
+Pick a contact alias and replace the fictional values in the command below.
+Run this from the repository root using the same `repo` and `node_bin` variables
+from above.
+
+```sh
+codex mcp remove scribe-evolution
+codex mcp add scribe-evolution \
+  --env 'SCRIBE_URL=http://scribe-demo.local' \
+  --env 'SCRIBE_ALLOW=local,mqtt' \
+  --env 'SCRIBE_CONTACTS=[{"alias":"Andy","name":"example-studio","printerId":"0000a1b2"}]' \
+  -- "$node_bin" "$repo/mcp/server.js"
+```
+
+Start a new Codex session after changing the registration. Use
+`SCRIBE_ALLOW=local` for local printing only or `SCRIBE_ALLOW=mqtt` for remote
+messages only. Omit `SCRIBE_CONTACTS` for local-only use. The MQTT route
+requires your board to be configured for MQTT and to see the contact online.
+Keep contact mappings in your local Codex configuration.
+
+Try “Print a shopping list on my local Scribe Evolution” or “Send Andy a message
+saying What are we doing for our holidays?” A preview shows the target, paper
+status and exact plain text. With the route enabled, the preview also supplies
+a single-use ID valid for two minutes. Codex uses it with `print_local` or
+`send_message` when you request the action. Text must fit the board's reported
+limit in UTF-8 bytes.
+
+An unknown alias, an offline or renamed contact, or a shared printer name
+blocks an MQTT send. A local printer switched off after a fault also blocks
+printing. Paper status can be unavailable for a remote printer. A print can
+wait in the printer's queue while paper is out. A `queued` result means the
+board accepted the request. Delivery and physical printing are unconfirmed.
+If the outcome is unknown, check before trying again to avoid duplicate prints.
+
+The receiving board may add a MESSAGE heading and the configured sender name.
+MQTT routes by printer name. The bridge checks the ID and name against discovery
+before sending, but other subscribers to the same topic may also receive it.
+Use a trusted broker and network. Permissions here apply only to this MCP server.
+Remove its registration with `codex mcp remove scribe-evolution` and end active
+sessions to stop using it.
+
+## Check an outcome or use the physical buttons
+
+On firmware reporting `tracking: true`, the preview ID doubles as the print
+request ID. Use `get_print_status` with that ID after a send, even when the
+HTTP response was lost. The last 16 slots live in RAM. An expired or unknown
+result leaves delivery uncertain. See the [HTTP contract](../docs/agent-api.md).
+
+Add `settings` to `SCRIBE_ALLOW` for [reviewed button and brightness changes](settings.md).
+Add `events` to read opt-in button presses with `read_button_events`. The
+[briefing listener](listener.md) runs separately for unattended workflows and
+needs its own explicit configuration.
+
+## Run tests
+
+```sh
+npm test --prefix mcp
+```
+
+The tests use a simulated board and require no printer or MQTT broker.

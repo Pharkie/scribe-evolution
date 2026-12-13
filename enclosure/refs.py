@@ -1,6 +1,6 @@
 """Extract the reference bodies into enclosure/out/ref/ (gitignored).
 
-    uv run -q --with-requirements enclosure/requirements.txt python enclosure/refs.py
+    enclosure/py enclosure/refs.py
 
 Fusion base and stem come from MitCad's import of Adam's Fusion design (STEP,
 design frame). The stem and head meshes come from Urban Circles' Project
