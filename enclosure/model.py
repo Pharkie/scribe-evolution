@@ -951,9 +951,9 @@ def arrows():
         # joint H, the stem's two halves (stage 25c): on the foot's flat underside, hidden once the stem is on the
         # plate, each half's arrow pointing at the seam, the tips 1.0 apart (the build cuts both into the whole
         # stem; the seam, 0.2 wide, falls between them)
-        ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y + 0.5 + 3.0, PLATE_TOP), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0), D,
+        ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y + 0.8 + 3.0, PLATE_TOP), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0), D,
          None, "on the front half's underside, 18 out at +x, pointing at the seam; hidden by the plate"),
-        ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y - 0.5 - 3.0, PLATE_TOP), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0), D,
+        ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y - 0.8 - 3.0, PLATE_TOP), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0), D,
          None, "on the back half's underside, 18 out at +x, pointing at the seam; hidden by the plate"),
     ]
 
@@ -2056,14 +2056,14 @@ def stem_plain(led=True):
 # the groove (a finger along z, rooted on a post at its foot, free over a 0.4 slit); the front half
 # has its rib and a tongue into the groove, notched over each arm's hook.
 SEAM_ARM_L = 12.0           # each snap arm's free length along the seam (HOOK_ARM)
-SEAM_ARM_AT = (42.0, 66.0, 90.0, 114.0)   # where each arm's root is, z up the bore (none across the tilt plane, 129.6)
+SEAM_ARM_AT = (46.0, 66.0, 90.0, 114.0)   # where each arm's root is, z up the bore (none across the tilt plane, 129.6)
 SEAM_POST_L = 2.0           # the post an arm stands from, along z
 SEAM_FLOOR_TOP = 0.5        # the groove's floor, y (the rib's floor is y -0.1 to 0.5: 0.6, a line and a half)
 SEAM_ARM_Y = (0.9, 2.9)     # an arm's y: 0.4 over the floor, to the back half's seam face
 SEAM_HOOK_H = 0.5           # the hook proud of the arm's outer face (x 4.1), 45 degree flanks both ways
 SEAM_HOOK_Y0 = 1.45         # the hook's lowest flank starts here (y); its top ends at 2.85
-SEAM_TIP_Y = 0.9            # the tongue's tip: 0.4 over the groove's floor
-SEAM_NOTCH_Y = (1.4, 3.2)   # the tongue's notch over the hook: 0.5 of tongue stays under it (the ledge)
+SEAM_TIP_Y = 0.65           # the tongue's tip: 0.15 over the groove's floor, 0.8 under the notch's bottom (a thin wall under 0.8 otherwise)
+SEAM_NOTCH_Y = (1.45, 3.2)  # the tongue's notch over the hook: 0.8 of tongue stays under it (the ledge)
 SEAM_ARM_X = (2.9, 4.1)     # an arm's x (|x|): 1.2 thick, three lines
 SEAM_TONGUE_X = (4.2, 5.8)  # the tongue's x (|x|), 0.1 off the arm's face
 SEAM_SLOT_X = 6.3           # the groove's outer wall (|x|)
@@ -2115,16 +2115,24 @@ def seam_features():
     def add(a, b):
         return b if a is None else a + b
     for sx in (-1, 1):
-        rib = seam_box(sx * xi, sx * 8.0, ys - f - 3.0, ys - f, z0, z1)
+        rib = seam_box(sx * xi, sx * 8.0, ys - f - P.SEAM_RIB_BACK, ys - f, z0, z1)   # floor under the groove 0.8 (y -0.3 to 0.5)
         rib -= seam_box(sx * (xi - 0.1), sx * SEAM_SLOT_X, SEAM_FLOOR_TOP, ys + 1, z0 - 1, z1 + 1)
+        # the rib starts in mid-air over the bore: its underside leans 45 degrees up and inwards from the bore's wall
+        rib -= seam_xz(sx, [(8.0, z0 - 1.0), (2.0, z0 - 1.0), (2.0, z0 + 3.1), (6.5, z0)], ys - f - 4.0, ys - f + 1)
         for za in SEAM_ARM_AT:
             rib += seam_box(sx * SEAM_ARM_X[0], sx * SEAM_ARM_X[1], SEAM_ARM_Y[0], SEAM_ARM_Y[1], za, za + SEAM_ARM_L)
             rib += seam_box(sx * SEAM_ARM_X[0], sx * SEAM_ARM_X[1], SEAM_FLOOR_TOP - 0.1, SEAM_ARM_Y[1],
                             za - SEAM_POST_L, za)
             rib += seam_hook(sx, za)
         back_add = add(back_add, rib)
-        front_add = add(front_add, seam_box(sx * xi, sx * 8.0, ys + f, ys + f + P.SEAM_RIB_FRONT, z0, z1))
+        frib = seam_box(sx * xi, sx * 8.0, ys + f, ys + f + P.SEAM_RIB_FRONT, z0, z1)
+        frib -= seam_xz(sx, [(8.0, z0 - 1.0), (2.0, z0 - 1.0), (2.0, z0 + 3.1), (6.5, z0)], ys + f - 1, ys + f + 4.0)
+        front_add = add(front_add, frib)
+        # the strip housing's lip is cut by the seam to 0.57: a block under it, 0.3 past the seam on the front half
+        lz0, lz1 = led_stem_z0(), led_bend_z()
+        front_add = add(front_add, mitred(seam_box(sx * 1.9, sx * 2.8, ys + f - 0.3, ys + f + 0.5, lz0, lz1), lz0, lz1))
         tongue = seam_box(sx * SEAM_TONGUE_X[0], sx * SEAM_TONGUE_X[1], SEAM_TIP_Y, ys + f + 0.01, z0, z1)
+        tongue -= seam_xz(sx, [(8.0, z0 - 1.0), (2.0, z0 - 1.0), (2.0, z0 + 3.1), (6.5, z0)], SEAM_TIP_Y - 1, ys + f + 0.5)
         for za in SEAM_ARM_AT:
             zt = za + SEAM_ARM_L
             # the notch's roof leans 45 degrees (its outer side lower), so it prints upright
@@ -2187,6 +2195,12 @@ def seam_jaws(filled):
     p += box(rx - 0.8, rx + 0.8, -12.0, ry - 0.6 - r_w - JAW_WALL + 0.6)  # the rocker's web to the wall
     p += box(px - 0.8, px + 0.8, -12.0, py - 0.6 - r_w - JAW_WALL + 0.6)  # the power's
     out += p
+    # the jaws start in mid-air: their underside is a cone, 34 degrees (the most a layer allows; flatter than 45, so a chamfer's thin edge lasts under 3 layers), rising from the bore's wall inwards (every
+    # point is held by one nearer the wall, so no island, as a plane across would leave at each mouth's lip)
+    zb = z0 - 1.0
+    cone = revolve(make_face(Polyline((0, 0, zb - 1.0), (8.0, 0, zb - 1.0), (8.0, 0, zb - 0.35), (0, 0, zb + 5.1),
+                                      close=True)), Axis.Z, 360)
+    out -= cone
     out &= box(-30.0, 30.0, -30.0, SEAM_FLOOR_TOP)         # no higher than the groove's floor: the tongue's tip is 0.4 over it
     return mitred(out, z0 - 1.0) & filled
 
@@ -2208,6 +2222,9 @@ def stem_halves():
     back_sp = mitred(seam_box(-30, 30, ys - 30, ys - f, z_lo, 300), z_lo)
     front = (s & front_sp) + (mitred(front_add, z_lo) & filled)
     back = (s & back_sp) + (mitred(back_add, z_lo) & filled) + seam_jaws(filled)
+    # the socket's key slot comes within 0.7 of the seam: open it to the seam (the front half's face closes it)
+    r = P.SPIGOT_R + P.FIT
+    back -= seam_box(r - 1.0, r + 1.6, 2.0, ys, z_lo, PLATE_TOP + P.STEM_SPIGOT_L + 0.5 - 0.01)
     return [named(front, "Stem front half (H1)", "white"), named(back, "Stem back half (H2)", "white")]
 
 
