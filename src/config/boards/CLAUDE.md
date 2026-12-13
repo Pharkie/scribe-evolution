@@ -9,7 +9,7 @@ v0.2.3.
 The PCB, RevA (`esp32s3_custom_pcb.h`), ESP32-S3-MINI-1-N8, 8 MB flash:
 
 - Printer UART TX 43, RX 44, DTR 15; LED strip data 14; status LED
-  (WS2812) 16; buttons 5, 6, 7, 8.
+  (WS2812) 16; buttons 1-4 on GPIO 8, 7, 6, 5 (J6, J5, J4, J3: front-left, back-left, back-right, front-right, facing the printer).
 - eFuse enables: printer rail GPIO 9, LED strip rail GPIO 10, HIGH = on.
   Each is switched on by its own peripheral just before it starts
   (`PrinterManager::initialize()`, `LedEffects::begin()`), not in `setup()`,
