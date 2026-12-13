@@ -1,3 +1,8 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { boardAddress } from "./address.js";
+import { permissions, profileSession } from "./profile.js";
+import { registerCapabilities, previewLayout } from "./capabilities.js";
+import { registerOperations } from "./operations.js";
 import { registerSettings } from "./settings.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
@@ -6,7 +11,11 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { buildPrintTopic } from "../src/js-source/config/mqtt.js";
 
-const env = process.env;
+const session = process.env.SCRIBE_PROFILE ? profileSession(process.env.SCRIBE_PROFILE) : null;
+const env = session ? {
+  SCRIBE_URL: session.profile.url, SCRIBE_ALLOW: session.profile.grants.join(","),
+  SCRIBE_CONTACTS: JSON.stringify(session.profile.contacts)
+} : process.env;
 if (!env.SCRIBE_URL) throw Error("Set SCRIBE_URL to the board origin, e.g. http://scribe-desk.local");
 const base = new URL(env.SCRIBE_URL);
 if (!["http:", "https:"].includes(base.protocol) || base.href !== base.origin + "/")
@@ -14,7 +23,7 @@ if (!["http:", "https:"].includes(base.protocol) || base.href !== base.origin + 
 
 const grants = new Set((env.SCRIBE_ALLOW || "").split(",").filter(Boolean));
 for (const grant of grants)
-  if (!["local", "mqtt", "settings", "events"].includes(grant)) throw Error("Unknown SCRIBE_ALLOW permission");
+  if (!permissions.includes(grant)) throw Error("Unknown SCRIBE_ALLOW permission");
 
 const key = name => name.trim().toLowerCase();
 const contacts = new Map();
@@ -30,32 +39,61 @@ for (const entry of z.array(contact).parse(JSON.parse(env.SCRIBE_CONTACTS ?? "[]
 }
 
 class Refusal extends Error {}
+function checkSession() {
+  if (session && !session.current())
+    throw new Refusal("The owner profile changed or was removed. Reconnect before continuing.");
+}
 // The board shares one 100 ms per-client interval across config and print
 // routes. Serialise these calls, including concurrent tools, without retries.
+const calls = new AsyncLocalStorage();
 let nextRequest = Promise.resolve();
 function api(path, payload) {
-  if (path !== "config" && payload === undefined) return request(path, payload);
-  const result = nextRequest.then(() => request(path, payload));
+  const call = calls.getStore();
+  if (path === "capabilities" && payload === undefined && call?.snapshot) {
+    const snapshot = call.snapshot;
+    delete call.snapshot;
+    return Promise.resolve(snapshot);
+  }
+  if (path !== "config" && path !== "capabilities" && payload === undefined) return request(path, payload);
+  const result = nextRequest.then(async () => {
+    if (session && payload !== undefined) {
+      await request("capabilities");
+      await sleep(120);
+    }
+    return request(path, payload);
+  });
   nextRequest = result.then(() => sleep(120), () => sleep(120));
   return result;
 }
 
 async function request(path, payload) {
+  checkSession();
   const writing = payload !== undefined;
   const body = writing ? JSON.stringify(payload) : undefined;
   if (writing && Buffer.byteLength(body) > 8192) throw new Refusal("Request exceeds 8 KB.");
   try {
-    const response = await fetch(new URL("/api/" + path, base), {
+    const response = await fetch(new URL("/api/" + path, calls.getStore().address), {
       method: writing ? "POST" : "GET", body,
       headers: { "X-Scribe-Request": "1", "Content-Type": "application/json" },
       signal: AbortSignal.timeout(8000), redirect: "error"
     });
+    if (response.status === 202 && writing && path.startsWith("content/")) return await response.json();
+    if (path === "capabilities" && !writing && response.status === 404) {
+      await response.body?.cancel();
+      await sleep(120);
+      return request("config");
+    }
     if (response.status !== 200) {
       const result = await response.json();
       if (typeof result.error !== "string") throw Error();
       throw new Refusal(`Board refused (${response.status}): ${result.error}`);
     }
-    if (!writing) return await response.json();
+    if (!writing) {
+      const data = await response.json();
+      if (session && (path === "config" || path === "capabilities") && data.device?.printerId !== session.profile.printerId)
+        throw new Refusal("Printer identity changed. Run setup again.");
+      return data;
+    }
     if (await response.text() !== "") throw Error();
   } catch (e) {
     if (e instanceof Refusal) throw e;
@@ -70,28 +108,31 @@ async function discover() {
   const { ourPrinterId, discoveredPrinters } = z.object({
     ourPrinterId: z.string().min(1), discoveredPrinters: z.array(printer)
   }).parse(await api("printers"));
-  const { printerName, maxCharacters, printTracking, printerId } = z.object({
+  const { printerName, maxCharacters, printTracking, printerId, httpAccess } = z.object({
+    httpAccess: z.enum(["trusted-lan", "read-only", "local-print"]).optional(),
     printerName: z.string().min(1), printerId: z.string().optional(),
     printTracking: z.boolean().optional(), maxCharacters: z.number().int().positive()
-  }).parse((await api("config")).device);
+  }).parse((await api("capabilities")).device);
   if (printerId !== undefined && printerId !== ourPrinterId)
     throw new Refusal("Board identity changed during discovery. Nothing sent.");
   return {
-    tracking: printTracking === true,
+    httpAccess, tracking: printTracking === true,
     local: { name: printerName, printerId: ourPrinterId, maxBytes: maxCharacters },
     online: discoveredPrinters.filter(p => p.printerId !== ourPrinterId)
   };
 }
 
 async function resolve(route, recipient, message) {
-  const { local, online, tracking } = await discover();
+  const { local, online, tracking, httpAccess } = await discover();
+  const permitted = !httpAccess || httpAccess === "trusted-lan" ||
+    (httpAccess === "local-print" && route === "local");
   if (Buffer.byteLength(message) > local.maxBytes)
     throw new Refusal(`Shorten message to ${local.maxBytes} UTF-8 bytes.`);
   if (route === "local") {
     const { paper, leftOff } = z.object({ paper: z.string(), leftOff: z.boolean() })
       .parse(await api("printer"));
     if (leftOff) throw new Refusal("Local printer is switched off after a fault.");
-    return { tracking, source: local.printerId, target: local, paper, payload: { message } };
+    return { permitted, tracking, source: local.printerId, target: local, paper, payload: { message } };
   }
   const saved = contacts.get(key(recipient));
   if (!saved) throw new Refusal("Unknown contact. Ask the owner to map the alias first.");
@@ -100,18 +141,31 @@ async function resolve(route, recipient, message) {
     throw new Refusal("Contact offline, renamed or ambiguous. Check the saved ID and name.");
   if ([local, ...online].filter(p => key(p.name) === key(saved.name)).length !== 1)
     throw new Refusal("Shared printer name. MQTT cannot uniquely address this recipient.");
-  return { tracking, source: local.printerId, target: saved, paper: matches[0].paper,
+  return { permitted, tracking, source: local.printerId, target: saved, paper: matches[0].paper,
     payload: { topic: buildPrintTopic(saved.name), header: "MESSAGE", body: message } };
 }
 
 const server = new McpServer({ name: "scribe-evolution", version: "0.1.0" });
+const toolNames = new Set();
 function tool(name, description, inputSchema, run, readOnlyHint = true) {
+  toolNames.add(name);
   server.registerTool(name, { description, inputSchema, annotations: { readOnlyHint } },
     async args => {
       try {
-        const result = await run(args);
+        checkSession();
+        let address;
+        try { address = await boardAddress(base); }
+        catch { throw new Refusal("Board name unresolved. Check the local network."); }
+        const context = { address };
+        const result = await calls.run(context, async () => {
+          if (session) context.snapshot = await api("capabilities");
+          checkSession();
+          return run(args);
+        });
+        session?.record(name, "ok");
         return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
       } catch (e) {
+        session?.record(name, "error");
         const text = e instanceof Refusal ? e.message : "Unexpected board data. Check firmware compatibility.";
         return { isError: true, content: [{ type: "text", text }] };
       }
@@ -137,9 +191,10 @@ tool("preview_print", "Prepare exact text without printing. Choose local or an a
     if ((args.route === "mqtt") !== (args.recipient !== undefined))
       throw new Refusal("Specify a recipient only for MQTT. No local fallback.");
     const { route, recipient, message } = args;
-    const { target, paper, tracking, source } = await resolve(route, recipient, message);
-    const preview = { route, tracking, target, paper, message, bytes: Buffer.byteLength(message) };
-    if (!grants.has(route)) return { ...preview, enabled: false };
+    const { target, paper, tracking, source, permitted } = await resolve(route, recipient, message);
+    const preview = { route, tracking, target, paper, message, bytes: Buffer.byteLength(message),
+      layout: previewLayout(message, { route }) };
+    if (!permitted || !grants.has(route)) return { ...preview, enabled: false };
     const previewId = randomUUID();
     if (previews.size >= 32) discard(previews.keys().next().value);
     const timer = setTimeout(discard, ttl, previewId).unref();
@@ -165,7 +220,8 @@ for (const route of ["local", "mqtt"]) {
       if (!job || job.route !== route || job.expires <= Date.now())
         throw new Refusal("Wrong, expired or consumed preview. Check prior outcome before preparing another.");
       discard(previewId);
-      const { target, payload, tracking, source } = await resolve(route, job.recipient, job.message);
+      const { target, payload, tracking, source, permitted } = await resolve(route, job.recipient, job.message);
+      if (!permitted) throw new Refusal("The board does not permit this print route.");
       if (source !== job.source || tracking !== job.tracking || target.printerId !== job.target.printerId || target.name !== job.target.name)
         throw new Refusal("Printer changed since preview. Nothing sent.");
       if (tracking) payload.requestId = previewId;
@@ -185,4 +241,6 @@ if (grants.has("events")) {
     });
 }
 registerSettings(tool, api, grants, Refusal);
+registerOperations(tool, api, grants, Refusal);
+registerCapabilities(tool, api, grants, Refusal, toolNames);
 await server.connect(new StdioServerTransport());

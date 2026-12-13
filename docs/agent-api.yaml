@@ -16,6 +16,40 @@ servers:
 security:
   - ScribeRequest: []
 paths:
+  /api/capabilities:
+    get:
+      operationId: getCapabilities
+      summary: Read device identity and limits without loading owner settings
+      responses:
+        '200':
+          description: Current HTTP policy and feature flags
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [device, mqtt]
+                properties:
+                  device:
+                    type: object
+                    additionalProperties: false
+                    required: [printerId, printerName, firmwareVersion, maxCharacters, printTracking, httpAccess, settingsRevisionChecks, memoRevisionChecks]
+                    properties:
+                      printerId: { type: string }
+                      printerName: { type: string }
+                      firmwareVersion: { type: string }
+                      maxCharacters: { type: integer, minimum: 1 }
+                      printTracking: { type: boolean }
+                      httpAccess: { type: string, enum: [trusted-lan, read-only, local-print] }
+                      settingsRevisionChecks: { type: boolean }
+                      memoRevisionChecks: { type: boolean }
+                  mqtt:
+                    type: object
+                    additionalProperties: false
+                    required: [enabled, connected]
+                    properties:
+                      enabled: { type: boolean }
+                      connected: { type: boolean }
   /api/events:
     get:
       operationId: readButtonEvents
@@ -410,6 +444,7 @@ components:
             maxCharacters: { type: integer, minimum: 1 }
             settingsRevision: { type: string, description: Opaque settings revision for conditional saves. }
             printTracking: { const: true }
+            memoRevisionChecks: { type: boolean, description: Conditional memo saves are supported when true. }
             owner: { type: string }
             timezone: { type: string }
             firmwareVersion: { type: string }

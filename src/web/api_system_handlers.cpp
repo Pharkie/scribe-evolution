@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include "http_access.h"
 #include <web/print_tracking.h>
 #include "api_system_handlers.h"
 #include <core/worker.h>
@@ -49,6 +50,28 @@ void handlePrinterGet(AsyncWebServerRequest *request)
     JsonDocument doc;
     addPaperState(doc);
     doc["waiting"] = printQueueWaiting();
+    String response;
+    serializeJson(doc, response);
+    request->send(200, "application/json", response);
+}
+
+void handleCapabilities(AsyncWebServerRequest *request)
+{
+    const RuntimeConfig &config = getRuntimeConfig();
+    JsonDocument doc;
+    JsonObject device = doc["device"].to<JsonObject>();
+    device["printerId"] = getPrinterId();
+    device["printerName"] = getLocalPrinterName().c_str();
+    device["firmwareVersion"] = getFirmwareVersion();
+    device["maxCharacters"] = config.maxCharacters;
+    device["printTracking"] = true;
+    device["httpAccess"] = HttpAccess::name(HttpAccess::selected);
+    const bool editable = HttpAccess::selected == HttpAccess::Mode::TrustedLan;
+    device["settingsRevisionChecks"] = editable;
+    device["memoRevisionChecks"] = editable;
+    JsonObject mqtt = doc["mqtt"].to<JsonObject>();
+    mqtt["enabled"] = config.mqttEnabled;
+    mqtt["connected"] = config.mqttEnabled && MQTTManager::instance().isConnected();
     String response;
     serializeJson(doc, response);
     request->send(200, "application/json", response);

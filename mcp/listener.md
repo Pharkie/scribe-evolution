@@ -5,15 +5,72 @@ button and press length, select **Agent event (leave MQTT blank)** and save.
 Use the printer ID reported by `list_printers` or `read_settings`. Use a
 trusted local network and a board address reserved for this printer.
 
-Have your AI or another workflow write the briefing as a UTF-8 plain text
-file, up to 1,000 bytes. For example, ask it to combine your calendar,
-weather and tasks in a short briefing. Write the finished briefing to a
-temporary file in the same directory, then rename it over the configured
-file so the listener sees the complete text. The routine name identifies
-the file-based workflow in the listener's output.
+## Choose one source
+
+The listener supports three ways to produce a slip. Set exactly one of the
+source variables below. Try `node mcp/demo.js` for a completely offline
+example with fictional data.
+
+### Run a Mac Shortcut on each press
+
+Create a Shortcut called **Morning slip** in Shortcuts. Use a dedicated
+routine that only reads the sources you choose and returns plain text.
+For example, find the next three calendar events today, get current weather
+for your chosen location and find three incomplete reminders. Combine
+the time and title of each event, the forecast and reminder titles in a
+Text action. Return the resulting text. An optional AI summary step inside
+the Shortcut can use the provider you choose. Only include information
+you are willing to share with it and print on paper.
+
+Run the Shortcut manually once to review its actions and grant any needed
+permissions. Avoid prompts or interactive selections. Keep the output
+within 1,000 UTF-8 bytes. A press can invoke **every action** in that
+Shortcut, including actions you add later. Choose a unique name.
+
+```sh
+export SCRIBE_LISTENER_SHORTCUT='Morning slip'
+export SCRIBE_ALLOW_SHORTCUT=1
+node mcp/listener.js --preview
+```
+
+Preview runs the Shortcut and shows its text in the terminal without
+contacting a board. The listener sends no event data to Shortcuts. It waits
+up to 30 seconds for output and discards the temporary file. A timeout
+stops waiting for the result. The Shortcut itself may continue. A new
+board identity or reboot during generation cancels the print.
+
+### Compose a slip from local data
+
+Set `SCRIBE_LISTENER_SOURCES` to the absolute path of a UTF-8 JSON file
+that an authorised automation updates. The listener rereads the file on
+each matching press. It selects the next three meetings today in local
+time, the first three outstanding tasks in file order and a short weather
+summary. It rejects future updates and snapshots older than an hour.
+Use timestamps with timezone offsets. Replace these example dates.
+
+```json
+{
+  "updatedAt": "2026-12-14T08:15:00Z",
+  "weather": "8 C, rain after lunch",
+  "calendar": [{"start": "2026-12-14T09:30:00Z", "title": "Design review"}],
+  "tasks": [{"title": "Book train tickets", "done": false}]
+}
+```
+
+Use only these fields, up to 100 entries per list and 160 characters per
+title or forecast. Run `node mcp/listener.js --preview` to see the result.
+
+### Print a prepared text file
+
+Set `SCRIBE_LISTENER_BRIEFING` to an absolute path for a plain UTF-8 file
+up to 1,000 bytes. For either file source, write updates to a temporary
+file in the same directory and rename it over the configured path. Keep
+personal files outside the repository.
+
+## Start listening
 
 Run the listener from the repository root after `npm ci --prefix mcp`.
-Replace the examples with your board details, an expiry in the future and
+First configure one source above in this shell. Replace the examples with your board details, an expiry in the future and
 absolute paths. The expiry includes a timezone. Keep the pause file absent
 to start active.
 
@@ -25,7 +82,6 @@ export SCRIBE_LISTENER_PRINTER_ID='0000a1b2'
 export SCRIBE_LISTENER_BUTTON=2
 export SCRIBE_LISTENER_PRESS=long
 export SCRIBE_LISTENER_ROUTINE=morning-briefing
-export SCRIBE_LISTENER_BRIEFING='/absolute/path/morning-briefing.txt'
 export SCRIBE_LISTENER_PAUSE_FILE='/absolute/path/morning-briefing.pause'
 node mcp/listener.js
 ```

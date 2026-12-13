@@ -4,7 +4,7 @@ import { registerSettings } from "./settings.js";
 
 class Refusal extends Error {}
 
-function setup(allow = ["settings"]) {
+function setup(allow = ["buttons", "settings"]) {
   const board = {
     device: {
       printerId: "db42", settingsRevision: "0000000000000001",
@@ -19,12 +19,16 @@ function setup(allow = ["settings"]) {
     }]))
   };
   const posts = [];
+  const reads = [];
   const registry = new Map();
   const hooks = {};
   let revision = 1;
   const api = async (path, payload) => {
     assert.equal(path, "config");
-    if (payload === undefined) return structuredClone(board);
+    if (payload === undefined) {
+      reads.push(path);
+      return structuredClone(board);
+    }
 
     posts.push(payload);
     hooks.beforePost?.();
@@ -34,18 +38,19 @@ function setup(allow = ["settings"]) {
     for (const [button, changes] of Object.entries(payload.buttons ?? {})) Object.assign(board.buttons[button], changes);
     board.device.settingsRevision = (++revision).toString(16).padStart(16, "0");
   };
+  const grants = new Set(allow);
   registerSettings((name, description, schema, run, readOnly = true) =>
-    registry.set(name, { schema, run, readOnly }), api, new Set(allow), Refusal);
+    registry.set(name, { schema, run, readOnly }), api, grants, Refusal);
   const call = async (name, args) => {
     const { schema, run } = registry.get(name);
     return run(schema.parse(args));
   };
-  return { registry, board, posts, hooks, call };
+  return { registry, board, posts, reads, hooks, call, grants };
 }
 
 test("settings require their own grant and expose only redacted binding data", async () => {
-  assert.equal(setup(["local", "mqtt"]).registry.size, 0);
-  const { board, call, posts, registry } = setup();
+  assert.equal(setup(["local", "mqtt", "events"]).registry.size, 0);
+  const { board, call, posts, registry } = setup(["settings"]);
   assert.equal(registry.get("apply_settings").readOnly, false);
   assert.equal(registry.get("undo_settings").readOnly, false);
   board.buttons.button3.longMqttTopic = "private topic";
@@ -59,6 +64,43 @@ test("settings require their own grant and expose only redacted binding data", a
   });
   assert.doesNotMatch(JSON.stringify(result), /private|gpio|settingsRevision/);
   assert.deepEqual(posts, []);
+});
+
+test("button and brightness permissions are independent", async () => {
+  const binding = { binding: { button: 1, press: "short", effect: "matrix" } };
+  const brightness = { brightness: 80 };
+  for (const [grant, allowed, blocked, required] of [
+    ["settings", brightness, binding, /buttons grant/],
+    ["buttons", binding, brightness, /settings grant/]
+  ]) {
+    const { call, posts, reads } = setup([grant]);
+    await assert.rejects(call("preview_settings", blocked), required);
+    assert.deepEqual(reads, []);
+    assert.deepEqual(posts, []);
+    assert.equal((await call("read_settings", {})).bindings.length, 8);
+    const { previewId } = await call("preview_settings", allowed);
+    const { undoId } = await call("apply_settings", { previewId });
+    await call("undo_settings", { undoId });
+    assert.equal(posts.length, 2);
+    for (const payload of posts)
+      assert.deepEqual(Object.keys(payload), ["ifSettingsRevision", grant === "buttons" ? "buttons" : "leds"]);
+  }
+});
+
+test("apply and undo check the permission for the stored change", async () => {
+  const { call, grants, posts } = setup();
+  const binding = { binding: { button: 1, press: "short", action: "MEMO1" } };
+  const { previewId } = await call("preview_settings", binding);
+  grants.delete("buttons");
+  await assert.rejects(call("apply_settings", { previewId }), /buttons grant/);
+  assert.deepEqual(posts, []);
+
+  const brightness = await call("preview_settings", { brightness: 80 });
+  const { undoId } = await call("apply_settings", { previewId: brightness.previewId });
+  grants.add("buttons");
+  grants.delete("settings");
+  await assert.rejects(call("undo_settings", { undoId }), /settings grant/);
+  assert.equal(posts.length, 1);
 });
 
 test("preview shows exact changes, then one compare-and-save and one undo restore the binding", async () => {
