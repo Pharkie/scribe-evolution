@@ -52,6 +52,7 @@ void handleConfigGet(AsyncWebServerRequest *request)
     JsonObject device = configDoc["device"].to<JsonObject>();
     device["owner"] = config.deviceOwner;
     device["printTracking"] = true;
+    device["memoRevisionChecks"] = true;
     device["printerId"] = getPrinterId();
     device["settingsRevision"] = config.settingsRevision;
     device["timezone"] = config.timezone;
@@ -447,6 +448,23 @@ static String checkSecretsFollowTarget(JsonObject root, const RuntimeConfig &con
     return String();
 }
 
+// A conditional save applies only to the snapshot the client reviewed.
+static bool takeRevision(AsyncWebServerRequest *request, JsonObject jsonObj, String &expectedRevision)
+{
+    if (jsonObj["ifSettingsRevision"].is<JsonVariant>())
+    {
+        JsonString revision = jsonObj["ifSettingsRevision"].as<JsonString>();
+        if (revision.isNull() || revision.size() != 16 || strlen(revision.c_str()) != 16)
+        {
+            sendErrorResponse(request, 400, "Invalid settings revision");
+            return false;
+        }
+        expectedRevision = revision.c_str();
+        jsonObj.remove("ifSettingsRevision");
+    }
+    return true;
+}
+
 void handleConfigPost(AsyncWebServerRequest *request)
 {
     if (isRateLimited())
@@ -496,17 +514,7 @@ void handleConfigPost(AsyncWebServerRequest *request)
     // Secrets: an empty or absent value means "keep the stored one"
     JsonObject jsonObj = doc.as<JsonObject>();
     String expectedRevision;
-    if (jsonObj["ifSettingsRevision"].is<JsonVariant>())
-    {
-        JsonString revision = jsonObj["ifSettingsRevision"].as<JsonString>();
-        if (revision.isNull() || revision.size() != 16 || strlen(revision.c_str()) != 16)
-        {
-            sendErrorResponse(request, 400, "Invalid settings revision");
-            return;
-        }
-        expectedRevision = revision.c_str();
-        jsonObj.remove("ifSettingsRevision");
-    }
+    if (!takeRevision(request, jsonObj, expectedRevision)) return;
     dropEmptySecrets(jsonObj);
     String secretError = checkSecretsFollowTarget(jsonObj, currentConfig);
     if (secretError.length() > 0)
@@ -754,6 +762,9 @@ void handleMemosPost(AsyncWebServerRequest *request)
         return;
     }
 
+    String expectedRevision;
+    if (!takeRevision(request, memosDoc.as<JsonObject>(), expectedRevision)) return;
+
     // Validate every memo sent before saving any
     const char *memoNames[] = {"memo1", "memo2", "memo3", "memo4"};
     for (int i = 0; i < MEMO_COUNT; i++)
@@ -778,7 +789,7 @@ void handleMemosPost(AsyncWebServerRequest *request)
             }
             return true;
         },
-        errorMsg);
+        errorMsg, expectedRevision.length() ? expectedRevision.c_str() : nullptr);
     if (saveStatus != 200)
     {
         sendErrorResponse(request, saveStatus, errorMsg);
