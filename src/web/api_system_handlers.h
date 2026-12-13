@@ -5,6 +5,9 @@
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
 
+// Discovery without loading the full settings document.
+void handleCapabilities(AsyncWebServerRequest *request);
+
 // GET /api/diagnostics: firmware version, chip, reset reason, restart culprit,
 // safe mode, temperature, uptime, heap (free, minimum ever, largest block),
 // task stack high-water marks, print queue, paper state, flash and filesystem use

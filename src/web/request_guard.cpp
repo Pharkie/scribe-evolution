@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include "http_access.h"
 #include "request_guard.h"
 #include "validation.h"
 #include <config/config.h>
@@ -122,6 +123,13 @@ void guardedHandler(AsyncWebServerRequest *request,
             rejectRequest(request, 415, "Content-Type must be application/json");
             return;
         }
+    }
+
+    if (!HttpAccess::permits(HttpAccess::selected, request->method() == HTTP_GET,
+                             request->method() == HTTP_POST, request->url().c_str()))
+    {
+        rejectRequest(request, 403, "Disabled by board HTTP policy");
+        return;
     }
 
     setRateLimitClient(request->client()->remoteIP());
