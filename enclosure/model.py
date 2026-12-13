@@ -47,7 +47,7 @@ PRINT = OUT / "print"
 
 COLOURS = {
     "ref": (0.75, 0.75, 0.78, 0.35), "pcb": (0.1, 0.45, 0.2, 1), "comp": (0.15, 0.15, 0.15, 1),
-    "printer": (0.25, 0.25, 0.28, 1), "white": (0.96, 0.96, 0.93, 1), "cap": (0.98, 0.97, 0.94, 1),
+    "printer": (0.9, 0.9, 0.88, 1), "white": (0.96, 0.96, 0.93, 1), "cap": (0.98, 0.97, 0.94, 1),
     "plate": (0.9, 0.9, 0.86, 1), "switch": (0.85, 0.2, 0.2, 1), "stab": (0.2, 0.2, 0.22, 1),
     "led": (0.2, 0.9, 1.0, 1), "screw": (0.6, 0.6, 0.65, 1), "test": (0.95, 0.6, 0.2, 1),
     "ballast": (0.42, 0.44, 0.5, 1),
@@ -1709,11 +1709,6 @@ def switch_look(label, loc=Location(), press=0.0, *, stem_label=None):
         solid.color = Color(*BK_LOOK[name])
         kids.append(solid)
     return Compound(children=kids, label=label)
-
-
-def switch_component():
-    """The switch alone, for the Components group and its drawing."""
-    return named(bk_switch(), "Baby Kangaroo switch (MX, plate mount)", "switch")
 
 
 def stab_wire_angle(press=0.0):
@@ -7261,8 +7256,6 @@ def assembly(press=0.0, test_pieces=None):
                        ref_mesh("Ref head (Urban Circles)", "head.stl")])
     grp("Printer CSN-A4L", ref_printer())
     grp("PCB RevA", ref_pcb())
-    # the switch alone, beside the model, standing on the table
-    grp("Components", [switch_look("Baby Kangaroo switch (MX, plate mount)", Pos(-90, 0, P.BK_BELOW + P.BK_PIN_L))])
     grp("Base", base() + lid() + plate() + lid_hardware() + ballast())
     sd = switch_dummies(press=press)
     sd[1] = stabiliser_look(sd[1].label, press)
