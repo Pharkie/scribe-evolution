@@ -6158,6 +6158,14 @@ class SliceChecks:
             subprocess.run, [sys.executable, str(HERE / "slicecheck.py"), str(stl)],
             capture_output=True, text=True)))
 
+    def scan(self, stl):
+        """The thin-wall scan of one print file, in the same pool, so slicechecks and
+        scans together never run more than os.cpu_count() // 2 at once (scb-m2jq).
+        Returns a job whose result() is the finished process."""
+        return self.pool.submit(
+            subprocess.run, [sys.executable, str(HERE / "slicecheck.py"), "--thin-json", str(stl)],
+            stdout=subprocess.PIPE, text=True)
+
     def result(self):
         out, stopped = [], []
         for name, job in self.jobs:
@@ -6361,8 +6369,7 @@ def write_prints(folder=OUT):
             continue
         # the thin-wall scan of every part's file (stage 22, scb-21j; until then cap 1's only),
         # each in its own process while the rest are written and checked
-        scans[name] = subprocess.Popen([sys.executable, str(HERE / "slicecheck.py"), "--thin-json", str(stl)],
-                                       stdout=subprocess.PIPE, text=True)
+        scans[name] = checks.scan(stl)
         bb = part.bounding_box()
         zs = [round(bb.min.Z + (bb.max.Z - bb.min.Z) * f, 2) for f in (0.25, 0.5, 0.75)]
         zs += [round(13.0 + laid_shift(base()[0]), 2)] if name == "base" else []   # model z 13
@@ -6377,7 +6384,8 @@ def write_prints(folder=OUT):
     print(f"   slicechecks (scb-gz08): {time.time() - t0:.1f} s waited for after the last file was written")
     counts = []
     for name, pr in scans.items():
-        out, _ = pr.communicate()
+        pr = pr.result()
+        out = pr.stdout
         if pr.returncode:
             fails.append(f"thin walls: the scan of {name}.stl stopped ({pr.returncode})")
             continue
