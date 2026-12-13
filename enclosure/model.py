@@ -233,6 +233,7 @@ def ref_pcb():
 PCB_LOOK_STEP = (Path.home() / "dev/scribe-evolution-design/Electronics/Andrius/revA"
                  / "Dutchman export 13Dec26/enclosure/revA_dutchman.step")
 PCB_LOOK_MASK = (0.349, 0.0706, 0.443, 1)         # the solder mask's #591271
+PCB_LOOK_SILK_GAP = 0.02  # mm, viewer only. The STEP gap of 0.003 flickers at assembly scale.
 PCB_LOOK_SILK = (0.984, 0.984, 0.984, 1)
 PCB_LOOK_SILK_BOTTOM = (0.31, 0.486, 0.412, 1)
 
@@ -305,8 +306,12 @@ def ref_pcb_look():
         c = p["look"]["colour"]
         sh.color = Color(*(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)), 1) if c else Color(*COLOURS["comp"])
         out.append(sh)
-    for name, sk, col in (("silkscreen top", silk_t, PCB_LOOK_SILK), ("silkscreen bottom", silk_b, PCB_LOOK_SILK_BOTTOM)):
+    # Position the ink faces relative to the mask, without adding solids to the board.
+    for name, sk, col, z in (
+            ("silkscreen top", silk_t, PCB_LOOK_SILK, BOARD_TOP + PCB_LOOK_SILK_GAP),
+            ("silkscreen bottom", silk_b, PCB_LOOK_SILK_BOTTOM, BOARD_Z - PCB_LOOK_SILK_GAP)):
         sk = place * sk
+        sk = sk.moved(Pos(0, 0, z - sk.bounding_box().center().Z))
         sk.label, sk.color = f"PCB RevA {name}", Color(*col)
         out.append(sk)
     return out
