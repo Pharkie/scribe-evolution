@@ -67,6 +67,7 @@ The firmware also supports 4 x physical buttons and an addressable LED strip, bu
 
 - **Quick Start**: [Flash pre‑built firmware](docs/quick-start.md)
 - **Troubleshooting**: [Common issues and fixes](docs/troubleshooting.md)
+- [Print from Codex or another MCP client](mcp/README.md) locally or to a named MQTT contact.
 - **Remote printing**: [MQTT integration](docs/mqtt-integration.md), [Home Assistant](docs/home-assistant/README.md), and [Apple Shortcuts](docs/apple-shortcuts.md)
 - **Docs index**: [See all guides](docs/index.md)
 

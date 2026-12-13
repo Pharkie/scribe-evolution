@@ -8,6 +8,7 @@
 
 ## Remote printing
 
+- [Codex and MCP](../mcp/README.md) for local printing and messages to named contacts
 - [MQTT Integration](mqtt-integration.md): set up a broker, topics and message format
 - [Home Assistant](home-assistant/README.md): print from automations
 - [Apple Shortcuts](apple-shortcuts.md): print from an iPhone or Mac
