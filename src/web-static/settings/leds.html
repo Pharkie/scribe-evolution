@@ -196,6 +196,57 @@
                 </p>
               </div>
 
+              <section class="mt-6 border-t border-gray-200 dark:border-gray-700 pt-5 space-y-4" aria-labelledby="regions-title">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 id="regions-title" class="text-lg font-semibold text-gray-800 dark:text-gray-100">LED regions</h3>
+                  <button type="button" @click="loadMap('auto')" :disabled="automatic || countChanged"
+                    class="text-sm font-medium text-pink-600 dark:text-pink-400 disabled:opacity-50 cursor-pointer">Reset to estimate</button>
+                </div>
+                <p x-show="countChanged" class="text-sm text-amber-700 dark:text-amber-300">Changing the count resets the ranges to estimates. Save and restart before calibrating.</p>
+                <div x-show="!countChanged" class="space-y-3">
+                  <p class="text-sm text-gray-600 dark:text-gray-300">
+                    <span x-text="automatic ? 'Estimated ranges.' : 'Custom ranges.'"></span>
+                    Follow the strip from LED 0. Set the last LED in each section to move the start of the next one. Swap button names if the wiring order differs.
+                  </p>
+                  <div class="flex h-5 rounded-lg overflow-hidden ring-1 ring-black/10" aria-hidden="true">
+                    <template x-for="(part,i) in parts" :key="i">
+                      <div :style="{ backgroundColor: labels[part.id][1], flexGrow: Math.max(0,part.last-first(i)+1), flexBasis: '0px' }"></div>
+                    </template>
+                  </div>
+                  <div class="grid grid-cols-[minmax(0,1fr)_3rem_4rem_3.5rem] gap-2 text-xs font-medium text-gray-500 dark:text-gray-400">
+                    <span>Strip order</span><span class="text-right">First</span><span class="text-center">Last</span><span></span>
+                  </div>
+                  <template x-for="(part,i) in parts" :key="i">
+                    <div class="grid grid-cols-[minmax(0,1fr)_3rem_4rem_3.5rem] gap-2 items-center text-sm text-gray-800 dark:text-gray-100">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-3 h-3 shrink-0 rounded-full border border-black/20" :style="{backgroundColor:labels[part.id][1]}"></span>
+                        <template x-if="i < 4">
+                          <select :aria-label="'Button at strip position '+(i+1)" :value="part.id" @change="swapButton(i,$event.target.value)"
+                            :disabled="config.leds.count < 6" class="min-w-0 w-full py-2 bg-white dark:bg-gray-700 rounded-lg">
+                            <option value="A">Button A · 1</option><option value="B">Button B · 2</option>
+                            <option value="C">Button C · 3</option><option value="D">Button D · 4</option>
+                          </select>
+                        </template>
+                        <span x-show="i >= 4" x-text="labels[part.id][0]"></span>
+                      </div>
+                      <span class="text-right font-mono" x-text="part.last < first(i) ? '–' : first(i)"></span>
+                      <input x-show="i < 5 && config.leds.count >= 6" type="number" step="1" :min="first(i)" :max="config.leds.count-(6-i)"
+                        :disabled="countChanged || i === 5 || config.leds.count < 6" :aria-label="'Last LED for '+labels[part.id][0]"
+                        :value="part.last" @input="part.last = $event.target.valueAsNumber; automatic=false; previewStatus=null"
+                        class="min-w-0 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 py-2 pl-1 font-mono text-center"/>
+                      <span x-show="i === 5 || config.leds.count < 6" class="text-center font-mono" x-text="part.last < first(i) ? '–' : part.last"></span>
+                      <button type="button" @click="previewPart(part)" :disabled="previewBlocked || testingEffect || part.last < first(i)"
+                        :aria-label="'Test '+labels[part.id][0]" class="rounded-lg py-2 text-pink-700 dark:text-pink-300 bg-pink-50 dark:bg-pink-950 font-medium disabled:opacity-40 cursor-pointer">Test</button>
+                    </div>
+                  </template>
+                  <p class="text-xs text-gray-500 dark:text-gray-400">Test pulses the selected range once using your edits. It won’t run a button action or save changes.</p>
+                  <p x-show="config.leds.count < 6" class="text-sm">Custom ranges need at least six LEDs.</p>
+                  <p x-show="config.leds.activeCount !== config.leds.count" class="text-sm text-amber-700 dark:text-amber-300">Restart the board to activate the saved strip length before testing.</p>
+                  <p role="alert" class="text-sm text-red-600 dark:text-red-300" x-text="mapError"></p>
+                  <p role="status" class="text-sm text-gray-600 dark:text-gray-300" x-text="previewStatus"></p>
+                </div>
+              </section>
+
               <!-- Save failed: the form and edits stay -->
               <div aria-live="polite" class="pt-4 text-center">
                 <p
@@ -270,6 +321,17 @@
 
               <!-- Effect Selection -->
               <div class="space-y-6">
+                <div class="space-y-2">
+                  <label for="led-target" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Play on</label>
+                  <select id="led-target" x-model="target" class="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700">
+                    <option value="all">Whole strip</option>
+                    <option value="buttons">All four buttons</option>
+                    <template x-for="(part,i) in parts" :key="part.id">
+                      <option :value="part.id" :disabled="part.last < first(i)" x-text="labels[part.id][0]"></option>
+                    </template>
+                  </select>
+                  <p class="text-xs text-gray-500 dark:text-gray-400">Effects use the ranges above, including unsaved edits.</p>
+                </div>
                 <div class="space-y-2">
                   <label
                     for="led-effect"
@@ -481,8 +543,8 @@
                 <button
                   type="button"
                   @click="testLedEffect()"
-                  :disabled="testingEffect"
-                  :aria-disabled="testingEffect ? 'true' : 'false'"
+                  :disabled="testingEffect || previewBlocked"
+                  :aria-disabled="testingEffect || previewBlocked ? 'true' : 'false'"
                   :aria-busy="testingEffect ? 'true' : 'false'"
                   :class="testPressed
                   ? (testStatus === 'error'

@@ -66,12 +66,10 @@ mosquitto_pub -h your-broker.example.com -p 8883 -u username -P password \
   -m '{"header":"MESSAGE","body":"Test from command line","sender":"CLI"}'
 ```
 
-## Jokes, quotes, news or AI content fail
+## Jokes, quotes, quizzes or news fail
 
 These come from the internet. Check the board is online. A service may be down
-or rate-limiting (the serial log shows its HTTP status). For Unbidden Ink and
-other AI content, check the API key for your provider in Settings → Unbidden
-Ink.
+or rate-limiting (the serial log shows its HTTP status).
 
 ## Buttons
 

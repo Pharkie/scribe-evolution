@@ -99,18 +99,15 @@ export function registerOperations(tool, api, grants, Refusal) {
   if (grants.has("content")) {
     tool("generate_content", "Generate one built-in item as text. Some generators fetch from an online service. This does not print or send.",
       z.strictObject({ type: contentTypes }), async ({ type }) => generate(type), false);
-
-    if (grants.has("paid")) {
-      tool("generate_unbidden_ink", "Generate text using the board’s configured AI provider and stored prompt. This can spend AI credit. Call only when explicitly requested.",
-        z.strictObject({ approvePaid: z.literal(true) }), async () => generate("unbidden-ink"), false);
-    }
   }
 
   if (grants.has("leds")) {
     tool("led_feedback", "Play one cycle of a built-in LED effect on the local board. This changes the current effect.",
-      z.strictObject({ effect: effects }), async ({ effect }) => {
-        await api("leds/test", { effect, cycles: 1 });
-        return { state: "started", effect, cycles: 1 };
+      z.strictObject({ effect: effects, region: z.enum(["all","buttons","A","B","C","D","S","H"])
+        .describe("A–D are the four buttons, S is stem, H is head. Default is all.").optional() }), async ({ effect, region }) => {
+        const params = { effect, cycles: 1, ...(region ? { region } : {}) };
+        await api("leds/test", params);
+        return { state: "started", ...params };
       }, false);
 
     tool("leds_off", "Stop the current LED effect on the local board.",

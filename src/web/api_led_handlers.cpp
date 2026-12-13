@@ -51,6 +51,35 @@ void handleLedEffect(AsyncWebServerRequest *request)
         return;
     }
 
+    using LedRegions::Region;
+    const auto &config = getRuntimeConfig();
+    const char *targets[] = {"A", "B", "C", "D", "S", "H", "buttons", "all"};
+    Region region = Region::All;
+    if (!doc["region"].isUnbound())
+    {
+        const char *name = doc["region"].as<const char *>();
+        int i = 0;
+        while (name && i < 8 && strcmp(name, targets[i]) != 0) ++i;
+        if (!name || i == 8)
+        {
+            sendErrorResponse(request, 400, "Unknown LED region");
+            return;
+        }
+        region = static_cast<Region>(i);
+    }
+    LedRegions::Map preview;
+    const char *mapping = doc["map"].isUnbound() ? config.ledMap.c_str() : doc["map"].as<const char *>();
+    if (!preview.parse(mapping, config.ledCount) || !preview.get(region).count)
+    {
+        sendErrorResponse(request, 400, "Invalid LED map or empty region");
+        return;
+    }
+    if (ledEffects().activeCount() != config.ledCount)
+    {
+        sendErrorResponse(request, 409, "Restart to activate the saved LED count before testing");
+        return;
+    }
+
     // Parse required parameters
     int cycles = DEFAULT_LED_EFFECT_CYCLES; // Default cycles from led_config.h
     if (doc["cycles"].is<JsonVariant>())
@@ -224,8 +253,7 @@ void handleLedEffect(AsyncWebServerRequest *request)
         LedEffectsConfig playgroundConfig = getRuntimeConfig().ledEffects;
 
         // Get LED configuration for calculations
-        const RuntimeConfig &config = getRuntimeConfig();
-        int ledCount = config.ledCount;
+        int ledCount = preview.get(region).count;
 
         // Map 1–100 speed/intensity to reasonable effect parameters (50 = ideal)
         bool speedProvided = doc["speed"].is<JsonVariant>();
@@ -396,7 +424,7 @@ void handleLedEffect(AsyncWebServerRequest *request)
     }
 
     // All effects run for a number of cycles; 0 = continuously
-    bool success = ledEffects().startEffectCycles(effectName, cycles > 0 ? cycles : 0, c1, c2, c3);
+    bool success = ledEffects().startEffectCycles(effectName, cycles > 0 ? cycles : 0, c1, c2, c3, region, &preview);
 
     if (success)
     {

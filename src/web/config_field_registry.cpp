@@ -10,7 +10,7 @@
 // Valid button actions
 const char* const VALID_BUTTON_ACTIONS[] = {
     "JOKE", "RIDDLE", "QUOTE", "QUIZ", "NEWS", "CHARACTER_TEST", "POKE",
-    "UNBIDDEN_INK", "MEMO1", "MEMO2", "MEMO3", "MEMO4", "AGENT_EVENT", ""
+    "MEMO1", "MEMO2", "MEMO3", "MEMO4", "AGENT_EVENT", ""
 };
 const int VALID_BUTTON_ACTIONS_COUNT = sizeof(VALID_BUTTON_ACTIONS) / sizeof(VALID_BUTTON_ACTIONS[0]);
 
@@ -19,11 +19,6 @@ const char* const VALID_LED_EFFECTS[] = {
     "chase_single", "chase_multi", "rainbow", "twinkle", "pulse", "matrix", "none"
 };
 const int VALID_LED_EFFECTS_COUNT = 7;
-
-// Valid AI providers (names the provider factory accepts)
-const char* const VALID_AI_PROVIDERS[] = {"openai", "anthropic", "google"};
-const int VALID_AI_PROVIDERS_COUNT = 3;
-
 
 // Configuration field registry - single source of truth
 const ConfigFieldDef CONFIG_FIELDS[] = {
@@ -45,20 +40,6 @@ const ConfigFieldDef CONFIG_FIELDS[] = {
     {"mqtt.username", ValidationType::STRING, offsetof(RuntimeConfig, mqttUsername), 0, 0, nullptr, 0, cfgMaxMqttUserLength},
     {"mqtt.password", ValidationType::STRING, offsetof(RuntimeConfig, mqttPassword), 0, 0, nullptr, 0, cfgMaxMqttPasswordLength},
     
-    // Unbidden Ink configuration
-    {"unbiddenInk.enabled", ValidationType::BOOLEAN, offsetof(RuntimeConfig, unbiddenInkEnabled), 0, 0, nullptr, 0, 0},
-    {"unbiddenInk.chatgptApiToken", ValidationType::API_KEY, offsetof(RuntimeConfig, chatgptApiToken), 0, 0, nullptr, 0, cfgMaxApiKeyLength},
-    {"unbiddenInk.anthropicApiKey", ValidationType::API_KEY, offsetof(RuntimeConfig, anthropicApiKey), 0, 0, nullptr, 0, cfgMaxApiKeyLength},
-    {"unbiddenInk.googleApiKey", ValidationType::API_KEY, offsetof(RuntimeConfig, googleApiKey), 0, 0, nullptr, 0, cfgMaxApiKeyLength},
-    {"unbiddenInk.aiProvider", ValidationType::ENUM_STRING, offsetof(RuntimeConfig, aiProvider), 0, 0, VALID_AI_PROVIDERS, VALID_AI_PROVIDERS_COUNT, cfgMaxAiProviderLength},
-    {"unbiddenInk.aiModel", ValidationType::MODEL_NAME, offsetof(RuntimeConfig, aiModel), 0, 0, nullptr, 0, cfgMaxAiModelLength},
-    {"unbiddenInk.aiTemperature", ValidationType::RANGE_FLOAT, offsetof(RuntimeConfig, aiTemperature), 0, 2, nullptr, 0, 0},
-    {"unbiddenInk.aiMaxTokens", ValidationType::RANGE_INT, offsetof(RuntimeConfig, aiMaxTokens), 50, 500, nullptr, 0, 0},
-    {"unbiddenInk.startHour", ValidationType::RANGE_INT, offsetof(RuntimeConfig, unbiddenInkStartHour), 0, 24, nullptr, 0, 0},
-    {"unbiddenInk.endHour", ValidationType::RANGE_INT, offsetof(RuntimeConfig, unbiddenInkEndHour), 0, 24, nullptr, 0, 0},
-    {"unbiddenInk.frequencyMinutes", ValidationType::RANGE_INT, offsetof(RuntimeConfig, unbiddenInkFrequencyMinutes), 15, 480, nullptr, 0, 0},
-    {"unbiddenInk.prompt", ValidationType::NON_EMPTY_STRING, offsetof(RuntimeConfig, unbiddenInkPrompt), 0, 0, nullptr, 0, maxPromptCharacters},
-
     // Button GPIO configuration
     {"buttons.button1.gpio", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, buttonGpios[0]), 0, 0, nullptr, 0, 0},
     {"buttons.button2.gpio", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, buttonGpios[1]), 0, 0, nullptr, 0, 0},
@@ -97,6 +78,7 @@ const ConfigFieldDef CONFIG_FIELDS[] = {
     
     // LED configuration
     {"leds.pin", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, ledPin), 0, 0, nullptr, 0, 0},
+    {"leds.map", ValidationType::NON_EMPTY_STRING, offsetof(RuntimeConfig, ledMap), 0, 0, nullptr, 0, cfgMaxLedMapLength},
     {"leds.count", ValidationType::RANGE_INT, offsetof(RuntimeConfig, ledCount), 1, 300, nullptr, 0, 0},
     // Brightness 1-255: the NVS loader resets 0 to the default, so 0 cannot be kept
     {"leds.brightness", ValidationType::RANGE_INT, offsetof(RuntimeConfig, ledBrightness), 1, 255, nullptr, 0, 0},
@@ -132,9 +114,7 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
         case ValidationType::ENUM_STRING:
         case ValidationType::HOSTNAME:
         case ValidationType::PRINTER_NAME:
-        case ValidationType::MODEL_NAME:
         case ValidationType::MQTT_TOPIC:
-        case ValidationType::API_KEY:
             if (!value.is<const char*>()) {
                 errorMsg = String(field->jsonPath) + " must be a string";
                 return false;
@@ -213,23 +193,6 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
             return true;
         }
 
-        case ValidationType::MODEL_NAME: {
-            String str = value.as<String>();
-            if (str.length() == 0) {
-                errorMsg = String(field->jsonPath) + " cannot be empty";
-                return false;
-            }
-            for (unsigned int i = 0; i < str.length(); i++) {
-                char c = str.charAt(i);
-                if (!isalnum((unsigned char)c) && c != '.' && c != '_' && c != '-') {
-                    errorMsg = String(field->jsonPath) + " may contain only letters, digits, '.', '_' and '-'";
-                    return false;
-                }
-            }
-            *reinterpret_cast<String*>(fieldPtr) = str;
-            return true;
-        }
-
         case ValidationType::MQTT_TOPIC: {
             String str = value.as<String>();
             if (str.length() > 0) {
@@ -238,16 +201,6 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
                     errorMsg = String(field->jsonPath) + ": " + topicResult.errorMessage;
                     return false;
                 }
-            }
-            *reinterpret_cast<String*>(fieldPtr) = str;
-            return true;
-        }
-
-        case ValidationType::API_KEY: {
-            String str = value.as<String>();
-            if (!isValidApiKey(str)) {
-                errorMsg = String(field->jsonPath) + " may contain only printable characters with no spaces";
-                return false;
             }
             *reinterpret_cast<String*>(fieldPtr) = str;
             return true;
@@ -264,20 +217,6 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
                 return false;
             }
             *reinterpret_cast<int*>(fieldPtr) = val;
-            return true;
-        }
-        
-        case ValidationType::RANGE_FLOAT: {
-            if (!value.is<float>()) {
-                errorMsg = String(field->jsonPath) + " must be a number";
-                return false;
-            }
-            float val = value.as<float>();
-            if (val < field->minValue || val > field->maxValue) {
-                errorMsg = String(field->jsonPath) + " must be between " + String(field->minValue) + " and " + String(field->maxValue);
-                return false;
-            }
-            *reinterpret_cast<float*>(fieldPtr) = val;
             return true;
         }
         

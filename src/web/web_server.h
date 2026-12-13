@@ -51,7 +51,7 @@ void handleCaptivePortal(AsyncWebServerRequest *request);
 void handleChunkedUpload(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
 
 /**
- * @brief /api/content/{type} with rate limit and prompt length cap
+ * @brief /api/content/{type} with rate limit
  */
 void handleContentGuarded(AsyncWebServerRequest *request);
 

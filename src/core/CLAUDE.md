@@ -55,16 +55,15 @@ safe mode (`isSafeMode()`): magenta status LED, a normal restart after
 `worker.{h,cpp}`: one task (core 0, priority 1, `workerStackBytes`) fed by a
 queue of jobs (`workQueueDepth`). **Online content and every APIClient call
 run only on the worker**, never on loop or async_tcp (both are on the 8 s
-watchdog; a TLS handshake or an AI reply can take longer). Online content is
-JOKE, QUOTE, QUIZ, NEWS, UNBIDDEN_INK and the AI key test; memos, riddle,
+watchdog; a TLS handshake can take longer). Online content is JOKE, QUOTE,
+QUIZ and NEWS. Memos, riddle,
 poke and the character test read only the device and may run on loop. APIClient refuses (LOG_ERROR naming the task,
 returns "") a call from any task but the worker (`workerTaskHandle()`).
-Every attempt is bounded (connect, TLS handshake, read; `api*` and `ai*`
+Every attempt is bounded (connect, TLS handshake, read, using the `api*`
 constants) and none starts that could end past `apiRequestDeadlineMs`;
 APIClient reads the body itself (`readBody`). **Every MQTT publish also runs
 on the worker**: a button bound to a topic, `/api/print-mqtt`, and this
-printer's status (at most one STATUS job waits). Producers never wait: `submitPrintJob()` (buttons, Unbidden
-Ink) and `submitWebJob()` (web, see `src/web/CLAUDE.md`) return false or 0
+printer's status (at most one STATUS job waits). Producers never wait: `submitPrintJob()` (buttons) and `submitWebJob()` (web, see `src/web/CLAUDE.md`) return false or 0
 on a full queue. Each job runs in its own `ConfigScope`. Its result goes to the print queue
 or a web job slot (`jobsMutex`, held only to copy Strings); a new delivery
 is a `Delivery` value and a case in `deliver()`. The worker is not on the
@@ -72,8 +71,7 @@ watchdog: a timer restarts the device when a job passes
 `workerJobHardLimitMs`, culprit `worker:<kind>`.
 
 **The content stock.** The worker alone (no lock) keeps one finished result
-of each free online type (JOKE, QUOTE, QUIZ, NEWS), never UNBIDDEN_INK or
-anything that spends the owner's AI credit. A CONTENT job of a stocked type
+of each online type (JOKE, QUOTE, QUIZ, NEWS). A CONTENT job of a stocked type
 is delivered at once; other tasks see only `contentStockAge()`. How refills
 and expiry work: `docs/core-notes.md`.
 
@@ -105,7 +103,7 @@ NTP is ezTime's own (`setupTime()`) and needs no network lock.
 
 1. First-boot value `default<Name>` in `src/config/system_constants.h`.
    `device_config.h` holds only the defaults already in its example (WiFi,
-   MQTT, API keys, owner, time zone, Unbidden Ink); a new value there
+   MQTT, owner, and time zone); a new value there
    breaks the owner's private copy.
 2. Key in `nvs_keys.h`.
 3. Field in `RuntimeConfig`.

@@ -18,7 +18,6 @@ const bundles = {
   "page-settings-memos": "src/js-source/pages/settings-memos.js",
   "page-settings-buttons": "src/js-source/pages/settings-buttons.js",
   "page-settings-leds": "src/js-source/pages/settings-leds.js",
-  "page-settings-unbidden-ink": "src/js-source/pages/settings-unbidden-ink.js",
   "page-diagnostics-overview": "src/js-source/pages/diagnostics-overview.js",
 };
 

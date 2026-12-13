@@ -29,8 +29,6 @@ for you, with placeholder values, and the board starts in setup mode (see the
 | `defaultDeviceOwner` | The printer's name. Its web address becomes `http://scribe-<name>.local` |
 | `defaultTimezone` | An IANA time zone, for example `Europe/London` |
 | `defaultMqttEnabled`, `defaultMqttServer`, `defaultMqttPort`, `defaultMqttUsername`, `defaultMqttPassword` | Remote printing (see [MQTT Integration](mqtt-integration.md)) |
-| `defaultEnableUnbiddenInk`, `defaultChatgptApiToken`, `defaultAnthropicApiKey`, `defaultGoogleApiKey` | Unbidden Ink, the AI content feature, and the key for your AI provider |
-| `defaultUnbiddenInkStartHour`, `defaultUnbiddenInkEndHour`, `defaultUnbiddenInkFrequencyMinutes` | When Unbidden Ink prints, and how often |
 
 You can leave every value as a placeholder and set it all from the web
 interface instead. Filling them in saves typing after a flash erase.
@@ -52,11 +50,12 @@ pio run -e s3-pcb-dev -t erase
 
 ## Keeping secrets out of the repo
 
-`device_config.h` holds your WiFi password and API keys and is compiled into
+`device_config.h` may hold your WiFi and MQTT credentials and is compiled into
 the firmware. Keep it private. The release script (`npm run firmware`) builds
 from a copy with every string replaced by a placeholder, and
 `npm run config:check` tells you whether `device_config.h.example` holds a real
 value before you commit it.
 
-The web interface never shows a stored password or API key. It shows whether
-one is set; leaving the field empty keeps the stored one.
+The web interface shows whether a password is set and keeps the stored value
+hidden. Leaving the field empty keeps the stored password for the same network
+or broker.

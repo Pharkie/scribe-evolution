@@ -25,10 +25,9 @@ The board itself still uses the trusted LAN model described in
 | `POST /api/content/quiz` | `generate_content` with the `content` grant. |
 | `POST /api/content/news` | `generate_content` with the `content` grant. |
 | `POST /api/content/poke` | `generate_content` with the `content` grant. |
-| `POST /api/content/unbidden-ink` | `generate_unbidden_ink` requires both `content` and `paid` and explicit `approvePaid: true`. The board uses its stored prompt. Custom prompts stay in the owner interface. |
 | `POST /api/content/user-message` | Owner interface formats user messages for its print flow. MCP handles user text through its print preview and scoped print tools. |
 | `GET /api/jobs/{id}` | Polled internally for jobs started by the generation tools. The owner interface polls its own jobs. |
-| `POST /api/leds/test` | `led_feedback` plays one cycle of a built-in effect with the `leds` grant. Custom parameters and continuous effects stay in the owner interface. |
+| `POST /api/leds/test` | `led_feedback` plays one cycle of a built-in effect with the `leds` grant. Optional `region` takes `A`, `B`, `C`, `D`, `buttons`, `S` (stem), `H` (head) or `all` (default). Calibration and continuous effects stay in the owner interface. |
 | `POST /api/leds/off` | `leds_off` stops the current effect with the `leds` grant. |
 | `POST /api/leds/power-cycle` | Owner-only hardware maintenance. |
 | `POST /api/printer/power-cycle` | Owner-only hardware maintenance. |
@@ -39,7 +38,6 @@ The board itself still uses the trusted LAN model described in
 | `POST /api/setup` | Owner-only captive portal setup and credential writes. |
 | `POST /api/test-wifi` | Owner-only captive portal Wi-Fi connection test. |
 | `POST /api/test-mqtt` | Owner-only broker and credential test. |
-| `POST /api/test-chatgpt` | Owner-only API credential test that can spend AI credit. |
 
 Review the exact memo before and after values before applying an edit. The
 preview expires after two minutes and is single-use. If the printer, settings

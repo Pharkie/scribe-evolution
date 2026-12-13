@@ -66,9 +66,8 @@ Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
   ("Scribe Evolution is back. Thanks for the new paper.") alone, paced,
   then the waiting jobs one at a time, each paced. After an error only:
   `ready after N s (printer error), N waiting` and the jobs. No reply
-  while held prints the jobs with a warning. Unbidden Ink skips its AI
-  call while the state holds (`UNBIDDENINK: skipped: out of paper, no AI
-  call`). Paper that runs out during a job is seen at the first idle
+  while held prints the jobs with a warning. Paper that runs out during a job
+  is seen at the first idle
   question after it; that job is not printed again.
 - **No sensor sees a paper jam**: the paper sensor still reads paper, so
   a jam shows only if it raises an error bit.
@@ -115,8 +114,8 @@ Printer (CSN-A4L class, 9600 baud on UART1, `printer.cpp`):
   ...`); set after any other reset is only cleared (NOTICE). The flag is
   cleared at once, so the next restart tries again. While left off,
   `enqueuePrint`, `enqueuePowerCycle` and `submitPrintJob` refuse with a log
-  line naming the source (MQTT, buttons, Unbidden Ink, which also skips
-  before its AI call), the web print routes answer 503, `/api/printer` and
+  line naming the source (MQTT or buttons), the web print routes answer 503,
+  `/api/printer` and
   `/api/diagnostics` carry `"leftOff": true`, and the status LED blinks red.
   Two NVS writes per normal boot (mark, clear), two more per power-cycle.
   Edge case: a power cut (rocker, USB unplugged) within 3 s of switch-on

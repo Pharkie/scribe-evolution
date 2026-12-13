@@ -76,3 +76,32 @@ Adding an effect touches:
    template
 8. `src/js-source/stores/settings-leds.js`: `showColorControls()` and
    `updateEffectParams()` (default colour)
+
+### Physical regions (scb-6194)
+
+Use `ledEffects().startEffectCyclesAuto("pulse", 1, LedRegions::Region::Head)`
+to play one cycle on the head. The same optional argument on
+`startEffectCycles` follows the three colours. Existing callers target All.
+There is still one animation at a time. Its local LED zero is the beginning
+of the chosen region. Buttons targets the whole ring.
+
+The provisional 124-pixel layout starts at USB-C. With zero-based indices,
+button 2 is 0–7, button 1 is 8–18, button 4 is 19–30, button 3 is 31–40,
+Stem is 41–55 and Head is 56–123. These come from the key seams and modelled
+strip lengths at 6.25 mm pitch. Confirm the start end, counts and order on
+the assembled unit. Set the final inclusive LED for each section in Settings → LEDs. Swap button labels to match wiring.
+Shorter strips use scaled boundaries. The configured count stays unchanged.
+
+Debounced holds overlay red, yellow, green and blue for buttons 1–4 in the
+output snapshot before current limiting. Releasing reveals the current
+animation, including any configured short or long press action. The status
+pixel has its own output. Run the standalone test in scripts/tests/led_regions.cpp.
+
+GET /api/config returns leds.map (auto or a saved map), leds.estimate
+(the automatic layout in wire order with exclusive ends) and leds.activeCount.
+For a 160-pixel strip, B10,A25,D40,C53,S72,H160 means B covers 0–9 and A
+covers 10–24. One NVS string stores the calibrated map. A count change
+without a matching map restores auto. POST /api/leds/test accepts region
+(A/B/C/D/S/H/buttons/all) and an optional temporary map for previews. Region
+length drives the effect's local indices. A test never invokes a button
+action. Physical holds always use the saved map.

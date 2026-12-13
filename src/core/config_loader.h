@@ -57,22 +57,6 @@ struct RuntimeConfig
     String mqttUsername;             // Web: mqtt.username
     String mqttPassword;             // Web: mqtt.password
 
-    // API Configuration (web: unbiddenInk.*)
-    String chatgptApiToken;          // Web: unbiddenInk.chatgptApiToken (OpenAI API key)
-    String anthropicApiKey;          // Web: unbiddenInk.anthropicApiKey
-    String googleApiKey;             // Web: unbiddenInk.googleApiKey
-    String aiProvider;               // Web: unbiddenInk.aiProvider (openai/anthropic/google)
-    String aiModel;                  // Web: unbiddenInk.aiModel (provider-specific model name)
-    float aiTemperature;             // Web: unbiddenInk.aiTemperature (0.0-2.0)
-    int aiMaxTokens;                 // Web: unbiddenInk.aiMaxTokens (50-500)
-
-    // Unbidden Ink Configuration (web: unbiddenInk.*)
-    bool unbiddenInkEnabled;         // Web: unbiddenInk.enabled
-    int unbiddenInkStartHour;        // Web: unbiddenInk.startHour (0-24)
-    int unbiddenInkEndHour;          // Web: unbiddenInk.endHour (0-24)
-    int unbiddenInkFrequencyMinutes; // Web: unbiddenInk.frequencyMinutes (15-480)
-    String unbiddenInkPrompt;        // Web: unbiddenInk.prompt
-
     // Button Configuration (web: buttons.button{1-4}.*)
     String buttonShortActions[4];    // Web: buttons.button{1-4}.shortAction
     String buttonLongActions[4];     // Web: buttons.button{1-4}.longAction
@@ -86,6 +70,7 @@ struct RuntimeConfig
 
     // LED Configuration (web: leds.*)
     int ledPin;                      // Web: leds.pin
+    String ledMap;                  // "auto" or calibrated exclusive LED ends
     int ledCount;                    // Web: leds.count (1-300)
     int ledBrightness;               // Web: leds.brightness (0-255)
     // ledRefreshRate removed - hardcoded to 60 Hz (see DEFAULT_LED_REFRESH_RATE in led_config.h)
@@ -101,9 +86,6 @@ struct RuntimeConfig
     String quoteAPI;                 // Fixed: https://zenquotes.io/api/random
     String triviaAPI;                // Fixed: https://the-trivia-api.com/...
     String newsAPI;                  // Fixed: https://feeds.bbci.co.uk/news/rss.xml
-    String chatgptApiEndpoint;       // Fixed: https://api.openai.com/v1/chat/completions
-    String anthropicApiEndpoint;     // Fixed: https://api.anthropic.com/v1/messages
-    String googleApiEndpoint;        // Fixed: https://generativelanguage.googleapis.com/v1beta/models/
 
     // Validation Configuration (from system_constants.h)
     int maxCharacters;               // Maximum characters for text input
@@ -177,8 +159,8 @@ public:
 
     /**
      * @brief Apply a JSON settings object (POST /api/config layout) to a
-     * config: every field through the registry, then the provider/model
-     * check, then the values that are never stored. No side effects outside
+     * config: every field through the registry, then the values that are
+     * never stored. No side effects outside
      * `config`, so a handler can try it on a copy first.
      */
     static bool applyJsonToConfig(RuntimeConfig &config, JsonObject jsonObj, String &errorMsg);

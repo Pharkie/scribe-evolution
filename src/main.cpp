@@ -26,7 +26,6 @@
 #include "hardware/hardware_buttons.h"
 #include "content/content_generators.h"
 #include "utils/api_client.h"
-#include "content/unbidden_ink.h"
 #include "leds/LedEffects.h"
 #include "leds/StatusLed.h"
 
@@ -229,7 +228,7 @@ void setup()
   }
 
   // The worker generates content and runs every APIClient call; web content
-  // jobs, online buttons and Unbidden Ink queue to it. Started in safe mode
+  // jobs and online buttons queue to it. Started in safe mode
   // too, so web content still works.
   if (!workerBegin())
   {
@@ -238,12 +237,6 @@ void setup()
 
   setupWebServerRoutes(maxCharacters);
   server.begin();
-
-  // Initialize Unbidden Ink (AI-generated content scheduler)
-  if (!isSafeMode())
-  {
-    initializeUnbiddenInk();
-  }
 
   // Initialize hardware buttons (GPIOs, mutex, state array)
   initializeHardwareButtons();
@@ -301,6 +294,71 @@ void postSetup()
   }
 }
 
+#ifndef RELEASE_BUILD
+// USB bench demo. The ordinary boot animation and saved settings stay intact.
+// One line starts a single pass. Wait for each finite effect to finish.
+static void pollRegionDemo()
+{
+  static constexpr char command[] = "LEDDEMO";
+  static size_t matched = 0;
+  using LedRegions::Region;
+  struct Step { Region region; const char *label; uint32_t colour; };
+  static constexpr Step steps[] = {
+    {Region::Button1, "A red", 0xff0000}, {Region::Button2, "B yellow", 0xffff00},
+    {Region::Button3, "C green", 0x00ff00}, {Region::Button4, "D blue", 0x0000ff},
+    {Region::Stem, "stem cyan", 0x00ffff}, {Region::Head, "head purple", 0xb000ff}
+  };
+  constexpr size_t total = sizeof(steps) / sizeof(steps[0]);
+  static size_t next = total;
+  static bool running = false;
+  for (int budget = 32; budget && Serial.available(); --budget)
+  {
+    int c = Serial.read();
+    if (c == '\n')
+    {
+      if (matched == sizeof(command)-1)
+      {
+        next = 0;
+        running = true;
+      }
+      matched = 0;
+    }
+    else if (c != '\r')
+    {
+      if (matched < sizeof(command)-1 && c == command[matched]) ++matched;
+      else matched = sizeof(command);
+    }
+  }
+  if (!running || (next && ledEffects().isEffectRunning())) return;
+  if (next == total)
+  {
+    running = false;
+    LOG_NOTICE("LEDS", "LEDDEMO complete");
+    return;
+  }
+  const auto &step = steps[next];
+  LedRegions::Map map;
+  const auto &cfg = getRuntimeConfig();
+  if (!map.parse(cfg.ledMap.c_str(),cfg.ledCount) || cfg.ledCount != ledEffects().activeCount())
+  {
+    LOG_WARNING("LEDS", "LEDDEMO could not start until restart");
+    running = false;
+    return;
+  }
+  const auto span = map.get(step.region);
+  if (!ledEffects().startEffectCycles(next < 4 ? "pulse" : "chase_single", 1,
+                                     CRGB(step.colour), CRGB::Black, CRGB::Black, step.region))
+  {
+    LOG_WARNING("LEDS", "LEDDEMO could not start %s", step.label);
+    running = false;
+    return;
+  }
+  LOG_NOTICE("LEDS", "LEDDEMO %s pixels %d to %d", step.label, span.first, span.first+span.count-1);
+  ++next;
+}
+#endif
+
+
 void loop()
 {
   // One settings snapshot for this whole pass
@@ -332,6 +390,9 @@ void loop()
 
   // Update LED effects
   ledEffects().update();
+#ifndef RELEASE_BUILD
+  if (!isSafeMode()) pollRegionDemo();
+#endif
 
   // Handle MQTT connection and messages (only in STA mode when MQTT enabled)
   if (!isSafeMode() && currentWiFiMode == WIFI_MODE_STA_CONNECTED && isMQTTEnabled())
@@ -348,12 +409,6 @@ void loop()
     lastMemCheck = millis();
     LOG_NOTICE("HEAP", "free %uK, min %uK, largest %uK",
                heapFreeK(), (unsigned)(ESP.getMinFreeHeap() / 1024), heapLargestK());
-  }
-
-  // Check Unbidden Ink schedule (only if WiFi connected for API calls)
-  if (!isSafeMode() && WiFi.status() == WL_CONNECTED)
-  {
-    checkUnbiddenInk();
   }
 
   // Use shorter delay when LED effects active to allow 60 Hz updates

@@ -21,6 +21,7 @@
 #define LED_OUTPUT_H
 
 #include <FastLED.h>
+#include "LedRegions.h"
 
 /**
  * Creates the output lock and starts the status LED (one WS2812 on
@@ -42,7 +43,7 @@ bool ledOutputBeginStatus(CRGB *led);
 bool ledOutputBeginStrip(int pin, CRGB *leds, int count);
 
 /** Strip brightness (0-255) from the next frame; the status LED stays at 255. */
-void ledOutputSetStripBrightness(uint8_t brightness);
+bool ledOutputConfigureStrip(uint8_t brightness, const LedRegions::Map &map);
 
 /**
  * Sends the status LED's and the strip's current data, and returns when both
@@ -52,5 +53,8 @@ void ledOutputSetStripBrightness(uint8_t brightness);
  *         (this frame is skipped)
  */
 bool ledShowAll();
+
+// Debounced physical state, bit zero for button 1. Called from the loop.
+void ledOutputHeldButtons(uint8_t mask);
 
 #endif // LED_OUTPUT_H

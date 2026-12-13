@@ -5,7 +5,7 @@ detail behind them.
 
 ## Worker
 
-- Every attempt is bounded (connect, TLS handshake, read; `api*` and `ai*`
+- Every attempt is bounded (connect, TLS handshake, read, using the `api*`
   constants) and no attempt starts that could end past `apiRequestDeadlineMs`.
 - The body read is bounded too. APIClient reads it itself (`readBody`),
   because HTTPClient's read has no timeout. A stall of the read timeout, or
@@ -13,7 +13,7 @@ detail behind them.
 - MQTT publishes on the worker: a button bound to a topic (one job:
   generate, then publish), `/api/print-mqtt`, and this printer's status
   (heartbeat and connect; at most one STATUS job waits at a time).
-- Producers never wait: `submitPrintJob()` (buttons, Unbidden Ink) and
+- Producers never wait: `submitPrintJob()` (buttons) and
   `submitWebJob()` (web) return false or 0 on a full queue.
 - Memos, riddle, poke and the character test read only the device and may
   also run on loop, for a button that prints here.
@@ -24,8 +24,7 @@ detail behind them.
 ## Content stock
 
 The worker keeps one finished result (header and body) of each online type
-that costs nothing to fetch: JOKE, QUOTE, QUIZ, NEWS. Never UNBIDDEN_INK or
-anything that spends the owner's AI credit.
+(JOKE, QUOTE, QUIZ, NEWS).
 
 - The stock is owned by the worker task alone (no lock). Other tasks see only
   an atomic copy of each fetch time, through `contentStockAge()`, which

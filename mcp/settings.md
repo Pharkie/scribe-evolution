@@ -22,7 +22,7 @@ For a binding you can set its action, its LED effect or both. An empty action
 disables printing for that press. The `none` effect disables its lighting.
 Joke, quote, quiz and news actions print locally and fetch content from public
 feeds when the hardware button is pressed. Use the device settings page for
-MQTT-routed bindings and Unbidden Ink bindings.
+MQTT-routed bindings and unrecognized bindings from older firmware.
 
 Ask Codex to apply the reviewed preview within two minutes. Applying checks the
 printer identity and settings revision again before saving. Open or reload the

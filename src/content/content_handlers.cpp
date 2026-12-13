@@ -40,7 +40,7 @@ enum ContentType
 static void startContentJob(AsyncWebServerRequest *request, ContentActionType actionType,
                             const String &customData, const char *typeName)
 {
-    uint32_t jobId = submitWebJob(WorkKind::CONTENT, actionType, customData);
+    uint32_t jobId = submitWebJob(actionType, customData);
     if (jobId == 0)
     {
         sendErrorResponse(request, 503, "Busy: too many requests waiting, try again shortly");
@@ -130,19 +130,6 @@ void handlePoke(AsyncWebServerRequest *request) { handleContentGeneration(reques
 void handleNews(AsyncWebServerRequest *request) { handleContentGeneration(request, NEWS); }
 void handleUserMessage(AsyncWebServerRequest *request) { handleContentGeneration(request, USER_MESSAGE); }
 
-void handleUnbiddenInk(AsyncWebServerRequest *request)
-{
-    // Check if there's a custom prompt in query parameters
-    String customPrompt = "";
-    if (request->hasParam("prompt"))
-    {
-        customPrompt = request->getParam("prompt")->value();
-        customPrompt.trim();
-    }
-
-    startContentJob(request, ContentActionType::UNBIDDEN_INK, customPrompt, "unbidden ink");
-}
-
 // Unified content handler - extracts type from path parameter
 void handleContent(AsyncWebServerRequest *request)
 {
@@ -183,10 +170,6 @@ void handleContent(AsyncWebServerRequest *request)
     else if (contentType == "poke")
     {
         handlePoke(request);
-    }
-    else if (contentType == "unbidden-ink")
-    {
-        handleUnbiddenInk(request);
     }
     else if (contentType == "user-message")
     {

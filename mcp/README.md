@@ -1,5 +1,7 @@
 # Scribe Evolution MCP
 
+[Schedule a local slip from your own device](schedule.md) or [connect Codex](setup.md).
+
 Codex runs this server over standard input and output. The server talks to a
 Scribe Evolution board over HTTP. Use Node.js 22.7 or later and run the setup
 commands from the repository root. Replace the example URL with your board's

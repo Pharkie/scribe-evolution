@@ -221,9 +221,10 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
         ledCount = count;
     }
 
+    if (!activeMap.parse(getRuntimeConfig().ledMap.c_str(), count)) return false;
     ledBrightness = brightness;
     ledUpdateInterval = 1000 / DEFAULT_LED_REFRESH_RATE; // Convert Hz to milliseconds
-    ledOutputSetStripBrightness(ledBrightness);
+    if (!ledOutputConfigureStrip(ledBrightness, activeMap)) return false;
 
     // Create or update effect registry
     if (effectRegistry)
@@ -270,7 +271,7 @@ void LedEffects::update()
     lastUpdate = now;
 
     // Update the current effect
-    bool frameChanged = currentEffect->update(leds, ledCount, effectStep, effectDirection,
+    bool frameChanged = currentEffect->update(leds + effectRange.first, effectRange.count, effectStep, effectDirection,
                                               effectPhase, effectColor1, effectColor2, effectColor3,
                                               completedCycles);
 
@@ -291,7 +292,8 @@ void LedEffects::update()
 }
 
 bool LedEffects::startEffectCycles(const String &effectName, int cycles,
-                                   CRGB color1, CRGB color2, CRGB color3)
+                                   CRGB color1, CRGB color2, CRGB color3, LedRegions::Region region,
+                                   const LedRegions::Map *preview)
 {
     if (!initialized)
     {
@@ -318,6 +320,10 @@ bool LedEffects::startEffectCycles(const String &effectName, int cycles,
         return false;
     }
 
+    if (preview && preview->count != ledCount) return false;
+    const auto target = (preview ? *preview : activeMap).get(region);
+    if (target.count == 0) return false;
+
     // Stop current effect (internal - mutex already held)
     stopEffectInternal();
 
@@ -329,7 +335,8 @@ bool LedEffects::startEffectCycles(const String &effectName, int cycles,
     }
 
     // Initialize effect if needed
-    currentEffect->initialize(ledCount);
+    effectRange = target;
+    currentEffect->initialize(effectRange.count);
 
     // Set effect parameters
     currentEffectName = effectName;
@@ -346,12 +353,12 @@ bool LedEffects::startEffectCycles(const String &effectName, int cycles,
     effectPhase = 0.0f;
 
     LOG_NOTICE("LEDS", "effect %s started: %d cycles, %d LEDs on GPIO %d",
-               effectName.c_str(), cycles, ledCount, ledPin);
+               effectName.c_str(), cycles, effectRange.count, ledPin);
 
     return true;
 }
 
-bool LedEffects::startEffectCyclesAuto(const String &effectName, int cycles)
+bool LedEffects::startEffectCyclesAuto(const String &effectName, int cycles, LedRegions::Region region)
 {
     if (!initialized)
     {
@@ -399,7 +406,7 @@ bool LedEffects::startEffectCyclesAuto(const String &effectName, int cycles)
     }
 
     // startEffectCycles will acquire its own lock
-    return startEffectCycles(effectName, cycles, c1, c2, c3);
+    return startEffectCycles(effectName, cycles, c1, c2, c3, region);
 }
 
 void LedEffects::stopEffect()

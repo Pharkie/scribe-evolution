@@ -6,6 +6,7 @@
 
 #include <Arduino.h>
 #include <FastLED.h>
+#include "LedRegions.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <core/ManagerLock.h>
@@ -71,7 +72,9 @@ public:
      * @return true if effect started successfully, false if unknown effect
      */
     bool startEffectCycles(const String &effectName, int cycles = 0,
-                           CRGB color1 = CRGB::Blue, CRGB color2 = CRGB::Black, CRGB color3 = CRGB::Black);
+                           CRGB color1 = CRGB::Blue, CRGB color2 = CRGB::Black, CRGB color3 = CRGB::Black,
+                           LedRegions::Region region = LedRegions::Region::All,
+                           const LedRegions::Map *preview = nullptr);
 
     /**
      * @brief Start a new LED effect using autonomous default colors from configuration
@@ -79,7 +82,8 @@ public:
      * @param cycles Number of cycles/sequences to run (0 = infinite)
      * @return true if effect started successfully, false if unknown effect
      */
-    bool startEffectCyclesAuto(const String &effectName, int cycles);
+    bool startEffectCyclesAuto(const String &effectName, int cycles,
+                               LedRegions::Region region = LedRegions::Region::All);
 
     /**
      * @brief Stop the current effect and turn off all LEDs
@@ -90,6 +94,7 @@ public:
      * @brief Check if an effect is currently running
      * @return true if an effect is active, false otherwise
      */
+    int activeCount() const { return ledCount; }
     bool isEffectRunning() const;
 
     /**
@@ -132,6 +137,8 @@ private:
     unsigned long ledUpdateInterval;
 
     // Effect state variables
+    LedRegions::Map activeMap;
+    LedRegions::Range effectRange{0, 0};
     bool effectActive;
     String currentEffectName;
     unsigned long lastUpdate;

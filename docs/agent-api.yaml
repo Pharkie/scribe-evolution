@@ -433,7 +433,7 @@ components:
           description: Older peers may report lidOpen or omit paper state, represented as null.
     Config:
       type: object
-      required: [device, mqtt, unbiddenInk, buttons, leds, pinsFixed]
+      required: [device, mqtt, buttons, leds, pinsFixed]
       properties:
         device:
           type: object
@@ -484,37 +484,6 @@ components:
             port: { type: integer }
             username: { type: string }
             passwordSet: { type: boolean }
-        unbiddenInk:
-          type: object
-          properties:
-            enabled: { type: boolean }
-            startHour: { type: integer }
-            endHour: { type: integer }
-            frequencyMinutes: { type: integer }
-            prompt: { type: string }
-            aiProvider: { type: string }
-            aiModel: { type: string }
-            aiTemperature: { type: number }
-            aiMaxTokens: { type: integer }
-            chatgptApiTokenSet: { type: boolean }
-            anthropicApiKeySet: { type: boolean }
-            googleApiKeySet: { type: boolean }
-            aiProviders:
-              type: array
-              items:
-                type: object
-                required: [id, name, models]
-                properties:
-                  id: { type: string }
-                  name: { type: string }
-                  models:
-                    type: array
-                    items: { type: string }
-            promptPresets:
-              type: object
-              additionalProperties: { type: string }
-            status: { type: string }
-            nextScheduled: { type: string }
         buttons:
           type: object
           properties:
@@ -566,22 +535,6 @@ components:
             port: { type: integer, minimum: 1, maximum: 65535 }
             username: { type: string }
             password: { type: string, writeOnly: true }
-        unbiddenInk:
-          type: object
-          additionalProperties: false
-          properties:
-            enabled: { type: boolean }
-            startHour: { type: integer, minimum: 0, maximum: 24 }
-            endHour: { type: integer, minimum: 0, maximum: 24 }
-            frequencyMinutes: { type: integer, minimum: 15, maximum: 480 }
-            prompt: { type: string, minLength: 1 }
-            aiProvider: { type: string, enum: [openai, anthropic, google] }
-            aiModel: { type: string, description: Must be supported by the selected provider. }
-            aiTemperature: { type: number, minimum: 0, maximum: 2 }
-            aiMaxTokens: { type: integer, minimum: 50, maximum: 500 }
-            chatgptApiToken: { type: string, writeOnly: true }
-            anthropicApiKey: { type: string, writeOnly: true }
-            googleApiKey: { type: string, writeOnly: true }
         buttons:
           type: object
           additionalProperties: false
@@ -611,7 +564,7 @@ components:
           $ref: '#/components/schemas/LedEffect'
     ButtonAction:
       type: string
-      enum: [JOKE, RIDDLE, QUOTE, QUIZ, NEWS, CHARACTER_TEST, POKE, UNBIDDEN_INK, MEMO1, MEMO2, MEMO3, MEMO4, AGENT_EVENT, '']
+      enum: [JOKE, RIDDLE, QUOTE, QUIZ, NEWS, CHARACTER_TEST, POKE, MEMO1, MEMO2, MEMO3, MEMO4, AGENT_EVENT, '']
     LedEffect:
       type: string
       enum: [chase_single, chase_multi, rainbow, twinkle, pulse, matrix, none]

@@ -44,12 +44,12 @@ except on `POST /api/setup`, which calls `isRateLimitedInAnyMode()`.
 
 ## API contract
 
-- Anything that prints, changes state or spends AI credit is POST, never GET.
+- Anything that prints or changes state uses POST.
 - A POST answers 200 with an empty body, or non-200 with `{"error": "..."}`
   (`sendErrorResponse`, `sendValidationError`). GETs answer JSON.
 - Two exceptions, both read by the frontend:
   - Worker jobs. `POST /api/content/{type}` (parameters in the query string)
-    and `POST /api/test-chatgpt` answer **202 `{"job": id}`**, or 503 when
+    answers **202 `{"job": id}`**, or 503 when
     all `webJobSlots` slots are pending or running or the work queue is
     full. Nothing is generated on async_tcp: the worker runs the job
     (`src/core/worker.h`). `GET /api/jobs/{id}` answers 200
@@ -58,14 +58,15 @@ except on `POST /api/setup`, which calls `isRateLimitedInAnyMode()`.
     that ended more than `webJobResultTtlMs` ago. A new job evicts the
     oldest finished one, never a pending one. The pages call these only
     through `pollJob()` (`src/js-source/api/http.js`, polls every 250 ms;
-    `/api/jobs/{id}` is not rate-limited). `POST /api/test-chatgpt`
-    takes `{"token": "..."}` to test a new OpenAI key, or `{}` to test the
-    stored one (400 when none is stored); the key never leaves the device.
+    `/api/jobs/{id}` is not rate-limited).
   - `POST /api/config` answers `{"restart": true, "reason": "wifi_change"}`
     when the WiFi network changed, so the settings page can show its
     restart overlay before the device restarts.
 
   Don't add more.
+- `POST /api/print-local` takes `{"message": "Text to print"}` and answers
+  200 with an empty body once queued. Settings → Automations documents this
+  handoff for Apple Shortcuts and external schedulers.
 - `GET /api/printer` answers 200 `{"paper": "in"|"out"|"error"|"unknown",
   "paperOutSinceMs": ms since boot | null, "waiting": n}` from atomics (no
   lock), polled by the home page every `paperPollIntervalMs` (5 s). The
@@ -83,18 +84,10 @@ except on `POST /api/setup`, which calls `isRateLimitedInAnyMode()`.
   board restarted when it switched it on. Check its wiring, then restart
   Scribe Evolution."}` before any job starts; the page disables the Scribe
   button while this printer is selected.
-- `GET /api/config` sends Unbidden Ink's stored `aiProvider`, `aiModel`,
-  `aiTemperature` and `aiMaxTokens`, a boolean per AI key, the device's own
-  `status` and `nextScheduled`, and `aiProviders` (`[{"id","name","models"}]`,
-  from `getSupportedModels()`, the lists a save is checked against). The
-  page holds no list of its own and sends only the settings the user
-  changed (a new provider always with its model).
 - `POST /api/leds/test`, `/api/leds/off` and `/api/test-mqtt` answer 200 with
   an empty body, or non-200 `{"error"}`. `POST /api/config` answers 200 once
   the settings are saved; the strip is reinitialised after the reply, so a
-  strip refusing the new settings never fails the save. A wrong OpenAI key is
-  not a status code: `/api/test-chatgpt` answers 202 and the job ends
-  `{"state":"failed","error"}`.
+  strip refusing the new settings never fails the save.
 - `GET /api/printers` answers 200 `{"discoveredPrinters": [...], "count",
   "ourPrinterId"}`: the online printers heard over MQTT, empty when MQTT is
   off. The home page calls it (`pollPrinters()`) only when MQTT is enabled.
@@ -121,9 +114,9 @@ except on `POST /api/setup`, which calls `isRateLimitedInAnyMode()`.
 
 ## Secrets and settings
 
-Secrets (WiFi password, MQTT password, AI API keys, fallback AP password) are
-never returned by any API. `GET /api/config` returns `passwordSet`,
-`chatgptApiTokenSet`, `anthropicApiKeySet`, `googleApiKeySet` instead. On
+Secrets (WiFi password, MQTT password, fallback AP password) are
+never returned by any API. `GET /api/config` returns `wifi.passwordSet` and
+`mqtt.passwordSet` instead. On
 `POST /api/config` an empty or absent secret means "keep the stored one",
 except that a stored secret never follows a changed
 destination: a request that changes `mqtt.server`, `mqtt.port` or
@@ -143,13 +136,11 @@ pins in use, which the settings pages show as text; any pin field in a `POST /ap
 
 String fields in `config_field_registry.cpp` each carry a `maxLength` (the
 `cfgMax*` constants the NVS loader uses) and, where the value ends up in a
-host name, topic, header or URL (owner, MQTT server, AI model, button topics,
-the three AI API keys), a character rule (the keys: printable ASCII, no spaces).
+host name, topic, header or URL (owner, MQTT server, button topics), a
+character rule.
 `/api/setup` validates through the same registry. `mqtt.server` goes through
-`MQTTManager::isValidServerName()`, `device.owner` must match `[A-Za-z0-9-]{1,32}`,
-and `unbiddenInk.aiProvider` / `aiModel` must be a provider and one of that
-provider's models (checked in `ConfigManager::applyJsonToConfig()` against
-`AIProviderFactory::isModelSupported()`). The handler validates the whole
+`MQTTManager::isValidServerName()`, and `device.owner` must match
+`[A-Za-z0-9-]{1,32}`. The handler validates the whole
 change on a copy first, so a 400 changes nothing. The time zone must be one
 of the names in `src/config/tz_rules.h`: an empty or unknown one is 400
 `{"error": "Unknown time zone: <name>"}`. A changed zone is applied right

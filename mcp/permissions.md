@@ -62,7 +62,7 @@ under the same settings lock as the write.
 Classify equivalent handlers by their actual side effect. In particular,
 `POST /api/content/user-message` and other content routes with a print target
 must use the same print capability and destination checks. Keep external
-generation, `/api/print-ap-details`, memo changes, MQTT tests, AI tests,
+generation, `/api/print-ap-details`, memo changes, MQTT tests,
 and printer or LED power controls owner-only. Associate print tracking and
 job polling with the credential that created the request, with owner visibility
 for troubleshooting. Keep inbound MQTT controls separate and use broker ACLs

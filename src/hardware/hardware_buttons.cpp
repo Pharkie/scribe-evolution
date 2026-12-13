@@ -18,6 +18,7 @@
 #include <freertos/semphr.h>
 
 #include <leds/LedEffects.h>
+#include <leds/LedOutput.h>
 
 // No allocation, I/O or network work while recording a gesture.
 static ButtonEventHistory history = {};
@@ -133,6 +134,7 @@ void initializeHardwareButtons()
 
 void checkHardwareButtons()
 {
+    uint8_t held = 0;
     unsigned long currentTime = millis();
 
     // Feed watchdog at start of button check
@@ -215,8 +217,10 @@ void checkHardwareButtons()
             }
         }
 
+        if (buttonStates[i].pressed) held |= 1u << i;
         buttonStates[i].lastState = reading;
     }
+    ledOutputHeldButtons(held);
 
     // Feed watchdog at end of button check
     esp_task_wdt_reset();

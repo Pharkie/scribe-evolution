@@ -59,11 +59,6 @@ ContentActionResult executeContentAction(ContentActionType actionType,
         actionName = "MESSAGE";
         break;
 
-    case ContentActionType::UNBIDDEN_INK:
-        content = generateUnbiddenInkContent(customData);
-        actionName = "UNBIDDEN INK";
-        break;
-
     case ContentActionType::MEMO1:
         content = generateMemoContent(1);
         actionName = "MEMO 1";
@@ -148,8 +143,6 @@ String actionTypeToString(ContentActionType actionType)
         return "CHARACTER TEST";
     case ContentActionType::USER_MESSAGE:
         return "MESSAGE";
-    case ContentActionType::UNBIDDEN_INK:
-        return "UNBIDDEN INK";
     case ContentActionType::MEMO1:
         return "MEMO1";
     case ContentActionType::MEMO2:
@@ -183,8 +176,6 @@ ContentActionType stringToActionType(const String &actionString)
         return ContentActionType::POKE;
     if (action == "USER_MESSAGE" || action == "MESSAGE")
         return ContentActionType::USER_MESSAGE;
-    if (action == "UNBIDDEN_INK" || action == "UNBIDDEN INK")
-        return ContentActionType::UNBIDDEN_INK;
     if (action == "MEMO1")
         return ContentActionType::MEMO1;
     if (action == "MEMO2")

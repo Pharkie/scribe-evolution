@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build src/certs/x509_crt_bundle.bin, the CA bundle the firmware uses to
-verify HTTPS servers (joke, quote, trivia, news and AI provider APIs).
+verify HTTPS servers (joke, quote, trivia and news APIs).
 
 Usage: python3 src/certs/make_ca_bundle.py [CA_PEM_FILE]
 Default input is /etc/ssl/cert.pem (macOS). Pass a Mozilla cacert.pem for a

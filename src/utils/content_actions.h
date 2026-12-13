@@ -32,8 +32,7 @@ enum class ContentActionType
     NEWS,
     POKE,
     USER_MESSAGE,
-    UNBIDDEN_INK,
-    MEMO1,
+    MEMO1 = 8, // Value 7 was the removed Unbidden Ink action
     MEMO2,
     MEMO3,
     MEMO4,
@@ -41,7 +40,7 @@ enum class ContentActionType
     UNKNOWN // returned by the string parsers for anything unrecognised
 };
 
-// Online actions (JOKE, QUOTE, QUIZ, NEWS, UNBIDDEN_INK) call APIClient: run
+// Online actions (JOKE, QUOTE, QUIZ, NEWS) call APIClient: run
 // them only on the worker (src/core/worker.h). Offline ones (memos, RIDDLE,
 // POKE, CHARACTER_TEST) may also run on loop for a button.
 
@@ -73,7 +72,7 @@ String actionTypeToString(ContentActionType actionType);
 /**
  * @brief Convert action type string to content action type enum
  * @param actionString The action string (e.g., "JOKE", "RIDDLE")
- * @return ContentActionType or JOKE as default if not recognized
+ * @return ContentActionType::UNKNOWN if not recognized
  */
 ContentActionType stringToActionType(const String &actionString);
 

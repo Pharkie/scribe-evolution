@@ -74,24 +74,14 @@ private:
     bool capped = false;
 };
 
-static uint16_t readTimeoutMs(ApiProfile profile)
-{
-    return profile == ApiProfile::AI ? aiReadTimeoutMs : apiReadTimeoutMs;
-}
-
-static int maxAttempts(ApiProfile profile)
-{
-    return profile == ApiProfile::AI ? aiMaxAttempts : maxRetries;
-}
-
 // The longest one attempt can take: DNS, TCP connect, TLS handshake, then
-// the reply. The reply is bounded in two ways: no byte for readTimeoutMs ends
+// the reply. The reply is bounded in two ways: no byte for apiReadTimeoutMs ends
 // it (headers and body alike), and readBody() ends the attempt when it has run
 // this long since it began, so a server that trickles bytes cannot hold it.
 // (HTTPClient's own body read has no timeout, which is why readBody() exists.)
-static uint32_t attemptBoundMs(ApiProfile profile)
+static uint32_t attemptBoundMs()
 {
-    return apiDnsWorstMs + (uint32_t)apiConnectTimeoutMs + apiHandshakeTimeoutSeconds * 1000UL + readTimeoutMs(profile);
+    return apiDnsWorstMs + (uint32_t)apiConnectTimeoutMs + apiHandshakeTimeoutSeconds * 1000UL + apiReadTimeoutMs;
 }
 
 enum class BodyEnd
@@ -346,38 +336,20 @@ void APIClient::begin() {
     initialized = true;
 }
 
-String APIClient::fetchFromAPI(const String &url, const String &userAgent, ApiProfile profile) {
-    return request("GET", {url, userAgent, nullptr, nullptr, 0, profile, nullptr, 0});
+String APIClient::fetchFromAPI(const String &url, const String &userAgent) {
+    return request({url, userAgent, nullptr, 0});
 }
 
-String APIClient::fetchFromAPIUntil(const String &url, const String &userAgent, ApiProfile profile,
+String APIClient::fetchFromAPIUntil(const String &url, const String &userAgent,
                                     const char *endMarker, int maxMarkers) {
-    return request("GET", {url, userAgent, nullptr, nullptr, 0, profile, endMarker, maxMarkers});
+    return request({url, userAgent, endMarker, maxMarkers});
 }
 
-String APIClient::fetchFromAPIWithBearer(const String &url, const String &bearerToken, const String &userAgent, ApiProfile profile) {
-    const char *headers[][2] = {{"Authorization", bearerToken.c_str()}};
-    return request("GET", {url, userAgent, nullptr, headers, 1, profile, nullptr, 0});
-}
-
-String APIClient::postToAPIWithBearer(const String &url, const String &bearerToken, const String &jsonPayload, const String &userAgent, ApiProfile profile) {
-    const char *headers[][2] = {{"Authorization", bearerToken.c_str()}};
-    return request("POST", {url, userAgent, &jsonPayload, headers, 1, profile, nullptr, 0});
-}
-
-String APIClient::postToAPIWithCustomHeaders(const String &url, const String &jsonPayload, const String &userAgent, const char *headers[][2], int headerCount, ApiProfile profile) {
-    return request("POST", {url, userAgent, &jsonPayload, headers, headerCount, profile, nullptr, 0});
-}
-
-String APIClient::fetchFromAPIWithCustomHeaders(const String &url, const String &userAgent, const char *headers[][2], int headerCount, ApiProfile profile) {
-    return request("GET", {url, userAgent, nullptr, headers, headerCount, profile, nullptr, 0});
-}
-
-String APIClient::request(const char *method, const Request &req) {
+String APIClient::request(const Request &req) {
     // Only the worker: loop and async_tcp are on the 8 s watchdog, and one
     // attempt can take attemptBoundMs
     if (xTaskGetCurrentTaskHandle() != workerTaskHandle()) {
-        LOG_ERROR("API", "%s %s refused: called from task '%s', not the worker", method,
+        LOG_ERROR("API", "GET %s refused: called from task '%s', not the worker",
                   urlForLog(req.url).c_str(), pcTaskGetName(nullptr));
         return String();
     }
@@ -388,7 +360,7 @@ String APIClient::request(const char *method, const Request &req) {
     }
 
     if (WiFi.status() != WL_CONNECTED) {
-        LOG_WARNING("API", "%s %s skipped: WiFi not connected", method, urlForLog(req.url).c_str());
+        LOG_WARNING("API", "GET %s skipped: WiFi not connected", urlForLog(req.url).c_str());
         return String();
     }
 
@@ -403,7 +375,7 @@ String APIClient::request(const char *method, const Request &req) {
     bool success = retryWithBackoff([&]() -> bool {
         result = String();
         return performSingleRequest(req, result);
-    }, maxAttempts(req.profile), -1, apiRequestDeadlineMs, attemptBoundMs(req.profile));
+    }, maxRetries, -1, apiRequestDeadlineMs, attemptBoundMs());
 
     if (!success) {
         return String();
@@ -420,31 +392,22 @@ bool APIClient::performSingleRequest(const Request &req, String &result) {
         return false;
     }
 
-    const char *method = req.jsonPayload != nullptr ? "POST" : "GET";
     // The attempt's clock: readBody() ends the attempt at attemptBoundMs from here
     unsigned long start = millis();
     if (!httpClient->begin(*wifiClient, req.url)) {
-        LOG_ERROR("API", "%s %s: could not begin the HTTPS connection", method, urlForLog(req.url).c_str());
+        LOG_ERROR("API", "GET %s: could not begin the HTTPS connection", urlForLog(req.url).c_str());
         return false;
     }
 
     httpClient->addHeader("Accept", "application/json");
-    if (req.jsonPayload != nullptr) {
-        httpClient->addHeader("Content-Type", "application/json");
-    }
     httpClient->addHeader("User-Agent", req.userAgent);
-    for (int i = 0; i < req.headerCount; i++) {
-        if (req.headers[i][0] != nullptr && req.headers[i][1] != nullptr) {
-            httpClient->addHeader(req.headers[i][0], req.headers[i][1]);
-        }
-    }
     httpClient->setConnectTimeout(apiConnectTimeoutMs);
-    httpClient->setTimeout(readTimeoutMs(req.profile));
+    httpClient->setTimeout(apiReadTimeoutMs);
     // readBody() needs the framing, and HTTPClient keeps it private
     const char *collected[] = {"Transfer-Encoding"};
     httpClient->collectHeaders(collected, 1);
 
-    int code = req.jsonPayload != nullptr ? httpClient->POST(*req.jsonPayload) : httpClient->GET();
+    int code = httpClient->GET();
 
     bool ok = (code == 200);
     if (ok) {
@@ -455,8 +418,8 @@ bool APIClient::performSingleRequest(const Request &req, String &result) {
         BodyEnd end;
         if (req.endMarker != nullptr) {
             CappedBodySink sink(result, req.endMarker, req.maxMarkers);
-            end = readBody(stream, contentLength, chunked, readTimeoutMs(req.profile),
-                           start, attemptBoundMs(req.profile),
+            end = readBody(stream, contentLength, chunked, apiReadTimeoutMs,
+                           start, attemptBoundMs(),
                            [&](const uint8_t *data, size_t n) {
                                sink.write(data, n);
                                return sink.reachedCap() ? Feed::Stop : Feed::More; // The cap is success
@@ -465,14 +428,14 @@ bool APIClient::performSingleRequest(const Request &req, String &result) {
             if (contentLength > 0) {
                 result.reserve(contentLength);
             }
-            end = readBody(stream, contentLength, chunked, readTimeoutMs(req.profile),
-                           start, attemptBoundMs(req.profile),
+            end = readBody(stream, contentLength, chunked, apiReadTimeoutMs,
+                           start, attemptBoundMs(),
                            [&](const uint8_t *data, size_t n) {
                                return result.concat(reinterpret_cast<const char *>(data), n) ? Feed::More : Feed::Failed;
                            }, total);
         }
         if (end != BodyEnd::Done) {
-            LOG_WARNING("API", "%s %s: body read failed (%s) after %u bytes, %lu ms", method,
+            LOG_WARNING("API", "GET %s: body read failed (%s) after %u bytes, %lu ms",
                         urlForLog(req.url).c_str(), bodyEndText(end), (unsigned)total, millis() - start);
             ok = false;
         }
@@ -480,13 +443,11 @@ bool APIClient::performSingleRequest(const Request &req, String &result) {
         String location = httpClient->getLocation();
         LOG_WARNING("API", "Unexpected redirect from %s to %s", urlForLog(req.url).c_str(),
                     urlForLog(location).c_str());
-    } else if (code == 401 || code == 403) {
-        LOG_ERROR("API", "%s %s refused (HTTP %d): check the API key", method, urlForLog(req.url).c_str(), code);
     } else if (code < 0) {
-        LOG_WARNING("API", "%s %s failed after %lu ms: %s", method, urlForLog(req.url).c_str(),
+        LOG_WARNING("API", "GET %s failed after %lu ms: %s", urlForLog(req.url).c_str(),
                     millis() - start, HTTPClient::errorToString(code).c_str());
     } else {
-        LOG_WARNING("API", "%s %s failed: HTTP %d", method, urlForLog(req.url).c_str(), code);
+        LOG_WARNING("API", "GET %s failed: HTTP %d", urlForLog(req.url).c_str(), code);
     }
 
     httpClient->end();
