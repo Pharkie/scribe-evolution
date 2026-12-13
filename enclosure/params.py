@@ -204,7 +204,9 @@ STAB_CROSS = BK_CROSS             # [estimate] the stabiliser's stem cross, take
 STAB_SLIDER = 5.0                 # [estimate] the stabiliser's slider under its cross, square;
                                   # its top is the shoulder the cap's boss sits on (CAP_SEAT)
 STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [guess] housing: wide, long, below plate, above plate
-STEM_BOSS_D = 5.5                 # [the sofa's STEM_D, KeyV2] the socket boss
+STEM_BOSS_D = 5.5                 # [decision] central MX boss through the 5.8 opening
+STAB_BOSS_D = 5.9                 # [decision, scb-qn4] both outer bosses, 59 passed the physical
+                                  # comparison with 55 on 13 Dec 2026. Keep the cross fit unchanged.
 STEM_CROSS = ((4.03, 1.25), (1.15, 4.23))  # [the sofa, KeyV2] the socket's bars
 STEM_FIT = 0.25                   # [measured, 9 Dec 2026 ladder, Test prints 4: Adam "25 is good"] added to each socket
                                   # bar, so the slots are 4.33 x 1.55 and 1.45 x 4.53 round the
@@ -573,9 +575,7 @@ FOOT_RECESS = 0.6                 # [decision, 0.4-0.8] each sits in a recess in
 FOOT_ANGLES = (0.0, 60.0, 120.0, 180.0, 240.0, 300.0)  # [decision] six round the rim
 FOOT_RIM = 1.2                    # [decision] the recess's edge inside the lid's rim
 
-# --- standing up to a paper tear (scb-wza) ------------------------------------------
-TEAR_FORCE = 3.0                  # [guess] N, level, at the paper exit, in the worst direction:
-                                  # tearing 57 mm thermal paper on the printer's edge
+# --- standing stability without ballast (scb-65z) ---
 PLA_DENSITY = 1.24                # [standard] g/cm3
 PRINT_MESH = (0.01, 0.03)         # [decision, stage 20, scb-7hy] a print file's mesh: linear deflection
                                   # (mm, absolute) and angular (rad). build123d asks OCCT for a relative
@@ -585,23 +585,20 @@ PRINT_MESH = (0.01, 0.03)         # [decision, stage 20, scb-7hy] a print file's
 PRINT_TRUE = 0.05                 # [decision, stage 20, scb-7hy] the most a print file's mesh may be off its solid
 PRINT_SOLID = 0.8                 # [guess] share of a printed part that is plastic: its 3 mm walls
                                   # are mostly perimeters
-PRINTER_MASS = 160.0              # [guess] g, the CSN-A4L with a full roll (the manual gives none):
-                                  # Adam to weigh it
+# [measured] 115 g with a nearly full roll, 13 Dec 2026 (scb-8uv).
+PRINTER_MASS = 130.0              # [decision] g, measured printer plus 15 g allowance
 BOARD_MASS = 25.0                 # [guess] g, RevA with its parts
 KEY_MASS = 6.0                    # [guess] g, a switch and its stabilisers, each of four keys
-TEAR_ANGLES = (0.0, 45.0)         # [decision, stage 18] the tear checked level and 45 degrees down
-                                  # and forward (scb-wa6: pulled straight down it cannot tip)
 
 # --- ballast (stage 18, scb-apk; stage 19, scb-qog) -------------------------------------
 # Pockets on the lid's top face, open upwards as the lid prints (underside down), filled level
 # with their rims. Under the board and round it, inside the lid's lip, clear of the pins, the
 # bosses, the base's corbels, the snaps, the feet's recesses, and the ESP32's antenna (metal
-# near it detunes it). The filler is not planned (scb-qog, won't do, owner 13 Dec 2026: no tear-force
-# requirement, tear test or ballast selection); the options below are kept as numbers only. Until stage 19 it was lead shot in epoxy (LEAD_FILL 7.4).
+# near it detunes it). Leave the pockets empty. Keep the optional load cases
+# for structural checks on the snaps and joints.
 BALLAST_FILLS = {"steel balls in epoxy": 4.7,  # [estimate] 1.5 mm carbon steel balls (7.85) about
                                                # 0.6 packed, epoxy (1.15) in the rest
                  "tungsten putty": 10.0}       # [estimate] the sellers give no density
-BALLAST_FILL = "steel balls in epoxy"  # [scb-qog, won't do: not planned] the filler the tip check counts
 BALLAST_WALL = 1.2                # [decision, 1.2-1.6] a pocket's raised wall (three lines)
 BALLAST_FLOOR = 0.6               # [decision, three layers] the pocket's floor over the bed, and over a
                                   # foot's recess

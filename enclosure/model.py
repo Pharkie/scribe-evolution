@@ -50,7 +50,6 @@ COLOURS = {
     "printer": (0.9, 0.9, 0.88, 1), "white": (0.96, 0.96, 0.93, 1), "cap": (0.98, 0.97, 0.94, 1),
     "plate": (0.9, 0.9, 0.86, 1), "switch": (0.85, 0.2, 0.2, 1), "stab": (0.2, 0.2, 0.22, 1),
     "led": (0.2, 0.9, 1.0, 1), "screw": (0.6, 0.6, 0.65, 1), "test": (0.95, 0.6, 0.2, 1),
-    "ballast": (0.42, 0.44, 0.5, 1),
     "bracket": (0.75, 0.85, 0.95, 0.35), "rocker": (0.9, 0.3, 0.1, 1), "tool": (0.95, 0.75, 0.1, 1),
 }
 
@@ -988,9 +987,10 @@ def arrows():
         ("C", "plate", W, 7.4, 6.0, at(20.3, 0.0, PLATE_TOP), u, up, d, None,
          "on the plate's top on the front split, from the spigot out, pointing at the front corbel "
          "(12 o'clock); under the stem's pole"),
-        ("C", "base", W, 6.5, 5.5, at(r_c, P.CORBEL_W / 2, z_c), u, v, D, None,
-         "on the front corbel's left side (from above, the front away), low, pointing out (12 o'clock); inside "
-         "the base, between the lid and the switch plate"),
+        # scb-xyet: read this from above before inserting the plate. The
+        # 4 x 6 support keeps 0.85 at each end and is hidden once seated.
+        ("C", "base", W, 2.3, 3.0, (*corbel_xy(90.0 + P.SPLIT_TURN), PLATE_BOT), u, up, D, None,
+         "on top of the front switch plate support, pointing out at 12 o'clock; covered by the plate"),
         ("F", "plate", W, 10.0, 2.8, (rk * k[0], rk * k[1], PLATE_TOP + L / 2), up, k, d, None,
          "on the plate's spigot's key, pointing up; in the stem's socket"),
         ("F", "stem", W, 9.0, 5.0, (P.POLE_R * k[0], P.POLE_R * k[1], (PLATE_TOP + POLE_TOP) / 2), up, k, D,
@@ -1514,16 +1514,41 @@ def plate_slots():
     return plate_tongues(P.FIT, P.PLATE_TONGUE_DROP - P.FIT)
 
 
+def plate_tongues_fitted():
+    """scb-q3s: the slots point apart, but both tongues enter straight
+    back. Ease only each outboard tip 45 degrees in plan (scb-zhb6).
+    Keep the root, height and original rectangular slots unchanged."""
+    w, reach, t = P.PLATE_TONGUE
+    lead = reach / 2
+    tongues = plate_tongues()
+    for side, angle in zip((-1, 1), tongue_angles()):
+        tip = ell_r(plate_outline(), math.radians(angle)) + reach
+        corner = make_face(Polyline((tip - lead, side * w / 2), (tip + lead, side * (w / 2 - 2 * lead)),
+                                    (tip + lead, side * (w / 2 + lead)), (tip - lead, side * (w / 2 + lead)),
+                                    close=True))
+        cut = extrude(Plane.XY.offset(PLATE_BOT - 1) * corner, t + 2)
+        tongues -= cut.moved(Rot(0, 0, angle))
+    return tongues
+
+
+def plate_hinge():
+    """Pivot and basis shared by the solid checks and the viewer."""
+    back = 270.0 + P.SPLIT_TURN
+    a = tongue_angles()[0]
+    r = ell_r(plate_cavity(), math.radians(a)) * math.cos(math.radians(P.PLATE_TONGUE_SPREAD))
+    return Pos(r * math.cos(math.radians(back)), r * math.sin(math.radians(back)), PLATE_BOT), Rot(0, 0, back + 90)
+
+
+def plate_tilt_location(deg):
+    c, ax = plate_hinge()
+    return c * ax * Rot(deg, 0, 0) * ax.inverse() * c.inverse()
+
+
 def plate_tilt(part, deg):
     """part turned deg about the line the plate tilts in on (scb-gz3): along
     the back, where the tongues' roots meet the base wall, at the plate's
     underside; positive lifts the front."""
-    back = 270.0 + P.SPLIT_TURN
-    a, b = tongue_angles()
-    r = ell_r(plate_cavity(), math.radians(a)) * math.cos(math.radians(P.PLATE_TONGUE_SPREAD))
-    c = Pos(r * math.cos(math.radians(back)), r * math.sin(math.radians(back)), PLATE_BOT)
-    ax = Rot(0, 0, back + 90)
-    return part.moved(c.inverse()).moved(ax.inverse()).moved(Rot(deg, 0, 0)).moved(ax).moved(c)
+    return part.moved(plate_tilt_location(deg))
 
 
 def plate_hook_sizes():
@@ -1642,7 +1667,7 @@ def plate(with_arrows=True):
     """The switch plate; without arrows, none cut in (joint F's test piece
     cuts its own, so C's is not on it)."""
     p = extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_outline()), P.PLATE_CLIP_T)
-    p += plate_tongues()
+    p += plate_tongues_fitted()
     p -= Cylinder(P.CABLE_BORE / 2, 10).moved(Pos(0, 0, PLATE_TOP))
     for k in range(4):
         p -= key_cutouts(k, 4, PLATE_BOT - 1)
@@ -1968,17 +1993,18 @@ def pocket_solid():
 POCKET_D = max(p[-1] for p in pockets())            # the deepest pocket's flat top
 
 
-def boss_cyls(grow=0.0):
+def boss_cyls(grow=0.0, *, stab_d=P.STAB_BOSS_D):
     """Each socket's round boss in the cap's frame, from below the underside to
     its pocket's flat top, with the fit its socket grips with."""
     o = P.STAB_OFFSET_2U
     tops = {round(p[0], 3): p[-1] for p in pockets()}
-    return [(Cylinder(P.STEM_BOSS_D / 2 + grow, tops[round(x, 3)] + 1).moved(
+    return [(Cylinder((stab_d if x else P.STEM_BOSS_D) / 2 + grow, tops[round(x, 3)] + 1).moved(
         Pos(x, P.SW_R, CAP_U + (tops[round(x, 3)] - 1) / 2)), fit)
         for x, fit in ((0.0, P.STEM_FIT), (-o, P.STAB_STEM_FIT), (o, P.STAB_STEM_FIT))]
 
 
-def cap(k):
+def cap(k, *, stab_d=P.STAB_BOSS_D):
+    """Only the two stabiliser bosses vary for the scb-qn4 fit comparison."""
     ring = revolve(cap_profile_face(), Axis.Z, 360)
     g = P.BTN_SPLIT_GAP / 2
     keep = Box(60, 60, 50).moved(Pos(30 + g, 30 + g, CAP_U))
@@ -1986,7 +2012,7 @@ def cap(k):
     # the pockets over the switch and stabiliser housings, closed all round
     bosses = None
     sockets = None
-    for bz, fit in boss_cyls():
+    for bz, fit in boss_cyls(stab_d=stab_d):
         bosses = bz if bosses is None else bosses + bz
         x = bz.center().X
         for bx, by in P.STEM_CROSS:
@@ -3753,13 +3779,6 @@ def ballast_solids():
     return fill, raised
 
 
-def ballast():
-    fill = ballast_solids()[0]
-    v = fill.volume / 1000.0
-    g = ", ".join(f"{v * d:.0f} g of {k}" for k, d in P.BALLAST_FILLS.items())
-    return [named(fill, f"Ballast filler in the lid ({v:.1f} cm3: {g})", "ballast")]
-
-
 def lid_hardware():
     """The feet, for the viewer and the checks: each bumper in its recess
     (stage 19: the six magnets went, scb-yx3), a dome FOOT[0] across at its
@@ -4695,7 +4714,7 @@ def _checks(fast=False):
     # the cap is thick enough over each socket and the pocket
     o = P.STAB_OFFSET_2U
     for x in (0, o):
-        r = math.hypot(x, P.SW_R) + P.STEM_BOSS_D / 2
+        r = math.hypot(x, P.SW_R) + (P.STAB_BOSS_D if x else P.STEM_BOSS_D) / 2
         roof = P.CAP_SKIRT + dome_h(r) - P.STEM_DEPTH
         if roof < P.CAP_ROOF:
             fails.append(f"cap roof over the socket at r {r:.1f} is {roof:.2f}, need {P.CAP_ROOF}")
@@ -5127,7 +5146,7 @@ def plate_hook_checks(b, pl):
     fails = []
     r_c, a_out, z_h, z_c = plate_hook_sizes()
     hooks = plate_hooks_only()
-    plain = pl - hooks - plate_tongues()
+    plain = pl - hooks - plate_tongues_fitted()
     rest = vol(hooks & b)
     held = vol(hooks.moved(Pos(0, 0, P.HOOK_FIT + 0.1)) & b)
     want = len(plate_hook_at()) * P.HOOK_W * (a_out + P.HOOK_PROUD - r_c) * 0.1
@@ -5195,7 +5214,7 @@ def plate_back_checks(b, pl):
     Each slot keeps SLOT_WALL of the base wall outside it. Returns (fails, notes)."""
     TILT_IN, SLOT_WALL = 10, 1.0
     fails = []
-    tg = plate_tongues()
+    tg = plate_tongues_fitted()
     rest = vol(pl & b)
     pl = pl - plate_hooks_only()            # stage 21: the hooks ride their lintels (plate_hook_checks)
     up = vol(tg.moved(Pos(0, 0, P.FIT + 0.1)) & b)
@@ -5399,20 +5418,16 @@ def ballast_checks(b, ld):
     c = fill.center()
     grams = ", ".join(f"{fill.volume * d_ / 1000.0:.0f} g of {k} ({d_:g} g/cm3)" for k, d_ in P.BALLAST_FILLS.items())
     notes = [f"ballast (scb-apk, scb-qog): {len(fill.solids())} pockets in the lid, {fill.volume / 1000:.1f} cm3 of "
-             f"filler (not chosen): {grams}; its middle at ({c.X:.1f}, {c.Y:.1f}); floor "
+             f"optional capacity (leave empty): {grams}; its middle at ({c.X:.1f}, {c.Y:.1f}); floor "
              f"{P.BALLAST_FLOOR:g} over the bed, rim and filler at z {ballast_top():.2f} ({g:.2f} under the board), "
              f"{pins:.2f} from the pins, {ga:.1f} from the ESP32's antenna; walls {thin:.2f} at the least"]
     return fails, notes
 
 
 def tip_check():
-    """scb-wza: does Scribe Evolution stand up when paper is torn off at the
-    printer? Masses from the parts' own volumes (PLA_DENSITY x PRINT_SOLID)
-    and the bought parts (PRINTER_MASS, BOARD_MASS, KEY_MASS), each at its
-    centre; the feet's centres are the support. A level force F at the paper
-    exit, h above the table, tips it when F h passes W times the distance
-    from the centre of mass to the feet's outline in F's direction. Checked
-    every 5 degrees round. Returns (fails, notes)."""
+    """Check the unballasted centre of mass against the feet at rest.
+    The owner steadies the head while tearing paper (scb-65z).
+    """
     from build123d import CenterOf
     g_mm3 = P.PLA_DENSITY * P.PRINT_SOLID / 1000.0
     items = []
@@ -5426,9 +5441,6 @@ def tip_check():
         p = (cap_frame(k) * Pos(0, P.SW_R, PLATE_TOP - 2.0)).position
         items.append((P.KEY_MASS, (p.X, p.Y, p.Z)))
     lift = P.FOOT[1] - P.FOOT_RECESS                    # the table is under the feet
-    (hx, hy, hz), _ = head_box()
-    ex = (TILT * Pos(0, hy + P.HEAD_BOX[1] / 2 + P.PRN_BEZEL_T, hz + P.PRN_BODY[1] / 2)).position   # the bezel's top front
-    h = ex.Z + lift
     feet = [foot_xy(a) for a in P.FOOT_ANGLES]
 
     def edge(cx, cy, d):
@@ -5446,50 +5458,19 @@ def tip_check():
                 t = min(t, s_)
         return t
 
-    def forces(its):
-        """(grams, centre of mass, the worst level pull (N, towards, edge), a
-        level pull straight forward, and one 45 degrees down and forward) at
-        the paper exit. Down and forward: F tips it when F (h + a) / sqrt 2
-        passes W e, a being how far the exit is in front of the front feet's
-        tipping line (scb-wa6, stage 16's numbers)."""
-        m = sum(w for w, _ in its)
-        cx, cy, cz = (sum(w * p[i] for w, p in its) / m for i in range(3))
-        W = m / 1000.0 * 9.81
-        worst = min((W * edge(cx, cy, d) / h, d, edge(cx, cy, d)) for d in range(0, 360, 5))
-        e = edge(cx, cy, 90)
-        a = ex.Y - (cy + e)
-        return m, (cx, cy, cz), worst, W * e / h, W * e * math.sqrt(2) / (h + a)
-
-    fill = ballast_solids()[0]
-    c = fill.center()
-
-    def filler(k):
-        return fill.volume * P.BALLAST_FILLS[k] / 1000.0, (c.X, c.Y, c.Z)
-    lead = filler(P.BALLAST_FILL)                   # the filler counted (scb-qog, won't do: filler not planned)
-    m0, _, worst0, fwd0, d450 = forces(items)
-    m, (cx, cy, cz), worst, fwd, d45 = forces(items + [lead])
-    each = []
-    for k, dens in P.BALLAST_FILLS.items():         # stage 19: each filler, for the choice (scb-qog)
-        g_, _, w_, f_, d_ = forces(items + [filler(k)])
-        each.append(f"{k} ({dens:g} g/cm3) {filler(k)[0]:.0f} g: {w_[0]:.2f} N level towards {w_[1]}, {f_:.2f} "
-                    f"straight forward, {d_:.2f} 45 degrees down and forward")
-    W = m / 1000.0 * 9.81
-    # what would stand the tear: weight on the axis, low down; feet further
-    # out; or the head and printer back over the axis
-    need_g = P.TEAR_FORCE * h / worst[2] / 9.81 * 1000.0 - m
-    need_t = P.TEAR_FORCE * h / W
-    mh = sum(w for w, p in items if p[2] > HEAD_Z0 - 5)          # the head, the printer and the stem's top
-    back = min((W * edge(cx, cy - mh * P.HEAD_FWD / m, d) / h, d) for d in range(0, 360, 5))
-    notes = [f"tip: {m:.0f} g in all ({sum(w for w, _ in items[:-5 - 1]):.0f} printed at {P.PRINT_SOLID:g} solid, "
-             f"printer {P.PRINTER_MASS:g}, ballast {lead[0]:.0f} of {P.BALLAST_FILL}), centre of mass ({cx:.1f}, "
-             f"{cy:.1f}) at {cz + lift:.0f} "
-             f"above the table, the head {P.HEAD_FWD:g} in front of the axis; paper exit {h:.0f} up; on {len(feet)} "
-             f"feet it tips at {worst[0]:.2f} N level at the exit towards {worst[1]} degrees, {fwd:.2f} N level "
-             f"straight forward, {d45:.2f} N pulled 45 degrees down and forward (without ballast {worst0[0]:.2f} "
-             f"towards {worst0[1]}, {fwd0:.2f} and {d450:.2f}; tear force of {P.TEAR_FORCE:g} N is only a yardstick: scb-65z, won't do, no requirement). To stand "
-             f"{P.TEAR_FORCE:g} N level: {need_g:.0f} g more on the axis, or feet {need_t:.0f} from the centre of "
-             f"mass (now {worst[2]:.0f}); the head back over the axis gives only {back[0]:.2f} N",
-             "tip, by ballast filler (scb-qog, won't do: filler not planned), it tips at: " + "; ".join(each)]
+    m = sum(w for w, _ in items)
+    cx, cy, cz = (sum(w * p[i] for w, p in items) / m for i in range(3))
+    # Feet are ordered anticlockwise. A positive signed distance to every
+    # side puts the mass projection strictly inside their convex polygon.
+    margin = min(((x1 - x0) * (cy - y0) - (y1 - y0) * (cx - x0)) /
+                 math.hypot(x1 - x0, y1 - y0)
+                 for (x0, y0), (x1, y1) in zip(feet, feet[1:] + feet[:1]))
+    if margin <= 0:
+        return [f"standing stability: centre of mass margin {margin:.2f} mm"], []
+    notes = [f"Standing without ballast, estimated mass {m:.0f} g including {P.PRINTER_MASS:g} g "
+             f"for the printer with paper. Centre of mass ({cx:.1f}, {cy:.1f}) at {cz + lift:.1f} mm "
+             f"above the table, {margin:.1f} mm inside the support polygon.",
+             "Steady the head with one hand while tearing paper with the other."]
     # the rocker's paddle under the head (stage 22, scb-s0v), pressed from below square to it: up,
     # and back by the head's lean. For each direction d every 5 degrees, the tipping line through
     # the feet's outline there: the press tips it about that line when its moment passes the
@@ -5512,13 +5493,11 @@ def tip_check():
             if mom > 1e-9:
                 best = min(best, (W_ * e / mom, d_))
         return best
-    pr_, pr0 = press(items + [lead]), press(items)
-    notes.append(f"tip: pressing the rocker's paddle from below, square to it (up, and back by the lean), "
-                 f"{pp.Z + lift:.0f} above the table, tips it at {pr_[0]:.2f} N, rocking it towards {pr_[1]} degrees "
-                 f"(without ballast {pr0[0]:.2f}): a thumb under the paddle, fingers over the head's front")
-    # scb-65z, won't do (owner, 13 Dec 2026): hold the head while tearing with the other hand; no
-    # tear-force requirement, so this is a note and gates nothing
+    pr_ = press(items)
+    notes.append(f"Rocker press without ballast, estimated tipping force {pr_[0]:.2f} N "
+                 f"towards {pr_[1]} degrees. Support the head when pressing the rocker.")
     return [], notes
+
 
 
 BOSS_GAP_MIN = 0.1     # a boss moves with the stem, guided by it, down into its housing's opening
@@ -5532,12 +5511,8 @@ def cap_gap_gate(steps=(0.0, 1.0, 2.0, P.REST_GAP)):
     with the stem into the housing's opening, keeps BOSS_GAP_MIN; every
     other part of the cap keeps CAP_GAP_MIN. Returns (fails, notes)."""
     fails, least = [], {}
-    tops = {round(p[0], 3): p[-1] for p in pockets()}
-    o = P.STAB_OFFSET_2U
     boss = None
-    for x in (0.0, -o, o):                          # exactly to each pocket's flat top
-        d = tops[round(x, 3)]
-        bz = Cylinder(P.STEM_BOSS_D / 2 + 0.005, d + 1).moved(Pos(x, P.SW_R, CAP_U + (d - 1) / 2))
+    for bz, _ in boss_cyls(grow=0.005):
         boss = bz if boss is None else boss + bz
     for k in range(4):
         ck = cap(k)
@@ -5603,9 +5578,9 @@ def switch_turn_checks(b, pl, ld, way=0.0):
 
 
 def socket_walls():
-    """The caps' sockets (scb-byb): a round boss STEM_BOSS_D across round
+    """The caps' sockets (scb-byb): a round boss around
     its cross's two slots (STEM_CROSS, each bar widened by the fit).
-    [(socket, least wall at a slot's outer corner, least at an arm's end,
+    [(socket, diameter, least wall at a slot's outer corner, least at an arm's end,
     the boss its slots' corners would need for two lines (THIN), the widest
     boss its housing's opening takes, that opening)]. The switch's opening
     is its top face's, round the collar (BK_SLIDER's narrow side and
@@ -5613,13 +5588,14 @@ def socket_walls():
     (scb-dlj). The boss keeps BOSS_GAP_MIN to it all the way down."""
     sys.path.insert(0, str(HERE))
     from slicecheck import THIN
-    R = P.STEM_BOSS_D / 2
     out = []
-    for what, fit, opening in (("the switch's", P.STEM_FIT, P.BK_SLIDER[1] + 2 * P.BK_SLIDER_SLOT),
-                               ("each stabiliser's", P.STAB_STEM_FIT, P.MX_STEM_WINDOW)):
+    for what, diameter, fit, opening in (
+            ("the switch's", P.STEM_BOSS_D, P.STEM_FIT, P.BK_SLIDER[1] + 2 * P.BK_SLIDER_SLOT),
+            ("each stabiliser's", P.STAB_BOSS_D, P.STAB_STEM_FIT, P.MX_STEM_WINDOW)):
+        R = diameter / 2
         far = max(math.hypot((a + fit) / 2, (b + fit) / 2) for a, b in P.STEM_CROSS)
         end = min(R - (max(a, b) + fit) / 2 for a, b in P.STEM_CROSS)
-        out.append((what, R - far, end, 2 * (far + THIN), opening - 2 * BOSS_GAP_MIN, opening))
+        out.append((what, diameter, R - far, end, 2 * (far + THIN), opening - 2 * BOSS_GAP_MIN, opening))
     return out
 
 
@@ -5627,12 +5603,14 @@ def socket_checks():
     """The walls round each cap socket's slots (scb-byb), against
     SOCKET_WALL_MIN. Returns (fails, notes)."""
     fails, notes = [], []
-    for what, corner, end, need, most, opening in socket_walls():
-        notes.append(f"{what} socket in each cap (scb-byb): the boss {P.STEM_BOSS_D:g} across leaves "
+    for what, diameter, corner, end, need, most, opening in socket_walls():
+        notes.append(f"{what} socket in each cap (scb-byb): the boss {diameter:g} across leaves "
                      f"{corner:.2f} at the slots' corners and {end:.2f} at the arms' ends (need "
-                     f"{P.SOCKET_WALL_MIN:g}); two lines all round would take a boss {need:.2f} across, and "
-                     f"its housing's opening ({opening:.2f}{', a guess: scb-dlj' if 'stabil' in what else ''}) "
-                     f"takes {most:.2f} at most")
+                     f"{P.SOCKET_WALL_MIN:g}). Two lines all round would take a boss {need:.2f} across.")
+        if "stabiliser" in what:
+            notes.append("Stabiliser fit verified on the physical 59 cap. Four pillar clearances are approximate in CAD.")
+        elif diameter > most + 1e-6:
+            fails.append(f"switch boss {diameter:g} exceeds {most:g} for the {opening:g} opening")
         if corner < P.SOCKET_WALL_MIN - 1e-6:
             fails.append(f"{what} socket: {corner:.2f} of wall at its slots' corners, need {P.SOCKET_WALL_MIN}")
     return fails, notes
@@ -5650,11 +5628,11 @@ def cap_laid():
     return c.moved(sh), [(v.X, v.Y) for v in axes]
 
 
-def cap_thin_walls(stl, axes, found=None):
+def cap_thin_walls(stl, axes, found=None, *, stab_d=P.STAB_BOSS_D):
     """The thin-wall scan (slicecheck.thin_walls) of a cap's print file
     (scb-byb), or what it found if given. Two kinds of thin place are known
     and left to other checks:
-    a socket's boss (within STEM_BOSS_D / 2 + 0.6 of its axis: socket_checks)
+    a socket's boss (within its radius + 0.6 of its axis: socket_checks)
     and, in the first 0.8 over the bed, the web where the switch pocket's
     45 degree mouth meets a stabiliser pocket's 75 degree one (under one line
     there, so the slicer leaves it out, and the two mouths are one for those
@@ -5662,7 +5640,9 @@ def cap_thin_walls(stl, axes, found=None):
     sys.path.insert(0, str(HERE))
     from slicecheck import THIN, describe_thin, stl_triangles, thin_walls
     found = thin_walls(stl_triangles(stl)) if found is None else found
-    boss = [f for f in found if min(math.hypot(f["x"] - x, f["y"] - y) for x, y in axes) <= P.STEM_BOSS_D / 2 + 0.6]
+    sockets = list(zip(axes, (P.STEM_BOSS_D, stab_d, stab_d), strict=True))
+    boss = [f for f in found if any(math.hypot(f["x"] - x, f["y"] - y) <= d / 2 + 0.6
+                                    for (x, y), d in sockets)]
     web = [f for f in found if f not in boss and f["z1"] < 0.8]
     rest = [f for f in found if f not in boss and f not in web]
     notes = [f"{Path(stl).name}, walls under {THIN:g} (scb-byb): {len(boss)} round the sockets' bosses (the thinnest "
@@ -6087,7 +6067,8 @@ def test_print():
             sys.exit(f"test print: {d.label} hits the plate piece ({hit:.1f} mm3)")
     # lay it: top face down
     q = q.moved(Pos(0, -(v0 + v1) / 2, -PLATE_TOP)).moved(Rot(180, 0, 0))
-    c = cap(0).moved(Rot(0, 0, -(P.SW_ANGLE + P.KEY_TURN - 90))).moved(Pos(0, 0, -CAP_U))
+    # Retain Test prints 5 as printed before the 59 comparison (scb-qn4).
+    c = cap(0, stab_d=5.5).moved(Rot(0, 0, -(P.SW_ANGLE + P.KEY_TURN - 90))).moved(Pos(0, 0, -CAP_U))
     out = []
     for name, part in (("test_switch_plate", q), ("test_cap", c)):
         bb = part.bounding_box()
@@ -6582,11 +6563,12 @@ def base_lid_test():
     return [("test_base_lid_rim", lay("test_base_lid_rim", rim)), ("test_base_lid_band", lay("test_base_lid_band", band))]
 
 
-def plate_test():
+def plate_test(*, depth=3.0):
     """Test prints 10, C (stage 21, scb-aeh): the switch plate's snaps whole.
     The real plate, bottom down as it prints, its six arms standing on the
     bed; and a band of the base round all three corbels' catches and the
-    back's tongue slots, from 3.0 under the plate's underside to 0.6 over
+    back's tongue slots, from depth below the plate (3.0 on the original C2, deeper for
+    fitted switches in plate_fit.py) to 0.6 over
     the lintels, bottom down as the base prints, the back's openings closed
     so the ring is whole. Stage 23 (scb-wmy): C1 is cut into the plate's
     top on the front split, past C's arrow, and C2 into the top of a tab on
@@ -6595,7 +6577,7 @@ def plate_test():
     solid)]."""
     pl = plate()[0]
     r_c, a_out, z_h, z_c = plate_hook_sizes()
-    z0, z1 = PLATE_BOT - 3.0, z_c + P.PLATE_LINTEL + 0.6
+    z0, z1 = PLATE_BOT - depth, z_c + P.PLATE_LINTEL + 0.6
     band = base()[0] & Box(200, 200, z1 - z0).moved(Pos(0, 0, (z0 + z1) / 2))
     zs = [z0 + i * (PLATE_BOT - z0) / 3 for i in range(4)]
     band += ((ell_loft(zs, 0.0) - ell_loft([z0 - 1] + zs[1:-1] + [PLATE_BOT + 1], WALL)) &
@@ -7019,8 +7001,7 @@ def write_prints(folder=OUT):
 # Checks that fail today and wait for the owner (stage 5): each is printed as
 # OPEN with its reason instead of stopping the build. Take a key out once he
 # has chosen, so the check gates again.
-OPEN = {
-}
+OPEN = {}
 
 # Checks taken out with what they checked: printed on every build so nobody
 # looks for them (stage 18).
@@ -7062,21 +7043,22 @@ PART_PRINTS = [
      "note": "Underside down, the board's bosses and pegs up, its eight snap arms standing on the bed in their "
              "slots; no supports. Six bumper feet in its recesses. Press the board down onto the pegs until its "
              "four hooks click over its edge (push each out with a thumbnail to lift it off). It goes on one way "
-             "round only and snaps up into the base; a coin in the notch at the back levers it off. Ballast (scb-qog, won't do: the filler is not planned; steel "
-             "balls set in epoxy, or tungsten putty pressed in): fill the pockets level with their rims, which "
-             "stop 1.0 under the board"},
+             "round only and snaps up into the base. To remove it, pull by hand or look along the seam "
+             "below the USB-C and barrel jack, between the two rear feet. Slip the edge of a coin into the "
+             "shallow 12 mm wide notch there and gently lever the lid down. Leave the ballast pockets empty."},
     {"name": "head_body", "label": "Head body", "file": "head_body.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Front down, the printer's port on the bed and the open back up; no supports. The rocker clips "
-             "into the pod under its floor from below; the lid snaps into its back"},
+             "into the pod under its floor from below. The lid snaps into its back. Steady the head with one hand while tearing paper with the other."},
     {"name": "head_lid", "label": "Head lid", "file": "head_lid.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Outer face down, its four snap arms up; no supports. It snaps into the head body's back; a "
              "coin in the notch under its bottom edge levers it out"},
     {"name": "switch_plate", "label": "Switch plate", "file": "switch_plate.3mf",
      "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down, the spigot and the stop ribs up, its six snap arms standing on the bed in their "
-             "slots; no supports. Four switches and eight stabilisers clip in from above. It tilts into the "
-             "base back first, its two tongues into their slots, and clicks onto the three corbels' catches "
-             "when pressed down at each. To take it out, caps off: push each arm in with a fingernail, the "
+             "slots; no supports. Four switches and eight stabilisers clip in from above. Look down into the base "
+             "and turn the arrow on top of the front support to 12 o'clock. Point the plate's arrow the same "
+             "way. Tilt the plate in back first, slide both tongues into their slots, then press down at each "
+             "of the three catches until it clicks. To take it out, caps off: push each arm in with a fingernail, the "
              "front catch's first, lifting that side, then tilt it up and draw it forward"},
 ] + [{"name": f"cap_{k}", "label": f"Key cap {k}", "file": f"cap_{k}.3mf", "filament": {"material": "PLA", "colour": "white"},
       "note": "Underside down, dome up (the four caps are the same shape)"} for k in range(1, 5)]
@@ -7168,14 +7150,16 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
      "Underside down, as the lid: its four arms stand on the bed in their slots; B1 on its floor"),
     ("test_base_lid_band", "B2: the base's foot",
      "Bottom down, as the base: its four catches rise from the bed inside the wall; B2 on its top. Set "
-     "B1 by B2 and push the rim up into it until all four click and it sits tight on the foot. A coin "
-     "in the notch at the back levers it off"),
+     "B1 by B2 and push the rim up into it until all four click and it sits tight on the foot. "
+     "Pull apart by hand or use a coin in the shallow notch in B1 at the seam. Looking down from B2 "
+     "with the B marks at 12 o’clock, find it halfway between 4 and 5 o’clock"),
     ("test_plate", "C1: the switch plate, whole",
      "Bottom down, as the plate: its six snap arms stand on the bed in their slots, two at each corbel; "
      "C1 on its top at the front, by the arrow"),
     ("test_plate_band", "C2: the base's band round the plate",
      "Bottom down, as the base: three catches on its wall, the two tongue slots at the back; C2 on a tab "
-     "outside it at the front. Tilt the plate in back first, its tongues into the slots, C1 by C2, then "
+     "outside it at the front. The C2 tab stands in for the full base's arrow. Set C1 and C2 at "
+     "12 o'clock. Tilt the plate in back first, its tongues into the slots, then "
      "press it down at "
      "each catch until both its hooks click under their lintels. To take it out: push each arm in with a "
      "fingernail between it and the wall, the front catch's first, lifting that side; then tilt it up and "
@@ -7223,7 +7207,7 @@ TEST_PLATES += [{"name": "Test prints 11", "filament": BLACK,
 TEST_PLATES += [{"name": "Test prints 10", "filament": BLACK,
                  "note": "Stage 21. A and B, each lid's snaps whole (Test prints 9's lone hooks slid off, "
                          "scb-fa4): does each lid push on with four clicks, sit without rattling, hold when "
-                         "pulled, and come off with a coin without breaking? C, the switch plate whole in a "
+                         "pulled, and release without breaking (B by hand or with a coin)? C, the switch plate whole in a "
                          "band of the base (scb-aeh): does it click home at all three catches, hold when "
                          "pulled up by its spigot, and come out again with a fingernail? D, the board on the "
                          "lid's floor (scb-aeh): does it press on with four clicks, sit without rattle, and lift "
@@ -7257,8 +7241,6 @@ CLASH_OK = [
     # bundle in the head and from J2 in the base, where each picks the other up
     ["^Printer leads", "^Printer leads"],
     ["^Rocker leads", "^Rocker leads"],
-    # the ballast filler fills the lid's pockets to their rim (stage 18)
-    ["^Lid with PCB bosses$", "^Ballast filler"],
     # the base's lid's hooks press its catches by HOOK_PRELOAD (stage 19; base_snap_checks gates it)
     ["^Lid with PCB bosses$", "^Base shell$"],
     # the lid's hooks press the board's edge down by HOOK_PRELOAD (stage 21; board_hold_checks gates it)
@@ -7310,7 +7292,7 @@ def assembly(press=0.0, test_pieces=None):
                        ref_mesh("Ref head (Urban Circles)", "head.stl")])
     grp("Printer CSN-A4L", ref_printer())
     grp("PCB RevA", ref_pcb_look())
-    grp("Base", base() + lid() + plate() + lid_hardware() + ballast())
+    grp("Base", base() + lid() + plate() + lid_hardware())
     sd = switch_dummies(press=press)
     sd[1] = stabiliser_look(sd[1].label, press)
     grp("Keys", [Compound(children=caps(press), label="Key caps"),
@@ -7337,7 +7319,8 @@ BUILDERS = {"test": None, "key_section": None, "bore_section": None, "prints": N
 
 
 DRAWINGS = [{"file": "drawing_switch.svg", "title": "Baby Kangaroo switch (MX)"},
-            {"file": "drawing_printer.svg", "title": "CSN-A4L printer: what to measure"}]
+            {"file": "drawing_printer.svg", "title": "CSN-A4L printer: what to measure"},
+            {"file": "drawing_stabiliser.svg", "title": "2U stabiliser opening and cap sockets"}]
 
 
 def write_drawing(folder=OUT):
@@ -7347,6 +7330,7 @@ def write_drawing(folder=OUT):
     path.write_text(drawing.sheet(bk_switch(), P.CAP_SEAT - P.BK_COLLAR_Z,
                                   P.CAP_SEAT + P.STEM_DEPTH - P.BK_TIP_Z))
     (folder / DRAWINGS[1]["file"]).write_text(drawing.printer_sheet())   # stage 13
+    (folder / DRAWINGS[2]["file"]).write_text(drawing.stabiliser_sheet())
     return path
 
 

@@ -427,3 +427,91 @@ def printer_sheet():
     body = "\n".join(head + svg)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}" '
             f'font-family="Helvetica, Arial, sans-serif">\n{body}\n</svg>\n')
+
+
+def stabiliser_sheet():
+    """scb-dlj / scb-qn4. Location and mating features from the model.
+    The enlarged opening is schematic because the model's estimated window
+    actually breaks out through both sides of the housing."""
+    ink, blue, orange = LINE, "#18588d", SRC["estimate"][0]
+    grey, pale = "#455e75", "#e1ecf4"
+    svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297">',
+           '<rect width="420" height="297" fill="white"/>',
+           '<g font-family="Arial, Helvetica, sans-serif">']
+    v = View(svg, 0, 0)
+
+    def txt(x, y, s, size=5, col=ink, anchor="start", bold=False):
+        svg.append(f'<text x="{x}" y="{y}" font-size="{size}" text-anchor="{anchor}" '
+                   f'font-weight="{700 if bold else 400}" fill="{col}">{s}</text>')
+
+    def rect(x, y, w, h, fill, stroke=ink, r=0):
+        svg.append(f'<rect x="{x-w/2}" y="{y-h/2}" width="{w}" height="{h}" rx="{r}" '
+                   f'stroke="{stroke}" stroke-width=".6" fill="{fill}"/>')
+
+    def cross(x, y, w, h, a, b, fill):
+        svg.append(f'<path transform="translate({x} {y})" fill="{fill}" stroke="{ink}" stroke-width=".55" '
+                   f'd="M{-a/2} {-h/2}h{a}V{-b/2}H{w/2}v{b}H{a/2}V{h/2}h{-a}V{b/2}H{-w/2}v{-b}H{-a/2}Z"/>')
+
+    def rule(x, y, xx, yy, col="#bbcad6", width=.45):
+        svg.append(f'<path d="M{x} {y}L{xx} {yy}" stroke="{col}" stroke-width="{width}"/>')
+
+    txt(12, 13, "SCRIBE EVOLUTION     /     KEYCAP FIT     /     GATERON 2U", 4.4, blue, bold=True)
+    txt(408, 13, "mm    ·    SCHEMATIC    ·    DO NOT SCALE", 4, grey, "end")
+    txt(12, 28, "Which opening does the keycap fit into?", 9, bold=True)
+    rule(12, 35, 408, 35, ink)
+    rule(196, 41, 196, 253)
+    txt(12, 48, "1    Lift off one keycap", 6.5, bold=True)
+    txt(12, 58, "Look straight down. Choose either outer stabiliser.", 4.9)
+    cl, ct = P.STAB_CROSS
+    sw, sl, _, sa = P.STAB_HOUSING
+    for i in (-1, 0, 1):
+        x = 103 + i * P.STAB_OFFSET_2U * 4
+        if i:
+            rect(x, 97, sw*4, (sl-2)*4, pale, blue, 1)
+            rect(x, 97, P.STAB_SLIDER*4, P.STAB_SLIDER*4, "white")
+        else:
+            rect(x, 97, P.BK_FLANGE[1]*4, P.BK_FLANGE[0]*4, "#f2f4f6", grey, 2)
+            rect(x, 97, 43, 43, "white", grey, 3)
+        cross(x, 97, cl*4, cl*4, ct*4, ct*4, ink)
+        txt(x, 138, "STABILISER" if i else "SWITCH", 4.4, blue if i else grey, "middle", True)
+    rule(12, 146, 183, 146)
+    txt(12, 159, "2    Turn the cap over", 6.5, bold=True)
+    txt(12, 169, "Each outer cross fits into a round plastic socket.", 4.9)
+    fit = P.STAB_STEM_FIT
+    (w, b), (a, h) = P.STEM_CROSS
+    for x, d, label in [(57, P.STEM_BOSS_D, "CENTRE"), (141, P.STAB_BOSS_D, "OUTER")]:
+        svg.append(f'<circle cx="{x}" cy="202" r="{d*4}" fill="{pale}" stroke="{blue}" stroke-width=".8"/>')
+        cross(x, 202, (w+fit)*8, (h+fit)*8, (a+fit)*8, (b+fit)*8, "white")
+        txt(x, 237, f"{label}   Ø{d:g}", 5, blue, "middle", True)
+    txt(12, 249, "Same cross socket. Thicker wall on the two outer bosses.", 4.8)
+    txt(209, 48, "3    Stabiliser fit", 6.5, bold=True)
+    txt(209, 58, "The real housing has four separate pillars.", 4.9)
+    txt(209, 68, "Top view of the CAD approximation", 4.4, grey)
+    rect(295, 151, 118, 124, pale, blue, 4)
+    rect(295, 151, 86, 86, "white")
+    rect(295, 151, 56, 56, "#f0f3f6", grey, 1)
+    cross(295, 151, cl*11, cl*11, ct*11, ct*11, ink)
+    for x in (252, 338):
+        rule(x, 108, x, 81, orange)
+        rule(x, 108, x, 194, orange, 1.1)
+    for y in (108, 194):
+        rule(338, y, 371, y, orange)
+        rule(252, y, 338, y, orange, 1.1)
+    v.arrow_line((252, 84), (338, 84), orange)
+    v.arrow_line((366, 108), (366, 194), orange)
+    txt(295, 80, "A   Inside width", 5.3, orange, "middle", True)
+    txt(373, 150, "B", 6, orange, bold=True)
+    txt(373, 157, "Front", 4.6, orange)
+    txt(373, 163, "to back", 4.6, orange)
+    txt(295, 205, "FIXED HOUSING", 4.1, blue, "middle", True)
+    txt(209, 226, "A  ≈ 4.4 mm          B  ≈ 5.2 mm", 6, orange, bold=True)
+    txt(209, 238, "Approximate spans between the pillars.", 4.8)
+    txt(209, 248, "These do not form a continuous rectangular opening.", 4.6)
+    rule(12, 257, 408, 257, ink)
+    txt(12, 269, f"Unverified CAD estimate     A and B = {P.MX_STEM_WINDOW:.1f} mm", 5.2, orange, bold=True)
+    txt(12, 280, f"The model has a {sw:.1f} mm housing, so its assumed opening", 4.6)
+    txt(12, 288, "runs through both sides. The outline above is illustrative.", 4.6)
+    txt(209, 269, "Physical fit confirmed on 13 Dec 2026", 5.2, blue, bold=True)
+    txt(209, 280, "The 59 test cap pressed freely. Both outer bosses", 4.6)
+    txt(209, 288, "are Ø5.9 mm. The centre switch stays at Ø5.5 mm.", 4.6)
+    return "\n".join(svg + ["</g></svg>"])
