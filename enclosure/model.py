@@ -61,12 +61,16 @@ def named(shape, name, colour):
 
 
 def cache_key(fn):
-    """What fn() is built from, hashed (scb-vlv): params.py and pcb_reva.json
-    whole, build123d's version, and the source of every top-level function,
-    class and assignment in model.py that fn reaches by name, through each
-    other as far as they go. So a module constant (WALL, LED_W_THICK, RIM_Z)
-    or a function reached through another (pcb_parts through board_boxes) is
-    in the key with no list to keep by hand. (key, [names reached])."""
+    """What fn() is built from, hashed (scb-vlv): the source of every top-level
+    function, class and assignment in model.py that fn reaches by name, through
+    each other as far as they go, so a module constant (WALL, LED_W_THICK, RIM_Z)
+    or a function reached through another (pcb_parts through board_boxes) is in
+    the key with no list to keep by hand; the value of every param (P.X) that
+    source reads, not params.py whole, so a change to a param the part never
+    reads keeps its cache (scb-bmp: any params.py edit rebuilt the base, 5 min);
+    the source of each enclosure module it imports (with params.py whole if
+    that module reads params itself); pcb_reva.json and build123d's version.
+    (key, [names reached])."""
     import ast
     import hashlib
     import build123d
@@ -89,27 +93,55 @@ def cache_key(fn):
             continue
         seen.add(n)
         todo += [m.id for node in defs[n] for m in ast.walk(node) if isinstance(m, ast.Name)]
-    h = hashlib.sha1((HERE / "params.py").read_bytes() + (HERE / "pcb_reva.json").read_bytes() +
-                     build123d.__version__.encode())
+    nodes = [m for n in seen for node in defs[n] for m in ast.walk(node)]
+    params = {m.attr for m in nodes if isinstance(m, ast.Attribute) and isinstance(m.value, ast.Name) and m.value.id == "P"}
+    mods = {a.name for m in nodes if isinstance(m, ast.Import) for a in m.names} | \
+        {m.module for m in nodes if isinstance(m, ast.ImportFrom) and m.module}
+    h = hashlib.sha1((HERE / "pcb_reva.json").read_bytes() + build123d.__version__.encode())
+    for p in sorted(params):
+        h.update(f"{p}={getattr(P, p)!r};".encode())
+    for m in sorted(mods):
+        f = HERE / f"{m.split('.')[0]}.py"
+        if f.exists():
+            h.update(f.read_bytes())
+            if re.search(r"^\s*(import|from) params\b", f.read_text(), re.M):
+                h.update((HERE / "params.py").read_bytes())
     for n in sorted(seen):
         for node in defs[n]:
             h.update(ast.get_source_segment(src, node).encode())
     return h.hexdigest()[:12], sorted(seen)
 
 
+# shapes cached by cache_key, one folder for the main checkout and every worktree (scb-bmp),
+# beside enclosure/py's environment
+SHAPES = Path(os.environ.get("SCRIBE_CACHE", Path.home() / ".cache/scribe-evolution")) / "enclosure-shapes"
+
+
 def cached(name, fn):
-    """fn() from out/cache/ when nothing it is built from has changed since it
-    was last built (cache_key; the lofted base takes 2.5 minutes)."""
+    """fn() from SHAPES when nothing it is built from has changed since any
+    checkout last built it (cache_key; the lofted base takes 2.5 to 5 minutes).
+    The key covers what fn is built from, so one checkout's file is right for
+    another with the same key (scb-bmp: each new worktree built its base again).
+    Written whole, then renamed into place, so no build reads half a file; and
+    always read back, so a part is the same shape on a first build as on later
+    ones (a fresh shape meshed differently: test_board_jig.stl and assembly.glb
+    changed between a first build and the next). Files unused for 7 days go."""
     from build123d import export_brep, import_brep
-    path = OUT / "cache" / f"{name}-{cache_key(fn)[0]}.brep"
-    if path.exists():
-        return import_brep(str(path))
-    shape = fn()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    for old in path.parent.glob(f"{name}-*.brep"):
-        old.unlink()
-    export_brep(shape, str(path))
-    return shape
+    path = SHAPES / f"{name}-{cache_key(fn)[0]}.brep"
+    if not path.exists():
+        SHAPES.mkdir(parents=True, exist_ok=True)
+        (SHAPES / ".metadata_never_index").touch()
+        tmp = SHAPES / f"{path.name}.{os.getpid()}.tmp"
+        export_brep(fn(), str(tmp))
+        os.replace(tmp, path)
+        for old in SHAPES.glob("*.brep"):
+            try:
+                if time.time() - old.stat().st_mtime > 7 * 86400:
+                    old.unlink()
+            except FileNotFoundError:          # another build removed it first
+                pass
+    os.utime(path)
+    return import_brep(str(path))
 
 
 # ---------------------------------------------------------------- heights
@@ -250,7 +282,7 @@ PCB_LOOK_SILK_BOTTOM = (0.31, 0.486, 0.412, 1)
 
 def pcb_look_geometry():
     """[board, components, silkscreen top, silkscreen bottom] as one compound, in the STEP's own
-    frame (KiCad x, y flipped; z from the board's underside). Built once, then from out/cache."""
+    frame (KiCad x, y flipped; z from the board's underside). Built once, then from the shape cache (cached)."""
     if not PCB_LOOK_STEP.exists():
         raise SystemExit(f"the board's STEP is missing: {PCB_LOOK_STEP} (the Dutchman export, scb-7b5c)")
     s = import_step(str(PCB_LOOK_STEP))
@@ -3335,7 +3367,7 @@ def lid(whole=True):
     """The base's lid; not whole, without its ballast pockets and the feet's
     recesses (Test prints 10's D, stage 21: cut short, a recess's roof hung
     out over the bed). Built once per change to what it is made from, then read
-    from out/cache (scb-0m9s: every check that took lid() rebuilt it, 15 s each)."""
+    from the shape cache (cached; scb-0m9s: every check that took lid() rebuilt it, 15 s each)."""
     shell = cached("lid", lid_whole_shell) if whole else cached("lid_part", lid_part_shell)
     return [named(shell, "Lid with PCB bosses", "white")]
 
