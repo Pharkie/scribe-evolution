@@ -887,15 +887,17 @@ HAND_FINGER = (16.0, 95.0)        # [guess] a finger with its tip, across, and h
 HAND_STICK = (7.0, 150.0)         # [guess] a pencil's blunt end, for where the finger is too fat
 HAND_TOOL = (3.0, 150.0)          # [guess] a flat spudger's or a fingernail's edge, for beside the lid's
                                   # ribs, where the stick does not fit between a rib and the wall
-# Rear rocker (scb-g6k9). The tabs now rise behind the printer. The
+# Rear rocker (scb-g6k9). Adam fitted the switch in the front-down crop of
+# head_local on 13 Dec 2026. Good fit and a clean click without binding.
+# Keep the seat, opening and clip relief. The tabs rise behind the printer. The
 # centred seat clears the lid catches and leaves the base and stem alone.
 # Provisional wire routes assume insulated leads and a mated XH pair.
 PRINTER_RISE_Y = (-17.6, -18.4)  # [trial] data and power turn up ahead of the rocker
 ROCKER_RETURN_Y = -29.0           # [trial] switch harness returns behind the connector
 ROCKER_FLOOR_AT = (0.0, -25.6)    # [decision, scb-g6k9] centred under the rear round
 ROCKER_TURNED = False             # long axis across the head
-ROCKER_POD = 0.35                 # [trial] seat drop below the floor tangent
-ROCKER_POD_WALL = 2.2             # [trial] extra material around the clip recess
+ROCKER_POD = 0.35                 # [approved, scb-g6k9] seat drop below the floor tangent
+ROCKER_POD_WALL = 2.2             # [approved, scb-g6k9] extra material around the clip recess
 ROCKER_PLUG = (13.0, -17.6, 27.5)  # [trial] left end of mated XH-2, running along x
 ROCKER_LEAD_UP = ROCKER_PLUG[2]
 LED_BEAM = 60.0                   # [guess, 50-70] a strip LED's light, degrees off the way it faces
@@ -923,7 +925,7 @@ WIRE_BEND_MIN = 5.5               # [guess] the leads' least bend radius: 5 x a 
 # base's back wall, its opening cut square to the pad, and the wall thinned from inside
 # round the opening to the panel its clips grip. Wide x tall as mounted.
 # STAGE 18 (scb-d5u): it has left the base (it fits nowhere there against the real board);
-# its pad, opening and checks went with it, and the head is to take it (scb-c8g). These
+# its pad, opening and checks went with it, and it now sits under the rear of the head (scb-g6k9). These
 # numbers stay for the head. The panel's opening (ROCKER_FIT, ROCKER_PANEL) printed and
 # passed on Test prints 3 (9 Dec). ROCKER_X and ROCKER_CLEAR were its place on the base.
 # Its two leads run from J2 up the stem's bore (ROCKER_LEADS).
