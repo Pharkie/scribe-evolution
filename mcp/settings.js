@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
-const actions = z.enum([
+export const actions = z.enum([
   "", "JOKE", "RIDDLE", "QUOTE", "QUIZ", "NEWS", "CHARACTER_TEST", "POKE",
   "MEMO1", "MEMO2", "MEMO3", "MEMO4", "AGENT_EVENT"
 ]);
-const effects = z.enum(["chase_single", "chase_multi", "rainbow", "twinkle", "pulse", "matrix", "none"]);
+export const effects = z.enum(["chase_single", "chase_multi", "rainbow", "twinkle", "pulse", "matrix", "none"]);
 const brightness = z.number().int().min(1).max(255);
 const button = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
 const press = z.enum(["short", "long"]);

@@ -11,6 +11,10 @@ Run `npm ci --prefix mcp` and then `node mcp/demo.js`. A simulated long press
 generates a morning briefing. A simulated [build completion](build-result.md)
 queues another slip. Both use fictional data and an in-memory board.
 
+For an interactive test, [start the virtual printer](virtual.md) with
+`node mcp/virtual.js`. It accepts the same MCP bridge and lets you inspect
+local and simulated remote slips in the terminal.
+
 ## Start with discovery
 
 ```sh
