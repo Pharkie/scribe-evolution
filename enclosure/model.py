@@ -5416,7 +5416,7 @@ def tip_check():
 
     def filler(k):
         return fill.volume * P.BALLAST_FILLS[k] / 1000.0, (c.X, c.Y, c.Z)
-    lead = filler(P.BALLAST_FILL)                   # the filler counted (scb-qog: not chosen)
+    lead = filler(P.BALLAST_FILL)                   # the filler counted (scb-qog, won't do: filler not planned)
     m0, _, worst0, fwd0, d450 = forces(items)
     m, (cx, cy, cz), worst, fwd, d45 = forces(items + [lead])
     each = []
@@ -5437,10 +5437,10 @@ def tip_check():
              f"above the table, the head {P.HEAD_FWD:g} in front of the axis; paper exit {h:.0f} up; on {len(feet)} "
              f"feet it tips at {worst[0]:.2f} N level at the exit towards {worst[1]} degrees, {fwd:.2f} N level "
              f"straight forward, {d45:.2f} N pulled 45 degrees down and forward (without ballast {worst0[0]:.2f} "
-             f"towards {worst0[1]}, {fwd0:.2f} and {d450:.2f}; tear force taken {P.TEAR_FORCE:g} N). To stand "
+             f"towards {worst0[1]}, {fwd0:.2f} and {d450:.2f}; tear force of {P.TEAR_FORCE:g} N is only a yardstick: scb-65z, won't do, no requirement). To stand "
              f"{P.TEAR_FORCE:g} N level: {need_g:.0f} g more on the axis, or feet {need_t:.0f} from the centre of "
              f"mass (now {worst[2]:.0f}); the head back over the axis gives only {back[0]:.2f} N",
-             "tip, by ballast filler (scb-qog, not chosen), it tips at: " + "; ".join(each)]
+             "tip, by ballast filler (scb-qog, won't do: filler not planned), it tips at: " + "; ".join(each)]
     # the rocker's paddle under the head (stage 22, scb-s0v), pressed from below square to it: up,
     # and back by the head's lean. For each direction d every 5 degrees, the tipping line through
     # the feet's outline there: the press tips it about that line when its moment passes the
@@ -5467,11 +5467,9 @@ def tip_check():
     notes.append(f"tip: pressing the rocker's paddle from below, square to it (up, and back by the lean), "
                  f"{pp.Z + lift:.0f} above the table, tips it at {pr_[0]:.2f} N, rocking it towards {pr_[1]} degrees "
                  f"(without ballast {pr0[0]:.2f}): a thumb under the paddle, fingers over the head's front")
-    fails = []
-    if worst[0] < P.TEAR_FORCE:
-        fails.append(f"tip: a {P.TEAR_FORCE:g} N tear at the paper exit tips it over (it tips at {worst[0]:.2f} N, "
-                     f"towards {worst[1]} degrees)")
-    return fails, notes
+    # scb-65z, won't do (owner, 13 Dec 2026): hold the head while tearing with the other hand; no
+    # tear-force requirement, so this is a note and gates nothing
+    return [], notes
 
 
 BOSS_GAP_MIN = 0.1     # a boss moves with the stem, guided by it, down into its housing's opening
@@ -6973,9 +6971,6 @@ def write_prints(folder=OUT):
 # OPEN with its reason instead of stopping the build. Take a key out once he
 # has chosen, so the check gates again.
 OPEN = {
-    "tip": "scb-qog: the ballast filler is not chosen (steel balls in epoxy or tungsten putty, after a tear "
-           "test); what fits in the lid is modelled and counted, and neither stands the guessed 3 N tear "
-           "(scb-65z, a spring-scale pull, would settle the number)",
 }
 
 # Checks taken out with what they checked: printed on every build so nobody
@@ -7018,7 +7013,7 @@ PART_PRINTS = [
      "note": "Underside down, the board's bosses and pegs up, its eight snap arms standing on the bed in their "
              "slots; no supports. Six bumper feet in its recesses. Press the board down onto the pegs until its "
              "four hooks click over its edge (push each out with a thumbnail to lift it off). It goes on one way "
-             "round only and snaps up into the base; a coin in the notch at the back levers it off. Ballast (scb-qog, not chosen yet: steel "
+             "round only and snaps up into the base; a coin in the notch at the back levers it off. Ballast (scb-qog, won't do: the filler is not planned; steel "
              "balls set in epoxy, or tungsten putty pressed in): fill the pockets level with their rims, which "
              "stop 1.0 under the board"},
     {"name": "head_body", "label": "Head body", "file": "head_body.3mf", "filament": {"material": "PLA", "colour": "white"},

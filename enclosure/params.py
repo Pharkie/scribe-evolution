@@ -596,13 +596,12 @@ TEAR_ANGLES = (0.0, 45.0)         # [decision, stage 18] the tear checked level 
 # Pockets on the lid's top face, open upwards as the lid prints (underside down), filled level
 # with their rims. Under the board and round it, inside the lid's lip, clear of the pins, the
 # bosses, the base's corbels, the snaps, the feet's recesses, and the ESP32's antenna (metal
-# near it detunes it). The filler is not chosen yet (scb-qog; Adam, 9 Dec: "I was joking about
-# lead shot"): steel balls set in epoxy, or tungsten putty pressed in, once a tear test says
-# how much weight it needs. Until stage 19 it was lead shot in epoxy (LEAD_FILL 7.4).
+# near it detunes it). The filler is not planned (scb-qog, won't do, owner 13 Dec 2026: no tear-force
+# requirement, tear test or ballast selection); the options below are kept as numbers only. Until stage 19 it was lead shot in epoxy (LEAD_FILL 7.4).
 BALLAST_FILLS = {"steel balls in epoxy": 4.7,  # [estimate] 1.5 mm carbon steel balls (7.85) about
                                                # 0.6 packed, epoxy (1.15) in the rest
                  "tungsten putty": 10.0}       # [estimate] the sellers give no density
-BALLAST_FILL = "steel balls in epoxy"  # [decision, scb-qog: not chosen] the filler the tip check counts
+BALLAST_FILL = "steel balls in epoxy"  # [scb-qog, won't do: not planned] the filler the tip check counts
 BALLAST_WALL = 1.2                # [decision, 1.2-1.6] a pocket's raised wall (three lines)
 BALLAST_FLOOR = 0.6               # [decision, three layers] the pocket's floor over the bed, and over a
                                   # foot's recess
