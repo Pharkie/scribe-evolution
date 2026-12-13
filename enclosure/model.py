@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 
 from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, GeomType, Location, Part, Plane, Vector,
-                       Polyline, Pos, Rot, Spline, Line, Wire, export_gltf, export_stl,
+                       Polyline, Pos, Rot, Spline, Line, Wire, ThreePointArc, export_gltf, export_stl,
                        fillet, import_step, import_stl, loft, make_face, revolve, Mesher, extrude,
                        Cone, Rectangle, RectangleRounded, FilletPolyline, sweep)
 
@@ -1108,7 +1108,34 @@ def key_cutouts(k, t, z0):
     return c.moved(cap_frame(k))
 
 
-def spigot(z0, length, name_fit=0.0, back=90.0):
+def plate_collar(z0, socket=False):
+    """Joint F only (scb-ln4). Keep the underside flat for printing and the
+    switches on their original 1.5 web. The foot still seats on the plate
+    outside the collar. Offset its 45 degree entry by FIT normal to the
+    slope, continuing past the bed and into the socket to avoid a ledge."""
+    h = P.PLATE_COLLAR_H
+    rim = P.SPIGOT_R + P.PLATE_COLLAR_LAND + h
+    # A sharp corner here just moves the bending notch out to the plate.
+    # The blend centre is one radius above the plate and one off the slope.
+    blend = P.PLATE_COLLAR_BLEND
+    toe = rim + (math.sqrt(2) - 1) * blend
+    if socket:
+        # Clear even the toe with a straight, printable 45 degree roof.
+        rim = toe + math.sqrt(2) * P.FIT
+        h = rim - P.SPIGOT_R
+        return Cone(rim + P.FIT, P.SPIGOT_R, h + P.FIT).moved(Pos(0, 0, z0 + (h - P.FIT) / 2))
+
+    def at(t):
+        return (toe - blend * math.sin(t), 0, z0 + blend * (1 - math.cos(t)))
+
+    top = (rim - h, 0, z0 + h)
+    axis = (0, 0, z0)
+    profile = Wire([Line(axis, at(0)), ThreePointArc(at(0), at(math.pi / 8), at(math.pi / 4)),
+                    Line(at(math.pi / 4), top), Line(top, (0, 0, z0 + h)), Line((0, 0, z0 + h), axis)])
+    return revolve(make_face(profile), Axis.Z)
+
+
+def spigot(z0, length, name_fit=0.0, back=90.0, *, collar=False):
     """A keyed spigot r SPIGOT_R pointing up from z0, bore through, with two
     moulded snap arms (the guide's pattern) at its top. Each arm is a curved
     piece of the spigot's wall, SNAP_T thick and SNAP_ARC long, held at its
@@ -1128,6 +1155,11 @@ def spigot(z0, length, name_fit=0.0, back=90.0):
         sys.exit(f"spigot: {length} is too short for a 45 degree arm {P.SNAP_ARC} long")
     s = Cylinder(r, length).moved(Pos(0, 0, z0 + length / 2))
     s += Box(P.STEM_KEY_W, 1.2, length).moved(Pos(0, r + 0.4, z0 + length / 2)).moved(Rot(0, 0, P.KEY_ANGLE - 90))  # the key
+    slit_r = r + 2
+    if collar:
+        # Form the foot BEFORE the slits so even the lowest steps stay open.
+        s += plate_collar(z0)
+        slit_r += P.PLATE_COLLAR_H + P.PLATE_COLLAR_LAND
     top = z0 + length
     r_back = r - P.SNAP_T - P.SNAP_BACK
     n = math.ceil(P.SNAP_ARC / 0.4 - 1e-6)
@@ -1144,7 +1176,7 @@ def spigot(z0, length, name_fit=0.0, back=90.0):
             s0, s1 = (P.SNAP_ARC * i / n, P.SNAP_ARC * (i + 1) / n) if i < n else (P.SNAP_ARC, P.SNAP_ARC + P.SNAP_END)
             t0, t1 = a0 + s0 / r, a0 + s1 / r
             under = top - P.SNAP_H - (P.SNAP_ARC - min(s0, P.SNAP_ARC))   # 45 degrees from the root
-            cut = sector(r_back, r + 2, t0, t1, under - P.SNAP_SLIT, top + 1)
+            cut = sector(r_back, slit_r, t0, t1, under - P.SNAP_SLIT, top + 1)
             if i < n:                                   # the last step is the gap at the tip
                 cut -= sector(r - P.SNAP_T, r + 0.01, t0, t1, under, top + 1)
             slit = cut if slit is None else slit + cut
@@ -1541,7 +1573,7 @@ def plate(with_arrows=True):
     p -= Cylinder(P.CABLE_BORE / 2, 10).moved(Pos(0, 0, PLATE_TOP))
     for k in range(4):
         p -= key_cutouts(k, 4, PLATE_BOT - 1)
-    p += spigot(PLATE_TOP, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[0])
+    p += spigot(PLATE_TOP, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[0], collar=True)
     p += stop_ribs()
     p = p - plate_arm_slots() + plate_arms()       # stage 21 (scb-aeh): its snaps, where its screws were
     if with_arrows:
@@ -1977,6 +2009,7 @@ def stem(led=True):
         [Pos(0, -c, head_flare_z(z)) * Circle(r) for z, r, c in P.UC_HEAD_FLARE[1:]]
     s += loft(secs, ruled=False)
     s &= Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
+    s -= plate_collar(PLATE_TOP, socket=True)
     s -= socket_cut(PLATE_TOP, P.STEM_SPIGOT_L, P.STEM_RELEASE[0])
     s += spigot(HEAD_Z0, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[1]).moved(TILT)
     s -= bore_path(P.CABLE_BORE / 2)
