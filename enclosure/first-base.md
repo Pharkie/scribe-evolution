@@ -29,3 +29,7 @@ Connect the pairs while the plate is loose. If fitting the LED ring, seat it bef
 Match both C arrows at 12. Tilt the front up slightly, slide both rear tongues into their slots, then lower the plate. Press beside each of the three catches. Verify all six arms engage and the plate sits level. Fit the caps, engaging the centre and both stabilisers together. Press each at the centre and both ends. Check for full travel, free return and no neighbouring movement. Check the lid can still lower without pulling on the connectors.
 
 To release the plate, remove the caps, ease the front pair of arms inward, lift the front, release the other arms and draw the plate forward. Avoid pulling on the centre spigot.
+
+## Regenerate the plate
+
+After building the enclosure, run `enclosure/py enclosure/first_base.py` from the project root with Plynth on the path. It uses the current production meshes, places the four caps together beside the round parts and checks the Bambu slice. Open `enclosure/out/first-base/plates/white-pla.3mf` as a project to keep the layout and settings.
