@@ -257,6 +257,28 @@ def near(a, b, g=0.0):
             B.min.Y - g <= A.max.Y and A.min.Z - g <= B.max.Z and B.min.Z - g <= A.max.Z)
 
 
+def clearance(a, b):
+    """The gap between two shapes: 0.0 when they touch, intersect, or one lies wholly inside the
+    other, else the exact surface distance (scb-vg28). OCC's distance_to is to the nearest SURFACE,
+    so a part buried in the other solid's wall reads as that many mm of clearance (a 0.2 mm box 1.42
+    deep in the base gave 1.42): a check `clearance(a, b) >= need` must fail there. If the surfaces
+    are apart (distance > 0) and any one point of one of them is inside the other, all of it is.
+    The point is a vertex of each of its solids (on the surface, so never in a hole of its own
+    part), tried only when it lies in the other's box, so far-apart and cavity-side parts cost
+    one distance and nothing more."""
+    d = a.distance_to(b)
+    if d <= 0.0 or not near(a, b):
+        return d
+    for p, q in ((a, b), (b, a)):
+        qb = box_of(q)
+        for s in (p.solids() or [p]):
+            v = s.vertices()[0]
+            if (qb.min.X <= v.X <= qb.max.X and qb.min.Y <= v.Y <= qb.max.Y
+                    and qb.min.Z <= v.Z <= qb.max.Z and q.is_inside(Vector(v.X, v.Y, v.Z))):
+                return 0.0
+    return d
+
+
 def parts_far_from(solid, parts, reach, slack=0.25):
     """The refs of the parts [(ref, shape)] that are surely further than reach from solid: each part's
     box against the box of every triangle of solid's mesh (0.02 absolute, 0.05 rad), the gap needing to
@@ -544,7 +566,7 @@ def band_reliefs(band):
     from build123d import offset
     out = None
     for ref, _, s in pcb_parts():
-        if not near(s, band, P.BAND_PART_CLEAR) or s.distance_to(band) >= P.BAND_PART_CLEAR:
+        if not near(s, band, P.BAND_PART_CLEAR) or clearance(s, band) >= P.BAND_PART_CLEAR:
             continue
         foot = offset(s.faces().sort_by(Axis.Z)[0], P.BAND_PART_CLEAR)
         top = s.bounding_box().max.Z + P.BAND_PART_CLEAR
@@ -1294,6 +1316,7 @@ def plate_margins():
     out = []
     for k in range(4):
         mx = Box(P.MX_HOLE + S, P.MX_HOLE + S, 1.0).moved(Pos(0, P.SW_R, PLATE_TOP)).moved(cap_frame(k))
+        # (distance to an edge, a wire: no solid to lie inside, so plain distance_to is exact; scb-vg28)
         out.append((key_cutouts(k, 1.0, PLATE_TOP - 0.5).distance_to(edge), mx.distance_to(edge)))
     return out
 
@@ -1871,6 +1894,7 @@ def foot_wall():
     socket = Polyline((r, 0, PLATE_TOP), (r, 0, groove_floor(top, r, b1)), (rg, 0, groove_floor(top, rg, b1)),
                       (rg, 0, g_lo + 1.8), (r, 0, g_lo + 1.8 + rg - r),
                       (r, 0, top + 0.5), (rb, 0, top + 0.5 + r - rb))
+    # (socket is a polyline, a wire: no volume to bury; plain distance_to is exact; scb-vg28)
     return min(socket.distance_to(e) for e in outside)
 
 
@@ -3593,6 +3617,7 @@ def rocker_checks(body_h, lid_h):
     st = stem()[0].moved(TILT.inverse())
 
     def gap(a, b):
+        # (the volume of a & b already catches a part inside the other: -1.0; scb-vg28)
         return -1.0 if vol(a & b) > 0.01 else a.distance_to(b)
     # the pod: its underside ROCKER_POD under the floor's outside, the pad (the bezel and
     # ROCKER_PAD_MARGIN past it) flat on it, the pod clear of the stem
@@ -4014,6 +4039,7 @@ def head_checks():
               ("the rocker", rb), ("the rocker's leads", rocker_leads_local()[0]),
               ("the rocker's plug", rocker_plug())]
     for nm, sol, need in (("the ribs", ribs, 0.4), ("the lid's arms", arms, 0.3)):
+        # (the volume of sol & p_ already catches a part inside the other; scb-vg28)
         gb = [(sol.distance_to(p_) if vol(sol & p_) < 0.01 else -1.0, what) for what, p_ in things]
         notes.append(f"{nm}, least gaps: " + ", ".join(f"{what} {v:.1f}" for v, what in gb))
         for v, what in gb:
@@ -4053,9 +4079,10 @@ def head_checks():
     # fit, held by it across and forward, the guide clear of everything else
     guide, k, y_s = hairpin_guide()
     guide &= head_inner()
-    g_strip = strip.distance_to(guide)
+    g_strip = clearance(strip, guide)
     held_x = min(vol(strip.moved(Pos(s_ * (f2 + 0.05), 0, 0)) & guide) for s_ in (-1, 1))
     held_y = vol(strip.moved(Pos(0, f2 + 0.05, 0)) & guide)
+    # (the volume of guide & p_ already catches a part inside the other; scb-vg28)
     gb = [(-1.0 if vol(guide & p_) > 0.01 else guide.distance_to(p_), what) for what, p_ in (
         ("the printer", printer_solid(pr) - pr["plugs"]), ("its plugs", pr["plugs"]), ("its leads", leads),
         ("the rocker", rb + bz), ("the rocker's leads", rocker_leads_local()[0]),
@@ -4336,7 +4363,7 @@ def _checks(fast=False):
                  f"{PLATE_TOP + P.STEM_SPIGOT_L + 0.5 + P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2:.2f}; least wall {w:.2f}")
     if w < P.SLEEVE_WALL - 1e-6:
         fails.append(f"the stem's foot is {w:.2f} thick over its socket (need {P.SLEEVE_WALL})")
-    cs0 = min(cap(k).distance_to(st) for k in range(4))
+    cs0 = min(clearance(cap(k), st) for k in range(4))
     notes.append(f"caps at rest to the stem: {cs0:.2f} at the least")
     if cs0 < P.CAP_CLEAR - 1e-6:
         fails.append(f"a cap at rest comes {cs0:.2f} from the stem (need {P.CAP_CLEAR})")
@@ -4385,7 +4412,7 @@ def _checks(fast=False):
     for t in (0.0, 0.75, 1.5, 2.25, P.REST_GAP - 0.01):
         moved = cs[0].moved(Pos(0, 0, -t))
         for other, what in ((cs[1], "cap 2"), (cs[3], "cap 4"), (pole, "the pole"), (lip_, "the lip")):
-            d = moved.distance_to(other)
+            d = clearance(moved, other)
             least[what] = min(least.get(what, 99.0), d)
             if d < P.CAP_CLEAR - 1e-6:
                 fails.append(f"cap 1 pressed {t:.1f} comes {d:.2f} from {what} (need {P.CAP_CLEAR})")
@@ -4395,7 +4422,7 @@ def _checks(fast=False):
         for hpart in hous[:2]:
             if vol(moved & hpart) > 0.001:
                 fails.append(f"cap 1 pressed {t:.1f} hits {hpart.label}")
-            d = moved.distance_to(hpart)
+            d = clearance(moved, hpart)
             least[hpart.label.split(" (")[0] + " housing"] = min(least.get(hpart.label.split(" (")[0] + " housing", 99.0), d)
         # the collar and cross go down with the cap: nothing of the cap inside
         # them, with the collar's 7.9 either way (stage 9: not recorded which)
@@ -4416,7 +4443,7 @@ def _checks(fast=False):
     if bearing < 30:
         fails.append(f"stop rib: cap 1 lands on only {bearing:.0f} mm2 of it (need 30)")
     for d_ in switch_dummies(stems=False):
-        g = ribs.distance_to(d_)
+        g = clearance(ribs, d_)
         least["the stop rib to " + d_.label.split(" (")[0]] = g
         if g < P.CAP_CLEAR - 1e-6:
             fails.append(f"stop rib: it comes {g:.2f} from {d_.label} (need {P.CAP_CLEAR})")
@@ -4460,9 +4487,9 @@ def _checks(fast=False):
         sweep = s + extrude(s.faces().sort_by(Axis.Z)[0], 30, dir=(0, 0, -1))
         if near(sweep, b) and vol(sweep & b) > 0.01:
             fails.append(f"board: {r_} cannot go in from below, it meets the base ({vol(sweep & b):.2f} mm3)")
-        if near(s, lb, 1.0) and s.distance_to(lb) < 1.0:
-            fails.append(f"board: {r_} comes {s.distance_to(lb):.2f} from a snap arm of the lid (need 1.0)")
-    gb = min(ref_pcb()[0].distance_to(lb), 99)
+        if near(s, lb, 1.0) and clearance(s, lb) < 1.0:
+            fails.append(f"board: {r_} comes {clearance(s, lb):.2f} from a snap arm of the lid (need 1.0)")
+    gb = min(clearance(ref_pcb()[0], lb), 99)
     notes.append(f"the lid's snap arms to the board: {gb:.2f}")
     if gb < 1.0:
         fails.append(f"a snap arm of the lid comes {gb:.2f} from the board (need 1.0)")
@@ -4546,12 +4573,12 @@ def base_snap_checks(b, ld):
         fails.append(f"the base's lid's key: turned a degree, its lip meets the catches by only {turned:.3f} mm3")
     # the slots to the feet's recesses, the arms to the leads
     slots, _ = base_snap_rooms()
-    gf = min(slots.distance_to(Cylinder(P.FOOT[0] / 2 + 0.2, P.FOOT_RECESS).moved(Pos(*foot_xy(a), P.FOOT_RECESS / 2)))
+    gf = min(clearance(slots, Cylinder(P.FOOT[0] / 2 + 0.2, P.FOOT_RECESS).moved(Pos(*foot_xy(a), P.FOOT_RECESS / 2)))
              for a in P.FOOT_ANGLES)
     if gf < 1.0:
         fails.append(f"the base's lid: a snap's slot comes {gf:.2f} from a foot's recess (need 1.0)")
     arms = base_lid_arms()
-    gl = min([arms.distance_to(s) for _, ref, s in lead_solids() if ref] + [99.0])
+    gl = min([clearance(arms, s) for _, ref, s in lead_solids() if ref] + [99.0])
     if gl < LEAD_GAP:
         fails.append(f"the base's lid: a snap arm comes {gl:.2f} from a lead (need {LEAD_GAP})")
     # strain and forces (the arm HOOK_T x BASE_SNAP_TOP all along); the hold against the lid,
@@ -4653,10 +4680,10 @@ def plate_hook_checks(b, pl):
     for k in range(4):
         c_ = key_cutouts(k, 1.0, PLATE_TOP - 0.5)
         cuts = c_ if cuts is None else cuts + c_
-    web = plate_arm_slots().distance_to(cuts)
+    web = clearance(plate_arm_slots(), cuts)
     arms, cat = plate_arms(), plate_catches()
-    capg = min(a_.distance_to(c_) for a_ in (arms, cat) for c_ in caps(P.REST_GAP))
-    swg = min(arms.distance_to(d_) for d_ in switch_dummies(stems=False))
+    capg = min(clearance(a_, c_) for a_ in (arms, cat) for c_ in caps(P.REST_GAP))
+    swg = min(clearance(arms, d_) for d_ in switch_dummies(stems=False))
     bear = []
     for ang in CORBEL_ANGLES:
         x, y = corbel_xy(ang)
@@ -4783,7 +4810,7 @@ def lead_checks(b, pl, st, ld):
                 continue
             if not near(sol, o, LEAD_GAP + 0.5):
                 continue
-            g = sol.distance_to(o)
+            g = clearance(sol, o)
             gs.append((g, w))
             if g < LEAD_GAP - 1e-3:
                 fails.append(f"leads: {what} come {g:.2f} from {w} (need {LEAD_GAP})")
@@ -4840,7 +4867,7 @@ def board_hold_checks():
         r_ = board_hook_band(kind, root, tip, a_out + 0.01, a_out + bend, 0.0, P.BOARD_HOOK_TOP)
         room = r_ if room is None else room + r_
     in_lid = vol(room & ld) + vol(room & base()[0])
-    near_part = min([hooks.distance_to(s) for s in parts_ if near(hooks, s, 1.0)] + [99.0])
+    near_part = min([clearance(hooks, s) for s in parts_ if near(hooks, s, 1.0)] + [99.0])
     if holes > 0.001 or sits < 0.01 or not 0.3 * bite < held < 2.0 * bite or lifted < held + 0.1 or \
             worst > 0.01 or in_lid > 0.001 or near_part < 0.5:
         fails.append(f"the board's hold: its pegs in the board {holes:.3f} mm3, on the bosses {sits:.3f} (pushed "
@@ -4876,16 +4903,16 @@ def ballast_checks(b, ld):
     if v > 0.001:
         fails.append(f"ballast: the filler in the lid's pockets meets the base ({v:.2f} mm3)")
     board = ref_pcb()[0]
-    g = fill.distance_to(board)
+    g = clearance(fill, board)
     if g < P.BALLAST_BOARD_CLEAR - 1e-3:
         fails.append(f"ballast: the filler comes {g:.2f} under the board (need {P.BALLAST_BOARD_CLEAR})")
-    pins = min(fill.distance_to(pin_field(f, 0.0, BOARD_Z - 10, 10)) for f in P.PCB_PIN_FIELDS.values())
+    pins = min(clearance(fill, pin_field(f, 0.0, BOARD_Z - 10, 10)) for f in P.PCB_PIN_FIELDS.values())
     if pins < P.LID_RELIEF_MARGIN + P.BALLAST_WALL - 0.01:
         fails.append(f"ballast: the filler comes {pins:.2f} from a pin field (need "
                      f"{P.LID_RELIEF_MARGIN + P.BALLAST_WALL:g}: the relief's margin and a wall)")
     x0, y0, x1, y1 = antenna_box()
     ant = Box(x1 - x0, y1 - y0, 1.0).moved(Pos((x0 + x1) / 2, (y0 + y1) / 2, BOARD_TOP + 2.0))
-    ga = fill.distance_to(ant)
+    ga = clearance(fill, ant)
     if ga < P.ANTENNA_KEEPOUT - 0.01:
         fails.append(f"ballast: the filler comes {ga:.2f} from the ESP32's antenna (need {P.ANTENNA_KEEPOUT})")
     bb = fill.bounding_box()
@@ -4904,7 +4931,7 @@ def ballast_checks(b, ld):
     lip = WALL + 2 * P.FIT + 2.0
     z0, z1 = P.LID_FLOOR + 0.2, ballast_top() - 0.2
     air = extrude(Plane.XY.offset(z0) * oval(a - lip, b_ - lip), z1 - z0) - ld - fill
-    thin = fill.distance_to(air)
+    thin = clearance(fill, air)
     if thin < P.BALLAST_WALL - 0.05:
         fails.append(f"ballast: a pocket's wall is {thin:.2f} thick (need {P.BALLAST_WALL})")
     c = fill.center()
@@ -5060,7 +5087,7 @@ def cap_gap_gate(steps=(0.0, 1.0, 2.0, P.REST_GAP)):
             for what, part in parts.items():
                 pm = part.moved(Pos(0, 0, -t))
                 for h in hous:
-                    d = pm.distance_to(h)
+                    d = clearance(pm, h)
                     name = h.label.split(" (")[0]
                     least[(k, what, name)] = min(least.get((k, what, name), 99.0), d)
                     need = BOSS_GAP_MIN if what == "boss" else CAP_GAP_MIN
@@ -5238,7 +5265,7 @@ def corbel_checks(b, ld):
     for x0, y0, x1, y1, top in board_boxes():
         board += Box(x1 - x0, y1 - y0, top + 5).moved(Pos((x0 + x1) / 2, (y0 + y1) / 2, (top - 5) / 2))
     near_cb = [cb & Box(16, 16, 40).moved(Rot(0, 0, a)).moved(Pos(*corbel_xy(a), 10)) for a in CORBEL_ANGLES]
-    g = min(board.distance_to(n_) for n_ in near_cb)
+    g = min(clearance(board, n_) for n_ in near_cb)
     notes.append(f"the board and its parts, swept up from below to their places: {g:.2f} from the corbels")
     if g < P.CORBEL_CLEAR - 0.02:
         fails.append(f"corbels: the board or a part on it comes {g:.2f} from a corbel on its way in (need {P.CORBEL_CLEAR})")
@@ -5261,12 +5288,14 @@ def led_checks(st, b, pl, ld):
     others = [(b, "the base"), (pl, "the switch plate"), (st, "the stem"), (ld, "the lid")] + \
         [(p_, p_.label) for p_ in ref_pcb()] + [(d_, d_.label) for d_ in switch_dummies(stems=False)] + \
         [(p_, p_.label) for p_ in plug_parts()]
+    # (a note only: the vol(link & o) test below fails a link that runs into or lies inside any of them; scb-vg28)
     gaps = sorted((link.distance_to(o), w) for o, w in others)
     for o, w in others:
         if vol(link & o) > 0.001:
             fails.append(f"LED link: the wires' route runs into {w} ({vol(link & o):.2f} mm3)")
     # (stage 18: the rocker's leads, from J2, are checked with every other
     # lead in the base by lead_checks, scb-da8)
+    # (distance to a point, tested for being on the strip's own route: not a clearance between solids; scb-vg28)
     a, z = base_s.distance_to(Vector(*pts[0])), stem_s.distance_to(Vector(*pts[-1]))
     if a > 0.05 or z > 0.05:
         fails.append(f"LED link: its ends are {a:.2f} from the base strip's end and {z:.2f} from the stem strip's foot")
@@ -5277,16 +5306,17 @@ def led_checks(st, b, pl, ld):
     # strip's housing and the strip, and of each other
     bl = bore_leads()
     for what, w in bl:
-        g = min(w.distance_to(st), w.distance_to(stem_s))
+        g = min(clearance(w, st), clearance(w, stem_s))
         if g < 0.05:
             fails.append(f"bore: {what} come {g:.2f} from the stem or its strip")
-    gl = bl[0][1].distance_to(bl[1][1])
+    gl = clearance(bl[0][1], bl[1][1])
     if gl < 0.05:
         fails.append(f"bore: the printer's leads and the rocker's come {gl:.2f} apart")
     notes.append(f"bore at rest: {5 + 2 + P.ROCKER_LEADS} leads up it beside the strip's housing, least gap "
-                 f"{min(min(w.distance_to(st), w.distance_to(stem_s)) for _, w in bl):.2f} to the stem or strip, "
+                 f"{min(min(clearance(w, st), clearance(w, stem_s)) for _, w in bl):.2f} to the stem or strip, "
                  f"{gl:.2f} between the printer's and the rocker's")
     hp, _, _ = led_handover()
+    # (hp is a point: a point's distance to the strip, not a clearance between solids; scb-vg28)
     e = stem_s.distance_to(hp)
     top = vol(stem_s & Cylinder(P.CABLE_BORE / 2, 0.5).moved(Pos(0, 0, HEAD_Z0 + P.STEM_SPIGOT_L + 0.25)).moved(TILT))
     if e > 0.01 or top > 0.001:
@@ -5400,7 +5430,7 @@ def ring_checks(b):
                  f"a corbel's pillar stands behind (inside) LEDs {', '.join(map(str, sorted(set(behind))))}, which "
                  f"still show, the pillar being on the strip's back")
     strip = led_path()[0]
-    d = strip.distance_to(wall_cuts())
+    d = clearance(strip, wall_cuts())
     notes.append(f"LED ring: the strip's ends are {d:.2f} from the openings (LED_PORT_MARGIN {P.LED_PORT_MARGIN:g})")
     if d < P.LED_PORT_MARGIN - 0.05:
         fails.append(f"LED ring: the strip comes {d:.2f} from a port's opening (need {P.LED_PORT_MARGIN})")
@@ -5410,7 +5440,7 @@ def ring_checks(b):
     if miss > 0.05:
         fails.append(f"LED ring: the channel's floor is missing under the strip ({miss:.2f} mm3 of 1.0 under it)")
     board = ref_pcb()[0]
-    g = board.distance_to(b)
+    g = clearance(board, b)
     # b's bounding box holds the whole board, so near() against it keeps every part, and each exact distance to
     # the lofted base costs 0.3 to 6 s (scb-0m9s: 300 of the check's 325 s). A part's box that is further than
     # reach + slack from every one of the base's triangles' boxes (the mesh at 0.02 absolute, so no
@@ -5418,7 +5448,7 @@ def ring_checks(b):
     # so it skips the exact distance. Every part near enough, or in doubt, still gets it.
     reach = P.BAND_PART_CLEAR + 0.1
     far = parts_far_from(b, [(r, s) for r, _, s in pcb_parts() if r not in ("J1", "J12")], reach)
-    near_parts = sorted((s.distance_to(b), r) for r, _, s in pcb_parts() if r not in ("J1", "J12") and r not in far)
+    near_parts = sorted((clearance(s, b), r) for r, _, s in pcb_parts() if r not in ("J1", "J12") and r not in far)
     notes.append(f"LED ring: the board's edge to the base {g:.2f}; parts within {P.BAND_PART_CLEAR + 0.1:g} of it "
                  f"(the band let in over them): " + (", ".join(f"{r} {d_:.2f}" for d_, r in near_parts if
                                                              d_ < P.BAND_PART_CLEAR + 0.1) or "none"))
@@ -5445,7 +5475,7 @@ def stab_checks(steps=(0.0, 1.0, 2.0, P.REST_GAP)):
         sd = switch_dummies(press=t, stems=True)
         for k in range(4):
             v = vol(sd[2 * k] & sd[2 * k + 1])
-            gaps.append(sd[2 * k].distance_to(sd[2 * k + 1]))
+            gaps.append(sd[2 * k].distance_to(sd[2 * k + 1]))      # (a note; the vol() test above fails any overlap or nesting; scb-vg28)
             if v > 0.001:
                 fails.append(f"stabiliser: key {k + 1}'s switch, pressed {t:g}, runs into its stabiliser ({v:.3f} mm3)")
     worst = 0.0
