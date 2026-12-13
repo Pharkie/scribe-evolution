@@ -1,9 +1,15 @@
 # Change settings from Codex
 
-Use current board firmware and add the `settings` grant to the MCP configuration
-in the [setup instructions](README.md). For settings access alone, use
-`--env 'SCRIBE_ALLOW=settings'`. To keep other grants, include them in the
-same comma-separated value. Restart the Codex session to load the tools.
+Use current board firmware. Grant `buttons` to edit physical button bindings
+and `settings` to edit LED brightness. Either grant exposes `read_settings`.
+With [managed setup](setup.md), run `node mcp/setup.js allow buttons settings`
+from the repository root to grant both. To remove button editing, run
+`node mcp/setup.js revoke buttons`. Start a new Codex session after changing
+the profile.
+
+For manual registration, use `--env 'SCRIBE_ALLOW=buttons,settings'` for both
+grants or list only the grants you need. If you previously edited buttons with
+the `settings` grant alone, add `buttons` explicitly to keep that access.
 
 Ask to see the local printer's settings or to preview a specific change.
 `read_settings` gives you the printer ID, LED brightness and all eight

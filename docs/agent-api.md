@@ -13,9 +13,13 @@ Anyone who can reach the board and satisfy the guard can use the HTTP API.
 The MCP bridge enables discovery and previews by default. Its `local` and
 `mqtt` grants independently enable the corresponding print tools.
 
+Use `device.httpAccess` to check the board's [HTTP limits](../mcp/permissions.md).
+A 404 on the capabilities route indicates older firmware. Only in that case
+does the bridge request the full settings document to obtain this metadata.
+
 ## Print and verify
 
-1. Read `GET /api/config` for the local printer ID, name, UTF-8 byte limit
+1. Read `GET /api/capabilities` for the local printer ID, name, UTF-8 byte limit
    and print tracking support. Use `GET /api/printer` to check the local
    paper state, power guard and queue. Paper out or printer error can hold
    an accepted job in the queue.
@@ -76,10 +80,17 @@ cursor locally, detect missing sequences when the buffer rolls over, and
 start a fresh baseline when the boot ID changes. The MCP `events` grant
 enables `read_button_events`. See the [listener guide](../mcp/listener.md).
 
+## Memo revision checks
+
+When `device.memoRevisionChecks` is true, a `POST /api/memos` can carry
+the current `ifSettingsRevision` alongside the changed memo template.
+The writer checks the revision under the same lock as the update. A stale
+request returns 409. The MCP editor requires this capability.
+
 ## Other routes used by the UI
 
 These routes use the same HTTP guard. The table describes the device
-operations beyond the agent contract and MCP tools.
+operations beyond the core print contract. See [MCP tools and owner exceptions](../mcp/operations.md).
 
 | Route | UI operation |
 | --- | --- |

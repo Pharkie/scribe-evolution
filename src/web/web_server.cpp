@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include "http_access.h"
 #include <web/print_tracking.h>
 #include "web_server.h"
 #include <hardware/hardware_buttons.h>
@@ -230,6 +231,9 @@ static void handleButtonEvents(AsyncWebServerRequest *request)
 
 void setupAPIRoutes()
 {
+    server.on("/api/capabilities", HTTP_GET, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handleCapabilities);
+    }, NULL, handleChunkedUpload);
     server.on("/api/events", HTTP_GET, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handleButtonEvents);
     }, NULL, handleChunkedUpload);
@@ -409,13 +413,16 @@ String getDiscoveredPrintersJson()
             JsonObject printerObj = printersArray.add<JsonObject>();
             printerObj["printerId"] = printer.printerId;
             printerObj["name"] = printer.name;
-            printerObj["firmwareVersion"] = printer.firmwareVersion;
-            printerObj["chipModel"] = printer.chipModel;
-            printerObj["mdns"] = printer.mdns;
-            printerObj["ipAddress"] = printer.ipAddress;
             printerObj["status"] = printer.status;
-            printerObj["lastPowerOn"] = printer.lastPowerOn;
-            printerObj["timezone"] = printer.timezone;
+            if (HttpAccess::selected == HttpAccess::Mode::TrustedLan)
+            {
+                printerObj["firmwareVersion"] = printer.firmwareVersion;
+                printerObj["chipModel"] = printer.chipModel;
+                printerObj["mdns"] = printer.mdns;
+                printerObj["ipAddress"] = printer.ipAddress;
+                printerObj["lastPowerOn"] = printer.lastPowerOn;
+                printerObj["timezone"] = printer.timezone;
+            }
             // "in", "out", "error" or "unknown" ("lidOpen" from older firmware); null from a printer too old to send it
             if (printer.paper.length() > 0)
             {
