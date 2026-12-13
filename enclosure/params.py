@@ -1020,3 +1020,13 @@ SEAM_TONGUE = (1.6, 2.0)          # [decision] the tongue's thickness (x) and le
 FOOT_SWITCH_Y = -17.3              # [trial] centre of rocker in rear half
 FOOT_SWITCH_Z = 46.8               # [trial] 10.8 above the resting keys
 FOOT_SWITCH_W = 20.0               # [trial] width of the raised seat
+
+# Parts that are thin on purpose (scb-qcpw). 0.8 is the default wall, not a law: a flexing lip, a
+# membrane or a thread's crest is meant to be thin, and gets its thickness here as a named
+# [decision], in whole line widths (about 0.45 for one line, 0.85 for two). slicecheck.py's
+# thin-wall check reports a thin place inside an entry's box, at least t - 0.05 thick, as intended
+# and does not fail it; thinner than that, or outside every box, still fails. Empty today.
+# Each entry: file (the print file's name, e.g. "head_body.stl"), box ((x0, x1), (y0, y1), (z0, z1))
+# in that file's own frame (the thin place must lie wholly inside it), t (the intended thickness,
+# mm), why (the bead or Adam's words).
+THIN_ON_PURPOSE: list[dict] = []   # [decision]

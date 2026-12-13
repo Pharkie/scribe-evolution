@@ -598,6 +598,36 @@ def thin_walls(tris: np.ndarray, limit: float = THIN, one_pass: bool = False) ->
     return sorted([f for f in out if f["layers"] >= THIN_LAYERS], key=lambda f: f["t"])
 
 
+def split_thin(name: str, found: list[dict], entries: list[dict] | None = None):
+    """(intended, failing) of thin_walls' places in print file `name`
+    (scb-qcpw). A place wholly inside the box of an entry for that file, at
+    least the entry's t - 0.05 thick, is intended: it gets the entry as
+    f["why"] and does not fail. Thinner than t, or outside every box, fails.
+    entries default to params.THIN_ON_PURPOSE."""
+    if entries is None:
+        import params
+        entries = params.THIN_ON_PURPOSE
+    intended, failing = [], []
+    for f in found:
+        hit = None
+        for e in entries:
+            (x0, x1), (y0, y1), (z0, z1) = e["box"]
+            if e["file"] == name and x0 <= f["x"] <= x1 and y0 <= f["y"] <= y1 \
+                    and z0 <= f["z0"] and f["z1"] <= z1 and f["t"] >= e["t"] - 0.05:
+                hit = e
+                break
+        if hit:
+            intended.append({**f, "why": hit["why"], "intended_t": hit["t"]})
+        else:
+            failing.append(f)
+    return intended, failing
+
+
+def describe_intended(f: dict) -> str:
+    return (f"intended thin: a wall {f['t']:.2f} thick (decided {f['intended_t']:.2f}) at "
+            f"({f['x']:.1f}, {f['y']:.1f}), z {f['z0']:.1f} to {f['z1']:.1f}: {f['why']}")
+
+
 def describe_thin(f: dict) -> str:
     return (f"a wall {f['t']:.2f} thin (under {THIN:g}) at ({f['x']:.1f}, {f['y']:.1f}), z {f['z0']:.1f} to "
             f"{f['z1']:.1f} ({f['layers']} layers), up to {f['area']:.2f} mm2 a layer")
@@ -636,8 +666,11 @@ def main(argv: list[str]) -> int:
     if argv[:1] in (["--thin"], ["--thin-one-pass"]):
         for path in argv[1:]:
             t = time.time()
-            fs = thin_walls(stl_triangles(path), one_pass=argv[0] == "--thin-one-pass")
-            print(f"{'THIN' if fs else 'ok  '} {path.split('/')[-1]}  ({time.time() - t:.1f} s)")
+            name = path.split("/")[-1]
+            ok, fs = split_thin(name, thin_walls(stl_triangles(path), one_pass=argv[0] == "--thin-one-pass"))
+            print(f"{'THIN' if fs else 'ok  '} {name}  ({time.time() - t:.1f} s)")
+            for f in ok:
+                print("     " + describe_intended(f))
             for f in fs:
                 print("     " + describe_thin(f))
         return 0
