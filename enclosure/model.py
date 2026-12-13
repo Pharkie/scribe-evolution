@@ -2130,7 +2130,9 @@ def seam_features():
         front_add = add(front_add, frib)
         # the strip housing's lip is cut by the seam to 0.57: a block under it, 0.3 past the seam on the front half
         lz0, lz1 = led_stem_z0(), led_bend_z()
-        front_add = add(front_add, mitred(seam_box(sx * 1.9, sx * 2.8, ys + f - 0.3, ys + f + 0.5, lz0, lz1), lz0, lz1))
+        za_ = socket_roof_apex() + 0.1             # under the housing's own 45 degree roof, so it starts as the lip does
+        roof = Cone(za_ - 10.0, 1.0, za_ - 11.0).moved(Pos(0, 0, 10.0 + (za_ - 11.0) / 2))
+        front_add = add(front_add, seam_box(sx * 1.9, sx * 2.8, ys + f - 0.3, ys + f + 0.5, lz0 - 6.0, lz1) - roof)
         tongue = seam_box(sx * SEAM_TONGUE_X[0], sx * SEAM_TONGUE_X[1], SEAM_TIP_Y, ys + f + 0.01, z0, z1)
         tongue -= seam_xz(sx, [(8.0, z0 - 1.0), (2.0, z0 - 1.0), (2.0, z0 + 3.1), (6.5, z0)], SEAM_TIP_Y - 1, ys + f + 0.5)
         for za in SEAM_ARM_AT:
