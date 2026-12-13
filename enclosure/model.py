@@ -7201,6 +7201,9 @@ CLASH_OK = [
     # the link's wires are soldered to the base strip's end pads and the stem
     # strip's foot: the bundle starts inside each strip's end
     ["^LED strip (base channel|up the stem)$", "^LED link wires"],
+    # one strip, drawn in two pieces mitred at its bend from the bore into the
+    # head (led_bend_z): the mitres meet 0.25 deep at the bend (stage 25)
+    ["^LED strip up the stem$", "^LED strip in the head$"],
     # the same leads drawn twice (stage 18): up the bore one by one, and as a
     # bundle in the head and from J2 in the base, where each picks the other up
     ["^Printer leads", "^Printer leads"],
