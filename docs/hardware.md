@@ -19,13 +19,15 @@ ESP32-S3 Mini and ESP32-C3 Mini dev boards are no longer supported. To use one, 
 - **Wires** - For connections between components
 - **USB cable** - For power and programming
 - **5V USB power supply** - Must be capable of higher currents (2.4A+ recommended, only needed during thermal printing)
-- **3D printed enclosure** - 2-part design, head unit plus base.
+- **3D printed enclosure** – base, split stem and printer head.
 
 ### Components
 
 #### 3D Printed Enclosure
 
-Until I can release my own design with buttons, you can use the 3D printed components from the original Project Scribe:
+For the RevA prototype, follow the [base assembly and button wiring guide](../enclosure/first-base.md). Facing the paper slot, buttons 1–4 run clockwise from the front left and connect to J6, J5, J4 and J3 respectively. The guide includes the rotated view for working from the rear.
+
+The original Project Scribe enclosure uses different parts. Its files are available here.
 
 - [Maker World](https://makerworld.com/en/models/1577165-project-scribe#profileId-1670812)
 - [Printables](https://www.printables.com/model/1346462-project-scribe/files)

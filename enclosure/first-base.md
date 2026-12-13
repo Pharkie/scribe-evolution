@@ -4,21 +4,33 @@ Print the base shell, underside lid, switch plate and four identical caps in whi
 
 ## Dry fit before wiring
 
-1. Set the shell upright with the USB and DC openings towards you at 6 o’clock. The front support arrow points away at 12. Keep that orientation for the key map below.
+1. Set the shell upright with the USB and DC openings towards you at 6 o’clock. The front support arrow points away at 12. This is the assembly view in the diagram below.
 2. Set the PCB on the underside lid with its ports towards 6 and its flat edge towards 12. Align the holes with the pegs before pressing at the edges near the four hooks. Check the board sits flat on its bosses without flexing. Stop if a peg binds.
 3. Match the B arrows and offer the loaded lid up from below. Check USB and barrel plug access with disconnected cables. To reopen, use the shallow coin notch under the ports. Keep the ballast pockets empty.
 4. On the loose plate, fit the stabilisers with their wires towards the centre. Fit all four switches with **both pins towards the outer rim**. A quarter or half turn on key 3 can hit C15. Try each cap on the loose plate and check both ends return freely. Remove the caps for assembly.
 
 ## Wire the plate
 
-Use the embossed C arrow at 12 o’clock, looking down. These are the CAD key numbers and physical headers. Confirm software actions separately.
+Button numbers run clockwise from the front left **when facing the paper slot**. For assembly, rotate the base so the ports are nearest you and the C arrow points away. Both diagrams look down from above. Label the switch tails before turning the plate over.
 
-| Position | Key | Header | Modelled path | With 40 mm service slack |
-|---|---|---|---:|---:|
-| Upper right | 1 | J6 | 48 mm | 88 mm |
-| Upper left | 2 | J3 | 49 mm | 89 mm |
-| Lower left | 3 | J4 | 55 mm | 95 mm |
-| Lower right | 4 | J5 | 60 mm | 100 mm |
+```text
+Facing the printer                 Assembly view
+   USB-C and DC                      C arrow ↑
+  2 / J5    3 / J4                 4 / J3    1 / J6
+
+  1 / J6    4 / J3                 3 / J4    2 / J5
+    Paper slot                      USB-C and DC
+       You                              You
+```
+
+| Button | Facing the printer | Header | GPIO | Held colour | Modelled path | With 40 mm slack |
+|---|---|---|---:|---|---:|---:|
+| 1 / A | Front left | J6 | 8 | Red | 48 mm | 88 mm |
+| 2 / B | Back left | J5 | 7 | Yellow | 60 mm | 100 mm |
+| 3 / C | Back right | J4 | 6 | Green | 55 mm | 95 mm |
+| 4 / D | Front right | J3 | 5 | Blue | 49 mm | 89 mm |
+
+The four printed caps are interchangeable. Each switch gets its number from the header it plugs into. In Plynth, Play follows 1 → 2 → 3 → 4. If you used the earlier guide, keep the same physical connections. Its assembly view labelled J3 and J5 in the opposite order.
 
 These lengths are starting estimates per wire. Lay out the actual tails before trimming. Solder and insulate each switch pair away from the board. Dry-route the slack so the lid can lower for unplugging. The model checks the nominal runs and leaves the extra slack for you to arrange.
 
@@ -29,6 +41,12 @@ Connect the pairs while the plate is loose. If fitting the LED ring, seat it bef
 Match both C arrows at 12. Tilt the front up slightly, slide both rear tongues into their slots, then lower the plate. Press beside each of the three catches. Verify all six arms engage and the plate sits level. Fit the caps, engaging the centre and both stabilisers together. Press each at the centre and both ends. Check for full travel, free return and no neighbouring movement. Check the lid can still lower without pulling on the connectors.
 
 To release the plate, remove the caps, ease the front pair of arms inward, lift the front, release the other arms and draw the plate forward. Avoid pulling on the centre spigot.
+
+## Check the electronics after fitting
+
+1. With power disconnected, check the switch leads against the diagram. J2 is the rocker connection and J9 is printer power. Label them separately. The mechanical test needs neither the printer nor the head.
+2. If the LED strip is installed and powered, preview each region under **Settings → LEDs**. The estimated order from the USB-C end is B → A → D → C, then stem and head. This is the strip path. The button numbers stay the same. Adjust the ends to the installed pixels and save once each preview lights the right area.
+3. Check the assigned actions before pressing a button, since a press can run an automation. Hold each key briefly and compare the region and colour with the table. If the wrong input registers, check the header. If the input is right but the wrong area lights, check the LED map. Test the centre and both ends again with the lid closed.
 
 ## Regenerate the plate
 
