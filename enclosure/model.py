@@ -1879,15 +1879,10 @@ def stab_housings():
     return st
 
 
-KEY1_STEM = "Key 1 stem and collar"
-KEY1_SLIDERS = "Key 1 stabiliser sliders"
-KEY1_WIRE = "Key 1 stabiliser wire"
-
-
-def stabiliser_look(label, press=0.0):
-    """Key 1 in the viewer. The solid dummy includes its moving internals.
-    Open only the internal travel paths in this illustration, using the
-    existing channel and slot widths. These are estimates, not print cuts."""
+def stabiliser_look(k, label, press=0.0):
+    """Open the internal travel paths in the viewer only. The channel and
+    slot widths are estimates, not print cuts."""
+    key = f"Key {k + 1}"
     fixed, sliders = stab_housings(), stab_stems(press)
     _, sl, sb, sa = P.STAB_HOUSING
     _, ez = P.STAB_WIRE_END
@@ -1898,26 +1893,27 @@ def stabiliser_look(label, press=0.0):
         slot = Box(P.STAB_SLOT[0], 2 * sl, 2 * (sb + ez + wr))
         fixed -= slot.moved(Pos(x, P.SW_R, PLATE_TOP - sb))
         sliders -= slot.moved(Pos(x, P.SW_R, PLATE_TOP - sb - press))
-    loc = cap_frame(0)
+    loc = cap_frame(k)
     return Compound(label=label, children=[
-        named(fixed.moved(loc), "Key 1 stabiliser housings", "stab"),
-        named(sliders.moved(loc), KEY1_SLIDERS, "stab"),
-        named(stab_wire(press).moved(loc), KEY1_WIRE, "stab")])
+        named(fixed.moved(loc), f"{key} stabiliser housings", "stab"),
+        named(sliders.moved(loc), f"{key} stabiliser sliders", "stab"),
+        named(stab_wire(press).moved(loc), f"{key} stabiliser wire", "stab")])
 
 
-def key_press_motion():
+def key_press_motion(k):
     """One control for the cap, switch and sliders. Tabulate the wire angle
     against travel so dragging, Play and clash sweeps use the same linkage."""
-    frame = cap_frame(0)
+    key = f"Key {k + 1}"
+    frame = cap_frame(k)
     py, pz, _ = P.STAB_WIRE
     pivot = (frame * Pos(0, P.SW_R + py, PLATE_TOP + pz)).position
     axis = (frame * Pos(1, 0, 0)).position
     a0, _ = stab_wire_angle()
     gap = P.REST_GAP
     travel = [gap * i / 30 for i in range(31)]
-    return {"label": "Press cap 1", "nodes": ["Key cap 1", KEY1_STEM, KEY1_SLIDERS],
+    return {"label": f"Press cap {k + 1}", "nodes": [f"Key cap {k + 1}", f"{key} stem and collar", f"{key} stabiliser sliders"],
             "joints": [{"slide": [0, 0, -1], "min": 0, "max": gap, "label": "Press"}],
-            "followers": [{"node": KEY1_WIRE, "turn": list(axis), "at": list(pivot),
+            "followers": [{"node": f"{key} stabiliser wire", "turn": list(axis), "at": list(pivot),
                            "samples": [[t, math.degrees(stab_wire_angle(t)[0] - a0)] for t in travel]}],
             "frames": [[0, 0], [600, gap], [1200, gap], [1800, 0]]}
 
@@ -7302,12 +7298,12 @@ def assembly(press=0.0, test_pieces=None):
     grp("PCB RevA", ref_pcb_look())
     grp("Base", base() + lid() + plate() + lid_hardware())
     sd = switch_dummies(press=press)
-    sd[1] = stabiliser_look(sd[1].label, press)
     grp("Keys", [Compound(children=caps(press), label="Key caps"),
                  Compound(children=[switch_look(s_.label, cap_frame(k) * Pos(0, P.SW_R, PLATE_TOP), press,
-                                                stem_label=KEY1_STEM if k == 0 else None)
+                                                stem_label=f"Key {k + 1} stem and collar")
                                     for k, s_ in enumerate(sd[0::2])], label="Key switches"),
-                 Compound(children=sd[1::2], label="Key stabilisers")])
+                 Compound(children=[stabiliser_look(k, s_.label, press) for k, s_ in enumerate(sd[1::2])],
+                          label="Key stabilisers")])
     if test_pieces:
         groups.append(test_group(test_pieces))
     grp("Stem", stem(split=True))
@@ -7493,7 +7489,7 @@ def main():
               "prints": TEST_PRINTS + PART_PRINTS,
               "plates": TEST_PLATES,
               "drawings": DRAWINGS,
-              "motions": [key_press_motion()]}
+              "motions": [key_press_motion(k) for k in range(4)]}
     (OUT / "viewer.json").write_text(json.dumps(viewer, indent=1))
     sheets, hfails, hnotes = test_howtos(OUT, pieces)            # stage 23 (scb-1ov): from the plates
     for n in hnotes:
