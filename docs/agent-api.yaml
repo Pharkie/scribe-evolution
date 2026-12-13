@@ -1,0 +1,582 @@
+openapi: 3.1.0
+info:
+  title: Scribe Evolution Agent HTTP API
+  version: 1.0.0
+  description: >
+    LAN interface for printing, settings and button events. Send X-Scribe-Request: 1 on every request and use the board's
+    IP address or registered mDNS hostname. The request header is a same-origin
+    guard and provides no authentication or permissions. JSON bodies are limited
+    to 8192 bytes. See agent-api.md for workflow and UI route coverage.
+servers:
+  - url: http://{host}
+    variables:
+      host:
+        default: scribe-desk.local
+        description: The target board's IP address or registered mDNS hostname.
+security:
+  - ScribeRequest: []
+paths:
+  /api/events:
+    get:
+      operationId: readButtonEvents
+      summary: Read recent local button events
+      description: >
+        Returns up to 16 events in oldest-first order for AGENT_EVENT bindings
+        with no MQTT topic. Each read returns the current snapshot. Track
+        printerId, bootId and sequence on the client to detect restarts and gaps.
+      responses:
+        '200':
+          description: Current event sequence and retained events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [printerId, bootId, sequence, uptimeMs, events]
+                properties:
+                  printerId: { type: string }
+                  bootId: { type: string }
+                  sequence:
+                    $ref: '#/components/schemas/Uint32'
+                  uptimeMs:
+                    $ref: '#/components/schemas/Uint32'
+                  events:
+                    type: array
+                    maxItems: 16
+                    items:
+                      type: object
+                      required: [sequence, button, press, uptimeMs]
+                      properties:
+                        sequence:
+                          $ref: '#/components/schemas/Uint32'
+                        button: { type: integer, minimum: 1, maximum: 4 }
+                        press: { type: string, enum: [short, long] }
+                        uptimeMs:
+                          $ref: '#/components/schemas/Uint32'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/print-local:
+    post:
+      operationId: printLocal
+      summary: Queue text for the local printer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  $ref: '#/components/schemas/PrintText'
+                requestId:
+                  $ref: '#/components/schemas/PrintRequestId'
+      responses:
+        '200':
+          $ref: '#/components/responses/PrintAccepted'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/PrintConflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/WrongType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/FingerprintError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/print-mqtt:
+    post:
+      operationId: printMqtt
+      summary: Queue publication of a print message to MQTT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topic, header, body]
+              properties:
+                topic:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  pattern: '^(?!.*[+#])[ -~]+$'
+                  description: Publish topic in printable ASCII, with no + or # wildcards.
+                  examples: [scribe-evolution/print/Studio]
+                header:
+                  $ref: '#/components/schemas/PrintText'
+                body:
+                  type: string
+                  description: May be empty. Nonempty text follows the same rules as the header.
+                requestId:
+                  $ref: '#/components/schemas/PrintRequestId'
+      responses:
+        '200':
+          $ref: '#/components/responses/PrintAccepted'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/PrintConflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/WrongType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/FingerprintError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/print-status:
+    get:
+      operationId: getPrintStatus
+      summary: Look up a tracked print request on the accepting board
+      description: >
+        History holds up to 16 tracked jobs in RAM and is lost when the board
+        restarts. An unknown or evicted ID gives no evidence about delivery.
+      parameters:
+        - in: query
+          name: id
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Current recorded state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state]
+                properties:
+                  state:
+                    type: string
+                    enum: [queued, sent, published, failed]
+                    description: >
+                      queued means the request awaits completion. sent means the
+                      local printer write completed. published means the board's
+                      MQTT publish succeeded. failed means the asynchronous
+                      operation failed. The device has no physical print or remote
+                      printer delivery confirmation.
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: The board has no record of this request ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/printer:
+    get:
+      operationId: getLocalPrinter
+      summary: Read local paper, power guard and queue state
+      responses:
+        '200':
+          description: Local printer state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [paper, paperOutSinceMs, waiting, leftOff]
+                properties:
+                  paper:
+                    $ref: '#/components/schemas/Paper'
+                  paperOutSinceMs:
+                    type: [integer, 'null']
+                    minimum: 0
+                    description: Milliseconds since boot when paper or printer error began holding jobs, otherwise null.
+                  waiting:
+                    type: integer
+                    minimum: 0
+                  leftOff:
+                    type: boolean
+                    description: The printer power guard left the printer off after a restart during switch-on.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/printers:
+    get:
+      operationId: listPrinters
+      summary: Read the board's ID and online MQTT peers
+      responses:
+        '200':
+          description: Discovered online peers. The list is empty when MQTT is disabled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [discoveredPrinters, count, ourPrinterId]
+                properties:
+                  discoveredPrinters:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoveredPrinter'
+                  count:
+                    type: integer
+                    minimum: 0
+                  ourPrinterId:
+                    type: string
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/config:
+    get:
+      operationId: getConfig
+      summary: Read current settings and agent capabilities
+      description: Stored credentials appear as presence flags.
+      responses:
+        '200':
+          description: Settings and runtime metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Config'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: updateConfig
+      summary: Save a partial settings update
+      description: >
+        Send the fields to change. For a guarded write, include the
+        settingsRevision read from GET /api/config as ifSettingsRevision.
+        Omitted fields retain their values. Empty or absent credentials retain
+        stored values, and a changed WiFi or MQTT destination requires fresh
+        credentials. Use wifi.openNetwork with an open SSID to clear the stored
+        WiFi password. GPIO pins are fixed on RevA.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigUpdate'
+      responses:
+        '200':
+          description: Saved. The response is empty unless a WiFi change schedules a restart.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [restart, reason]
+                properties:
+                  restart: { const: true }
+                  reason: { const: wifi_change }
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The supplied settings revision is stale and the update was refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/WrongType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    ScribeRequest:
+      type: apiKey
+      in: header
+      name: X-Scribe-Request
+      description: Required literal value `1`. This public header implements the browser request guard.
+  responses:
+    PrintAccepted:
+      description: Empty body. Queued, or an already recorded request with the same ID and payload.
+    PrintConflict:
+      description: This request ID is recorded for different serialized JSON or a different print route
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Invalid:
+      description: Missing or invalid request data
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: The request failed the Host, same-origin or required-header guard
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooLarge:
+      description: JSON body exceeds 8192 bytes
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    WrongType:
+      description: A request with a body requires application/json
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateLimited:
+      description: The client IP exceeded a request limit
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    FingerprintError:
+      description: The board could not fingerprint the print payload
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Settings could not be read or persisted
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: Capacity is exhausted, a conflicting save is in progress, or required printer or MQTT service is unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Uint32:
+      type: integer
+      minimum: 0
+      maximum: 4294967295
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    Uuid:
+      type: string
+      format: uuid
+      pattern: '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+    PrintRequestId:
+      $ref: '#/components/schemas/Uuid'
+      description: >
+        Client-generated ID. While recorded, the same ID, route and serialized JSON payload are
+        accepted without enqueueing again. Omitting it preserves untracked printing.
+    PrintText:
+      type: string
+      minLength: 1
+      description: The board enforces its device.maxCharacters limit in UTF-8 bytes and rejects invalid print text.
+    Paper:
+      type: string
+      enum: [in, out, error, unknown]
+    DiscoveredPrinter:
+      type: object
+      required: [printerId, name, firmwareVersion, chipModel, mdns, ipAddress, status, lastPowerOn, timezone, paper]
+      properties:
+        printerId: { type: string }
+        name: { type: string }
+        firmwareVersion: { type: string }
+        chipModel: { type: string }
+        mdns: { type: string }
+        ipAddress: { type: string }
+        status: { const: online }
+        lastPowerOn: { type: string }
+        timezone: { type: string }
+        paper:
+          enum: [in, out, error, unknown, lidOpen, null]
+          description: Older peers may report lidOpen or omit paper state, represented as null.
+    Config:
+      type: object
+      required: [device, mqtt, unbiddenInk, buttons, leds, pinsFixed]
+      properties:
+        device:
+          type: object
+          required: [printerId, printerName, maxCharacters, settingsRevision, printTracking]
+          properties:
+            printerId: { type: string }
+            printerName: { type: string }
+            maxCharacters: { type: integer, minimum: 1 }
+            settingsRevision: { type: string, description: Opaque settings revision for conditional saves. }
+            printTracking: { const: true }
+            owner: { type: string }
+            timezone: { type: string }
+            firmwareVersion: { type: string }
+            chipModel: { type: string }
+            bootTime: { type: string }
+            mdns: { type: string }
+            ipAddress: { type: string }
+            mqttTopic: { type: string }
+            type: { const: local }
+            printerTxPin: { type: integer }
+            printerRxPin: { type: integer }
+            printerDtrPin: { type: integer }
+            statusLedPin: { type: integer }
+            wifi:
+              type: object
+              properties:
+                ssid: { type: string }
+                passwordSet: { type: boolean }
+                fallbackApSsid: { type: string }
+                fallbackApMdns: { type: string }
+                status:
+                  type: object
+                  properties:
+                    connected: { type: boolean }
+                    apStaMode: { type: boolean }
+                    ipAddress: { type: string }
+                    macAddress: { type: string }
+                    gateway: { type: string }
+                    dns: { type: string }
+                    signalStrength: { type: string }
+        mqtt:
+          type: object
+          properties:
+            enabled: { type: boolean }
+            connected: { type: boolean }
+            server: { type: string }
+            port: { type: integer }
+            username: { type: string }
+            passwordSet: { type: boolean }
+        unbiddenInk:
+          type: object
+          properties:
+            enabled: { type: boolean }
+            startHour: { type: integer }
+            endHour: { type: integer }
+            frequencyMinutes: { type: integer }
+            prompt: { type: string }
+            aiProvider: { type: string }
+            aiModel: { type: string }
+            aiTemperature: { type: number }
+            aiMaxTokens: { type: integer }
+            chatgptApiTokenSet: { type: boolean }
+            anthropicApiKeySet: { type: boolean }
+            googleApiKeySet: { type: boolean }
+            aiProviders:
+              type: array
+              items:
+                type: object
+                required: [id, name, models]
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+                  models:
+                    type: array
+                    items: { type: string }
+            promptPresets:
+              type: object
+              additionalProperties: { type: string }
+            status: { type: string }
+            nextScheduled: { type: string }
+        buttons:
+          type: object
+          properties:
+            count: { type: integer }
+            debounceTime: { type: integer }
+            longPressTime: { type: integer }
+            activeLow: { type: boolean }
+            minInterval: { type: integer }
+            maxPerMinute: { type: integer }
+          patternProperties:
+            '^button[1-4]$':
+              allOf:
+                - $ref: '#/components/schemas/ButtonActions'
+                - type: object
+                  properties:
+                    gpio: { type: integer }
+        leds:
+          type: object
+          properties:
+            pin: { type: integer }
+            count: { type: integer }
+            brightness: { type: integer }
+            effectDefaults: { type: object }
+        pinsFixed: { const: true }
+    ConfigUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        ifSettingsRevision: { type: string }
+        device:
+          type: object
+          additionalProperties: false
+          properties:
+            owner: { type: string, pattern: '^[A-Za-z0-9-]{1,32}$' }
+            timezone: { type: string, description: IANA time zone accepted by this board. }
+        wifi:
+          type: object
+          additionalProperties: false
+          properties:
+            ssid: { type: string, minLength: 1 }
+            password: { type: string, writeOnly: true }
+            openNetwork: { type: boolean }
+        mqtt:
+          type: object
+          additionalProperties: false
+          properties:
+            enabled: { type: boolean }
+            server: { type: string }
+            port: { type: integer, minimum: 1, maximum: 65535 }
+            username: { type: string }
+            password: { type: string, writeOnly: true }
+        unbiddenInk:
+          type: object
+          additionalProperties: false
+          properties:
+            enabled: { type: boolean }
+            startHour: { type: integer, minimum: 0, maximum: 24 }
+            endHour: { type: integer, minimum: 0, maximum: 24 }
+            frequencyMinutes: { type: integer, minimum: 15, maximum: 480 }
+            prompt: { type: string, minLength: 1 }
+            aiProvider: { type: string, enum: [openai, anthropic, google] }
+            aiModel: { type: string, description: Must be supported by the selected provider. }
+            aiTemperature: { type: number, minimum: 0, maximum: 2 }
+            aiMaxTokens: { type: integer, minimum: 50, maximum: 500 }
+            chatgptApiToken: { type: string, writeOnly: true }
+            anthropicApiKey: { type: string, writeOnly: true }
+            googleApiKey: { type: string, writeOnly: true }
+        buttons:
+          type: object
+          additionalProperties: false
+          patternProperties:
+            '^button[1-4]$':
+              allOf:
+                - $ref: '#/components/schemas/ButtonActions'
+              unevaluatedProperties: false
+        leds:
+          type: object
+          additionalProperties: false
+          properties:
+            count: { type: integer, minimum: 1, maximum: 300 }
+            brightness: { type: integer, minimum: 1, maximum: 255 }
+    ButtonActions:
+      type: object
+      properties:
+        shortAction:
+          $ref: '#/components/schemas/ButtonAction'
+        longAction:
+          $ref: '#/components/schemas/ButtonAction'
+        shortMqttTopic: { type: string }
+        longMqttTopic: { type: string }
+        shortLedEffect:
+          $ref: '#/components/schemas/LedEffect'
+        longLedEffect:
+          $ref: '#/components/schemas/LedEffect'
+    ButtonAction:
+      type: string
+      enum: [JOKE, RIDDLE, QUOTE, QUIZ, NEWS, CHARACTER_TEST, POKE, UNBIDDEN_INK, MEMO1, MEMO2, MEMO3, MEMO4, AGENT_EVENT, '']
+    LedEffect:
+      type: string
+      enum: [chase_single, chase_multi, rainbow, twinkle, pulse, matrix, none]

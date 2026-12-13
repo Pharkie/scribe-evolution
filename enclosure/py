@@ -1,0 +1,46 @@
+#!/bin/bash
+# Runs the enclosure's Python (build123d and the rest of requirements.txt) in ONE
+# persistent environment, shared by the main checkout and every worktree:
+#   HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build enclosure/py enclosure/model.py --fast
+# Until 13 Dec 2026 every build ran `uv run --with-requirements`, which made a fresh
+# environment each time: thousands of files for fseventsd and Bitdefender, with the
+# Mac's load at 130 to 170 on 10 cores (scb-ctpv; the sofa panel's fix, sp-vrs2).
+# The environment is ~/.cache/scribe-evolution/enclosure-venv-<checksum of
+# requirements.txt's pins and the repo's .python-version>, made once with uv and made
+# again only when either changes. Old ones are kept, since another worktree's build
+# may be using one; delete them by hand. The hot path is one checksum and an exec:
+# no uv call, no new files.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+pyver=$(grep -v '^#' "$here/../.python-version" | head -1 | tr -d ' ')
+[ -n "$pyver" ] || { echo "enclosure/py: no Python version in .python-version" >&2; exit 1; }
+# the pins only, not the comments, so editing a comment keeps the environment
+key=$( { grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$here/requirements.txt"; echo "$pyver"; } | cksum | tr -d ' ')
+root=${SCRIBE_CACHE:-$HOME/.cache/scribe-evolution}
+venv="$root/enclosure-venv-$key"
+export PYTHONDONTWRITEBYTECODE=1
+
+if [ ! -e "$venv/.ready" ]; then
+    command -v uv >/dev/null || { echo "enclosure/py: uv is not installed" >&2; exit 1; }
+    mkdir -p "$root"
+    lock="$root/enclosure-venv.lock"
+    # one maker at a time; a lock whose owner has died is taken over
+    until mkdir "$lock" 2>/dev/null; do
+        pid=$(cat "$lock/pid" 2>/dev/null || true)
+        if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -rf "$lock"; continue; fi
+        [ -e "$venv/.ready" ] && break
+        sleep 1
+    done
+    if [ ! -e "$venv/.ready" ]; then
+        echo $$ > "$lock/pid"
+        trap 'rm -rf "$lock"' EXIT
+        echo "enclosure/py: making $venv (Python $pyver; once per change to requirements.txt or .python-version)" >&2
+        rm -rf "$venv"
+        uv venv --quiet --python "$pyver" "$venv"
+        touch "$venv/.metadata_never_index"
+        uv pip install --quiet --compile-bytecode --python "$venv/bin/python" -r "$here/requirements.txt"
+        touch "$venv/.ready"
+        rm -rf "$lock"; trap - EXIT
+    fi
+fi
+exec "$venv/bin/python" "$@"

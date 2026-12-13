@@ -6,6 +6,20 @@
 #include <core/logging.h>
 #include <Arduino.h>
 
+struct ButtonEvent {
+    uint32_t sequence;
+    uint32_t uptimeMs;
+    uint8_t button;
+    bool longPress;
+};
+struct ButtonEventHistory {
+    ButtonEvent events[16];
+    uint32_t sequence;
+    uint8_t count;
+    uint8_t next;
+};
+void readButtonEvents(ButtonEventHistory &snapshot);
+
 // Button state tracking
 struct ButtonState
 {

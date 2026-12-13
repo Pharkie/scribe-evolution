@@ -646,6 +646,9 @@ NECK_OFFSET = NECK_R - UC_NECK_R  # DERIVED 5.7: the original's flares, moved ou
 SPIGOT_R = 10.8                   # [decision, 10.5-11.5] spigot at each stem joint (stage 3:
                                   # was 13, wider than the slim stem's top): bore 7.3
                                   # inside, 1.5 wall behind each snap arm's slit
+PLATE_COLLAR_H = 1.8              # [decision, scb-ln4] joint F only: thicken the plate above the bed,
+PLATE_COLLAR_LAND = 0.5           # [decision] this far out from the spigot, then run out at 45 degrees
+PLATE_COLLAR_BLEND = 1.0          # [decision] tangent radius where the slope meets the plate
 SNAP_ANGLES = (90.0, 270.0)       # [decision] the arms front and back, across the head's
                                   # lean, so their 45 degree undersides stay at 44 when the
                                   # top spigot leans 10 (at 0 and 180 they would be 35)

@@ -10,9 +10,9 @@
 // Valid button actions
 const char* const VALID_BUTTON_ACTIONS[] = {
     "JOKE", "RIDDLE", "QUOTE", "QUIZ", "NEWS", "CHARACTER_TEST", "POKE",
-    "UNBIDDEN_INK", "MEMO1", "MEMO2", "MEMO3", "MEMO4", ""
+    "UNBIDDEN_INK", "MEMO1", "MEMO2", "MEMO3", "MEMO4", "AGENT_EVENT", ""
 };
-const int VALID_BUTTON_ACTIONS_COUNT = 13;
+const int VALID_BUTTON_ACTIONS_COUNT = sizeof(VALID_BUTTON_ACTIONS) / sizeof(VALID_BUTTON_ACTIONS[0]);
 
 // Valid LED effects
 const char* const VALID_LED_EFFECTS[] = {

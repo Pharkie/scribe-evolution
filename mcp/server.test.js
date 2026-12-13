@@ -1,0 +1,150 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+
+const friend = { name: "Studio", printerId: "abcd", status: "online", paper: "in" };
+const remote = { route: "mqtt", recipient: "Andy", message: "What are we doing for our holidays?" };
+const local = { route: "local", message: "Milk\nBread" };
+
+async function setup(t, allow = "local,mqtt") {
+  const board = { online: [friend], posts: [], id: "1234" };
+  const http = createServer(async (req, res) => {
+    assert.equal(req.headers["x-scribe-request"], "1");
+    if (req.method === "POST") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      board.posts.push([req.url, JSON.parse(body)]);
+      if (board.disconnect) return res.destroy();
+      if (board.busy) return res.writeHead(503).end(JSON.stringify({ error: "Busy" }));
+      return res.end();
+    }
+    if (req.url.startsWith("/api/print-status?id=")) {
+      assert.equal(req.url.split("=")[1], board.posts.at(-1)[1].requestId);
+      return res.end(JSON.stringify({ state: "sent" }));
+    }
+    const data = {
+      "/api/events": { printerId: board.id, bootId: "aa", sequence: 1, uptimeMs: 300,
+        events: [{ sequence: 1, button: 2, press: "long", uptimeMs: 200 }] },
+      "/api/printers": { ourPrinterId: board.id, discoveredPrinters: board.online },
+      "/api/config": { device: { printerName: "Desk", maxCharacters: 1000, printTracking: board.tracking, owner: "private" } },
+      "/api/printer": { paper: "in", leftOff: false }
+    };
+    res.end(JSON.stringify(data[req.url]));
+  });
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  t.after(() => http.close());
+  const client = new Client({ name: "test", version: "1" });
+  await client.connect(new StdioClientTransport({
+    command: process.execPath, args: [import.meta.dirname + "/server.js"],
+    env: { SCRIBE_URL: "http://127.0.0.1:" + http.address().port, SCRIBE_ALLOW: allow,
+      SCRIBE_CONTACTS: JSON.stringify([{ alias: "Andy", name: "Studio", printerId: "abcd" }]) }
+  }));
+  t.after(() => client.close());
+  const call = (name, args) => client.callTool({ name, arguments: args });
+  const prepare = async args => {
+    const result = await call("preview_print", args);
+    assert.equal(result.structuredContent?.message, args.message, result.content[0].text);
+    return { previewId: result.structuredContent.previewId };
+  };
+  return { board, client, call, prepare };
+}
+
+test("default discovery and preview have no write tool or private config", async t => {
+  const { client, call, board } = await setup(t, "");
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ["get_print_status", "list_printers", "preview_print"]);
+  assert.ok(tools.find(tool => tool.name === "preview_print").inputSchema.properties.route);
+  const result = await call("list_printers", {});
+  assert.equal(result.structuredContent.online[0].name, "Studio");
+  assert.ok(!JSON.stringify(result).includes("private"));
+  assert.equal((await call("preview_print", local)).structuredContent.enabled, false);
+  assert.deepEqual(board.posts, []);
+});
+
+test("exact local and MQTT text, one queue entry per preview", async t => {
+  const { call, prepare, board } = await setup(t);
+  const slip = await prepare(local);
+  assert.equal((await call("send_message", slip)).isError, true);
+  const results = await Promise.all([call("print_local", slip), call("print_local", slip)]);
+  assert.equal(results.filter(r => r.isError).length, 1);
+  const job = await prepare(remote);
+  const result = await call("send_message", job);
+  assert.equal(result.structuredContent.state, "queued");
+  assert.equal(result.structuredContent.deliveryConfirmed, false);
+  assert.deepEqual(board.posts, [
+    ["/api/print-local", { message: local.message }],
+    ["/api/print-mqtt", { header: "MESSAGE", body: remote.message, topic: "scribe-evolution/print/Studio" }]
+  ]);
+});
+
+test("fail closed for ambiguous, unknown, offline or changed destinations and invalid text", async t => {
+  const { call, prepare, board } = await setup(t);
+  for (const args of [{ ...remote, recipient: "Unknown" }, { ...local, recipient: "Andy" },
+    { ...local, message: "é".repeat(501) }, { ...local, message: "\x1b@" }])
+    assert.equal((await call("preview_print", args)).isError, true);
+  const slip = await prepare(local);
+  board.id = "changed";
+  assert.equal((await call("print_local", slip)).isError, true);
+  for (const online of [[], [{ ...friend, name: "Renamed" }], [{ ...friend, printerId: "new" }],
+    [friend, { ...friend, printerId: "other" }]]) {
+    board.online = [friend];
+    const job = await prepare(remote);
+    board.online = online;
+    assert.equal((await call("send_message", job)).isError, true);
+  }
+  assert.deepEqual(board.posts, []);
+});
+
+test("busy and uncertain outcomes never trigger automatic retries", async t => {
+  const { call, prepare, board } = await setup(t);
+  board.busy = true;
+  assert.match((await call("print_local", await prepare(local))).content[0].text, /503/);
+  board.disconnect = true;
+  const job = await prepare(remote);
+  assert.match((await call("send_message", job)).content[0].text, /unknown/);
+  assert.equal((await call("send_message", job)).isError, true);
+  assert.equal(board.posts.length, 2);
+});
+
+test("a local-only grant never exposes MQTT sending, even for a saved contact", async t => {
+  const { client, call, board } = await setup(t, "local");
+  const names = (await client.listTools()).tools.map(tool => tool.name);
+  assert.ok(names.includes("print_local"));
+  assert.ok(!names.includes("send_message"));
+  const preview = (await call("preview_print", remote)).structuredContent;
+  assert.equal(preview.enabled, false);
+  assert.equal(preview.previewId, undefined);
+  assert.deepEqual(board.posts, []);
+});
+
+test("track a lost response by the original preview ID, without resending", async t => {
+  const { call, prepare, board } = await setup(t);
+  board.tracking = true;
+  board.disconnect = true;
+  const job = await prepare(local);
+  assert.equal((await call("print_local", job)).isError, true);
+  const status = await call("get_print_status", { requestId: job.previewId });
+  assert.equal(status.structuredContent.state, "sent");
+  assert.equal(status.structuredContent.deliveryConfirmed, false);
+  assert.equal(board.posts.length, 1);
+});
+
+test("settings permission alone cannot send anything", async t => {
+  const { client } = await setup(t, "settings");
+  const names = (await client.listTools()).tools.map(tool => tool.name);
+  assert.ok(names.includes("apply_settings"));
+  assert.ok(!names.includes("print_local") && !names.includes("send_message"));
+});
+
+test("an events-only client reads gestures without a write grant", async t => {
+  const { call, client, board } = await setup(t, "events");
+  const { tools } = await client.listTools();
+  assert.ok(tools.every(tool => tool.annotations.readOnlyHint));
+  const result = await call("read_button_events", {});
+  assert.equal(result.structuredContent.events[0].press, "long");
+  assert.deepEqual(board.posts, []);
+});

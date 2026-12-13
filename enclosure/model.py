@@ -1,10 +1,10 @@
 """Scribe Evolution enclosure: the base with its MX buttons and lid, the stem,
 and the head round the CSN-A4L printer, on the original's curves.
 
-    HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build uv run -q \\
-        --with-requirements enclosure/requirements.txt python enclosure/model.py
-    ... python enclosure/model.py --fast         (skips the travel, clash and deviation checks)
-    ... python enclosure/model.py --only test    (just the test prints)
+    HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build enclosure/py enclosure/model.py
+    ... enclosure/py enclosure/model.py --fast         (skips the travel, clash and deviation checks)
+    ... enclosure/py enclosure/model.py --only test    (just the test prints)
+(enclosure/py runs one persistent environment from requirements.txt: scb-ctpv)
 
 enclosure/requirements.txt pins build123d (0.14.0 since 9 Dec 2026; upgrading
 is the owner's call) and the deviation check's packages: trimesh needs networkx
@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 
 from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, GeomType, Location, Part, Plane, Vector,
-                       Polyline, Pos, Rot, Spline, Line, Wire, export_gltf, export_stl,
+                       Polyline, Pos, Rot, Spline, Line, Wire, ThreePointArc, export_gltf, export_stl,
                        fillet, import_step, import_stl, loft, make_face, revolve, Mesher, extrude,
                        Cone, Rectangle, RectangleRounded, FilletPolyline, sweep)
 
@@ -1122,7 +1122,34 @@ def key_cutouts(k, t, z0):
     return c.moved(cap_frame(k))
 
 
-def spigot(z0, length, name_fit=0.0, back=90.0):
+def plate_collar(z0, socket=False):
+    """Joint F only (scb-ln4). Keep the underside flat for printing and the
+    switches on their original 1.5 web. The foot still seats on the plate
+    outside the collar. Offset its 45 degree entry by FIT normal to the
+    slope, continuing past the bed and into the socket to avoid a ledge."""
+    h = P.PLATE_COLLAR_H
+    rim = P.SPIGOT_R + P.PLATE_COLLAR_LAND + h
+    # A sharp corner here just moves the bending notch out to the plate.
+    # The blend centre is one radius above the plate and one off the slope.
+    blend = P.PLATE_COLLAR_BLEND
+    toe = rim + (math.sqrt(2) - 1) * blend
+    if socket:
+        # Clear even the toe with a straight, printable 45 degree roof.
+        rim = toe + math.sqrt(2) * P.FIT
+        h = rim - P.SPIGOT_R
+        return Cone(rim + P.FIT, P.SPIGOT_R, h + P.FIT).moved(Pos(0, 0, z0 + (h - P.FIT) / 2))
+
+    def at(t):
+        return (toe - blend * math.sin(t), 0, z0 + blend * (1 - math.cos(t)))
+
+    top = (rim - h, 0, z0 + h)
+    axis = (0, 0, z0)
+    profile = Wire([Line(axis, at(0)), ThreePointArc(at(0), at(math.pi / 8), at(math.pi / 4)),
+                    Line(at(math.pi / 4), top), Line(top, (0, 0, z0 + h)), Line((0, 0, z0 + h), axis)])
+    return revolve(make_face(profile), Axis.Z)
+
+
+def spigot(z0, length, name_fit=0.0, back=90.0, *, collar=False):
     """A keyed spigot r SPIGOT_R pointing up from z0, bore through, with two
     moulded snap arms (the guide's pattern) at its top. Each arm is a curved
     piece of the spigot's wall, SNAP_T thick and SNAP_ARC long, held at its
@@ -1142,6 +1169,11 @@ def spigot(z0, length, name_fit=0.0, back=90.0):
         sys.exit(f"spigot: {length} is too short for a 45 degree arm {P.SNAP_ARC} long")
     s = Cylinder(r, length).moved(Pos(0, 0, z0 + length / 2))
     s += Box(P.STEM_KEY_W, 1.2, length).moved(Pos(0, r + 0.4, z0 + length / 2)).moved(Rot(0, 0, P.KEY_ANGLE - 90))  # the key
+    slit_r = r + 2
+    if collar:
+        # Form the foot BEFORE the slits so even the lowest steps stay open.
+        s += plate_collar(z0)
+        slit_r += P.PLATE_COLLAR_H + P.PLATE_COLLAR_LAND
     top = z0 + length
     r_back = r - P.SNAP_T - P.SNAP_BACK
     n = math.ceil(P.SNAP_ARC / 0.4 - 1e-6)
@@ -1158,7 +1190,7 @@ def spigot(z0, length, name_fit=0.0, back=90.0):
             s0, s1 = (P.SNAP_ARC * i / n, P.SNAP_ARC * (i + 1) / n) if i < n else (P.SNAP_ARC, P.SNAP_ARC + P.SNAP_END)
             t0, t1 = a0 + s0 / r, a0 + s1 / r
             under = top - P.SNAP_H - (P.SNAP_ARC - min(s0, P.SNAP_ARC))   # 45 degrees from the root
-            cut = sector(r_back, r + 2, t0, t1, under - P.SNAP_SLIT, top + 1)
+            cut = sector(r_back, slit_r, t0, t1, under - P.SNAP_SLIT, top + 1)
             if i < n:                                   # the last step is the gap at the tip
                 cut -= sector(r - P.SNAP_T, r + 0.01, t0, t1, under, top + 1)
             slit = cut if slit is None else slit + cut
@@ -1560,7 +1592,7 @@ def plate(with_arrows=True):
     p -= Cylinder(P.CABLE_BORE / 2, 10).moved(Pos(0, 0, PLATE_TOP))
     for k in range(4):
         p -= key_cutouts(k, 4, PLATE_BOT - 1)
-    p += spigot(PLATE_TOP, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[0])
+    p += spigot(PLATE_TOP, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[0], collar=True)
     p += stop_ribs()
     p = p - plate_arm_slots() + plate_arms()       # stage 21 (scb-aeh): its snaps, where its screws were
     if with_arrows:
@@ -1667,13 +1699,13 @@ BK_LOOK = {"Bottom housing and flange": (0.949, 0.949, 0.933, 1), "Plate clips":
            "Stem and collar": (0.62, 0.90, 0.79, 1)}
 
 
-def switch_look(label, loc=Location(), press=0.0):
+def switch_look(label, loc=Location(), press=0.0, *, stem_label=None):
     """The switch as a group of its pieces, each in its own material, for
     showing (the checks use bk_switch's one solid)."""
     kids = []
     for name, solid in bk_parts(press).items():
         solid = solid.moved(loc)
-        solid.label = name
+        solid.label = stem_label if stem_label and name == "Stem and collar" else name
         solid.color = Color(*BK_LOOK[name])
         kids.append(solid)
     return Compound(children=kids, label=label)
@@ -1731,20 +1763,69 @@ def stab_stems(press=0.0):
     return out
 
 
+def stab_housings():
+    """Fixed housing envelopes. Keep the full envelopes for CAD clearance checks."""
+    sw, sl, sb, sa = P.STAB_HOUSING
+    st = Box(sw, sl, sb).moved(Pos(-P.STAB_OFFSET_2U, P.SW_R - 0.5, PLATE_TOP - sb / 2))
+    st += Box(sw, sl, sb).moved(Pos(P.STAB_OFFSET_2U, P.SW_R - 0.5, PLATE_TOP - sb / 2))
+    for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
+        st += Box(sw, sl - 2, sa).moved(Pos(x, P.SW_R, PLATE_TOP + sa / 2)) - \
+            Box(P.MX_STEM_WINDOW, P.MX_STEM_WINDOW, 9).moved(Pos(x, P.SW_R, PLATE_TOP + sa))
+    return st
+
+
+KEY1_STEM = "Key 1 stem and collar"
+KEY1_SLIDERS = "Key 1 stabiliser sliders"
+KEY1_WIRE = "Key 1 stabiliser wire"
+
+
+def stabiliser_look(label, press=0.0):
+    """Key 1 in the viewer. The solid dummy includes its moving internals.
+    Open only the internal travel paths in this illustration, using the
+    existing channel and slot widths. These are estimates, not print cuts."""
+    fixed, sliders = stab_housings(), stab_stems(press)
+    _, sl, sb, sa = P.STAB_HOUSING
+    _, ez = P.STAB_WIRE_END
+    wr = P.STAB_WIRE[2]
+    for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
+        # The slider descends into the lower housing. Its wire enters from -y.
+        fixed -= Box(P.STAB_CHANNEL, P.STAB_CHANNEL, 2 * (sb + sa)).moved(Pos(x, P.SW_R, PLATE_TOP))
+        slot = Box(P.STAB_SLOT[0], 2 * sl, 2 * (sb + ez + wr))
+        fixed -= slot.moved(Pos(x, P.SW_R, PLATE_TOP - sb))
+        sliders -= slot.moved(Pos(x, P.SW_R, PLATE_TOP - sb - press))
+    loc = cap_frame(0)
+    return Compound(label=label, children=[
+        named(fixed.moved(loc), "Key 1 stabiliser housings", "stab"),
+        named(sliders.moved(loc), KEY1_SLIDERS, "stab"),
+        named(stab_wire(press).moved(loc), KEY1_WIRE, "stab")])
+
+
+def key_press_motion():
+    """One control for the cap, switch and sliders. Tabulate the wire angle
+    against travel so dragging, Play and clash sweeps use the same linkage."""
+    frame = cap_frame(0)
+    py, pz, _ = P.STAB_WIRE
+    pivot = (frame * Pos(0, P.SW_R + py, PLATE_TOP + pz)).position
+    axis = (frame * Pos(1, 0, 0)).position
+    a0, _ = stab_wire_angle()
+    gap = P.REST_GAP
+    travel = [gap * i / 30 for i in range(31)]
+    return {"label": "Press cap 1", "nodes": ["Key cap 1", KEY1_STEM, KEY1_SLIDERS],
+            "joints": [{"slide": [0, 0, -1], "min": 0, "max": gap, "label": "Press"}],
+            "followers": [{"node": KEY1_WIRE, "turn": list(axis), "at": list(pivot),
+                           "samples": [[t, math.degrees(stab_wire_angle(t)[0] - a0)] for t in travel]}],
+            "frames": [[0, 0], [600, gap], [1200, gap], [1800, 0]]}
+
+
 def switch_dummies(press=0.0, stems=True, turn=0.0):
     """The Baby Kangaroo switches (stage 9: the real shape, bk_switch) and the
     plate-mount stabilisers: their housings as boxes below and above the plate
     (STAB_HOUSING, a guess), the wire (stab_wire), and with stems, their stems
     (stab_stems), all moved down by press."""
     out = []
-    sw, sl, sb, sa = P.STAB_HOUSING
     for k in range(4):
         sw_ = bk_switch(press, moving=stems, turn=turn, solder=True).moved(Pos(0, P.SW_R, PLATE_TOP))
-        st = Box(sw, sl, sb).moved(Pos(-P.STAB_OFFSET_2U, P.SW_R - 0.5, PLATE_TOP - sb / 2))
-        st += Box(sw, sl, sb).moved(Pos(P.STAB_OFFSET_2U, P.SW_R - 0.5, PLATE_TOP - sb / 2))
-        for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
-            st += Box(sw, sl - 2, sa).moved(Pos(x, P.SW_R, PLATE_TOP + sa / 2)) - \
-                Box(P.MX_STEM_WINDOW, P.MX_STEM_WINDOW, 9).moved(Pos(x, P.SW_R, PLATE_TOP + sa))
+        st = stab_housings()
         st += stab_wire(press)
         if stems:
             st += stab_stems(press)
@@ -1958,6 +2039,7 @@ def stem_plain(led=True):
         [Pos(0, -c, head_flare_z(z)) * Circle(r) for z, r, c in P.UC_HEAD_FLARE[1:]]
     s += loft(secs, ruled=False)
     s &= Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
+    s -= plate_collar(PLATE_TOP, socket=True)
     s -= socket_cut(PLATE_TOP, P.STEM_SPIGOT_L, P.STEM_RELEASE[0])
     s += spigot(HEAD_Z0, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[1]).moved(TILT)
     s -= bore_path(P.CABLE_BORE / 2)
@@ -4914,6 +4996,26 @@ def base_snap_checks(b, ld):
     return fails, notes
 
 
+def plate_collar_checks(pl):
+    """Joint F (scb-ln4). Continuous stock under both slits, but a clear
+    way out through the collar above it, even at each lowest step."""
+    r, h = P.SPIGOT_R, P.SNAP_FLOOR
+    band = Cylinder(r + P.PLATE_COLLAR_LAND, h) - Cylinder(r, h + 1)
+    missing = vol(band.moved(Pos(0, 0, PLATE_TOP + h / 2)) - pl)
+    fails = []
+    if missing > 0.01:
+        fails.append(f"joint F: {missing:.2f} mm3 missing under the switch plate's collar")
+    pitch = P.SNAP_ARC / math.ceil(P.SNAP_ARC / 0.4 - 1e-6)
+    for angle in P.SNAP_ANGLES:
+        first = angle - math.degrees((P.SNAP_ARC + P.SNAP_END - pitch) / (2 * r))
+        span = P.PLATE_COLLAR_LAND + P.PLATE_COLLAR_H + P.PLATE_COLLAR_BLEND
+        probe = Box(span, pitch / 2, P.SNAP_SLIT - 0.02).moved(
+            Pos(r + span / 2, 0, PLATE_TOP + h + P.SNAP_SLIT / 2)).moved(Rot(0, 0, first))
+        if vol(probe & pl) > 0.001:
+            fails.append(f"joint F: the collar blocks the {angle:g} degree arm's first slit step")
+    return fails
+
+
 def stem_joint_checks(b, ld, pl, st):
     """Stage 21 (scb-z2i): each stem joint comes apart with a firm pull. Its
     two hooks' release faces (STEM_RELEASE) slide over their groove's cone
@@ -4922,7 +5024,7 @@ def stem_joint_checks(b, ld, pl, st):
     lifted by its head: for joint 1 the base, its lid, the board, the plate,
     the caps, the keys and the heaviest ballast filler; for joint 2 the stem
     too. Pushing in, the hooks' 45 degree lead-ins. Returns (fails, notes)."""
-    fails = []
+    fails = plate_collar_checks(pl)
     g_mm3 = P.PLA_DENSITY * P.PRINT_SOLID / 1000.0
     m1 = (b.volume + ld.volume + pl.volume + sum(c_.volume for c_ in caps())) * g_mm3 + P.BOARD_MASS + \
         4 * P.KEY_MASS + ballast_solids()[0].volume * max(P.BALLAST_FILLS.values()) / 1000.0
@@ -7145,9 +7247,11 @@ def assembly(press=0.0, test_pieces=None):
     # the switch alone, beside the model, standing on the table
     grp("Components", [switch_look("Baby Kangaroo switch (MX, plate mount)", Pos(-90, 0, P.BK_BELOW + P.BK_PIN_L))])
     grp("Base", base() + lid() + plate() + lid_hardware() + ballast())
-    sd = switch_dummies()
+    sd = switch_dummies(press=press)
+    sd[1] = stabiliser_look(sd[1].label, press)
     grp("Keys", [Compound(children=caps(press), label="Key caps"),
-                 Compound(children=[switch_look(s_.label, cap_frame(k) * Pos(0, P.SW_R, PLATE_TOP), press)
+                 Compound(children=[switch_look(s_.label, cap_frame(k) * Pos(0, P.SW_R, PLATE_TOP), press,
+                                                stem_label=KEY1_STEM if k == 0 else None)
                                     for k, s_ in enumerate(sd[0::2])], label="Key switches"),
                  Compound(children=sd[1::2], label="Key stabilisers")])
     if test_pieces:
@@ -7333,12 +7437,7 @@ def main():
               "prints": TEST_PRINTS + PART_PRINTS,
               "plates": TEST_PLATES,
               "drawings": DRAWINGS,
-              # Plynth's motion format (a list of joints, and frames): the
-              # stage 3 form (type, axis, range) is no longer read, so Play
-              # and shot --motion found no motion at all
-              "motions": [{"label": "Press cap 1", "nodes": ["Key cap 1"],
-                           "joints": [{"slide": [0, 0, -1], "min": 0, "max": P.REST_GAP, "label": "Press"}],
-                           "frames": [[0, 0], [600, P.REST_GAP], [1200, P.REST_GAP], [1800, 0]]}]}
+              "motions": [key_press_motion()]}
     (OUT / "viewer.json").write_text(json.dumps(viewer, indent=1))
     sheets, hfails, hnotes = test_howtos(OUT, pieces)            # stage 23 (scb-1ov): from the plates
     for n in hnotes:

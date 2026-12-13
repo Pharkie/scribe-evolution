@@ -92,7 +92,7 @@ bool submitMqttJob(ContentActionType action, const String &topic);
  * Never blocks.
  * @return false (logged) when the work queue is full: answer 503
  */
-bool submitPublishJob(const String &topic, const String &header, const String &body);
+bool submitPublishJob(const String &topic, const String &header, const String &body, int trackingSlot = 0);
 
 /**
  * @brief Publish this printer's status. At most one waits at a time: a call

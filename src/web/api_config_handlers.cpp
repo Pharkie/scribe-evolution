@@ -51,6 +51,9 @@ void handleConfigGet(AsyncWebServerRequest *request)
     // Device configuration - main section matching settings.html
     JsonObject device = configDoc["device"].to<JsonObject>();
     device["owner"] = config.deviceOwner;
+    device["printTracking"] = true;
+    device["printerId"] = getPrinterId();
+    device["settingsRevision"] = config.settingsRevision;
     device["timezone"] = config.timezone;
 
     // Move maxCharacters from validation to device section
@@ -492,6 +495,18 @@ void handleConfigPost(AsyncWebServerRequest *request)
 
     // Secrets: an empty or absent value means "keep the stored one"
     JsonObject jsonObj = doc.as<JsonObject>();
+    String expectedRevision;
+    if (jsonObj["ifSettingsRevision"].is<JsonVariant>())
+    {
+        JsonString revision = jsonObj["ifSettingsRevision"].as<JsonString>();
+        if (revision.isNull() || revision.size() != 16 || strlen(revision.c_str()) != 16)
+        {
+            sendErrorResponse(request, 400, "Invalid settings revision");
+            return;
+        }
+        expectedRevision = revision.c_str();
+        jsonObj.remove("ifSettingsRevision");
+    }
     dropEmptySecrets(jsonObj);
     String secretError = checkSecretsFollowTarget(jsonObj, currentConfig);
     if (secretError.length() > 0)
@@ -514,7 +529,8 @@ void handleConfigPost(AsyncWebServerRequest *request)
 
     // Save: a fresh copy of the current settings, changed, stored, then made
     // current. This request's ConfigScope moves to the new settings.
-    int saveStatus = ConfigManager::instance().applyConfigChanges(jsonObj, errorMsg);
+    int saveStatus = ConfigManager::instance().applyConfigChanges(
+        jsonObj, errorMsg, expectedRevision.length() ? expectedRevision.c_str() : nullptr);
     if (saveStatus != 200)
     {
         sendErrorResponse(request, saveStatus, errorMsg);
