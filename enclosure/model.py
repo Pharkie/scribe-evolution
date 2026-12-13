@@ -1900,17 +1900,18 @@ def pocket_solid():
 POCKET_D = max(p[-1] for p in pockets())            # the deepest pocket's flat top
 
 
-def boss_cyls(grow=0.0):
+def boss_cyls(grow=0.0, *, stab_d=P.STEM_BOSS_D):
     """Each socket's round boss in the cap's frame, from below the underside to
     its pocket's flat top, with the fit its socket grips with."""
     o = P.STAB_OFFSET_2U
     tops = {round(p[0], 3): p[-1] for p in pockets()}
-    return [(Cylinder(P.STEM_BOSS_D / 2 + grow, tops[round(x, 3)] + 1).moved(
+    return [(Cylinder((stab_d if x else P.STEM_BOSS_D) / 2 + grow, tops[round(x, 3)] + 1).moved(
         Pos(x, P.SW_R, CAP_U + (tops[round(x, 3)] - 1) / 2)), fit)
         for x, fit in ((0.0, P.STEM_FIT), (-o, P.STAB_STEM_FIT), (o, P.STAB_STEM_FIT))]
 
 
-def cap(k):
+def cap(k, *, stab_d=P.STEM_BOSS_D):
+    """Only the two stabiliser bosses vary for the scb-qn4 fit comparison."""
     ring = revolve(cap_profile_face(), Axis.Z, 360)
     g = P.BTN_SPLIT_GAP / 2
     keep = Box(60, 60, 50).moved(Pos(30 + g, 30 + g, CAP_U))
@@ -1918,7 +1919,7 @@ def cap(k):
     # the pockets over the switch and stabiliser housings, closed all round
     bosses = None
     sockets = None
-    for bz, fit in boss_cyls():
+    for bz, fit in boss_cyls(stab_d=stab_d):
         bosses = bz if bosses is None else bosses + bz
         x = bz.center().X
         for bx, by in P.STEM_CROSS:
@@ -6908,7 +6909,8 @@ BUILDERS = {"test": None, "key_section": None, "bore_section": None, "prints": N
 
 
 DRAWINGS = [{"file": "drawing_switch.svg", "title": "Baby Kangaroo switch (MX)"},
-            {"file": "drawing_printer.svg", "title": "CSN-A4L printer: what to measure"}]
+            {"file": "drawing_printer.svg", "title": "CSN-A4L printer: what to measure"},
+            {"file": "drawing_stabiliser.svg", "title": "2U stabiliser opening and cap sockets"}]
 
 
 def write_drawing(folder=OUT):
@@ -6918,6 +6920,7 @@ def write_drawing(folder=OUT):
     path.write_text(drawing.sheet(bk_switch(), P.CAP_SEAT - P.BK_COLLAR_Z,
                                   P.CAP_SEAT + P.STEM_DEPTH - P.BK_TIP_Z))
     (folder / DRAWINGS[1]["file"]).write_text(drawing.printer_sheet())   # stage 13
+    (folder / DRAWINGS[2]["file"]).write_text(drawing.stabiliser_sheet())
     return path
 
 
