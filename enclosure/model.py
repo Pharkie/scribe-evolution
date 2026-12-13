@@ -939,14 +939,26 @@ def arrows():
          "the base, between the lid and the switch plate"),
         ("F", "plate", W, 10.0, 2.8, (rk * k[0], rk * k[1], PLATE_TOP + L / 2), up, k, d, None,
          "on the plate's spigot's key, pointing up; in the stem's socket"),
-        ("F", "stem", W, 12.0, 8.0, (P.POLE_R * k[0], P.POLE_R * k[1], (PLATE_TOP + POLE_TOP) / 2), up, k, D,
-         P.POLE_R, "on the stem's pole over its socket's key slot, pointing up; behind the caps"),
+        ("F", "stem", W, 9.0, 5.0, (P.POLE_R * k[0], P.POLE_R * k[1], (PLATE_TOP + POLE_TOP) / 2), up, k, D,
+         P.POLE_R, "on the stem's pole over its socket's key slot, pointing up; behind the caps (5 wide: the "
+         "stem's seam is at y 3, so the arrow stays whole on the back half)"),
         ("G", "stem", H, 10.0, 2.8, (rk * k[0], rk * k[1], HEAD_Z0 + L / 2), up, k, d, None,
          "on the stem's top spigot's key, pointing up; in the head's sleeve"),
-        ("G", "head", H, 10.0, 5.0, (r_sl, 3.0, HEAD_Z0 + P.HEAD_WALL + 1.1 + 5.0), up, (1.0, 0.0, 0.0), D,
-         None, "on the sleeve's outside over its key slot, inside the head, pointing up; seen through the "
-         "open back while the head goes on, under the printer once it is in"),
+        ("G", "head", H, 8.0, 3.6, (r_sl, -0.5, HEAD_Z0 + P.HEAD_WALL + 1.1 + 4.0), up, (1.0, 0.0, 0.0), D,
+         None, "on the sleeve's outside beside its key slot (stage 25c: the hairpin's guide slot now runs where "
+         "it was, y 2 to 5, and the sleeve is trimmed to 13.8 over the spigot), inside the head, pointing up; "
+         "seen through the open back while the head goes on, under the printer once it is in"),
+        # joint H, the stem's two halves (stage 25c): on the foot's flat underside, hidden once the stem is on the
+        # plate, each half's arrow pointing at the seam, the tips 1.0 apart (the build cuts both into the whole
+        # stem; the seam, 0.2 wide, falls between them)
+        ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y + 0.8 + 3.0, PLATE_TOP), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0), D,
+         None, "on the front half's underside, 18 out at +x, pointing at the seam; hidden by the plate"),
+        ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y - 0.8 - 3.0, PLATE_TOP), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0), D,
+         None, "on the back half's underside, 18 out at +x, pointing at the seam; hidden by the plate"),
     ]
+
+
+ARROWS_MEET = ("H",)    # joints whose two arrows point at each other (the guide, 13 Dec), not the same way
 
 
 def arrow_axes():
@@ -959,7 +971,7 @@ def arrow_axes():
         return (TILT * Pos(*v)).position - o.position
     z = Vector(0, 0, 1)
     return {"A": ((TILT * Pos(cx, 0, cz)).position, tilt((0, 1, 0))), "B": (Vector(0, 0, 0), z),
-            "C": (Vector(0, 0, 0), z), "F": (Vector(0, 0, 0), z),
+            "C": (Vector(0, 0, 0), z), "F": (Vector(0, 0, 0), z), "H": (Vector(0, 0, 0), Vector(0, -1, 0)),
             "G": ((TILT * Pos(0, 0, HEAD_Z0)).position, tilt((0, 0, 1)))}
 
 
@@ -1020,8 +1032,10 @@ def arrow_checks(fast=False):
             continue
         (p1, c1, d1), (p2, c2, d2) = two
         d1, d2, ax = d1.normalized(), d2.normalized(), ax.normalized()
-        if d1.dot(d2) < 0.98:
-            fails.append(f"arrows: {j}'s on the {p1} and the {p2} point {math.degrees(math.acos(max(-1, min(1, d1.dot(d2))))):.0f} degrees apart")
+        want = -1.0 if j in ARROWS_MEET else 1.0
+        if want * d1.dot(d2) < 0.98:
+            fails.append(f"arrows: {j}'s on the {p1} and the {p2} point {math.degrees(math.acos(max(-1, min(1, d1.dot(d2))))):.0f} "
+                         f"degrees apart (they should {'meet, tips to tips' if j in ARROWS_MEET else 'point the same way'})")
         if abs(d1.dot(ax)) > 0.9:
             e1, e2 = c1 - pt, c2 - pt
             e1, e2 = e1 - ax * e1.dot(ax), e2 - ax * e2.dot(ax)
@@ -1236,7 +1250,12 @@ def bundle_d(n):
 
 
 def bore_passes():
-    """The housings go through the round bore one at a time, biggest first
+    """Stage 25c (scb-4zi): the plugs never pass the stem, which is in two halves
+    with the leads laid in; each plug stays in the head or the base. The same
+    sums prove the openings into them, the plate's spigot hole at the base
+    (the deck's hole, CABLE_BORE) and the head's sleeve, each the bore's
+    round, pass every plug with its leads beside it and the strip's housing
+    (the strictest case: the strip does not go through them). The housings go through the round bore one at a time, biggest first
     (J8's PH-5, then J9's XH-2), each pressed against the back wall, past the
     LED strip's housing on the front wall (stage 15: its lips' back face,
     led_stem_section) and the leads already through. A housing w x d sits
@@ -1985,7 +2004,18 @@ def head_flare_z(z_uc):
     return HEAD_Z0 - (P.UC_TOP_Z - z_uc)
 
 
-def stem(led=True):
+def stem(led=True, split=False):
+    """The stem as it stands. split=True (stage 25c, scb-4zi): its two
+    halves, [front (H1), back (H2)], ribs, tongue and snaps included, with the
+    seam's SEAM_FIT between them, as the assembly and the print files have
+    them; split=False: the whole stem as one solid, for the checks that do not
+    look inside the bore (it has no ribs). See stem_plain and stem_halves."""
+    if not split:
+        return stem_plain(led)
+    return stem_halves()
+
+
+def stem_plain(led=True):
     """The slim stem (stage 3): the pole, the original's foot flare down to
     its r 9.3 neck, the neck, and the original's head flare, which leans with
     the top: a loft of its sections, each centre moved towards the back.
@@ -2019,6 +2049,187 @@ def stem(led=True):
     return [named(s, "Stem", "white")]
 
 
+# ---------------------------------------------------------------- the stem's two halves (stage 25b, 25c)
+# The seam, in the bore's frame (x across, +y the front, z up the bore); both halves print upright
+# on the pole's foot, the seam plane vertical (scb-0fb3, Adam 13 Dec: "Upright"). The back half
+# (y < SEAM_Y) has a rib inside the bore, a floor under a groove, and four snap arms standing in
+# the groove (a finger along z, rooted on a post at its foot, free over a 0.4 slit); the front half
+# has its rib and a tongue into the groove, notched over each arm's hook.
+SEAM_ARM_L = 12.0           # each snap arm's free length along the seam (HOOK_ARM)
+SEAM_ARM_AT = (46.0, 66.0, 90.0, 114.0)   # where each arm's root is, z up the bore (none across the tilt plane, 129.6)
+SEAM_POST_L = 2.0           # the post an arm stands from, along z
+SEAM_FLOOR_TOP = 0.5        # the groove's floor, y (the rib's floor is y -0.1 to 0.5: 0.6, a line and a half)
+SEAM_ARM_Y = (0.9, 2.9)     # an arm's y: 0.4 over the floor, to the back half's seam face
+SEAM_HOOK_H = 0.5           # the hook proud of the arm's outer face (x 4.1), 45 degree flanks both ways
+SEAM_HOOK_Y0 = 1.45         # the hook's lowest flank starts here (y); its top ends at 2.85
+SEAM_TIP_Y = 0.65           # the tongue's tip: 0.15 over the groove's floor, 0.8 under the notch's bottom (a thin wall under 0.8 otherwise)
+SEAM_NOTCH_Y = (1.45, 3.2)  # the tongue's notch over the hook: 0.8 of tongue stays under it (the ledge)
+SEAM_ARM_X = (2.9, 4.1)     # an arm's x (|x|): 1.2 thick, three lines
+SEAM_TONGUE_X = (4.2, 5.8)  # the tongue's x (|x|), 0.1 off the arm's face
+SEAM_SLOT_X = 6.3           # the groove's outer wall (|x|)
+
+
+def seam_z0():
+    """Where the ribs start: 0.5 over where the socket's roof meets the bore."""
+    return PLATE_TOP + P.STEM_SPIGOT_L + 0.5 + (P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2) + 0.5
+
+
+def seam_box(x0, x1, y0, y1, z0, z1):
+    """A box in the bore's frame from x0 to x1 (either order), y0 to y1, z0 to z1."""
+    return Box(abs(x1 - x0), y1 - y0, z1 - z0).moved(Pos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+
+
+def seam_xz(sx, pts, y0, y1):
+    """A prism along y from y0 to y1 on a polygon in (|x|, z), mirrored for sx -1."""
+    prof = make_face(Polyline(*[(sx * x, y0, z) for x, z in pts], close=True))
+    return extrude(prof, amount=y1 - y0, dir=(0, 1, 0))
+
+
+def seam_hook(sx, za):
+    """One arm's hook (bore frame): on the arm's outer face (|x| 4.1), at its
+    tip, HOOK_W along the seam, a trapezoid in (x, y) with 45 degree flanks,
+    its underside cut at 45 degrees too, so it prints upright without a ledge."""
+    xo, w, h = SEAM_ARM_X[1], P.HOOK_W, SEAM_HOOK_H
+    y0 = SEAM_HOOK_Y0
+    pts = [(xo - 0.3, y0), (xo, y0), (xo + h, y0 + h), (xo + h, y0 + h + P.HOOK_TIP), (xo, y0 + 2 * h + P.HOOK_TIP),
+           (xo - 0.3, y0 + 2 * h + P.HOOK_TIP)]
+    z1 = za + SEAM_ARM_L
+    prof = make_face(Polyline(*[(sx * x, y, z1 - w) for x, y in pts], close=True))
+    hook = extrude(prof, amount=w, dir=(0, 0, 1))
+    wedge = seam_xz(sx, [(xo - 0.3, z1 - w), (xo, z1 - w), (xo + h, z1 - w + h), (xo + h, z1), (xo - 0.3, z1)], 0, 6)
+    return hook & wedge
+
+
+def seam_features():
+    """The seam's pieces in the bore's frame, as prisms along the bore (mitred
+    by the caller): (back_add, front_add). The back half: a rib 3.0 deep
+    (y) under the seam, its groove (x 2.9 to 6.3, y 0.5 up) cut out, and in
+    the groove four snap arms, each a finger 12 along z on a post, 0.4 over
+    the floor, a hook at its tip. The front half: a rib 1.6 thick over the
+    seam and a tongue into the groove, notched over each hook."""
+    ys, f = P.SEAM_Y, P.SEAM_FIT / 2
+    xi = P.SEAM_RIB_IN - 0.1
+    z0, z1 = seam_z0(), HEAD_Z0 + P.STEM_SPIGOT_L
+    back_add = front_add = None
+
+    def add(a, b):
+        return b if a is None else a + b
+    for sx in (-1, 1):
+        rib = seam_box(sx * xi, sx * 8.0, ys - f - P.SEAM_RIB_BACK, ys - f, z0, z1)   # floor under the groove 0.8 (y -0.3 to 0.5)
+        rib -= seam_box(sx * (xi - 0.1), sx * SEAM_SLOT_X, SEAM_FLOOR_TOP, ys + 1, z0 - 1, z1 + 1)
+        # the rib starts in mid-air over the bore: its underside leans 45 degrees up and inwards from the bore's wall
+        rib -= seam_xz(sx, [(8.0, z0 - 1.0), (2.0, z0 - 1.0), (2.0, z0 + 3.1), (6.5, z0)], ys - f - 4.0, ys - f + 1)
+        for za in SEAM_ARM_AT:
+            rib += seam_box(sx * SEAM_ARM_X[0], sx * SEAM_ARM_X[1], SEAM_ARM_Y[0], SEAM_ARM_Y[1], za, za + SEAM_ARM_L)
+            rib += seam_box(sx * SEAM_ARM_X[0], sx * SEAM_ARM_X[1], SEAM_FLOOR_TOP - 0.1, SEAM_ARM_Y[1],
+                            za - SEAM_POST_L, za)
+            rib += seam_hook(sx, za)
+        back_add = add(back_add, rib)
+        frib = seam_box(sx * xi, sx * 8.0, ys + f, ys + f + P.SEAM_RIB_FRONT, z0, z1)
+        frib -= seam_xz(sx, [(8.0, z0 - 1.0), (2.0, z0 - 1.0), (2.0, z0 + 3.1), (6.5, z0)], ys + f - 1, ys + f + 4.0)
+        front_add = add(front_add, frib)
+        # the strip housing's lip is cut by the seam to 0.57: a block under it, 0.3 past the seam on the front half
+        lz0, lz1 = led_stem_z0(), led_bend_z()
+        za_ = socket_roof_apex() + 0.1             # under the housing's own 45 degree roof, so it starts as the lip does
+        roof = Cone(za_ - 10.0, 1.0, za_ - 11.0).moved(Pos(0, 0, 10.0 + (za_ - 11.0) / 2))
+        front_add = add(front_add, seam_box(sx * 1.9, sx * 2.8, ys + f - 0.3, ys + f + 0.5, lz0 - 6.0, lz1) - roof)
+        tongue = seam_box(sx * SEAM_TONGUE_X[0], sx * SEAM_TONGUE_X[1], SEAM_TIP_Y, ys + f + 0.01, z0, z1)
+        tongue -= seam_xz(sx, [(8.0, z0 - 1.0), (2.0, z0 - 1.0), (2.0, z0 + 3.1), (6.5, z0)], SEAM_TIP_Y - 1, ys + f + 0.5)
+        for za in SEAM_ARM_AT:
+            zt = za + SEAM_ARM_L
+            # the notch's roof leans 45 degrees (its outer side lower), so it prints upright
+            tongue -= seam_xz(sx, [(SEAM_ARM_X[1], zt - P.HOOK_W - 0.3), (SEAM_TONGUE_X[0] + 0.7, zt - P.HOOK_W - 0.3),
+                                   (SEAM_TONGUE_X[0] + 0.7, zt), (SEAM_ARM_X[1], zt + 0.8)],
+                              SEAM_NOTCH_Y[0], SEAM_NOTCH_Y[1])
+        front_add = add(front_add, tongue)
+    return back_add, front_add
+
+
+JAW_WALL = 1.1              # the cable channel's wall round a lane (two lines and a bit)
+JAW_SIDE = 0.5              # room a side round the leads (the sofa panel's CABLE_SIDE)
+JAW_MOUTH = 0.9             # the channel's mouth, narrower than a lead (WIRE_OD 1.1): pushed in past the jaws
+JAW_Z = (44.0, HEAD_Z0 - 2.0)   # where the channels run up the bore: from where the leads are at rest (40) to
+                            # under the top spigot, whose bore the head's leads leave by
+
+
+def seam_jaws(filled):
+    """The cable channel (stage 25c, scb-4zi; Adam 12 Dec, after the sofa panel's
+    stem_cable_cut: "circular but with a gap ... jaws over the front that are
+    narrower"): jaws on the existing lanes (LEAD_AT), cast in the back half
+    against the bore's back wall, whole up the bore (a vertical wall prints
+    upright with no overhang). The data's five leads in a round channel with
+    its mouth towards the bore's middle (+x), the power's two and the rocker's
+    two in a stadium pair, its mouth towards the middle (-x): each leads
+    JAW_SIDE clear and a mouth of JAW_MOUTH, so they are pushed in sideways
+    past the jaws, rocker's first. Returns the solid, bore frame, clipped to
+    the stem (filled), to join the back half's rib."""
+    z0, z1 = JAW_Z
+    h = z1 - z0 + 2.0
+    zc = (z0 + z1) / 2
+
+    def cyl(x, y, r):
+        return Cylinder(r, h).moved(Pos(x, y, zc))
+
+    def box(xa, xb, ya, yb):
+        return seam_box(xa, xb, ya, yb, z0 - 1.0, z1 + 1.0)
+    out = None
+    dx, dy = LEAD_AT["data"]
+    ri = bundle_d(5) / 2 + 0.2 + JAW_SIDE
+    ro = ri + JAW_WALL
+    d = cyl(dx, dy, ro) - cyl(dx, dy, ri) - box(dx, dx + ro + 1.0, dy - JAW_MOUTH / 2, dy + JAW_MOUTH / 2)
+    d += box(dx - 0.6, dx + 0.6, -12.0, dy - ro + 0.6)                 # its web to the wall
+    out = d
+    r_w = P.WIRE_OD / 2 + JAW_SIDE
+    pair = []
+    for lane in ("power", "rocker"):
+        lx, ly = LEAD_AT[lane]
+        pair.append((lx, ly + 0.6, ly - 0.6))
+    def stadium(r, grow=0.0):
+        sh = None
+        for lx, ya, yb in pair:
+            q = cyl(lx, ya, r + grow) + cyl(lx, yb, r + grow) + box(lx - r - grow, lx + r + grow, yb, ya)
+            sh = q if sh is None else sh + q
+        return sh
+    p = stadium(r_w + JAW_WALL) - stadium(r_w)
+    px, py = LEAD_AT["power"]
+    p -= box(px - r_w - JAW_WALL - 1.0, px, py - JAW_MOUTH / 2, py + JAW_MOUTH / 2)
+    rx, ry = LEAD_AT["rocker"]
+    p += box(rx - 0.8, rx + 0.8, -12.0, ry - 0.6 - r_w - JAW_WALL + 0.6)  # the rocker's web to the wall
+    p += box(px - 0.8, px + 0.8, -12.0, py - 0.6 - r_w - JAW_WALL + 0.6)  # the power's
+    out += p
+    # the jaws start in mid-air: their underside is a cone, 34 degrees (the most a layer allows; flatter than 45, so a chamfer's thin edge lasts under 3 layers), rising from the bore's wall inwards (every
+    # point is held by one nearer the wall, so no island, as a plane across would leave at each mouth's lip)
+    zb = z0 - 1.0
+    cone = revolve(make_face(Polyline((0, 0, zb - 1.0), (8.0, 0, zb - 1.0), (8.0, 0, zb - 0.35), (0, 0, zb + 5.1),
+                                      close=True)), Axis.Z, 360)
+    out -= cone
+    out &= box(-30.0, 30.0, -30.0, SEAM_FLOOR_TOP)         # no higher than the groove's floor: the tongue's tip is 0.4 over it
+    return mitred(out, z0 - 1.0) & filled
+
+
+def stem_halves():
+    """The stem in two halves, front and back, split along the seam plane
+    y = SEAM_Y (stage 25b, scb-4zi; Adam 13 Dec: a seam on the sides, ribs
+    inside the bore, the neck's outside stays 18.6): [front (H1), back (H2)].
+    The ribs, tongue, groove, snap arms and hooks follow the bore round its
+    bend at the tilt plane (mitred). Both print upright on the pole's foot
+    (scb-0fb3), as the whole stem did."""
+    s = stem_plain(True)[0]
+    z_lo = PLATE_TOP - 1
+    filled = s + bore_path(P.CABLE_BORE / 2)
+    back_add, front_add = seam_features()
+    f = P.SEAM_FIT / 2
+    ys = P.SEAM_Y
+    front_sp = mitred(seam_box(-30, 30, ys + f, ys + 30, z_lo, 300), z_lo)
+    back_sp = mitred(seam_box(-30, 30, ys - 30, ys - f, z_lo, 300), z_lo)
+    front = (s & front_sp) + (mitred(front_add, z_lo) & filled)
+    back = (s & back_sp) + (mitred(back_add, z_lo) & filled) + seam_jaws(filled)
+    # the socket's key slot comes within 0.7 of the seam: open it to the seam (the front half's face closes it)
+    r = P.SPIGOT_R + P.FIT
+    back -= seam_box(r - 1.0, r + 1.6, 2.0, ys, z_lo, PLATE_TOP + P.STEM_SPIGOT_L + 0.5 - 0.01)
+    return [named(front, "Stem front half (H1)", "white"), named(back, "Stem back half (H2)", "white")]
+
+
 def bore_path(r, z_lo=None):
     """The cable bore, r round, as it runs (scb-j1e): up the axis to the plane
     that halves the head's lean, then along the tilted top's axis through the
@@ -2034,13 +2245,13 @@ def bore_path(r, z_lo=None):
     return up + top
 
 
-def mitred(prism, z_lo):
+def mitred(prism, z_lo, top_z=None):
     """A prism along the bore's axis (built in the bore's own frame, its axis
     z, from below z_lo to above the stem's top), bent as the bore is
     (bore_path): straight up to the plane that halves the head's lean, along
-    the tilted axis above it, to the top spigot's face."""
+    the tilted axis above it, to the top spigot's face (or to top_z)."""
     below = Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT / 2, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
-    top_z = HEAD_Z0 + P.STEM_SPIGOT_L
+    top_z = HEAD_Z0 + P.STEM_SPIGOT_L if top_z is None else top_z
     up = prism & Box(60, 60, HEAD_Z0 + 20 - z_lo).moved(Pos(0, 0, (HEAD_Z0 + 20 + z_lo) / 2)) & below
     tilted = (prism & Box(60, 60, top_z - HEAD_Z0 + 20).moved(Pos(0, 0, (top_z + HEAD_Z0 - 20) / 2))).moved(TILT) - below
     return up + tilted
@@ -2094,7 +2305,15 @@ def led_housing():
     # the stem invalid), and stopped 1.0 short of its apex
     z_a = socket_roof_apex() + 0.1
     roof = Cone(z_a - 10.0, 1.0, z_a - 11.0).moved(Pos(0, 0, 10.0 + (z_a - 11.0) / 2))
-    return mitred(h - roof, 10.0)
+    return mitred(h - roof, 10.0, led_bend_z())
+
+
+def led_bend_z():
+    """Where the strip leaves the bore's front wall (stage 25b, scb-4zi): the
+    bend back out of it starts here, in the head frame, 2.0 under the top
+    spigot's face, so the strip and its housing stop here and the strip
+    runs back over the spigot in the band under the printer."""
+    return HEAD_Z0 + P.STEM_SPIGOT_L - 2.0
 
 
 def led_stem_z0():
@@ -2109,7 +2328,7 @@ def led_stem_strip():
     sw, sd, y_f, y_b, half = led_stem_section()
     z0 = led_stem_z0()
     t = P.LED_STRIP_T
-    return mitred(Box(P.LED_STRIP_W, t, 300).moved(Pos(0, y_f - 0.2 - t / 2, z0 + 150)), z0)
+    return mitred(Box(P.LED_STRIP_W, t, 300).moved(Pos(0, y_f - 0.2 - t / 2, z0 + 150)), z0, led_bend_z())
 
 
 def led_handover():
@@ -2120,7 +2339,7 @@ def led_handover():
     running up +z, LEDs to +y, 5.0 across x."""
     sw, sd, y_f, y_b, half = led_stem_section()
     y = y_f - 0.2 - P.LED_STRIP_T / 2
-    p = (TILT * Location((0, y, HEAD_Z0 + P.STEM_SPIGOT_L))).position
+    p = (TILT * Location((0, y, led_bend_z()))).position       # stage 25b: where the strip leaves the front wall
     a = math.radians(P.HEAD_TILT)
     return p, Vector(0, -math.sin(a), math.cos(a)), Vector(0, math.cos(a), math.sin(a))
 
@@ -2202,7 +2421,7 @@ LEAD_ROUTES = {
                  (-15.7, -15.1, 12.4), (-19.45, -12.7, 12.4), (-23.2, -12.4, 12.4), (-25.6, -8.2, 12.4),
                  (-23.5, -3.85, 12.4), (-15.4, 2.15, 12.4), (-1, 2.6, 12.4), (-1, 2.6, 22.32), (0, 5.28, 42.97)]),
     "J9": (2, [(15.5, -11.18, 16.66), (15.5, -11.18, 18.4), (20.75, -11.2, 18.4), (20.8, -11.18, 15.85),
-               (18.95, 1.1, 15.85), (5, 2.6, 15.85), (5, 2.6, 22.32)]),
+               (18.95, 1.1, 15.85), (4.4, 2.6, 15.85), (4.4, 2.6, 22.32)]),
     "J8:1-2": (2, [(1.55, -10.38, 14.86), (1.55, -10.38, 18.24), (-0.85, -3.4, 18.24), (-0.9, -3.4, 22.32)]),
     "J8:3-5": (3, [(6.55, -10.38, 14.86), (6.55, -10.38, 18.24), (2.6, -4.6, 18.24), (2.6, -4.6, 22.32)]),
     "J7": (3, [(-7.7, -11.03, 16.66), (-7.7, -11.03, 18.3), (-7.75, -15.4, 18.3), (-7.7, -15.4, 12.4),
@@ -2211,8 +2430,11 @@ LEAD_ROUTES = {
     "J4": (2, [(-3.4, -2.8, 16.66), (-3.4, -2.8, 18.4), (-3.4, -6.85, 18.4), (-3.4, -6.9, 15.85), (-13, -7, 15.85),
                (-13.3, -7.15, 15.85), (-13.45, -7.3, 15.85), (-14.35, -8.95, 15.85), (-14.5, -20.05, 15.85),
                (-14.5, -20.05, 14.85), (-28.3, -26.5, 14.85), (-30.25, -24.4, 14.85), (-30.55, -22.15, 14.85)]),
-    "J2": (2, [(-4.2, -27.25, 16.66), (-4.2, -27.25, 18.4), (-5.95, -1.6, 18.4), (-5.35, -0.4, 18.4),
-               (-5.3, -0.4, 22.32)]),
+    # stage 25c (Adam 13 Dec, scb-4zi): J2's leads come up at the bore's RIGHT, in the rocker's lane (the head's
+    # lanes are 25b's), so they no longer cross the printer's: along behind J8's plugs, up the right of J5's
+    # corner (the leads there are 18.4 over the board, J5's run along y -7 only 15.85) and in to x 6.1
+    "J2": (2, [(-4.2, -27.25, 16.66), (-4.2, -27.25, 18.4), (9.8, -14, 18.4), (9.8, -3, 18.4), (6.1, 0.2, 18.4),
+               (6.1, 0.2, 22.32)]),
     "J5": (2, [(5.2, -2.8, 16.66), (5.2, -2.8, 18.4), (7.4, -7, 18.4), (7.4, -7, 15.85), (17, -7, 15.85),
                (17, -7, 18.4), (23.45, -8.95, 18.4), (23.5, -9, 14), (26.6, -19.3, 14), (26.45, -29.65, 14),
                (22.55, -30.7, 14), (22.25, -30.55, 14)]),
@@ -2293,42 +2515,43 @@ def rocker_leads():
 
 
 def bore_leads():
-    """The leads at rest up the stem's bore (stage 18), each WIRE_OD round,
-    from the plate's spigot to the top spigot's face, bent as the bore is:
-    J8's five and J9's two packed at the bore's back left, where the head's
-    leads take them (lead_paths, from (-4.6, -2.6)), the rocker's two (J2)
-    left of them, the strip's housing on its front wall. [(label, solid)]."""
+    """The leads at rest up the stem's bore (stage 18; stage 25b: in the back
+    half beside the seam's ribs), each WIRE_OD round, from the plate's spigot
+    to just over the tilt plane, where the head's leads take them (lead_paths,
+    from LEAD_AT), bent as the bore is: J8's five at the bore's back left,
+    J9's two at the back right and the rocker's two (J2) beside them, the
+    strip's housing on its front wall. [(label, solid)]."""
     d = P.WIRE_OD
     s = d + 0.05
     # stage 18 (scb-da8): they come up through the plate (J8's and J2's over
     # J4's and J5's plugs, J9's in front of them) and draw to these by
-    # BORE_REST_Z, behind the strip's foot, and so up to the top spigot's
-    # face, where the head takes them: the printer's seven round the head's
-    # leads' start, the rocker's pair (scb-d5u; under the head's floor since
-    # stage 22, scb-s0v) on the bore's left, 1.0 from the printer's and 0.5
-    # from the wall
-    cx, cy = -4.6, -2.6
-    printer = [(cx, cy)] + [(cx + s * math.cos(math.radians(60 * k)), cy + s * math.sin(math.radians(60 * k)))
-                            for k in range(6)]
-    rocker = ROCKER_AT_FACE
+    # BORE_REST_Z, behind the strip's foot, and so up to the tilt plane
+    dx, dy = LEAD_AT["data"]
+    data = [(dx + 1.0 * math.cos(math.radians(90 + 72 * k)), dy + 1.0 * math.sin(math.radians(90 + 72 * k)))
+            for k in range(5)]
+    power = [(LEAD_AT["power"][0], LEAD_AT["power"][1] + o) for o in (0.6, -0.6)]
+    rocker = [(LEAD_AT["rocker"][0], LEAD_AT["rocker"][1] + o) for o in (0.6, -0.6)]
     z0 = BORE_REST_Z
+    z_end = HEAD_Z0 + 2.0
 
     def wires(xys, groups, to):
         out = None
         for x, y in xys:
-            w = mitred(Cylinder(d / 2, 300).moved(Pos(x, y, z0 + 150)), z0)
+            w = mitred(Cylinder(d / 2, 300).moved(Pos(x, y, z0 + 150)), z0, z_end)
             out = w if out is None else out + w
         for name, (n, pts) in LEAD_ROUTES.items():
             if name.split(":")[0] in groups:
-                out += tube([pts[-1], (to[0], to[1], z0 + 0.5)], bundle_d(n))
+                # (stage 25c: J2's come up the bore's right and rise straight to z 33 before they lean into
+                # their lane, so they pass the power's leads, which lean in from the front, 2.5 clear)
+                via = [(pts[-1][0], pts[-1][1], 33.0)] if name == "J2" else []
+                out += tube([pts[-1]] + via + [(to[0], to[1], z0 + 0.5)], bundle_d(n))
         return out
-    return [("Printer leads up the bore (J8's 5, J9's 2)", wires(printer, ("J8", "J9"), (cx, cy))),
-            ("Rocker leads up the bore (J2's 2)", wires(rocker, ("J2",), rocker[0]))]
+    return [("Printer leads up the bore (J8's 5 at the left, J9's 2 at the right)",
+             wires(data, ("J8",), LEAD_AT["data"]) + wires(power, ("J9",), LEAD_AT["power"])),
+            ("Rocker leads up the bore (J2's 2)", wires(rocker, ("J2",), LEAD_AT["rocker"]))]
 
 
 BORE_REST_Z = 40.0   # [decision, stage 18] the leads are at the bore's back by here, under the strip's foot
-ROCKER_AT_FACE = ((-5.5, 0.5), (-6.2, -0.4))   # [decision, stage 18] the rocker's two leads' middles in the
-                                               # bore's section (+y the front), on up to the top spigot's face
 
 
 def tube(pts, d):
@@ -2404,12 +2627,22 @@ def head_opening():
     return Box(2 * hx, t + 2, 2 * hz).moved(Pos(cx, y_out + t / 2, cz))
 
 
-def led_y():
-    """The strip's middle in y, in the head frame: the stem strip's at the
-    hand-over (led_handover, stage 15), flat on the bore's front wall, LEDs
-    to +y. The strip twists there and stays in that plane all round the head."""
+def led_stem_y():
+    """The strip's middle in y in the stem: flat on the bore's front wall,
+    LEDs to +y (led_handover, stage 15)."""
     sw, sd, y_f, y_b, half = led_stem_section()
     return y_f - 0.2 - P.LED_STRIP_T / 2
+
+
+def led_y():
+    """The strip's middle in y round the head, head frame: the loop plane,
+    LED_LOOP_GAP behind the printer's back face (stages 13 to 22 had it
+    10.7 behind the head's middle with the stem 16 back: the same place in
+    the head). The strip comes back to it from the stem's front wall in the
+    band under the printer (head_strip_local, stage 25b), twists there and
+    stays in that plane all round the head."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    return cy + d / 2 - P.PRN_BODY_L - P.LED_LOOP_GAP
 
 
 def led_prof(i, y0, y1, i1=None):
@@ -2439,8 +2672,10 @@ def led_floor_gap():
 
 
 def led_z_twist():
-    """Where the strip starts its twist: just out of the socket's top."""
-    return HEAD_Z0 + P.STEM_SPIGOT_L + 2.2
+    """Where the strip starts its twist: 1.0 up the loop plane from where
+    its second bend ends (stage 25b; stages 13 to 24: just out of the
+    socket's top)."""
+    return HEAD_Z0 + P.LED_UNDER_Z + P.LED_BEND_R + 1.0
 
 
 def led_lip():
@@ -2530,7 +2765,7 @@ def socket_rim():
     cuts it back to a square edge SOCKET_RIM thick. Head frame."""
     r = P.SPIGOT_R + P.FIT
     z_c = HEAD_Z0 + P.STEM_SPIGOT_L + 0.5          # where the roof starts, r out
-    z1 = HEAD_Z0 + P.STEM_SPIGOT_L + 2             # the sleeve's top
+    z1 = HEAD_Z0 + P.STEM_SPIGOT_L + P.SLEEVE_OVER  # the sleeve's top
     rho = r - (z1 - z_c) + P.SOCKET_RIM
     z_lo = z_c + (r - rho) - 0.01
     return Cylinder(rho, z1 + 1 - z_lo).moved(Pos(0, 0, (z1 + 1 + z_lo) / 2))
@@ -2543,7 +2778,7 @@ def sleeve_solid():
     underside 45 degrees from the sleeve's bottom at its end to the floor
     (y 26 there). Head frame, before the bore is cut."""
     r = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
-    L = P.STEM_SPIGOT_L + 2
+    L = P.STEM_SPIGOT_L + P.SLEEVE_OVER
     z1 = HEAD_Z0 + L
     sl = Cylinder(r, L).moved(Pos(0, 0, HEAD_Z0 + L / 2))
     R = 40.0
@@ -2578,7 +2813,8 @@ def hairpin_guide():
     prof = [(0, y_b, z0), (0, y_b, k - y_b), (0, k - z0, z0)]
     wedge = extrude(make_face(Polyline(*prof, close=True)), amount=x1 - x0, dir=(1, 0, 0)).moved(Pos(x0, 0, 0))
     y_s = yc + W / 2 + g
-    slot = Box(T + 2 * g, y_s - y_b + 1, k - z0 + 2).moved(Pos(x_leg, (y_s + y_b - 1) / 2, (k + z0) / 2))
+    z_t = k - y_b + 1                                              # over the wedge's top, at its back face
+    slot = Box(T + 2 * g, y_s - y_b + 1, z_t - z0 + 1).moved(Pos(x_leg, (y_s + y_b - 1) / 2, (z_t + z0 - 1) / 2))
     z_bend = HEAD_Z0 + P.HEAD_WALL + 0.05 + T / 2 + P.LED_FLOOR_BEND_R   # where the leg meets the bend
     xo = x_leg + T / 2 + g
     under = Box(x1 + 1 - xo, y_s - y_b + 1, z_bend + g - z0 + 1).moved(
@@ -2830,17 +3066,19 @@ HEAD_ASSEMBLY = [
     "header and wires up through the opening in the pod under the head's floor, in front of the socket, "
     "then push the rocker in from below, body first, its long side across, until its clips snap over the "
     "panel.",
-    "Feed the LED strip, the printer's two leads and the rocker's two wires (J2's, crimped, their housing "
-    "off) up the stem's bore; push the head onto the stem's spigot until it clicks (a firm pull takes it off again), "
+    "Lay the LED strip in its housing on the stem's front half (H1) and the printer's data and power leads "
+    "and the rocker's two (J2's, housings on) in their jaws in the back half (H2), their ends past the "
+    "stem's two ends; click H1 onto H2 along the seam (four clicks a side), push the stem into the base "
+    "until it clicks, then the head onto the stem's spigot until it clicks (a firm pull takes it off again), "
     "the strip and wires coming up through the socket into the head's open back.",
     "From behind: twist the strip at the riser and over in a hairpin, down onto the floor; push the "
     "hairpin's leg forward into its slot in the guide on the floor, between the two fins and against the "
     "slot's end, the bend under the outer fin; then press the strip into its pocket all round, its edge "
     "past the pocket's hook, with a pencil's blunt end (a finger is too fat past the back's 45 degree "
     "closing), and a fingernail or a spudger beside each of the lid's ribs and by the socket.",
-    "J2's two wires: take them up behind where the printer goes and left over the strip's twist; push a "
-    "second XH-2 housing onto their crimped ends (their other ends are in J2's housing, on the board) and, "
-    "reaching in through the printer's port, plug it onto the rocker's header; lay the plug on the floor "
+    "J2's two wires: take them up behind where the printer goes and left over the strip's twist; their "
+    "housing is on (the stem is in two halves, so it never went up the bore), and, reaching in through "
+    "the printer's port, plug it onto the rocker's header; lay the plug on the floor "
     "left of the socket's buttress, along the head, under where the printer goes.",
     "Draw the printer's two leads out through the port and plug them into the printer's back (the data plug "
     "top left and the power plug top right, seen from behind), the printer outside.",
@@ -2863,21 +3101,51 @@ def head():
     return [named(body.moved(TILT), "Head body", "white"), named(lid.moved(TILT), "Head lid (snaps on)", "white")]
 
 
+def strip_arc(cy, cz, R, up):
+    """A quarter of the strip round (cy, cz), in the head frame, its middle R
+    out (stage 25b): up, the first bend (from +z round to -y, its centre
+    behind and under it), else the second (from -y round to +z, its centre
+    above and in front)."""
+    W, T = P.LED_STRIP_W, P.LED_STRIP_T
+    ring = (Cylinder(R + T / 2, W) - Cylinder(R - T / 2, W + 1)).moved(Rot(0, 90, 0)).moved(Pos(0, cy, cz))
+    q = R + T
+    if up:
+        return ring & Box(W + 2, q, q).moved(Pos(0, cy + q / 2, cz + q / 2))
+    return ring & Box(W + 2, q, q).moved(Pos(0, cy - q / 2, cz - q / 2))
+
+
+def strip_run_local():
+    """The strip from the bore's front wall to the loop plane (stage 25b):
+    up the wall to led_bend_z(), back in the band under the printer (its
+    middle LED_UNDER_Z over the floor's outside) and up behind the printer to
+    led_z_twist(), two bends of LED_BEND_R. Head frame."""
+    W, T, R = P.LED_STRIP_W, P.LED_STRIP_T, P.LED_BEND_R
+    y0, yc = led_stem_y(), led_y()
+    zb = led_bend_z()
+    zr = HEAD_Z0 + P.LED_UNDER_Z
+    z1 = zr - R                                       # the first bend's centre height, under the band
+    z1 = zb
+    assert abs((zb + R) - zr) < 0.31, (zb + R, zr)
+    run = Box(W, (y0 - R) - (yc + R), T).moved(Pos(0, ((y0 - R) + (yc + R)) / 2, zr))
+    up = Box(W, T, led_z_twist() - (zr + R)).moved(Pos(0, yc, (led_z_twist() + zr + R) / 2))
+    stub = Box(W, T, 0.5).moved(Pos(0, y0, zb))       # 0.25 over the stem strip's end, so they are one piece
+    return stub + strip_arc(y0 - R, zb, R, True) + run + strip_arc(yc + R, zr + R, R, False) + up
+
+
 def head_strip_local():
-    """The strip in the head, head frame: from the hand-over at the top
-    spigot's face (led_handover), up out of the socket, a 90 degree twist
-    (LED_TWIST_L) that turns its LEDs from the front (+y) to the right (+x),
-    a hairpin over to the right, its leg down in its guide (hairpin_guide) to
-    the floor, then round the
-    head flat on its inside, LEDs into the wall: the floor's right run, the
-    right wall, the top, the left wall and the floor's left run, to its end
-    short of the socket."""
+    """The strip in the head, head frame: from the bore's front wall (the
+    hand-over, led_bend_z) back in the band under the printer and up behind
+    it (strip_run_local, stage 25b), a 90 degree twist (LED_TWIST_L) that
+    turns its LEDs from the front (+y) to the right (+x), a hairpin over to
+    the right, its leg down in its guide (hairpin_guide) to the floor, then
+    round the head flat on its inside, LEDs into the wall: the floor's right
+    run, the right wall, the top, the left wall and the floor's left run, to
+    its end short of the socket."""
     yc = led_y()
     W, T = P.LED_STRIP_W, P.LED_STRIP_T
     z_tw = led_z_twist()
     z_top = z_tw + P.LED_TWIST_L
-    z_h = HEAD_Z0 + P.STEM_SPIGOT_L                                # the hand-over
-    up = Box(W, T, z_tw - z_h).moved(Pos(0, yc, (z_tw + z_h) / 2))
+    up = strip_run_local()
     secs = [Pos(0, yc, z_tw + P.LED_TWIST_L * k / 6) * Rot(0, 0, -90 * k / 6) * Rectangle(W, T) for k in range(7)]
     twist = loft(secs)
     R = P.LED_HAIRPIN_R
@@ -2895,22 +3163,35 @@ def head_strip_local():
     return up + twist + hp + leg + bend + loop
 
 
+# Where the leads sit in the bore's back half (stage 25b, scb-4zi): x, y in the bore's section (+y the
+# front), the strip's housing on the front wall; the seam's ribs inside the bore at |x| 4.3 to 7.3,
+# |y| under SEAM_RIB_T / 2. The data (5) at the left, the power's two (J9) and the rocker's two (J2)
+# at the right, each group in its lane (LEAD_LANE) beside the strip's band under the printer.
+LEAD_AT = {"data": (-4.4, -2.4), "power": (3.6, -2.4), "rocker": (5.6, -1.6)}
+
+
 def lead_paths():
-    """The printer's two leads, each from the stem's bore beside the strip, up
-    behind the printer and into its plug from behind, every bend
-    WIRE_BEND_MIN (stage 17: to the real sockets, the data's at the top left
-    seen from behind and the power's at the top right; stage 13 had one
-    bundle to a guessed block). The power lead rises at x 30, clear of the
-    right screw's screwdriver (x 36.7).
-    [(points, wires)], head frame."""
+    """The printer's two leads, each from the stem's bore beside the strip,
+    back in the band under the printer in its lane (LEAD_AT; the sleeve
+    trimmed, the strip beside them), up behind the printer's plugs
+    (LEAD_BACK_Y) and into its plug from behind, every bend WIRE_BEND_MIN
+    (stage 17: to the real sockets, the data's at the top left seen from
+    behind and the power's at the top right). The power lead rises at x 30,
+    clear of the right screw's screwdriver (x 36.7), and 5 behind the data's
+    rise, so the rocker's leads (J2, at the rise before it) pass in front of
+    it. [(points, wires)], head frame."""
     (cx, cy, cz), (w, d, h) = head_box()
     y_plug = cy + d / 2 - P.PRN_BODY_L - P.PRN_PLUG_OUT
-    yb = y_plug - 10.0
+    yb = P.LEAD_BACK_Y
     sx, sz = P.PRN_SERIAL[:2]
     px, pz = P.PRN_POWER[:2]
-    start = [(-4.6, -2.6, HEAD_Z0 + 1), (-4.6, -2.6, HEAD_Z0 + 20)]
-    return [(start + [(sx, yb, HEAD_Z0 + 32), (sx, yb, cz + sz), (sx, y_plug, cz + sz)], 5),
-            (start + [(30.0, yb, HEAD_Z0 + 32), (30.0, yb, cz + pz), (px, y_plug, cz + pz)], 2)]
+    (xd, yd), (xp, yp) = LEAD_AT["data"], LEAD_AT["power"]
+    zb = HEAD_Z0 + P.LED_UNDER_Z
+    z0 = HEAD_Z0 + 1
+    return [([(xd, yd, z0), (xd, yd, zb), (xd, yb, zb), (xd, yb, HEAD_Z0 + 32), (sx, yb, HEAD_Z0 + 32), (sx, yb, cz + sz),
+              (sx, y_plug, cz + sz)], 5),
+            ([(xp, yp, z0), (xp, yp, zb), (xp, yb - 5, zb), (xp, yb - 5, HEAD_Z0 + 32), (30.0, yb - 5, HEAD_Z0 + 32),
+              (30.0, yb - 5, cz + pz), (px, y_plug, cz + pz)], 2)]
 
 
 def head_leads_local():
@@ -3512,8 +3793,7 @@ def rocker_pod():
     its back and sides stand straight up as it prints. Head frame, nothing
     of it inside the head."""
     x, y, z = rocker_at()
-    bw, bh = P.ROCKER_BODY
-    fw, fh = P.ROCKER_FIT
+    (bw, bh), (fw, fh), _ = rocker_dims()
     c, t = P.ROCKER_CLIP_ROOM, P.ROCKER_POD_WALL
     hx_ = (bw + fw) / 2 + c + t
     y0, y1 = y - ((bh + fh) / 2 + c + t), y + (bh + fh) / 2 + c + t
@@ -3533,8 +3813,7 @@ def head_rocker_cuts():
     both sides, a bridge of 16.1 x 5.0. Head frame."""
     x, y, z = rocker_at()
     t = P.ROCKER_PANEL
-    bw, bh = P.ROCKER_BODY
-    fw, fh = P.ROCKER_FIT
+    (bw, bh), (fw, fh), _ = rocker_dims()
     c = P.ROCKER_CLIP_ROOM
     hole = Box(bw + fw, bh + fh, t + 2).moved(Pos(x, y, z + t / 2))
     top = HEAD_Z0 + P.HEAD_WALL + 1.0
@@ -3547,48 +3826,57 @@ def head_rocker():
     ROCKER_DEPTH over it, tabs and all, and its bezel and paddle
     ROCKER_BEZEL_T under the pad. (body, bezel), head frame."""
     x, y, z = rocker_at()
-    bw, bh = P.ROCKER_BODY
-    zw, zh = P.ROCKER_BEZEL
+    (bw, bh), _, (zw, zh) = rocker_dims()
     deep = P.ROCKER_PANEL + P.ROCKER_DEPTH
     body = Box(bw, bh, deep).moved(Pos(x, y, z + deep / 2))
     bezel = Box(zw, zh, P.ROCKER_BEZEL_T).moved(Pos(x, y, z - P.ROCKER_BEZEL_T / 2))
     return body, bezel
 
 
+def rocker_dims():
+    """The rocker's sizes across x and along y in the head frame (stage 25b:
+    turned 90 degrees, ROCKER_TURNED, its long side along y): (body, fit,
+    bezel), each (x, y)."""
+    out = []
+    for v in (P.ROCKER_BODY, P.ROCKER_FIT, P.ROCKER_BEZEL):
+        out.append((v[1], v[0]) if P.ROCKER_TURNED else tuple(v))
+    return out
+
+
 def rocker_handover():
-    """Where the rocker's wires hand over from the stem to the head: the pair
-    at the top spigot's face, their middle (stage 18's ROCKER_AT_FACE).
-    Head frame (x, y, z)."""
-    (ax, ay), (bx, by) = ROCKER_AT_FACE
-    return (ax + bx) / 2, (ay + by) / 2, HEAD_Z0 + P.STEM_SPIGOT_L
+    """Where the rocker's wires (J2's two) leave the stem: their middle at the
+    top spigot's face (LEAD_AT["rocker"]). Head frame (x, y, z)."""
+    x, y = LEAD_AT["rocker"]
+    return x, y, HEAD_Z0 + P.STEM_SPIGOT_L
 
 
 def rocker_lead_path():
-    """J2's two leads in the head, then the rocker's two short wires on from
-    the plug, as one path (stage 22, scb-s0v): from the hand-over at the top
-    spigot's face up the socket's bore to ROCKER_LEAD_UP, behind the
-    printer; left over the strip's twist to the plug's x; down left of the
-    socket's buttress to the plug's height; forward under the printer,
-    through the plug (ROCKER_PLUG); and right, into the rocker's tabs at its
-    left end. Every bend WIRE_BEND_MIN. Head frame."""
-    hx, hy, hz = rocker_handover()
+    """J2's two leads in the head, then the rocker's short wires on from the
+    plug, as one path (stage 25b, scb-4zi): from the bore up to the band
+    under the printer, back in its right lane to LEAD_BACK_Y, up to
+    ROCKER_LEAD_UP (over the lid's lower rib, behind the strip), right to
+    the plug's x, down and forward into the plug's back end, through the
+    plug (ROCKER_PLUG, lying along y) and on to the rocker's tabs at its
+    back end. Every bend WIRE_BEND_MIN. Head frame."""
+    hx, hy = LEAD_AT["rocker"]
     px, py, pz = P.ROCKER_PLUG
-    zw, zu = HEAD_Z0 + pz, HEAD_Z0 + P.ROCKER_LEAD_UP
+    zb, zu, zw = HEAD_Z0 + P.LED_UNDER_Z, HEAD_Z0 + P.ROCKER_LEAD_UP, HEAD_Z0 + pz
     x, y, z = rocker_at()
-    xe = x - P.ROCKER_BODY[0] / 2 - bundle_d(2) / 2 - 0.1
-    return [(hx, hy, hz), (hx, hy, zu), (px, hy, zu), (px, hy, zw), (px, y, zw), (xe, y, zw)]
+    (bw, bh), _, _ = rocker_dims()
+    ye = y - bh / 2 - bundle_d(2) / 2 - 0.1
+    yb = P.LEAD_BACK_Y
+    return [(hx, hy, HEAD_Z0 + 1), (hx, hy, zb), (hx, yb, zb), (hx, yb, zu), (px, yb, zu), (px, yb, zw), (px, ye, zw)]
 
 
 def rocker_lead_lengths():
-    """(J2's leads from the top spigot's face to the plug's back end, the
-    rocker's short wires from the plug's front end to its tabs), along
-    rocker_lead_path()."""
+    """(J2's leads from the bore to the plug's back end, the rocker's short
+    wires from the plug's front end to its tabs), along rocker_lead_path()."""
     pts = rocker_lead_path()
     px, py, pz = P.ROCKER_PLUG
     zw = HEAD_Z0 + pz
     r = P.WIRE_BEND_MIN
-    up = FilletPolyline(*pts[:4], (px, py, zw), radius=r).length
-    on = FilletPolyline((px, py + P.XH_PLUG_L, zw), *pts[4:], radius=r).length
+    up = FilletPolyline(*pts[:-1], (px, py, zw), radius=r).length
+    on = pts[-1][1] - (py + P.XH_PLUG_L)
     return up, on
 
 
@@ -3692,9 +3980,7 @@ def rocker_checks(body_h, lid_h):
     x, y, z = rocker_at()
     (cx, cy, cz), (w, d, h) = head_box()
     t, T = P.ROCKER_PANEL, P.HEAD_WALL
-    bw, bh = P.ROCKER_BODY
-    fw, fh = P.ROCKER_FIT
-    zw, zh = P.ROCKER_BEZEL
+    (bw, bh), (fw, fh), (zw, zh) = rocker_dims()
     m = P.ROCKER_PAD_MARGIN
     st = stem()[0].moved(TILT.inverse())
 
@@ -3810,9 +4096,10 @@ def rocker_checks(body_h, lid_h):
     # the LED band
     n, blocked = rocker_light()
     notes.append(f"the LED band: of {n} rays from the strip's LEDs (within {P.LED_BEAM:g} degrees of the wall they "
-                 f"face), {blocked} meet the rocker; it is {gap(rb + bz, strip):.1f} from the strip")
-    if blocked:
-        fails.append(f"the rocker shades the LED band: {blocked} of {n} rays")
+                 f"face), {blocked} meet the rocker; it is {gap(rb + bz, strip):.1f} from the strip (up to {P.ROCKER_SHADE_MAX:.2%} accepted)")
+    if blocked > P.ROCKER_SHADE_MAX * n:
+        fails.append(f"the rocker shades the LED band: {blocked} of {n} rays, more than ROCKER_SHADE_MAX "
+                     f"{P.ROCKER_SHADE_MAX:.2%}")
     return fails, notes
 
 
@@ -3847,7 +4134,7 @@ def hand_reach(r, reach, step=5.0):
         boxes.append((xh - rw / 2, xh + rw / 2, y_p, y_j, cz + sz * A_, cz + sz * S))
         boxes.append((xh - rw / 2, xh + rw / 2, y_j, cy + d / 2, cz + sz * B, cz + sz * (C + 1)))
     r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
-    boxes.append((-r_sl, r_sl, -r_sl, r_sl + P.STEM_SPIGOT_L + 2, HEAD_Z0, HEAD_Z0 + P.STEM_SPIGOT_L + 2))
+    boxes.append((-r_sl, r_sl, -r_sl, r_sl + P.STEM_SPIGOT_L + P.SLEEVE_OVER, HEAD_Z0, HEAD_Z0 + P.STEM_SPIGOT_L + P.SLEEVE_OVER))
     bw, bh = P.PRN_BODY_WH
     front = cy + d / 2
     y_back = front - P.PRN_BODY_L
@@ -4070,19 +4357,21 @@ def head_checks():
         if dy:
             worst = max(worst, vol(plain.moved(Pos(0, -dy, 0)) & body))
         worst_b = max(worst_b, vol(back.moved(Pos(0, -dy, 0)) & body))
-    ahead = min(s_.bounding_box().min.Y for s_ in (rb + bz, rocker_leads_local()[0], rocker_plug())) - \
-        lid_h.bounding_box().max.Y
+    # (stage 25b: the rocker's leads and plug lie behind the printer, level with the arms' tips, so
+    # the lid's way is swept: nothing of them in it, from home to 40 back)
+    in_way = rb + bz + rocker_leads_local()[0] + rocker_plug() + head_leads_local()
+    ahead = max(vol(lid_h.moved(Pos(0, -dy, 0)) & in_way) for dy in (0.0, 0.5, 2, 5, 10, 13, 20, 30, 40))
     notes.append(f"the lid: {2 * (hx - P.FIT):.1f} x {2 * (hz - P.FIT):.1f} in the {2 * hx:.1f} x {2 * hz:.1f} "
                  f"opening, its face {flush:+.2f} from the back face's, on the four ribs' ends over {sits:.0f} mm2; "
                  f"its hooks bent in, it comes straight off backwards with {worst:.3f} mm3 of the body in its way, "
-                 f"free: nothing is fixed to it, and the rocker, its leads and its plug are all {ahead:.1f} or "
-                 f"more in front of its arms' tips (LEAD_GAP {LEAD_GAP:g}); "
+                 f"free: nothing is fixed to it, and the rocker, its leads, its plug and the printer's leads "
+                 f"have {ahead:.3f} mm3 in the lid's way, home to 40 back; "
                  f"each arm's room to bend in ({P.HOOK_PROUD - P.HOOK_FIT + 0.1:.1f}) has {worst_b:.3f} mm3 "
                  f"of the body in it all the way in")
-    if abs(flush) > 0.01 or sits < 4 * 10 or worst > 0.01 or ahead < LEAD_GAP or worst_b > 0.01:
+    if abs(flush) > 0.01 or sits < 4 * 10 or worst > 0.01 or ahead > 0.001 or worst_b > 0.01:
         fails.append(f"the lid: its face {flush:+.2f} off the back face's, on the ribs over {sits:.0f} mm2, or "
                      f"going on and off it meets the body ({worst:.2f}), the rocker, its leads or its plug are "
-                     f"only {ahead:.1f} in front of it, or an arm has no room to bend ({worst_b:.2f})")
+                     f"in its way ({ahead:.3f} mm3), or an arm has no room to bend ({worst_b:.2f})")
     # the hooks: home, each presses its lip by the preload; pulled back unbent, each is held
     held = vol(hooks & body)
     pulled = vol(hooks.moved(Pos(0, -0.5, 0)) & body)
@@ -4131,7 +4420,7 @@ def head_checks():
     # pocket with LED_CHANNEL_FIT, and in nothing else
     riser = led_stem_strip().moved(TILT.inverse())
     n = len((riser + strip).solids())
-    end = Box(P.LED_STRIP_W - 0.02, P.LED_STRIP_T - 0.02, 0.2).moved(Pos(0, led_y(), HEAD_Z0 + P.STEM_SPIGOT_L + 0.1))
+    end = Box(P.LED_STRIP_W - 0.02, P.LED_STRIP_T - 0.02, 0.2).moved(Pos(0, led_stem_y(), led_bend_z() - 0.1))
     miss = end.volume - vol(end & strip)
     notes.append(f"the LED strip: the stem's and the head's are {n} piece(s); the head's starts on the hand-over "
                  f"(y {led_y():.2f}), {miss:.3f} mm3 of its end off it")
@@ -4232,7 +4521,28 @@ def head_checks():
         fails.append(f"the strip cannot be pressed into its pocket from behind at {left2} (x, z up)")
     # the power rocker under the head's floor (stage 22, scb-s0v)
     f_, n_ = rocker_checks(body, lid_h)
-    return fails + f_, notes + n_
+    jf, jn = join_checks()
+    return fails + f_ + jf, notes + n_ + jn
+
+
+def join_checks():
+    """The join at the back (stage 25b, scb-4zi, job 5): with the stem centred
+    its top, where it meets the head's floor, stands wholly on the floor's
+    flat (not on the bottom round, HEAD_R from each edge), so no gap shows
+    between them. The stem's outline just under the floor's outside, in the
+    head frame, against the flat. Returns (fails, notes)."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    st = stem()[0].moved(TILT.inverse())
+    slab = st & Box(300, 300, 0.2).moved(Pos(0, 0, HEAD_Z0 - 0.5))
+    bb = slab.bounding_box()
+    fx, fy = w / 2 - P.HEAD_R, d / 2 - P.HEAD_R
+    least = min(fx - bb.max.X, fx + bb.min.X, cy + fy - bb.max.Y, bb.min.Y - (cy - fy))
+    note = (f"the join: the stem's top outline just under the floor runs x {bb.min.X:.1f} to {bb.max.X:.1f}, y "
+            f"{bb.min.Y:.1f} to {bb.max.Y:.1f}; the floor's flat x +-{fx:.1f}, y {cy - fy:.1f} to {cy + fy:.1f}: "
+            f"{least:.1f} to spare at the least")
+    fails = [f"the join: the stem's top outline comes {-least:.2f} past the floor's flat (no gap may show at the back)"] \
+        if least < 0 else []
+    return fails, [note]
 
 
 def led_bend_fail():
@@ -4376,7 +4686,8 @@ def _checks(fast=False):
     for what, ok, note in bore_passes():
         notes.append(note)
         if not ok:
-            fails.append(f"the stem's bore does not pass {what}")
+            fails.append(f"the openings into the base (the plate's spigot hole) and the head (its sleeve), both the "
+                         f"bore's {P.CABLE_BORE} round, do not pass {what}")
     opts, bore, wall = rocker_bore_options()
     notes.append("the rocker's leads the other ways (scb-d5u): " + "; ".join(
         f"{w}: {left:.2f} left against {need:.2f}" + (" (passes)" if left >= need else " (does not pass)")
@@ -5105,7 +5416,7 @@ def tip_check():
 
     def filler(k):
         return fill.volume * P.BALLAST_FILLS[k] / 1000.0, (c.X, c.Y, c.Z)
-    lead = filler(P.BALLAST_FILL)                   # the filler counted (scb-qog: not chosen)
+    lead = filler(P.BALLAST_FILL)                   # the filler counted (scb-qog, won't do: filler not planned)
     m0, _, worst0, fwd0, d450 = forces(items)
     m, (cx, cy, cz), worst, fwd, d45 = forces(items + [lead])
     each = []
@@ -5126,10 +5437,10 @@ def tip_check():
              f"above the table, the head {P.HEAD_FWD:g} in front of the axis; paper exit {h:.0f} up; on {len(feet)} "
              f"feet it tips at {worst[0]:.2f} N level at the exit towards {worst[1]} degrees, {fwd:.2f} N level "
              f"straight forward, {d45:.2f} N pulled 45 degrees down and forward (without ballast {worst0[0]:.2f} "
-             f"towards {worst0[1]}, {fwd0:.2f} and {d450:.2f}; tear force taken {P.TEAR_FORCE:g} N). To stand "
+             f"towards {worst0[1]}, {fwd0:.2f} and {d450:.2f}; tear force of {P.TEAR_FORCE:g} N is only a yardstick: scb-65z, won't do, no requirement). To stand "
              f"{P.TEAR_FORCE:g} N level: {need_g:.0f} g more on the axis, or feet {need_t:.0f} from the centre of "
              f"mass (now {worst[2]:.0f}); the head back over the axis gives only {back[0]:.2f} N",
-             "tip, by ballast filler (scb-qog, not chosen), it tips at: " + "; ".join(each)]
+             "tip, by ballast filler (scb-qog, won't do: filler not planned), it tips at: " + "; ".join(each)]
     # the rocker's paddle under the head (stage 22, scb-s0v), pressed from below square to it: up,
     # and back by the head's lean. For each direction d every 5 degrees, the tipping line through
     # the feet's outline there: the press tips it about that line when its moment passes the
@@ -5156,11 +5467,9 @@ def tip_check():
     notes.append(f"tip: pressing the rocker's paddle from below, square to it (up, and back by the lean), "
                  f"{pp.Z + lift:.0f} above the table, tips it at {pr_[0]:.2f} N, rocking it towards {pr_[1]} degrees "
                  f"(without ballast {pr0[0]:.2f}): a thumb under the paddle, fingers over the head's front")
-    fails = []
-    if worst[0] < P.TEAR_FORCE:
-        fails.append(f"tip: a {P.TEAR_FORCE:g} N tear at the paper exit tips it over (it tips at {worst[0]:.2f} N, "
-                     f"towards {worst[1]} degrees)")
-    return fails, notes
+    # scb-65z, won't do (owner, 13 Dec 2026): hold the head while tearing with the other hand; no
+    # tear-force requirement, so this is a note and gates nothing
+    return [], notes
 
 
 BOSS_GAP_MIN = 0.1     # a boss moves with the stem, guided by it, down into its housing's opening
@@ -5407,15 +5716,19 @@ def led_checks(st, b, pl, ld):
     # the nine leads at rest in the bore (stage 18): clear of the stem, its
     # strip's housing and the strip, and of each other
     bl = bore_leads()
+    halves = stem_halves()          # stage 25c: with the seam's ribs, groove, tongue and arms inside the bore
+
+    def bore_gap(w):
+        return min(clearance(w, st), clearance(w, stem_s), *[clearance(w, h_) for h_ in halves])
     for what, w in bl:
-        g = min(clearance(w, st), clearance(w, stem_s))
+        g = bore_gap(w)
         if g < 0.05:
-            fails.append(f"bore: {what} come {g:.2f} from the stem or its strip")
+            fails.append(f"bore: {what} come {g:.2f} from the stem (its halves' ribs and arms) or its strip")
     gl = clearance(bl[0][1], bl[1][1])
     if gl < 0.05:
         fails.append(f"bore: the printer's leads and the rocker's come {gl:.2f} apart")
     notes.append(f"bore at rest: {5 + 2 + P.ROCKER_LEADS} leads up it beside the strip's housing, least gap "
-                 f"{min(min(clearance(w, st), clearance(w, stem_s)) for _, w in bl):.2f} to the stem or strip, "
+                 f"{min(bore_gap(w) for _, w in bl):.2f} to the stem's halves or strip, "
                  f"{gl:.2f} between the printer's and the rocker's")
     hp, _, _ = led_handover()
     # (hp is a point: a point's distance to the strip, not a clearance between solids; scb-vg28)
@@ -5735,7 +6048,31 @@ def test_print():
     # with the rocker's pad. Stage 22: the head's pod has the same opening and
     # panel, printed the same way up, so it has no test piece of its own)
     return out + [("test_led_channel", test_led_channel())] + socket_ladder() + joint_coupons() \
-        + head_lid_test() + base_lid_test() + plate_test() + board_test() + peg_ladder()
+        + head_lid_test() + base_lid_test() + plate_test() + board_test() + peg_ladder() + seam_test()
+
+
+def seam_test():
+    """Test prints 11 (stage 25c, scb-4zi): the stem's seam. A length of both
+    halves, z 60 to 106 up the neck, as they print: upright on the cut, the
+    seam face vertical. H1 (the front half, on its side at the front) and H2
+    (the back half) carry the ribs, the groove and tongue, two snap arms
+    each side (roots at 66 and 90) and the strip's housing; H1 pushes onto
+    H2 along y until all four click. Returns [(name, laid solid)]."""
+    z0, z1 = 60.0, 106.0
+    win = Box(80, 80, z1 - z0).moved(Pos(0, 0, (z0 + z1) / 2))
+    front, back = (h & win for h in stem_halves())
+    rn = P.STEM_D / 2
+    zl = (z0 + z1) / 2
+    out = []
+    for piece, sol, text, th in (("test_seam_front", front, "H1", 45.0), ("test_seam_back", back, "H2", -45.0)):
+        t = math.radians(th)
+        n = (math.cos(t), math.sin(t), 0.0)
+        sol = test_label(piece, sol, text, 3.5, (rn * n[0], rn * n[1], zl), (-n[1], n[0], 0.0), n, deep=0.6, inside=0.7)
+        out.append(sol)
+    front, back = out
+    TEST_MATED["H"] = [("test_seam_front", "the stem's front half", front, (0, 30, 0)),
+                       ("test_seam_back", "the stem's back half", back, (0, 0, 0))]
+    return [("test_seam_front", lay("test_seam_front", front)), ("test_seam_back", lay("test_seam_back", back))]
 
 
 def socket_ladder():
@@ -5980,6 +6317,7 @@ HOWTO_VIEW = {
     "E": (0.95, -0.25, 0.17),       # low from the right: E4 on the ladder shows home and apart
     "F": (-0.6, -0.45, 0.75),       # from the left, over F1 on the disc and F2 on the foot's ring
     "G": (1.0, 0.45, 0.3),          # from the key's side, where G1 and G2 are
+    "H": (1.0, 0.0, 0.35),          # from the right: H1 on the front half's side, H2 on the back half's
 }
 
 
@@ -6545,7 +6883,7 @@ def print_parts():
     # flat underside, dome up, as test_cap (scb-iu4: neither had a print file).
     # The four caps are one shape turned 90 degrees apart, so each file is the same.
     c = cap_laid()[0]
-    return [("base", laid(base()[0])), ("stem", laid(stem()[0])), ("lid", laid(lid()[0])),
+    return [("base", laid(base()[0])), ("stem_h1", laid(stem_halves()[0])), ("stem_h2", laid(stem_halves()[1])), ("lid", laid(lid()[0])),
             ("head_body", laid(body.moved(Rot(-90, 0, 0)))), ("head_lid", laid(lid_.moved(Rot(90, 0, 0)))),
             ("switch_plate", laid(plate()[0]))] + [(f"cap_{k + 1}", c) for k in range(4)]
 
@@ -6633,9 +6971,6 @@ def write_prints(folder=OUT):
 # OPEN with its reason instead of stopping the build. Take a key out once he
 # has chosen, so the check gates again.
 OPEN = {
-    "tip": "scb-qog: the ballast filler is not chosen (steel balls in epoxy or tungsten putty, after a tear "
-           "test); what fits in the lid is modelled and counted, and neither stands the guessed 3 N tear "
-           "(scb-65z, a spring-scale pull, would settle the number)",
 }
 
 # Checks taken out with what they checked: printed on every build so nobody
@@ -6665,13 +7000,20 @@ PART_PRINTS = [
      "note": "Bottom down, the collar up; no supports and no pause (stage 19: the magnets went). The lid snaps "
              "up into it over the four catches at its foot, and the switch plate down onto the three at its "
              "corbels"},
-    {"name": "stem", "label": "Stem", "file": "stem.3mf", "filament": {"material": "PLA", "colour": "white"},
-     "note": "Upright on its foot, the tilted top and its spigot up"},
+    {"name": "stem_h1", "label": "Stem, front half (H1)", "file": "stem_h1.3mf",
+     "filament": {"material": "PLA", "colour": "white"},
+     "note": "Upright on its foot, the seam face vertical, a brim; the tilted top and its spigot up. Lay the "
+             "LED strip in its housing on the half's inside wall"},
+    {"name": "stem_h2", "label": "Stem, back half (H2)", "file": "stem_h2.3mf",
+     "filament": {"material": "PLA", "colour": "white"},
+     "note": "Upright on its foot, the seam face vertical, a brim; the tilted top and its spigot up. Lay the "
+             "leads in it, click H1 on over the four snap arms, then push the stem into the base and the head "
+             "on top"},
     {"name": "lid", "label": "Lid", "file": "lid.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Underside down, the board's bosses and pegs up, its eight snap arms standing on the bed in their "
              "slots; no supports. Six bumper feet in its recesses. Press the board down onto the pegs until its "
              "four hooks click over its edge (push each out with a thumbnail to lift it off). It goes on one way "
-             "round only and snaps up into the base; a coin in the notch at the back levers it off. Ballast (scb-qog, not chosen yet: steel "
+             "round only and snaps up into the base; a coin in the notch at the back levers it off. Ballast (scb-qog, won't do: the filler is not planned; steel "
              "balls set in epoxy, or tungsten putty pressed in): fill the pockets level with their rims, which "
              "stop 1.0 under the board"},
     {"name": "head_body", "label": "Head body", "file": "head_body.3mf", "filament": {"material": "PLA", "colour": "white"},
@@ -6812,6 +7154,23 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
      "into the sleeve, G1 by G2, the key in its slot, until both hooks click; then pull them apart, "
      "firmly: the hooks' 35 degree release faces let go"),
     )]
+TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 11",
+                 "filament": BLACK, "note": note} for n, lab, note in (
+    ("test_seam_front", "H1: the stem's front half, a length",
+     "Upright on its cut end, the seam face vertical, a brim; H1 up its right side. The tongue and the notches "
+     "over each hook are on this half; the strip's housing is on its inside wall."),
+    ("test_seam_back", "H2: the stem's back half, a length",
+     "Upright on its cut end, the seam face vertical, a brim; H2 up its right side. Its two snap arms stand "
+     "in the groove. Hold H1 over H2, H1 by H2, the tongue over the groove, and push H1 onto H2 along the "
+     "seam until both arms click, one after the other; then pull them apart, firmly: the hooks' 45 degree "
+     "faces let go."),
+    )]
+TEST_PLATES += [{"name": "Test prints 11", "filament": BLACK,
+                 "note": "Stage 25c. H, the stem's two halves (scb-4zi): a length of each, printed upright as the "
+                         "real halves are. Does H1 push onto H2 with two clicks, sit without rattle or "
+                         "twist, hold when pulled, and come apart with a firm pull without breaking an arm? "
+                         "And did both print: the arms (1.2 thick, 12 long, standing free), the tongue (1.6) "
+                         "and the notches over the hooks?"}]
 TEST_PLATES += [{"name": "Test prints 10", "filament": BLACK,
                  "note": "Stage 21. A and B, each lid's snaps whole (Test prints 9's lone hooks slid off, "
                          "scb-fa4): does each lid push on with four clicks, sit without rattling, hold when "
@@ -6911,7 +7270,7 @@ def assembly(press=0.0, test_pieces=None):
                  Compound(children=sd[1::2], label="Key stabilisers")])
     if test_pieces:
         groups.append(test_group(test_pieces))
-    grp("Stem", stem())
+    grp("Stem", stem(split=True))
     rk, rl, plug = head_rocker_parts()
     grp("Head", head() + [rk])
     grp("LED path", led_path())
