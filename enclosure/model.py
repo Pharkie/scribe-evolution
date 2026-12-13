@@ -934,9 +934,10 @@ def arrows():
         ("C", "plate", W, 7.4, 6.0, at(20.3, 0.0, PLATE_TOP), u, up, d, None,
          "on the plate's top on the front split, from the spigot out, pointing at the front corbel "
          "(12 o'clock); under the stem's pole"),
-        ("C", "base", W, 6.5, 5.5, at(r_c, P.CORBEL_W / 2, z_c), u, v, D, None,
-         "on the front corbel's left side (from above, the front away), low, pointing out (12 o'clock); inside "
-         "the base, between the lid and the switch plate"),
+        # scb-xyet: read this from above before inserting the plate. The
+        # 4 x 6 support keeps 0.85 at each end and is hidden once seated.
+        ("C", "base", W, 2.3, 3.0, (*corbel_xy(90.0 + P.SPLIT_TURN), PLATE_BOT), u, up, D, None,
+         "on top of the front switch plate support, pointing out at 12 o'clock; covered by the plate"),
         ("F", "plate", W, 10.0, 2.8, (rk * k[0], rk * k[1], PLATE_TOP + L / 2), up, k, d, None,
          "on the plate's spigot's key, pointing up; in the stem's socket"),
         ("F", "stem", W, 12.0, 8.0, (P.POLE_R * k[0], P.POLE_R * k[1], (PLATE_TOP + POLE_TOP) / 2), up, k, D,
@@ -6709,9 +6710,10 @@ PART_PRINTS = [
     {"name": "switch_plate", "label": "Switch plate", "file": "switch_plate.3mf",
      "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down, the spigot and the stop ribs up, its six snap arms standing on the bed in their "
-             "slots; no supports. Four switches and eight stabilisers clip in from above. It tilts into the "
-             "base back first, its two tongues into their slots, and clicks onto the three corbels' catches "
-             "when pressed down at each. To take it out, caps off: push each arm in with a fingernail, the "
+             "slots; no supports. Four switches and eight stabilisers clip in from above. Look down into the base "
+             "and turn the arrow on top of the front support to 12 o'clock. Point the plate's arrow the same "
+             "way. Tilt the plate in back first, slide both tongues into their slots, then press down at each "
+             "of the three catches until it clicks. To take it out, caps off: push each arm in with a fingernail, the "
              "front catch's first, lifting that side, then tilt it up and draw it forward"},
 ] + [{"name": f"cap_{k}", "label": f"Key cap {k}", "file": f"cap_{k}.3mf", "filament": {"material": "PLA", "colour": "white"},
       "note": "Underside down, dome up (the four caps are the same shape)"} for k in range(1, 5)]
@@ -6810,7 +6812,8 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
      "C1 on its top at the front, by the arrow"),
     ("test_plate_band", "C2: the base's band round the plate",
      "Bottom down, as the base: three catches on its wall, the two tongue slots at the back; C2 on a tab "
-     "outside it at the front. Tilt the plate in back first, its tongues into the slots, C1 by C2, then "
+     "outside it at the front. The C2 tab stands in for the full base's arrow. Set C1 and C2 at "
+     "12 o'clock. Tilt the plate in back first, its tongues into the slots, then "
      "press it down at "
      "each catch until both its hooks click under their lintels. To take it out: push each arm in with a "
      "fingernail between it and the wall, the front catch's first, lifting that side; then tilt it up and "

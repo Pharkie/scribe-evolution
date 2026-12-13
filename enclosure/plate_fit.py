@@ -139,7 +139,7 @@ def show(pl, band, keys, lift, files):
     motion = dict(label="Insert plate", nodes=[part.label for part in moving],
                   joints=[dict(slide=[0, 0, 1], label="Lower"), dict(slide=FRONT, label="Slide"),
                           dict(turn=AXIS, at=tuple(PIVOT.position), label="Tilt")], frames=path(lift))
-    note = ("C1 and deep C2. Clip switches and stabilisers in first. Match the C marks, "
+    note = ("C1 and deep C2. Clip switches and stabilisers in first. Set both C marks at 12 o'clock, "
             "tip the front up 10 degrees and slide both rear tongues home. Press each pair "
             "of hooks down. Check the rear keys for rocking and inspect both slot walls. "
             "To remove, free the front hooks first, lift the front and slide forward.")
