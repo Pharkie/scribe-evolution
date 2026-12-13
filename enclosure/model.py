@@ -944,9 +944,10 @@ def arrows():
          "stem's seam is at y 3, so the arrow stays whole on the back half)"),
         ("G", "stem", H, 10.0, 2.8, (rk * k[0], rk * k[1], HEAD_Z0 + L / 2), up, k, d, None,
          "on the stem's top spigot's key, pointing up; in the head's sleeve"),
-        ("G", "head", H, 10.0, 5.0, (r_sl, 3.0, HEAD_Z0 + P.HEAD_WALL + 1.1 + 5.0), up, (1.0, 0.0, 0.0), D,
-         None, "on the sleeve's outside over its key slot, inside the head, pointing up; seen through the "
-         "open back while the head goes on, under the printer once it is in"),
+        ("G", "head", H, 8.0, 3.6, (r_sl, -0.5, HEAD_Z0 + P.HEAD_WALL + 1.1 + 4.0), up, (1.0, 0.0, 0.0), D,
+         None, "on the sleeve's outside beside its key slot (stage 25c: the hairpin's guide slot now runs where "
+         "it was, y 2 to 5, and the sleeve is trimmed to 13.8 over the spigot), inside the head, pointing up; "
+         "seen through the open back while the head goes on, under the printer once it is in"),
         # joint H, the stem's two halves (stage 25c): on the foot's flat underside, hidden once the stem is on the
         # plate, each half's arrow pointing at the seam, the tips 1.0 apart (the build cuts both into the whole
         # stem; the seam, 0.2 wide, falls between them)
@@ -2319,7 +2320,7 @@ LEAD_ROUTES = {
                  (-15.7, -15.1, 12.4), (-19.45, -12.7, 12.4), (-23.2, -12.4, 12.4), (-25.6, -8.2, 12.4),
                  (-23.5, -3.85, 12.4), (-15.4, 2.15, 12.4), (-1, 2.6, 12.4), (-1, 2.6, 22.32), (0, 5.28, 42.97)]),
     "J9": (2, [(15.5, -11.18, 16.66), (15.5, -11.18, 18.4), (20.75, -11.2, 18.4), (20.8, -11.18, 15.85),
-               (18.95, 1.1, 15.85), (5, 2.6, 15.85), (5, 2.6, 22.32)]),
+               (18.95, 1.1, 15.85), (4.4, 2.6, 15.85), (4.4, 2.6, 22.32)]),
     "J8:1-2": (2, [(1.55, -10.38, 14.86), (1.55, -10.38, 18.24), (-0.85, -3.4, 18.24), (-0.9, -3.4, 22.32)]),
     "J8:3-5": (3, [(6.55, -10.38, 14.86), (6.55, -10.38, 18.24), (2.6, -4.6, 18.24), (2.6, -4.6, 22.32)]),
     "J7": (3, [(-7.7, -11.03, 16.66), (-7.7, -11.03, 18.3), (-7.75, -15.4, 18.3), (-7.7, -15.4, 12.4),
@@ -2330,9 +2331,9 @@ LEAD_ROUTES = {
                (-14.5, -20.05, 14.85), (-28.3, -26.5, 14.85), (-30.25, -24.4, 14.85), (-30.55, -22.15, 14.85)]),
     # stage 25c (Adam 13 Dec, scb-4zi): J2's leads come up at the bore's RIGHT, in the rocker's lane (the head's
     # lanes are 25b's), so they no longer cross the printer's: along behind J8's plugs, up the right of J5's
-    # corner (the leads there are 18.4 over the board, J5's run along y -7 only 15.85) and in to x 5.8
-    "J2": (2, [(-4.2, -27.25, 16.66), (-4.2, -27.25, 18.4), (9.8, -14, 18.4), (9.8, -3, 18.4), (5.8, 0.6, 18.4),
-               (5.8, 0.6, 22.32)]),
+    # corner (the leads there are 18.4 over the board, J5's run along y -7 only 15.85) and in to x 6.1
+    "J2": (2, [(-4.2, -27.25, 16.66), (-4.2, -27.25, 18.4), (9.8, -14, 18.4), (9.8, -3, 18.4), (6.1, 0.2, 18.4),
+               (6.1, 0.2, 22.32)]),
     "J5": (2, [(5.2, -2.8, 16.66), (5.2, -2.8, 18.4), (7.4, -7, 18.4), (7.4, -7, 15.85), (17, -7, 15.85),
                (17, -7, 18.4), (23.45, -8.95, 18.4), (23.5, -9, 14), (26.6, -19.3, 14), (26.45, -29.65, 14),
                (22.55, -30.7, 14), (22.25, -30.55, 14)]),
@@ -2439,7 +2440,10 @@ def bore_leads():
             out = w if out is None else out + w
         for name, (n, pts) in LEAD_ROUTES.items():
             if name.split(":")[0] in groups:
-                out += tube([pts[-1], (to[0], to[1], z0 + 0.5)], bundle_d(n))
+                # (stage 25c: J2's come up the bore's right and rise straight to z 33 before they lean into
+                # their lane, so they pass the power's leads, which lean in from the front, 2.5 clear)
+                via = [(pts[-1][0], pts[-1][1], 33.0)] if name == "J2" else []
+                out += tube([pts[-1]] + via + [(to[0], to[1], z0 + 0.5)], bundle_d(n))
         return out
     return [("Printer leads up the bore (J8's 5 at the left, J9's 2 at the right)",
              wires(data, ("J8",), LEAD_AT["data"]) + wires(power, ("J9",), LEAD_AT["power"])),
@@ -2961,17 +2965,19 @@ HEAD_ASSEMBLY = [
     "header and wires up through the opening in the pod under the head's floor, in front of the socket, "
     "then push the rocker in from below, body first, its long side across, until its clips snap over the "
     "panel.",
-    "Feed the LED strip, the printer's two leads and the rocker's two wires (J2's, crimped, their housing "
-    "off) up the stem's bore; push the head onto the stem's spigot until it clicks (a firm pull takes it off again), "
+    "Lay the LED strip in its housing on the stem's front half (H1) and the printer's data and power leads "
+    "and the rocker's two (J2's, housings on) in their jaws in the back half (H2), their ends past the "
+    "stem's two ends; click H1 onto H2 along the seam (four clicks a side), push the stem into the base "
+    "until it clicks, then the head onto the stem's spigot until it clicks (a firm pull takes it off again), "
     "the strip and wires coming up through the socket into the head's open back.",
     "From behind: twist the strip at the riser and over in a hairpin, down onto the floor; push the "
     "hairpin's leg forward into its slot in the guide on the floor, between the two fins and against the "
     "slot's end, the bend under the outer fin; then press the strip into its pocket all round, its edge "
     "past the pocket's hook, with a pencil's blunt end (a finger is too fat past the back's 45 degree "
     "closing), and a fingernail or a spudger beside each of the lid's ribs and by the socket.",
-    "J2's two wires: take them up behind where the printer goes and left over the strip's twist; push a "
-    "second XH-2 housing onto their crimped ends (their other ends are in J2's housing, on the board) and, "
-    "reaching in through the printer's port, plug it onto the rocker's header; lay the plug on the floor "
+    "J2's two wires: take them up behind where the printer goes and left over the strip's twist; their "
+    "housing is on (the stem is in two halves, so it never went up the bore), and, reaching in through "
+    "the printer's port, plug it onto the rocker's header; lay the plug on the floor "
     "left of the socket's buttress, along the head, under where the printer goes.",
     "Draw the printer's two leads out through the port and plug them into the printer's back (the data plug "
     "top left and the power plug top right, seen from behind), the printer outside.",
