@@ -886,7 +886,7 @@ HAND_TOOL = (3.0, 150.0)          # [guess] a flat spudger's or a fingernail's e
 # and the rocker takes 20.5 (ROCKER_PANEL + ROCKER_DEPTH + ROCKER_CLEAR). So its panel is the
 # bottom of a pod under the floor, and its pad the pod's underside. The head prints front
 # down, so the pod's front face slopes 45 degrees up to the floor.
-ROCKER_FLOOR_AT = (32.0, 10.5)   # [decision, Adam 13 Dec (scb-hqgf): "turned 90 degrees beside the stem"]
+ROCKER_FLOOR_AT = (32.0, 12.0)   # [decision, Adam 13 Dec (scb-hqgf): "turned 90 degrees beside the stem"]
                                   # its middle on the head's floor, head frame x and y: right of the
                                   # lid's lower rib (x 22 to 26), its pod's outer side on the floor's
                                   # flat (x 39.8); with the stem centred (HEAD_FWD 0) the middle of

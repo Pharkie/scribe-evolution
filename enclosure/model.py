@@ -1904,13 +1904,12 @@ def head_flare_z(z_uc):
     return HEAD_Z0 - (P.UC_TOP_Z - z_uc)
 
 
-def stem(led=True, split=None):
-    """The stem as it stands (stage 25b: its two halves together, ribs, tongue
-    and snaps included, with the seam's SEAM_FIT between them; split=False:
-    the plain stem of stages 3 to 24, which the joints' test pieces use,
-    split defaults to led). See stem_plain."""
-    if split is None:
-        split = led
+def stem(led=True, split=False):
+    """The stem as it stands. split=True (stage 25b, not yet in the build:
+    scb-4zi waits on Adam's answer about the tongue): its two halves
+    together, ribs, tongue and snaps included, with the seam's SEAM_FIT
+    between them; split=False: the plain stem of stages 3 to 24. See
+    stem_plain and stem_halves."""
     if not split:
         return stem_plain(led)
     front, back = stem_halves()
@@ -2138,7 +2137,7 @@ def led_handover():
     running up +z, LEDs to +y, 5.0 across x."""
     sw, sd, y_f, y_b, half = led_stem_section()
     y = y_f - 0.2 - P.LED_STRIP_T / 2
-    p = (TILT * Location((0, y, HEAD_Z0 + P.STEM_SPIGOT_L))).position
+    p = (TILT * Location((0, y, led_bend_z()))).position       # stage 25b: where the strip leaves the front wall
     a = math.radians(P.HEAD_TILT)
     return p, Vector(0, -math.sin(a), math.cos(a)), Vector(0, math.cos(a), math.sin(a))
 
@@ -4311,7 +4310,28 @@ def head_checks():
         fails.append(f"the strip cannot be pressed into its pocket from behind at {left2} (x, z up)")
     # the power rocker under the head's floor (stage 22, scb-s0v)
     f_, n_ = rocker_checks(body, lid_h)
-    return fails + f_, notes + n_
+    jf, jn = join_checks()
+    return fails + f_ + jf, notes + n_ + jn
+
+
+def join_checks():
+    """The join at the back (stage 25b, scb-4zi, job 5): with the stem centred
+    its top, where it meets the head's floor, stands wholly on the floor's
+    flat (not on the bottom round, HEAD_R from each edge), so no gap shows
+    between them. The stem's outline just under the floor's outside, in the
+    head frame, against the flat. Returns (fails, notes)."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    st = stem()[0].moved(TILT.inverse())
+    slab = st & Box(300, 300, 0.2).moved(Pos(0, 0, HEAD_Z0 - 0.5))
+    bb = slab.bounding_box()
+    fx, fy = w / 2 - P.HEAD_R, d / 2 - P.HEAD_R
+    least = min(fx - bb.max.X, fx + bb.min.X, cy + fy - bb.max.Y, bb.min.Y - (cy - fy))
+    note = (f"the join: the stem's top outline just under the floor runs x {bb.min.X:.1f} to {bb.max.X:.1f}, y "
+            f"{bb.min.Y:.1f} to {bb.max.Y:.1f}; the floor's flat x +-{fx:.1f}, y {cy - fy:.1f} to {cy + fy:.1f}: "
+            f"{least:.1f} to spare at the least")
+    fails = [f"the join: the stem's top outline comes {-least:.2f} past the floor's flat (no gap may show at the back)"] \
+        if least < 0 else []
+    return fails, [note]
 
 
 def led_bend_fail():
