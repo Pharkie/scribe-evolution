@@ -65,6 +65,18 @@ Use a trusted broker and network. Permissions here apply only to this MCP server
 Remove its registration with `codex mcp remove scribe-evolution` and end active
 sessions to stop using it.
 
+## Check an outcome or use the physical buttons
+
+On firmware reporting `tracking: true`, the preview ID doubles as the print
+request ID. Use `get_print_status` with that ID after a send, even when the
+HTTP response was lost. The last 16 slots live in RAM. An expired or unknown
+result leaves delivery uncertain. See the [HTTP contract](../docs/agent-api.md).
+
+Add `settings` to `SCRIBE_ALLOW` for [reviewed button and brightness changes](settings.md).
+Add `events` to read opt-in button presses with `read_button_events`. The
+[briefing listener](listener.md) runs separately for unattended workflows and
+needs its own explicit configuration.
+
 ## Run tests
 
 ```sh

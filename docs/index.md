@@ -18,6 +18,8 @@
 
 - [LED Effects](led-effects.md): the LED strip, its effects and the playground
 
+- [Agent HTTP API](agent-api.md) for print tracking, settings and button events
+
 ## Building from source
 
 - [Build Instructions](build-instructions.md): build, upload, release images

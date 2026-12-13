@@ -1,3 +1,4 @@
+import { registerSettings } from "./settings.js";
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -12,7 +13,7 @@ if (!["http:", "https:"].includes(base.protocol) || base.href !== base.origin + 
 
 const grants = new Set((env.SCRIBE_ALLOW || "").split(",").filter(Boolean));
 for (const grant of grants)
-  if (!["local", "mqtt"].includes(grant)) throw Error("Unknown SCRIBE_ALLOW permission");
+  if (!["local", "mqtt", "settings", "events"].includes(grant)) throw Error("Unknown SCRIBE_ALLOW permission");
 
 const key = name => name.trim().toLowerCase();
 const contacts = new Map();
@@ -58,24 +59,28 @@ async function discover() {
   const { ourPrinterId, discoveredPrinters } = z.object({
     ourPrinterId: z.string().min(1), discoveredPrinters: z.array(printer)
   }).parse(await api("printers"));
-  const { printerName, maxCharacters } = z.object({
-    printerName: z.string().min(1), maxCharacters: z.number().int().positive()
+  const { printerName, maxCharacters, printTracking, printerId } = z.object({
+    printerName: z.string().min(1), printerId: z.string().optional(),
+    printTracking: z.boolean().optional(), maxCharacters: z.number().int().positive()
   }).parse((await api("config")).device);
+  if (printerId !== undefined && printerId !== ourPrinterId)
+    throw new Refusal("Board identity changed during discovery. Nothing sent.");
   return {
+    tracking: printTracking === true,
     local: { name: printerName, printerId: ourPrinterId, maxBytes: maxCharacters },
     online: discoveredPrinters.filter(p => p.printerId !== ourPrinterId)
   };
 }
 
 async function resolve(route, recipient, message) {
-  const { local, online } = await discover();
+  const { local, online, tracking } = await discover();
   if (Buffer.byteLength(message) > local.maxBytes)
     throw new Refusal(`Shorten message to ${local.maxBytes} UTF-8 bytes.`);
   if (route === "local") {
     const { paper, leftOff } = z.object({ paper: z.string(), leftOff: z.boolean() })
       .parse(await api("printer"));
     if (leftOff) throw new Refusal("Local printer is switched off after a fault.");
-    return { target: local, paper, payload: { message } };
+    return { tracking, source: local.printerId, target: local, paper, payload: { message } };
   }
   const saved = contacts.get(key(recipient));
   if (!saved) throw new Refusal("Unknown contact. Ask the owner to map the alias first.");
@@ -84,7 +89,7 @@ async function resolve(route, recipient, message) {
     throw new Refusal("Contact offline, renamed or ambiguous. Check the saved ID and name.");
   if ([local, ...online].filter(p => key(p.name) === key(saved.name)).length !== 1)
     throw new Refusal("Shared printer name. MQTT cannot uniquely address this recipient.");
-  return { target: saved, paper: matches[0].paper,
+  return { tracking, source: local.printerId, target: saved, paper: matches[0].paper,
     payload: { topic: buildPrintTopic(saved.name), header: "MESSAGE", body: message } };
 }
 
@@ -121,17 +126,25 @@ tool("preview_print", "Prepare exact text without printing. Choose local or an a
     if ((args.route === "mqtt") !== (args.recipient !== undefined))
       throw new Refusal("Specify a recipient only for MQTT. No local fallback.");
     const { route, recipient, message } = args;
-    const { target, paper } = await resolve(route, recipient, message);
-    const preview = { route, target, paper, message, bytes: Buffer.byteLength(message) };
+    const { target, paper, tracking, source } = await resolve(route, recipient, message);
+    const preview = { route, tracking, target, paper, message, bytes: Buffer.byteLength(message) };
     if (!grants.has(route)) return { ...preview, enabled: false };
     const previewId = randomUUID();
     if (previews.size >= 32) discard(previews.keys().next().value);
     const timer = setTimeout(discard, ttl, previewId).unref();
-    previews.set(previewId, { ...args, target, expires: Date.now() + ttl, timer });
+    previews.set(previewId, { ...args, target, source, tracking, expires: Date.now() + ttl, timer });
     return { ...preview, enabled: true, previewId, expiresInSeconds: ttl / 1000 };
   });
 
-for (const route of grants) {
+tool("get_print_status", "Check a tracked preview ID after sending, including an uncertain response. Sent and published do not confirm paper delivery.",
+  z.strictObject({ requestId: z.string().uuid() }), async ({ requestId }) => {
+    const { state } = z.object({ state: z.enum(["queued", "sent", "published", "failed"]) })
+      .parse(await api("print-status?id=" + requestId));
+    return { requestId, state, deliveryConfirmed: false };
+  });
+
+for (const route of ["local", "mqtt"]) {
+  if (!grants.has(route)) continue;
   const local = route === "local";
   tool(local ? "print_local" : "send_message",
     (local ? "Queue one local print" : "Send one message to the previewed MQTT contact") +
@@ -141,11 +154,24 @@ for (const route of grants) {
       if (!job || job.route !== route || job.expires <= Date.now())
         throw new Refusal("Wrong, expired or consumed preview. Check prior outcome before preparing another.");
       discard(previewId);
-      const { target, payload } = await resolve(route, job.recipient, job.message);
-      if (target.printerId !== job.target.printerId || target.name !== job.target.name)
+      const { target, payload, tracking, source } = await resolve(route, job.recipient, job.message);
+      if (source !== job.source || tracking !== job.tracking || target.printerId !== job.target.printerId || target.name !== job.target.name)
         throw new Refusal("Printer changed since preview. Nothing sent.");
+      if (tracking) payload.requestId = previewId;
       await api(local ? "print-local" : "print-mqtt", payload);
-      return { route, target, state: "queued", deliveryConfirmed: false };
+      return { route, target, requestId: tracking ? previewId : null, state: "queued", deliveryConfirmed: false };
     }, false);
 }
+if (grants.has("events")) {
+  tool("read_button_events", "Read the last 16 opt-in gestures. Baseline on first read or a new bootId. Ignore stale gestures.",
+    z.strictObject({}), async () => {
+      const counter = z.number().int().nonnegative();
+      return z.object({
+        printerId: z.string(), bootId: z.string(), sequence: counter, uptimeMs: counter,
+        events: z.array(z.object({ sequence: counter, uptimeMs: counter,
+          button: z.number().int().min(1).max(4), press: z.enum(["short", "long"]) })).max(16)
+      }).parse(await api("events"));
+    });
+}
+registerSettings(tool, api, grants, Refusal);
 await server.connect(new StdioServerTransport());

@@ -21,9 +21,15 @@ async function setup(t, allow = "local,mqtt") {
       if (board.busy) return res.writeHead(503).end(JSON.stringify({ error: "Busy" }));
       return res.end();
     }
+    if (req.url.startsWith("/api/print-status?id=")) {
+      assert.equal(req.url.split("=")[1], board.posts.at(-1)[1].requestId);
+      return res.end(JSON.stringify({ state: "sent" }));
+    }
     const data = {
+      "/api/events": { printerId: board.id, bootId: "aa", sequence: 1, uptimeMs: 300,
+        events: [{ sequence: 1, button: 2, press: "long", uptimeMs: 200 }] },
       "/api/printers": { ourPrinterId: board.id, discoveredPrinters: board.online },
-      "/api/config": { device: { printerName: "Desk", maxCharacters: 1000, owner: "private" } },
+      "/api/config": { device: { printerName: "Desk", maxCharacters: 1000, printTracking: board.tracking, owner: "private" } },
       "/api/printer": { paper: "in", leftOff: false }
     };
     res.end(JSON.stringify(data[req.url]));
@@ -50,7 +56,7 @@ async function setup(t, allow = "local,mqtt") {
 test("default discovery and preview have no write tool or private config", async t => {
   const { client, call, board } = await setup(t, "");
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(tool => tool.name).sort(), ["list_printers", "preview_print"]);
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ["get_print_status", "list_printers", "preview_print"]);
   assert.ok(tools.find(tool => tool.name === "preview_print").inputSchema.properties.route);
   const result = await call("list_printers", {});
   assert.equal(result.structuredContent.online[0].name, "Studio");
@@ -112,5 +118,33 @@ test("a local-only grant never exposes MQTT sending, even for a saved contact", 
   const preview = (await call("preview_print", remote)).structuredContent;
   assert.equal(preview.enabled, false);
   assert.equal(preview.previewId, undefined);
+  assert.deepEqual(board.posts, []);
+});
+
+test("track a lost response by the original preview ID, without resending", async t => {
+  const { call, prepare, board } = await setup(t);
+  board.tracking = true;
+  board.disconnect = true;
+  const job = await prepare(local);
+  assert.equal((await call("print_local", job)).isError, true);
+  const status = await call("get_print_status", { requestId: job.previewId });
+  assert.equal(status.structuredContent.state, "sent");
+  assert.equal(status.structuredContent.deliveryConfirmed, false);
+  assert.equal(board.posts.length, 1);
+});
+
+test("settings permission alone cannot send anything", async t => {
+  const { client } = await setup(t, "settings");
+  const names = (await client.listTools()).tools.map(tool => tool.name);
+  assert.ok(names.includes("apply_settings"));
+  assert.ok(!names.includes("print_local") && !names.includes("send_message"));
+});
+
+test("an events-only client reads gestures without a write grant", async t => {
+  const { call, client, board } = await setup(t, "events");
+  const { tools } = await client.listTools();
+  assert.ok(tools.every(tool => tool.annotations.readOnlyHint));
+  const result = await call("read_button_events", {});
+  assert.equal(result.structuredContent.events[0].press, "long");
   assert.deepEqual(board.posts, []);
 });
