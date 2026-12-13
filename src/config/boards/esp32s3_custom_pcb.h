@@ -40,8 +40,9 @@
 #define BOARD_PRINTER_DTR_PIN 15    // Safe (DTR for hardware flow control)
 #define BOARD_STATUS_LED_PIN 16     // Safe (WS2812 RGB status LED)
 
-// Button pins (button 1=GPIO5, button 2=GPIO6, button 3=GPIO7, button 4=GPIO8)
-static constexpr int BOARD_BUTTON_PINS[4] = {5, 6, 7, 8};
+// Button pins, numbered facing the printer: 1 front-left (J6, GPIO8), 2 back-left (J5, GPIO7),
+// 3 back-right (J4, GPIO6), 4 front-right (J3, GPIO5)
+static constexpr int BOARD_BUTTON_PINS[4] = {8, 7, 6, 5};
 
 // GPIO types
 enum GPIOType {
