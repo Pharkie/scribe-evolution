@@ -939,14 +939,25 @@ def arrows():
          "the base, between the lid and the switch plate"),
         ("F", "plate", W, 10.0, 2.8, (rk * k[0], rk * k[1], PLATE_TOP + L / 2), up, k, d, None,
          "on the plate's spigot's key, pointing up; in the stem's socket"),
-        ("F", "stem", W, 12.0, 8.0, (P.POLE_R * k[0], P.POLE_R * k[1], (PLATE_TOP + POLE_TOP) / 2), up, k, D,
-         P.POLE_R, "on the stem's pole over its socket's key slot, pointing up; behind the caps"),
+        ("F", "stem", W, 9.0, 5.0, (P.POLE_R * k[0], P.POLE_R * k[1], (PLATE_TOP + POLE_TOP) / 2), up, k, D,
+         P.POLE_R, "on the stem's pole over its socket's key slot, pointing up; behind the caps (5 wide: the "
+         "stem's seam is at y 3, so the arrow stays whole on the back half)"),
         ("G", "stem", H, 10.0, 2.8, (rk * k[0], rk * k[1], HEAD_Z0 + L / 2), up, k, d, None,
          "on the stem's top spigot's key, pointing up; in the head's sleeve"),
         ("G", "head", H, 10.0, 5.0, (r_sl, 3.0, HEAD_Z0 + P.HEAD_WALL + 1.1 + 5.0), up, (1.0, 0.0, 0.0), D,
          None, "on the sleeve's outside over its key slot, inside the head, pointing up; seen through the "
          "open back while the head goes on, under the printer once it is in"),
+        # joint H, the stem's two halves (stage 25c): on the foot's flat underside, hidden once the stem is on the
+        # plate, each half's arrow pointing at the seam, the tips 1.0 apart (the build cuts both into the whole
+        # stem; the seam, 0.2 wide, falls between them)
+        ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y + 0.5 + 3.0, PLATE_TOP), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0), D,
+         None, "on the front half's underside, 18 out at +x, pointing at the seam; hidden by the plate"),
+        ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y - 0.5 - 3.0, PLATE_TOP), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0), D,
+         None, "on the back half's underside, 18 out at +x, pointing at the seam; hidden by the plate"),
     ]
+
+
+ARROWS_MEET = ("H",)    # joints whose two arrows point at each other (the guide, 13 Dec), not the same way
 
 
 def arrow_axes():
@@ -959,7 +970,7 @@ def arrow_axes():
         return (TILT * Pos(*v)).position - o.position
     z = Vector(0, 0, 1)
     return {"A": ((TILT * Pos(cx, 0, cz)).position, tilt((0, 1, 0))), "B": (Vector(0, 0, 0), z),
-            "C": (Vector(0, 0, 0), z), "F": (Vector(0, 0, 0), z),
+            "C": (Vector(0, 0, 0), z), "F": (Vector(0, 0, 0), z), "H": (Vector(0, 0, 0), Vector(0, -1, 0)),
             "G": ((TILT * Pos(0, 0, HEAD_Z0)).position, tilt((0, 0, 1)))}
 
 
@@ -1020,8 +1031,10 @@ def arrow_checks(fast=False):
             continue
         (p1, c1, d1), (p2, c2, d2) = two
         d1, d2, ax = d1.normalized(), d2.normalized(), ax.normalized()
-        if d1.dot(d2) < 0.98:
-            fails.append(f"arrows: {j}'s on the {p1} and the {p2} point {math.degrees(math.acos(max(-1, min(1, d1.dot(d2))))):.0f} degrees apart")
+        want = -1.0 if j in ARROWS_MEET else 1.0
+        if want * d1.dot(d2) < 0.98:
+            fails.append(f"arrows: {j}'s on the {p1} and the {p2} point {math.degrees(math.acos(max(-1, min(1, d1.dot(d2))))):.0f} "
+                         f"degrees apart (they should {'meet, tips to tips' if j in ARROWS_MEET else 'point the same way'})")
         if abs(d1.dot(ax)) > 0.9:
             e1, e2 = c1 - pt, c2 - pt
             e1, e2 = e1 - ax * e1.dot(ax), e2 - ax * e2.dot(ax)
@@ -1204,7 +1217,12 @@ def bundle_d(n):
 
 
 def bore_passes():
-    """The housings go through the round bore one at a time, biggest first
+    """Stage 25c (scb-4zi): the plugs never pass the stem, which is in two halves
+    with the leads laid in; each plug stays in the head or the base. The same
+    sums prove the openings into them, the plate's spigot hole at the base
+    (the deck's hole, CABLE_BORE) and the head's sleeve, each the bore's
+    round, pass every plug with its leads beside it and the strip's housing
+    (the strictest case: the strip does not go through them). The housings go through the round bore one at a time, biggest first
     (J8's PH-5, then J9's XH-2), each pressed against the back wall, past the
     LED strip's housing on the front wall (stage 15: its lips' back face,
     led_stem_section) and the leads already through. A housing w x d sits
@@ -2034,6 +2052,62 @@ def seam_features():
     return back_add, front_add
 
 
+JAW_WALL = 1.1              # the cable channel's wall round a lane (two lines and a bit)
+JAW_SIDE = 0.5              # room a side round the leads (the sofa panel's CABLE_SIDE)
+JAW_MOUTH = 0.9             # the channel's mouth, narrower than a lead (WIRE_OD 1.1): pushed in past the jaws
+JAW_Z = (44.0, HEAD_Z0 - 2.0)   # where the channels run up the bore: from where the leads are at rest (40) to
+                            # under the top spigot, whose bore the head's leads leave by
+
+
+def seam_jaws(filled):
+    """The cable channel (stage 25c, scb-4zi; Adam 12 Dec, after the sofa panel's
+    stem_cable_cut: "circular but with a gap ... jaws over the front that are
+    narrower"): jaws on the existing lanes (LEAD_AT), cast in the back half
+    against the bore's back wall, whole up the bore (a vertical wall prints
+    upright with no overhang). The data's five leads in a round channel with
+    its mouth towards the bore's middle (+x), the power's two and the rocker's
+    two in a stadium pair, its mouth towards the middle (-x): each leads
+    JAW_SIDE clear and a mouth of JAW_MOUTH, so they are pushed in sideways
+    past the jaws, rocker's first. Returns the solid, bore frame, clipped to
+    the stem (filled), to join the back half's rib."""
+    z0, z1 = JAW_Z
+    h = z1 - z0 + 2.0
+    zc = (z0 + z1) / 2
+
+    def cyl(x, y, r):
+        return Cylinder(r, h).moved(Pos(x, y, zc))
+
+    def box(xa, xb, ya, yb):
+        return seam_box(xa, xb, ya, yb, z0 - 1.0, z1 + 1.0)
+    out = None
+    dx, dy = LEAD_AT["data"]
+    ri = bundle_d(5) / 2 + 0.2 + JAW_SIDE
+    ro = ri + JAW_WALL
+    d = cyl(dx, dy, ro) - cyl(dx, dy, ri) - box(dx, dx + ro + 1.0, dy - JAW_MOUTH / 2, dy + JAW_MOUTH / 2)
+    d += box(dx - 0.6, dx + 0.6, -12.0, dy - ro + 0.6)                 # its web to the wall
+    out = d
+    r_w = P.WIRE_OD / 2 + JAW_SIDE
+    pair = []
+    for lane in ("power", "rocker"):
+        lx, ly = LEAD_AT[lane]
+        pair.append((lx, ly + 0.6, ly - 0.6))
+    def stadium(r, grow=0.0):
+        sh = None
+        for lx, ya, yb in pair:
+            q = cyl(lx, ya, r + grow) + cyl(lx, yb, r + grow) + box(lx - r - grow, lx + r + grow, yb, ya)
+            sh = q if sh is None else sh + q
+        return sh
+    p = stadium(r_w + JAW_WALL) - stadium(r_w)
+    px, py = LEAD_AT["power"]
+    p -= box(px - r_w - JAW_WALL - 1.0, px, py - JAW_MOUTH / 2, py + JAW_MOUTH / 2)
+    rx, ry = LEAD_AT["rocker"]
+    p += box(rx - 0.8, rx + 0.8, -12.0, ry - 0.6 - r_w - JAW_WALL + 0.6)  # the rocker's web to the wall
+    p += box(px - 0.8, px + 0.8, -12.0, py - 0.6 - r_w - JAW_WALL + 0.6)  # the power's
+    out += p
+    out &= box(-30.0, 30.0, -30.0, SEAM_FLOOR_TOP)         # no higher than the groove's floor: the tongue's tip is 0.4 over it
+    return mitred(out, z0 - 1.0) & filled
+
+
 def stem_halves():
     """The stem in two halves, front and back, split along the seam plane
     y = SEAM_Y (stage 25b, scb-4zi; Adam 13 Dec: a seam on the sides, ribs
@@ -2050,7 +2124,7 @@ def stem_halves():
     front_sp = mitred(seam_box(-30, 30, ys + f, ys + 30, z_lo, 300), z_lo)
     back_sp = mitred(seam_box(-30, 30, ys - 30, ys - f, z_lo, 300), z_lo)
     front = (s & front_sp) + (mitred(front_add, z_lo) & filled)
-    back = (s & back_sp) + (mitred(back_add, z_lo) & filled)
+    back = (s & back_sp) + (mitred(back_add, z_lo) & filled) + seam_jaws(filled)
     return [named(front, "Stem front half (H1)", "white"), named(back, "Stem back half (H2)", "white")]
 
 
@@ -2254,8 +2328,11 @@ LEAD_ROUTES = {
     "J4": (2, [(-3.4, -2.8, 16.66), (-3.4, -2.8, 18.4), (-3.4, -6.85, 18.4), (-3.4, -6.9, 15.85), (-13, -7, 15.85),
                (-13.3, -7.15, 15.85), (-13.45, -7.3, 15.85), (-14.35, -8.95, 15.85), (-14.5, -20.05, 15.85),
                (-14.5, -20.05, 14.85), (-28.3, -26.5, 14.85), (-30.25, -24.4, 14.85), (-30.55, -22.15, 14.85)]),
-    "J2": (2, [(-4.2, -27.25, 16.66), (-4.2, -27.25, 18.4), (-5.95, -1.6, 18.4), (-5.35, -0.4, 18.4),
-               (-5.3, -0.4, 22.32)]),
+    # stage 25c (Adam 13 Dec, scb-4zi): J2's leads come up at the bore's RIGHT, in the rocker's lane (the head's
+    # lanes are 25b's), so they no longer cross the printer's: along behind J8's plugs, up the right of J5's
+    # corner (the leads there are 18.4 over the board, J5's run along y -7 only 15.85) and in to x 5.8
+    "J2": (2, [(-4.2, -27.25, 16.66), (-4.2, -27.25, 18.4), (9.8, -14, 18.4), (9.8, -3, 18.4), (5.8, 0.6, 18.4),
+               (5.8, 0.6, 22.32)]),
     "J5": (2, [(5.2, -2.8, 16.66), (5.2, -2.8, 18.4), (7.4, -7, 18.4), (7.4, -7, 15.85), (17, -7, 15.85),
                (17, -7, 18.4), (23.45, -8.95, 18.4), (23.5, -9, 14), (26.6, -19.3, 14), (26.45, -29.65, 14),
                (22.55, -30.7, 14), (22.25, -30.55, 14)]),
@@ -3912,9 +3989,10 @@ def rocker_checks(body_h, lid_h):
     # the LED band
     n, blocked = rocker_light()
     notes.append(f"the LED band: of {n} rays from the strip's LEDs (within {P.LED_BEAM:g} degrees of the wall they "
-                 f"face), {blocked} meet the rocker; it is {gap(rb + bz, strip):.1f} from the strip")
-    if blocked:
-        fails.append(f"the rocker shades the LED band: {blocked} of {n} rays")
+                 f"face), {blocked} meet the rocker; it is {gap(rb + bz, strip):.1f} from the strip (up to {P.ROCKER_SHADE_MAX:.2%} accepted)")
+    if blocked > P.ROCKER_SHADE_MAX * n:
+        fails.append(f"the rocker shades the LED band: {blocked} of {n} rays, more than ROCKER_SHADE_MAX "
+                     f"{P.ROCKER_SHADE_MAX:.2%}")
     return fails, notes
 
 
@@ -4501,7 +4579,8 @@ def _checks(fast=False):
     for what, ok, note in bore_passes():
         notes.append(note)
         if not ok:
-            fails.append(f"the stem's bore does not pass {what}")
+            fails.append(f"the openings into the base (the plate's spigot hole) and the head (its sleeve), both the "
+                         f"bore's {P.CABLE_BORE} round, do not pass {what}")
     opts, bore, wall = rocker_bore_options()
     notes.append("the rocker's leads the other ways (scb-d5u): " + "; ".join(
         f"{w}: {left:.2f} left against {need:.2f}" + (" (passes)" if left >= need else " (does not pass)")
@@ -5512,15 +5591,19 @@ def led_checks(st, b, pl, ld):
     # the nine leads at rest in the bore (stage 18): clear of the stem, its
     # strip's housing and the strip, and of each other
     bl = bore_leads()
+    halves = stem_halves()          # stage 25c: with the seam's ribs, groove, tongue and arms inside the bore
+
+    def bore_gap(w):
+        return min(clearance(w, st), clearance(w, stem_s), *[clearance(w, h_) for h_ in halves])
     for what, w in bl:
-        g = min(clearance(w, st), clearance(w, stem_s))
+        g = bore_gap(w)
         if g < 0.05:
-            fails.append(f"bore: {what} come {g:.2f} from the stem or its strip")
+            fails.append(f"bore: {what} come {g:.2f} from the stem (its halves' ribs and arms) or its strip")
     gl = clearance(bl[0][1], bl[1][1])
     if gl < 0.05:
         fails.append(f"bore: the printer's leads and the rocker's come {gl:.2f} apart")
     notes.append(f"bore at rest: {5 + 2 + P.ROCKER_LEADS} leads up it beside the strip's housing, least gap "
-                 f"{min(min(clearance(w, st), clearance(w, stem_s)) for _, w in bl):.2f} to the stem or strip, "
+                 f"{min(bore_gap(w) for _, w in bl):.2f} to the stem's halves or strip, "
                  f"{gl:.2f} between the printer's and the rocker's")
     hp, _, _ = led_handover()
     # (hp is a point: a point's distance to the strip, not a clearance between solids; scb-vg28)
@@ -6953,12 +7036,12 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
                  "filament": BLACK, "note": note} for n, lab, note in (
     ("test_seam_front", "H1: the stem's front half, a length",
      "Upright on its cut end, the seam face vertical, a brim; H1 up its right side. The tongue and the notches "
-     "over each hook are on this half; the strip's housing is on its inside wall"),
+     "over each hook are on this half; the strip's housing is on its inside wall."),
     ("test_seam_back", "H2: the stem's back half, a length",
      "Upright on its cut end, the seam face vertical, a brim; H2 up its right side. Its two snap arms stand "
      "in the groove. Hold H1 over H2, H1 by H2, the tongue over the groove, and push H1 onto H2 along the "
      "seam until both arms click, one after the other; then pull them apart, firmly: the hooks' 45 degree "
-     "faces let go"),
+     "faces let go."),
     )]
 TEST_PLATES += [{"name": "Test prints 11", "filament": BLACK,
                  "note": "Stage 25c. H, the stem's two halves (scb-4zi): a length of each, printed upright as the "

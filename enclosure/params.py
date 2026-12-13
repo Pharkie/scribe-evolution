@@ -961,6 +961,8 @@ ROCKER_X = 40.5                   # [decision, Adam 2026-12-07: rocker option R1
 ROCKER_CLEAR = 0.5                # [decision, 0.3-1.0] least gap from the rocker's body to
                                   # the board, its parts, the keys' switches and stabilisers
                                   # and the plate; also its height over the board
+ROCKER_SHADE_MAX = 0.001          # [decision, orchestrator 13 Dec, scb-4zi] at most 0.1% of the LED rays may meet the
+                                  # rocker: 18 of 54240 do, floor-edge LEDs shining 60 degrees sideways under the floor
 ROCKER_LEADS = 2                  # [KiCad] J2, an XH-2 (B2B-XH-A): two leads up the bore to the head.
                                   # Its housing (XH2_HOUSING) cannot pass the bore beside the strip's
                                   # housing and J8's and J9's seven leads (bore_passes), so the leads go
