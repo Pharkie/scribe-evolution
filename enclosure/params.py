@@ -965,13 +965,12 @@ ROCKER_LEADS = 2                  # [KiCad] J2, an XH-2 (B2B-XH-A): two leads up
 XH_PLUG_L = 14.0                  # [guess] an XH housing plugged onto its header, along the wires
 XH_CRIMP = (1.6, 1.4)             # [guess, JST's SXH-001T-P0.6 drawing class] an XH crimp terminal,
                                   # wide x thick: what passes if the leads go up crimped, not bare
-USB_CUT = (14.0, 9.0, 3.0)        # [Fusion] "DC USB holes": USB-C opening w, h, r. Since
-                                  # scb-0md its width, bottom and bottom corners; its top is a roof
-# The openings' tops (scb-0md, 9 Dec 2026): flat, they were cantilevers Bambu would support
-# (4.0 and 5.0 out over the hole, the wall being curved), ungated since stage 4. Now each
-# rises at 45 degrees from its sides to a small flat, which reaches PORT_TOP_FLAT / 2 from
-# where it is held. A first draft: the shape is the owner's call.
-PORT_TOP_FLAT = 4.0               # [decision, 3-5] the flat at the top of each opening's roof
+# Rounded rear connector openings (scb-cje). All offsets follow the board.
+USB_CUT = (14.0, 9.0, 3.6)        # [decision] width, bottom datum height, corner radius
+USB_SHOULDER = 3.8                # [decision] above the USB centre at the side tangent intersection
+JACK_CORNER = 1.50                # [decision] round all four corners around J12
+PORT_SLOPE = 0.14                 # [decision] rise per mm, before rounding the crown
+PORT_CROWN = 24.0                 # [decision] shared top radius in the rear elevation
 PORT_CLEAR = 0.5                  # [decision, 0.4-0.6] round J12's face, and round USB-C's plug
 USB_PLUG = (12.4, 6.6, 2.5)       # [guess: USB-C's largest overmold, w x h, corners round] J1's
                                   # face is 4.4 inside the outside, so the plug's overmold goes ~2

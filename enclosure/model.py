@@ -770,43 +770,31 @@ def corbel_xy(ang):
     return r * math.cos(t), r * math.sin(t)
 
 
-def port_cut(xc, w, z0, z_sh, r_bottom=0.0):
-    """An opening through the back wall, along y: w wide, straight sides from
-    z0 up to z_sh, then a 45 degree roof to a flat PORT_TOP_FLAT wide, so the
-    base prints bottom down with nothing under the opening's top (scb-0md:
-    their flat tops were cantilevers Bambu would support). r_bottom rounds
-    the bottom corners."""
-    f = P.PORT_TOP_FLAT
-    z_top = z_sh + (w - f) / 2
-    pts = [(-w / 2, z0), (w / 2, z0), (w / 2, z_sh), (f / 2, z_top), (-f / 2, z_top), (-w / 2, z_sh)]
-    c = extrude(make_face(Polyline(*[(x, 0, z) for x, z in pts], close=True)), 20, dir=(0, 1, 0))
-    if r_bottom:
-        c = fillet(sorted(c.edges().filter_by(Axis.Y), key=lambda e: e.center().Z)[:2], r_bottom)
-    return c.moved(Pos(xc, -60, 0))
+def port_cut(xc, width, bottom, shoulder, radius, crown):
+    """Rounded shoulders tangent to a shallow crown, through the rear wall.
+    The rise shortens the last unsupported span above each connector."""
+    h = width / 2
+    top = shoulder + h * P.PORT_SLOPE
+    points = [(-h, bottom), (h, bottom), (h, shoulder), (0, top), (-h, shoulder)]
+    face = make_face(Polyline(*[(x, 0, z) for x, z in points], close=True))
+    cut = extrude(face, 20, dir=(0, 1, 0))
+    cut = fillet(cut.edges().filter_by(Axis.Y).sort_by(Axis.Z)[-1], crown)
+    corners = [e for e in cut.edges().filter_by(Axis.Y)
+               if min(abs(e.center().Z - z) for z in (bottom, shoulder)) < 1e-5]
+    cut = fillet(corners, radius)
+    return cut.moved(Pos(xc, -60, 0))
 
 
 def port_openings():
-    """USB-C's and the barrel jack's openings, round the real J1 and J12
-    (scb-1k8): {name: (x centre, width, bottom, shoulder, top)}. USB-C: the
-    Fusion opening's width and bottom (USB_CUT), centred on J1; its roof
-    clears the plug's overmold (USB_PLUG, rounded) by PORT_CLEAR. The barrel
-    jack: J12's face plus PORT_CLEAR all round, its sides up past J12's top,
-    because J12's nose sits in the wall (the wall leans in over it)."""
-    out = {}
+    """Centre, width, bottom, shoulder intercept, corner and crown radii."""
     x0, _, z0, x1, _, z1 = pcb_box("J1")
-    xc, zc = (x0 + x1) / 2, (z0 + z1) / 2
-    uw, uh, _ = P.USB_CUT
-    pw, ph, pr = P.USB_PLUG
-    c = P.PORT_CLEAR
-    # the 45 degree roof x + z = k tangent to the overmold's top corner (its
-    # arc, pr round, grown by c), and where it meets the opening's side
-    k = (pw / 2 - pr) + (ph / 2 - pr) + (pr + c) * math.sqrt(2)
-    z_sh = zc + k - uw / 2
-    out["USB-C"] = (xc, uw, zc - uh / 2, z_sh, z_sh + (uw - P.PORT_TOP_FLAT) / 2)
+    w, h, r = P.USB_CUT
+    zc = (z0 + z1) / 2
+    usb = ((x0 + x1) / 2, w, zc - h / 2, zc + P.USB_SHOULDER, r, P.PORT_CROWN)
     x0, _, z0, x1, _, z1 = pcb_box("J12")
-    w = x1 - x0 + 2 * c
-    out["barrel jack"] = ((x0 + x1) / 2, w, z0 - c, z1 + c, z1 + c + (w - P.PORT_TOP_FLAT) / 2)
-    return out
+    jack = ((x0 + x1) / 2, x1 - x0 + 2 * P.PORT_CLEAR, z0 - 1.6,
+            z1 + 1.35, P.JACK_CORNER, P.PORT_CROWN)
+    return {"USB-C": usb, "barrel jack": jack}
 
 
 def lid_lip_room():
@@ -852,13 +840,13 @@ def corbels():
 
 
 def wall_cuts():
-    """USB-C and the barrel jack through the back wall (-y), each with a 45
-    degree roof (port_cut)."""
-    o = port_openings()
-    xc, w, z0, z_sh, _ = o["USB-C"]
-    usb = port_cut(xc, w, z0, z_sh, P.USB_CUT[2])
-    xc, w, z0, z_sh, _ = o["barrel jack"]
-    return usb + port_cut(xc, w, z0, z_sh)
+    """Keep the full jack insertion path inside the rounded outer opening."""
+    openings = port_openings()
+    x, w, bottom, *_ = openings["barrel jack"]
+    _, y, _, _, _, z = pcb_box("J12")
+    height = z + P.PORT_CLEAR - bottom
+    relief = Box(w, 10, height).moved(Pos(x, y - P.PORT_CLEAR + 5, bottom + height / 2))
+    return port_cut(*openings["USB-C"]) + (port_cut(*openings["barrel jack"]) + relief)
 
 
 # (The rocker's pad, opening and checks left the base in stage 18, scb-d5u: it fits
@@ -4954,9 +4942,25 @@ def _checks(fast=False):
     notes.append(f"the lid's snap arms to the board: {gb:.2f}")
     if gb < 1.0:
         fails.append(f"a snap arm of the lid comes {gb:.2f} from the board (need 1.0)")
-    for name, (xc, w, z0, z_sh, z_t) in port_openings().items():
-        notes.append(f"{name} opening: {w:.1f} wide at x {xc:.2f}, z {z0:.2f} to {z_sh:.2f}, its 45 degree roof "
-                     f"to a {P.PORT_TOP_FLAT:g} flat at z {z_t:.2f}")
+    for name, profile in port_openings().items():
+        xc, w, z0, _, radius, _ = profile
+        cut = port_cut(*profile)
+        top = cut.bounding_box().max.Z
+        notes.append(f"{name} opening: {w:.1f} wide at x {xc:.2f}, z {z0:.2f} to {top:.2f}, corners R{radius:g}")
+        if top >= PLATE_BOT:
+            fails.append(f"{name} crown exposes the plate")
+        if name == "USB-C":
+            pw, ph, pr = P.USB_PLUG
+            _, _, lo, _, _, hi = pcb_box("J1")
+            plug = Box(pw, 18, ph)
+            plug = fillet(plug.edges().filter_by(Axis.Y), pr).moved(Pos(xc, -50, (lo + hi) / 2))
+        else:
+            x0, _, lo, x1, _, hi = pcb_box("J12")
+            plug = Box(x1 - x0, 18, hi - lo).moved(Pos(xc, -50, (lo + hi) / 2))
+        gap = clearance(plug, b)
+        notes.append(f"{name} minimum wall gap {gap:.3f}")
+        if gap < P.PORT_CLEAR - 1e-4:
+            fails.append(f"{name} wall gap {gap:.3f} below {P.PORT_CLEAR}")
     tick("board sweeps from below, snap arms, port notes")
     f_, n_ = timed("tip_check", tip_check)
     fails += f_
