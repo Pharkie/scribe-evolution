@@ -5316,7 +5316,8 @@ def led_checks(st, b, pl, ld):
                  f"{min(min(clearance(w, st), clearance(w, stem_s)) for _, w in bl):.2f} to the stem or strip, "
                  f"{gl:.2f} between the printer's and the rocker's")
     hp, _, _ = led_handover()
-    e = clearance(stem_s, hp)
+    # (hp is a point: a point's distance to the strip, not a clearance between solids; scb-vg28)
+    e = stem_s.distance_to(hp)
     top = vol(stem_s & Cylinder(P.CABLE_BORE / 2, 0.5).moved(Pos(0, 0, HEAD_Z0 + P.STEM_SPIGOT_L + 0.25)).moved(TILT))
     if e > 0.01 or top > 0.001:
         fails.append(f"stem strip: its end is {e:.2f} from the hand-over at the top spigot's face")
