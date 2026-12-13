@@ -226,10 +226,31 @@ def ref_pcb():
     return parts
 
 
+_BBOX = {}
+
+
+def box_of(s):
+    """s.bounding_box(), kept per shape (scb-bmp): the checks ask for the same
+    base, plate or board part's box thousands of times, and each ask is an
+    exact OCC box (4.5 ms for a part, 140 ms for the base), 150 s of a full
+    build. Keyed on the object and its place, and the object is kept, so its
+    id is not reused for another shape."""
+    k = id(s)
+    loc = (tuple(s.position), tuple(s.orientation))
+    hit = _BBOX.get(k)
+    if hit is not None and hit[0] is s and hit[1] == loc:
+        return hit[2]
+    if len(_BBOX) > 3000:
+        _BBOX.clear()
+    box = s.bounding_box()
+    _BBOX[k] = (s, loc, box)
+    return box
+
+
 def near(a, b, g=0.0):
     """Whether two shapes' boxes come within g of each other (a cheap test
     before a boolean or a distance)."""
-    A, B = a.bounding_box(), b.bounding_box()
+    A, B = box_of(a), box_of(b)
     return (A.min.X - g <= B.max.X and B.min.X - g <= A.max.X and A.min.Y - g <= B.max.Y and
             B.min.Y - g <= A.max.Y and A.min.Z - g <= B.max.Z and B.min.Z - g <= A.max.Z)
 
