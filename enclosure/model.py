@@ -2846,7 +2846,21 @@ def lid_floor_and_lip():
 def lid(whole=True):
     """The base's lid; not whole, without its ballast pockets and the feet's
     recesses (Test prints 10's D, stage 21: cut short, a recess's roof hung
-    out over the bed)."""
+    out over the bed). Built once per change to what it is made from, then read
+    from out/cache (scb-0m9s: every check that took lid() rebuilt it, 15 s each)."""
+    shell = cached("lid", lid_whole_shell) if whole else cached("lid_part", lid_part_shell)
+    return [named(shell, "Lid with PCB bosses", "white")]
+
+
+def lid_whole_shell():
+    return lid_shell(True)
+
+
+def lid_part_shell():
+    return lid_shell(False)
+
+
+def lid_shell(whole):
     outer, lip = lid_floor_and_lip()
     plate_ = outer + lip
     bosses = None
@@ -2891,7 +2905,7 @@ def lid(whole=True):
     plate_ -= base_pry_notch()
     if whole:                               # stage 23 (scb-6cl): B's, on the ballast's rim
         plate_ = cut_arrows(plate_, "lid")
-    return [named(plate_, "Lid with PCB bosses", "white")]
+    return plate_
 
 
 # ---------------------------------------------------------------- the base's lid snaps (stage 19)
