@@ -1,5 +1,7 @@
 # Apple Shortcuts Integration
 
+For a printer on your local network, [send a finished message directly](../mcp/schedule.md). The guide below covers remote MQTT delivery.
+
 This document explains how to integrate Apple Shortcuts with your Scribe Evolution thermal printer using HTTP-to-MQTT bridge services.
 
 ## Overview

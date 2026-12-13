@@ -38,7 +38,7 @@ Scribe Evolution is a delightful, small thermal printer you can use from your ph
 - **Private by default**: Runs securely on your network.
 - **Remote printing (optional)**: Print from anywhere — set up remote printing ([learn more](docs/mqtt-integration.md))
 - **Home automation**: Integrate with Home Assistant automations ([guide](docs/home-assistant/README.md))
-- **Semi-scheduled surprises**: "Unbidden Ink" (untested) posts fun content throughout your day
+- **Scheduled slips** from [Apple Shortcuts or your own agent](mcp/schedule.md) keep prompts and schedules on your phone or computer.
 - **Share between friends or rooms**: Send any message between Scribe Evolution devices
 
 ## Quick Start

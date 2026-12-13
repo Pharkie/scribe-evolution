@@ -135,7 +135,7 @@ async function isPaused(path) {
   }
 }
 
-async function request(origin, path, payload) {
+export async function request(origin, path, payload) {
   const writing = payload !== undefined;
   const response = await fetch(new URL("/api/" + path, origin), {
     method: writing ? "POST" : "GET",
