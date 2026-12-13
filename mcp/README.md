@@ -94,6 +94,9 @@ Add `events` to read opt-in button presses with `read_button_events`. The
 [briefing listener](listener.md) runs separately for unattended workflows and
 needs its own explicit configuration.
 
+For a physical gesture without a connected printer, use the
+[read-only button check](button-check.md). It displays the result locally.
+
 ## Run tests
 
 ```sh
