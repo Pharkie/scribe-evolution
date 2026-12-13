@@ -129,6 +129,10 @@ Thermal Printer (CSN-A4L)
 
 ## CSN-A4L Printer
 
+> [!WARNING]
+> Keep replacement A4Ls disconnected from Scribe pending [safety review and validation](a4l-review.md).
+> Normal boot can print automatically. The historical test notes below are not clearance to connect a replacement.
+
 ### Power
 
 The CSN-A4L thermal printer cannot be powered via typical USB ports on e.g. your PC because they don't provide enough power. It requires dedicated power.
@@ -195,8 +199,8 @@ then sent a "paper back" message and the two waiting prints, and asked the
 printer for its status before and after each one while it was still
 printing the one before. The first line of the message printed. Then the
 head heated without the paper moving, burnt the paper, and was destroyed.
-About 10 s later the second printer reported its head overheating, too
-late. It was not a paper jam.
+About 10 s later the second printer reported a temperature or voltage fault.
+That status bit does not distinguish the two causes.
 
 Nobody knows which part broke the printer: status questions while it was
 printing, prints sent back to back straight after a new roll, or the heat
@@ -204,7 +208,7 @@ command Scribe Evolution sent before every print, which the printer's
 manual does not list. So the firmware no longer does any of them:
 
 - It asks the printer for its status only while it is idle, at least 30 s
-  after the last print was sent, never before or after a print.
+  after the last print was sent. The timer cannot verify physical completion.
 - It sends each print only once the one before has had time to print
   (0.4 s a line, at least 4 s), so prints never go out in a burst. After a
   new roll the "paper back" message prints alone, then the waiting prints
