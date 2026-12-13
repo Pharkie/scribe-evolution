@@ -1027,3 +1027,8 @@ SEAM_RIB_BACK = 3.2               # [decision] the back half's rib, deep (y) und
 SEAM_RIB_FRONT = 1.6              # [decision] the front half's rib over the seam, 1.6 thick (y)
 SEAM_TONGUE = (1.6, 2.0)          # [decision] the tongue's thickness (x) and length (y), on the front
                                   # half's rib, into the back half's groove; FIT a side
+
+# Lower-stem switch study only (scb-g6k9), rear is -Y.
+FOOT_SWITCH_Y = -17.3              # [trial] centre of rocker in rear half
+FOOT_SWITCH_Z = 46.8               # [trial] 10.8 above the resting keys
+FOOT_SWITCH_W = 20.0               # [trial] width of the raised seat
