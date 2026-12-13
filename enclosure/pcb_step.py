@@ -1,21 +1,24 @@
-"""The real RevA board, from its STEP, as simple shapes the model can use.
+"""The real RevA board, from Dutchman Electronics' read of its KiCad file, as simple boxes the model can use.
 
-    uv run -q --with build123d python enclosure/pcb_step.py
+    uv run -q --with build123d --with scipy python enclosure/pcb_step.py
 
-Reads the board's STEP and its KiCad file (read-only, in
-~/dev/scribe-evolution-design) and writes enclosure/pcb_reva.json, which is
-committed, so the build needs neither. scb-1k8 (9 Dec 2026): until then the
-model's board was PCB_PARTS, boxes centred on each footprint's origin, which
-is not the body's centre (J12 sat 6.8 mm off), and it lacked three of the
-four electrolytics, two 8.6 tall headers and the inductors.
+Reads the board's assembled STEP (the enclosure version, made 13 Dec 2026 from
+RevA's KiCad file by Dutchman Electronics; scb-7b5c) and the KiCad file for the
+refs (both read-only, in ~/dev/scribe-evolution-design) and writes
+enclosure/pcb_reva.json, which is committed, so the build needs neither.
+Before, the boxes came from the designer's STEP (scb-1k8, 9 Dec 2026), which
+had no body for 20 footprints (guessed from the package's size) and a
+PowerPAD-8 turned the wrong way.
 
 Each part is its body above the board's top, in the board's frame (mm from
-the circle's centre, +y to the flat; z from the board's underside, as the
-STEP has it): a box round the STEP body, or for an electrolytic a cylinder
-on a box for its base and legs. Pins under the board stay PCB_PIN_FIELDS
-(the KiCad pads). Each STEP body is named by the footprint whose origin it
-holds, nearest its centre. Footprints with no body in the STEP get a box
-from their pads, at a height from the package's standard (marked guess).
+the circle's centre, +y to the flat; z from the board's underside): a box
+round the real body, in the body's own axes for a part turned off the
+board's (its "rot"), or for an electrolytic a cylinder on a box for its base
+and legs. A body's leads (a "leads" solid beside it) are part of its box.
+Pins under the board stay PCB_PIN_FIELDS (the KiCad pads). The STEP names a
+body by its model, not its ref, so each body is matched to the footprint
+whose origin lies in or nearest its box (one body per footprint, solved
+together).
 """
 from __future__ import annotations
 
@@ -24,26 +27,16 @@ import math
 import re
 from pathlib import Path
 
-D = Path.home() / "dev/scribe-evolution-design/Electronics/Andrius/revA/Production files/11Oct25"
-STEP = D / "Export for Fusion/Scribe Evolution_revA.step"
-KICAD = D / "Source files/Scribe Evolution.kicad_pcb"
+D = Path.home() / "dev/scribe-evolution-design/Electronics/Andrius/revA"
+STEP = D / "Dutchman export 13Dec26/enclosure/revA_dutchman.step"
+KICAD = D / "Production files/11Oct25/Source files/Scribe Evolution.kicad_pcb"
 OUT = Path(__file__).parent / "pcb_reva.json"
 CX, CY = 141.2, 93.0               # the board circle's centre in KiCad (and the STEP, y flipped)
 
-# packages with no body in the STEP: (body x, y, height above the board) [guess:
-# each package's standard size, the larger of its variants]
-MISSING_BODY = {
-    "D_SMC(DO-214AB)": (7.95, 6.22, 2.62),
-    "TI_SO-PowerPAD-8_ThermalVias": (4.9, 6.2, 1.75),
-    "D_SOD-323": (2.7, 1.35, 1.1),
-    "LED-SMD_4P-L1.6-W1.5_XL-1615RGBC-WS2812B": (1.6, 1.5, 0.6),
-    "D_DFN1610-2L": (1.6, 1.0, 0.55),
-    "D_DFN1006-2L": (1.0, 0.6, 0.5),
-    "SOT-666": (1.6, 1.6, 0.6),
-    "R_0603": (1.6, 0.8, 0.45),
-    "C_0603": (1.6, 0.8, 0.9),
-    "C_0805": (2.0, 1.25, 1.25),
-}
+# the 20 footprints the designer's STEP had no body for; Dutchman gives them KiCad's own
+# model for the same package (D4, D5, U7, U8), its SOD-323 or its standard 0603
+STAND_IN = {"C1", "C20", "C21", "D11", "D12", "D33", "D34", "D4", "D5", "R13", "R14", "R16", "R17",
+            "R19", "R21", "R22", "R23", "R5", "U7", "U8"}
 SKIP = ("MountingHole", "Fiducial", "TestPoint")
 
 
@@ -65,76 +58,85 @@ def footprints():
     return out
 
 
-def board_t(s):
-    return [n for n in s.children if n.label.endswith("_PCB")][0].bounding_box().max.Z
+def box_of(shape, rot):
+    """(x0, y0, z0, x1, y1, z1, rot or None) of shape in the board's frame: its bounding box,
+    or for a part turned off the axes the box in the part's own axes (turned back by rot,
+    whichever way round gives the smaller one), as the centre and size to be turned with it."""
+    from build123d import Pos, Rot
+    b = shape.bounding_box()
+    if round(rot) % 90 == 0:
+        return (b.min.X - CX, b.min.Y + CY, b.min.Z, b.max.X - CX, b.max.Y + CY, b.max.Z, None)
+    c = b.center()
+    best = None
+    for a in (rot, -rot):
+        bb = shape.moved(Pos(c.X, c.Y, 0) * Rot(0, 0, -a) * Pos(-c.X, -c.Y, 0)).bounding_box()
+        if best is None or bb.size.X * bb.size.Y < best[0]:
+            best = (bb.size.X * bb.size.Y, a, bb)
+    _, a, bb = best
+    ox, oy, t = bb.center().X - c.X, bb.center().Y - c.Y, math.radians(a)
+    wx, wy = c.X + ox * math.cos(t) - oy * math.sin(t) - CX, c.Y + ox * math.sin(t) + oy * math.cos(t) + CY
+    return (wx - bb.size.X / 2, wy - bb.size.Y / 2, bb.min.Z, wx + bb.size.X / 2, wy + bb.size.Y / 2, bb.max.Z, a)
 
 
 def main():
-    from build123d import import_step
+    import numpy as np
+    from build123d import Compound, import_step
+    from scipy.optimize import linear_sum_assignment
     s = import_step(str(STEP))
     fps = [f for f in footprints() if not f[1].startswith(SKIP)]
-    board, parts, used = None, [], set()
-    for n in s.children:
-        b = n.bounding_box()
-        x0, x1, y0, y1 = b.min.X - CX, b.max.X - CX, b.min.Y + CY, b.max.Y + CY
-        if n.label.endswith("_PCB"):
-            board = {"x": [round(x0, 3), round(x1, 3)], "y": [round(y0, 3), round(y1, 3)],
-                     "t": round(b.max.Z - b.min.Z, 3)}
-            continue
-        if "silkscreen" in n.label:
-            continue
-        inside = [f for f in fps if x0 - 0.01 <= f[2] <= x1 + 0.01 and y0 - 0.01 <= f[3] <= y1 + 0.01
-                  and f[0] not in used]
-        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        ref = min(inside, key=lambda f: (f[2] - cx) ** 2 + (f[3] - cy) ** 2)[0] if inside else "?"
-        used.add(ref)
-        # a through-hole part's body stands on the board's top (its pins are
-        # PCB_PIN_FIELDS); USB-C J1 is mid-mount, down in the board's slot
-        z0 = b.min.Z if b.min.Z >= 0 else board_t(s)
-        p = {"ref": ref, "body": n.label, "box": [round(v, 3) for v in (x0, y0, z0, x1, y1, b.max.Z)],
-             "under": round(min(0.0, b.min.Z), 3), "src": "STEP"}
-        rot = next((f[4] for f in fps if f[0] == ref), 0.0)
-        if round(rot) % 90 != 0:
-            # turned off the axes (L1 at 45 degrees): the box is the body's
-            # own, turned with it, or its corners stand out past the board
-            from build123d import Pos, Rot
-            c = b.center()
-            best = None
-            for a in (rot, -rot):
-                bb = n.moved(Pos(c.X, c.Y, 0) * Rot(0, 0, -a) * Pos(-c.X, -c.Y, 0)).bounding_box()
-                if best is None or bb.size.X * bb.size.Y < best[0]:
-                    best = (bb.size.X * bb.size.Y, a, bb)
-            _, a, bb = best
-            ox, oy, t = bb.center().X - c.X, bb.center().Y - c.Y, math.radians(a)
-            wx, wy = c.X + ox * math.cos(t) - oy * math.sin(t) - CX, c.Y + ox * math.sin(t) + oy * math.cos(t) + CY
+    board_node = next(n for n in s.children if n.label == "revA_board")
+    top = next(n for n in s.children if n.label == "revA_components_top")
+    bb = board_node.bounding_box()
+    board = {"x": [round(bb.min.X - CX, 3), round(bb.max.X - CX, 3)],
+             "y": [round(bb.min.Y + CY, 3), round(bb.max.Y + CY, 3)], "t": round(bb.max.Z - bb.min.Z, 3)}
+    # a body, with the "leads" solid that follows it in the file, which is its model's pins
+    bodies = []
+    for n in top.children:
+        if n.label.endswith(" leads"):
+            if not bodies or bodies[-1][0] != n.label[:-6]:
+                raise SystemExit(f"{n.label} does not follow its body")
+            bodies[-1][1].append(n)
+        else:
+            bodies.append((n.label, [n]))
+    if len(bodies) != len(fps):
+        raise SystemExit(f"{len(bodies)} bodies in the STEP, {len(fps)} footprints in the KiCad file")
+    shapes = [Compound(children=nodes) if len(nodes) > 1 else nodes[0] for _, nodes in bodies]
+    # cost: how far a footprint's origin is outside a body's box (0 inside), and a little for
+    # its distance from the box's centre
+    cost = np.zeros((len(fps), len(bodies)))
+    for j, sh in enumerate(shapes):
+        b = sh.bounding_box()
+        for i, (_, _, x, y, _) in enumerate(fps):
+            dx = max(b.min.X - CX - x, 0, x - (b.max.X - CX))
+            dy = max(b.min.Y + CY - y, 0, y - (b.max.Y + CY))
+            cost[i, j] = math.hypot(dx, dy) * 10 + math.hypot(x - (b.center().X - CX), y - (b.center().Y + CY)) * 0.1
+    rows, cols = linear_sum_assignment(cost)
+    parts = []
+    for i, j in zip(rows, cols):
+        ref, fp, x, y, rot = fps[i]
+        label, nodes = bodies[j]
+        sh = shapes[j]
+        # a through-hole part's origin (a connector's pin 1) can be outside its body's box
+        out = round(cost[i, j] / 10, 2)
+        x0, y0, z0, x1, y1, z1, a = box_of(sh, rot)
+        # a through-hole part's body stands on the board's top (its pins are PCB_PIN_FIELDS)
+        z0 = z0 if z0 >= 0 else board["t"]
+        p = {"ref": ref, "body": fp, "box": [round(v, 3) for v in (x0, y0, z0, x1, y1, z1)],
+             "under": round(min(0.0, sh.bounding_box().min.Z), 3),
+             "src": ("Dutchman: KiCad stand-in or standard body for this package" if ref in STAND_IN
+                     else "Dutchman: the designer's model") + f" ({label.removeprefix('revA_')})"}
+        if a is not None:
             p["rot"] = round(a, 3)
-            p["box"] = [round(v, 3) for v in (wx - bb.size.X / 2, wy - bb.size.Y / 2, z0,
-                                              wx + bb.size.X / 2, wy + bb.size.Y / 2, b.max.Z)]
-        if n.label.startswith("CP_Elec_"):
-            d = float(n.label.split("_")[2].split("x")[0])
-            p["cyl"] = {"d": d, "base_h": 2.0}
+        if fp.startswith("CP_Elec_"):
+            p["cyl"] = {"d": float(fp.split("_")[2].split("x")[0]), "base_h": 2.0}
         parts.append(p)
-    for ref, fp, x, y, rot in fps:
-        if ref in used:
-            continue
-        if fp not in MISSING_BODY:
-            raise SystemExit(f"{ref} ({fp}) has no body in the STEP and no standard size in MISSING_BODY")
-        w, d, h = MISSING_BODY[fp]
-        if round(rot) % 180 != 0:
-            w, d = d, w
-        if round(rot) % 90 != 0:
-            w = d = max(w, d)                      # turned off the axes: its whole reach either way
-        parts.append({"ref": ref, "body": fp, "box": [round(v, 3) for v in (x - w / 2, y - d / 2, 1.595,
-                                                                           x + w / 2, y + d / 2, 1.595 + h)],
-                      "under": 0.0, "src": "guess: no STEP body, the package's standard size"})
+        if out > 3:
+            print(f"  note: {ref} ({fp}) origin is {out} mm outside its body {label}")
     parts.sort(key=lambda p: (-p["box"][5], p["ref"]))
-    OUT.write_text(json.dumps({"source": "The RevA STEP (Production files 11Oct25), refs from its KiCad file",
+    OUT.write_text(json.dumps({"source": "Dutchman Electronics' read of RevA's KiCad file (Dutchman export 13Dec26, enclosure version)",
                                "frame": "board: mm from the circle's centre, +y to the flat; z from the underside",
                                "board": board, "parts": parts}, indent=1))
-    print(f"wrote {OUT}: board {board}, {len(parts)} parts "
-          f"({sum(p['src'] != 'STEP' for p in parts)} with no STEP body)")
-    for p in parts[:14]:
-        print("  ", p["ref"], p["body"], p["box"])
+    print(f"wrote {OUT}: board {board}, {len(parts)} parts, worst match {cost[rows, cols].max():.2f}")
 
 
 if __name__ == "__main__":
