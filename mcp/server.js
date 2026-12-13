@@ -1,4 +1,5 @@
 import { registerSettings } from "./settings.js";
+import { setTimeout as sleep } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -29,7 +30,17 @@ for (const entry of z.array(contact).parse(JSON.parse(env.SCRIBE_CONTACTS ?? "[]
 }
 
 class Refusal extends Error {}
-async function api(path, payload) {
+// The board shares one 100 ms per-client interval across config and print
+// routes. Serialise these calls, including concurrent tools, without retries.
+let nextRequest = Promise.resolve();
+function api(path, payload) {
+  if (path !== "config" && payload === undefined) return request(path, payload);
+  const result = nextRequest.then(() => request(path, payload));
+  nextRequest = result.then(() => sleep(120), () => sleep(120));
+  return result;
+}
+
+async function request(path, payload) {
   const writing = payload !== undefined;
   const body = writing ? JSON.stringify(payload) : undefined;
   if (writing && Buffer.byteLength(body) > 8192) throw new Refusal("Request exceeds 8 KB.");

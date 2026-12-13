@@ -13,6 +13,12 @@ async function setup(t, allow = "local,mqtt") {
   const board = { online: [friend], posts: [], id: "1234" };
   const http = createServer(async (req, res) => {
     assert.equal(req.headers["x-scribe-request"], "1");
+    if (req.url === "/api/config" || req.method === "POST") {
+      const now = performance.now();
+      if (now - board.lastLimitedRequest < 100)
+        return res.writeHead(429).end(JSON.stringify({ error: "Minimum request interval" }));
+      board.lastLimitedRequest = now;
+    }
     if (req.method === "POST") {
       let body = "";
       for await (const chunk of req) body += chunk;
