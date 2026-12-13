@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { lstat, open } from "node:fs/promises";
+import { generateBriefing, sourceFromEnv, validBriefing } from "./briefing.js";
+import { lstat } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -8,7 +8,6 @@ import { z } from "zod";
 
 const pollMs = 2_000;
 const freshMs = 5_000;
-const maxBriefingBytes = 1_000;
 const integer = z.number().int().nonnegative();
 const button = z.number().int().min(1).max(4);
 const press = z.enum(["short", "long"]);
@@ -26,11 +25,6 @@ function requestId(board, event) {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = bytes.toString("hex");
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
-}
-
-function validBriefing(text) {
-  return Buffer.byteLength(text) <= maxBriefingBytes &&
-    text.trim() && !/[\x00-\x08\x0b-\x1f\x7f\uFFFD]/.test(text);
 }
 
 export function createListener(config, { poll, print, isPaused, readBriefing, now = Date.now }) {
@@ -69,6 +63,8 @@ export function createListener(config, { poll, print, isPaused, readBriefing, no
     let message;
     try {
       if (await isPaused()) return "paused";
+      // Bound on-demand work even when the provider returns invalid output.
+      if (config.source?.kind === "shortcut") lastAttempt = now();
       message = await readBriefing();
       if (!validBriefing(message)) return "invalid-briefing";
       if (await isPaused()) return "paused";
@@ -77,6 +73,24 @@ export function createListener(config, { poll, print, isPaused, readBriefing, no
     }
     if (now() >= config.expiresAt) return "expired";
 
+    // Generation can take seconds. Recheck the board before sending any text.
+    if (config.source?.kind === "shortcut" || config.source?.kind === "json") {
+      let current;
+      try {
+        current = batch.parse(await poll());
+      } catch {
+        baseline = null;
+        return "offline";
+      }
+      if (current.printerId !== board.printerId || current.bootId !== board.bootId ||
+          current.sequence < board.sequence || current.uptimeMs < board.uptimeMs) {
+        baseline = null;
+        return "board-changed";
+      }
+      baseline = current;
+      if (now() >= config.expiresAt) return "expired";
+      if (await isPaused()) return "paused";
+    }
     lastAttempt = now();
     try {
       await print({ message, requestId: requestId(board, event) });
@@ -95,13 +109,11 @@ function readConfig(env) {
   const expiresAt = Date.parse(env.SCRIBE_LISTENER_UNTIL);
   if (!Number.isFinite(expiresAt) || expiresAt <= Date.now())
     throw Error("Set SCRIBE_LISTENER_UNTIL to a future date and time.");
-  const briefingPath = env.SCRIBE_LISTENER_BRIEFING;
+  const source = sourceFromEnv(env);
   const pausePath = env.SCRIBE_LISTENER_PAUSE_FILE;
-  if (!briefingPath || !pausePath || !isAbsolute(briefingPath) || !isAbsolute(pausePath) ||
-    resolve(briefingPath) === resolve(pausePath))
-    throw Error("Set distinct absolute paths for the briefing and pause files.");
+  if (!pausePath || !isAbsolute(pausePath)) throw Error("Use an absolute pause file path.");
   return {
-    origin, expiresAt, briefingPath, pausePath,
+    origin, expiresAt, source, pausePath,
     printerId: printerId.parse(env.SCRIBE_LISTENER_PRINTER_ID),
     button: button.parse(Number(env.SCRIBE_LISTENER_BUTTON)),
     press: press.parse(env.SCRIBE_LISTENER_PRESS),
@@ -109,20 +121,6 @@ function readConfig(env) {
     cooldownMs: (env.SCRIBE_LISTENER_COOLDOWN_SECONDS === undefined ? 60 :
       z.number().int().min(2).max(3600).parse(Number(env.SCRIBE_LISTENER_COOLDOWN_SECONDS))) * 1000
   };
-}
-
-async function readBriefing(path) {
-  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
-  try {
-    const stat = await file.stat();
-    if (!stat.isFile() || stat.size > maxBriefingBytes) throw Error("Invalid briefing file.");
-    const data = Buffer.alloc(maxBriefingBytes + 1);
-    const { bytesRead } = await file.read(data);
-    if (bytesRead !== stat.size) throw Error("Briefing changed during the read.");
-    return new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(0, bytesRead));
-  } finally {
-    await file.close();
-  }
 }
 
 async function isPaused(path) {
@@ -154,11 +152,18 @@ async function request(origin, path, payload) {
 }
 
 async function main() {
+  if (process.argv.length === 3 && process.argv[2] === "--preview") {
+    const message = await generateBriefing(sourceFromEnv(process.env));
+    if (!validBriefing(message)) throw Error("Invalid briefing.");
+    console.log(message);
+    return;
+  }
+  if (process.argv.length !== 2) throw Error("Use --preview or no arguments.");
   const config = readConfig(process.env);
   const tick = createListener(config, {
     poll: () => request(config.origin, "events"),
     print: payload => request(config.origin, "print-local", payload),
-    readBriefing: () => readBriefing(config.briefingPath),
+    readBriefing: () => generateBriefing(config.source),
     isPaused: () => isPaused(config.pausePath)
   });
   console.log("Listening for " + config.routine + " on printer " + config.printerId + ".");
@@ -166,7 +171,7 @@ async function main() {
   while (Date.now() < config.expiresAt) {
     const status = await tick();
     if (status === "queued" || status === "print-failed" ||
-      (status !== previous && ["offline", "wrong-board", "paused", "invalid-briefing", "unavailable-briefing"].includes(status))) {
+      (status !== previous && ["offline", "board-changed", "wrong-board", "paused", "invalid-briefing", "unavailable-briefing"].includes(status))) {
       console.log(config.routine + " " + status);
     }
     previous = status;
@@ -177,8 +182,8 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(error => {
-    console.error(error.message);
+  main().catch(() => {
+    console.error("Briefing unavailable. Check source, permissions, listener settings and expiry.");
     process.exitCode = 1;
   });
 }

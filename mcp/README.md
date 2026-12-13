@@ -5,6 +5,12 @@ Scribe Evolution board over HTTP. Use Node.js 22.7 or later and run the setup
 commands from the repository root. Replace the example URL with your board's
 origin. The computer running Codex needs to be able to reach it.
 
+## Try it without a printer
+
+Run `npm ci --prefix mcp` and then `node mcp/demo.js`. A simulated long press
+generates a morning briefing. A simulated [build completion](build-result.md)
+queues another slip. Both use fictional data and an in-memory board.
+
 ## Start with discovery
 
 ```sh
