@@ -257,6 +257,27 @@ def near(a, b, g=0.0):
             B.min.Y - g <= A.max.Y and A.min.Z - g <= B.max.Z and B.min.Z - g <= A.max.Z)
 
 
+def parts_far_from(solid, parts, reach, slack=0.25):
+    """The refs of the parts [(ref, shape)] that are surely further than reach from solid: each part's
+    box against the box of every triangle of solid's mesh (0.02 absolute, 0.05 rad), the gap needing to
+    pass reach + slack, the slack covering the mesh's 0.02 off the surface with room. A cheap screen for
+    the exact distance_to (scb-0m9s), which a part not in this set still gets."""
+    import numpy as np
+    vs, ts = mesh_afresh(solid, 0.02, 0.05).tessellate(0.02, 0.05)
+    V = np.array([(v.X, v.Y, v.Z) for v in vs])
+    T = V[np.array(ts)]
+    lo, hi = T.min(1), T.max(1)
+    out = set()
+    for r, s in parts:
+        bx = box_of(s)
+        a0, a1 = np.array([bx.min.X, bx.min.Y, bx.min.Z]), np.array([bx.max.X, bx.max.Y, bx.max.Z])
+        gap = np.maximum(0.0, np.maximum(lo - a1, a0 - hi))
+        if np.sqrt((gap ** 2).sum(1)).min() > reach + slack and not solid.is_inside(
+                Vector((a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2, (a0[2] + a1[2]) / 2)):
+            out.add(r)              # (a part wholly inside the solid is 0 from it, far from every surface)
+    return out
+
+
 def pin_field(f, grow, z0, h):
     """A connector's pins under the board (PCB_PIN_FIELDS), as the rounded box
     round its pads, grown by grow, from z0 up h. World frame."""
@@ -2826,7 +2847,21 @@ def lid_floor_and_lip():
 def lid(whole=True):
     """The base's lid; not whole, without its ballast pockets and the feet's
     recesses (Test prints 10's D, stage 21: cut short, a recess's roof hung
-    out over the bed)."""
+    out over the bed). Built once per change to what it is made from, then read
+    from out/cache (scb-0m9s: every check that took lid() rebuilt it, 15 s each)."""
+    shell = cached("lid", lid_whole_shell) if whole else cached("lid_part", lid_part_shell)
+    return [named(shell, "Lid with PCB bosses", "white")]
+
+
+def lid_whole_shell():
+    return lid_shell(True)
+
+
+def lid_part_shell():
+    return lid_shell(False)
+
+
+def lid_shell(whole):
     outer, lip = lid_floor_and_lip()
     plate_ = outer + lip
     bosses = None
@@ -2871,7 +2906,7 @@ def lid(whole=True):
     plate_ -= base_pry_notch()
     if whole:                               # stage 23 (scb-6cl): B's, on the ballast's rim
         plate_ = cut_arrows(plate_, "lid")
-    return [named(plate_, "Lid with PCB bosses", "white")]
+    return plate_
 
 
 # ---------------------------------------------------------------- the base's lid snaps (stage 19)
@@ -5376,8 +5411,14 @@ def ring_checks(b):
         fails.append(f"LED ring: the channel's floor is missing under the strip ({miss:.2f} mm3 of 1.0 under it)")
     board = ref_pcb()[0]
     g = board.distance_to(b)
-    near_parts = sorted((s.distance_to(b), r) for r, _, s in pcb_parts() if near(s, b, P.BAND_PART_CLEAR + 0.1)
-                        and r not in ("J1", "J12"))
+    # b's bounding box holds the whole board, so near() against it keeps every part, and each exact distance to
+    # the lofted base costs 0.3 to 6 s (scb-0m9s: 300 of the check's 325 s). A part's box that is further than
+    # reach + slack from every one of the base's triangles' boxes (the mesh at 0.02 absolute, so no
+    # triangle is 0.02 off the surface) is further than reach from the base: it is not printed or checked,
+    # so it skips the exact distance. Every part near enough, or in doubt, still gets it.
+    reach = P.BAND_PART_CLEAR + 0.1
+    far = parts_far_from(b, [(r, s) for r, _, s in pcb_parts() if r not in ("J1", "J12")], reach)
+    near_parts = sorted((s.distance_to(b), r) for r, _, s in pcb_parts() if r not in ("J1", "J12") and r not in far)
     notes.append(f"LED ring: the board's edge to the base {g:.2f}; parts within {P.BAND_PART_CLEAR + 0.1:g} of it "
                  f"(the band let in over them): " + (", ".join(f"{r} {d_:.2f}" for d_, r in near_parts if
                                                              d_ < P.BAND_PART_CLEAR + 0.1) or "none"))
