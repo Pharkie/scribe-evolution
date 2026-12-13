@@ -344,7 +344,7 @@ KEY_TURN = -10.0                  # [decision, -9 to -12] every key turned this 
                                   # switch), the same on all four so the caps are one print.
                                   # Under -9, key 3's stabiliser housing sits on the
                                   # barrel jack J12 (checked at 0, -5, -7, +5, +8), and at
-                                  # 0 key 4's switch touches the rocker (stage 11)
+                                  # 0 key 2's switch touches the rocker (stage 11)
 SPLIT_TURN = KEY_TURN             # [decision, Adam 9 Dec 2026: "Yes, turn the caps"] the caps'
                                   # split lines (Fusion's BTN_SPLIT_DEG, on the axes) turned
                                   # with the keys, so every switch sits in the middle of its
@@ -398,7 +398,7 @@ LED_LINK_Z = 18.0                 # [decision] the link's run under the plate: a
 LED_LINK_D = 2.2                  # [decision] the link as a round bundle (bundle_d(3), 2.19)
 LED_LINK_END = "left"             # [decision, stage 18] the ring's end the link leaves from: the
                                   # barrel jack's side (-x), so it runs in past J12 between key 3's
-                                  # and key 4's stabilisers; J7, left of centre, feeds the right end
+                                  # and key 2's stabilisers; J7, left of centre, feeds the right end
 
 # --- the PCB RevA ------------------------------------------------------------
 PCB_R = 40.0                      # [KiCad] Edge.Cuts arc, centre (141.2, 93.0)
@@ -447,7 +447,7 @@ LID_RELIEF_MARGIN = 1.0           # [decision, 0.5-1.5] the lid's relief past ea
 BOSS_H = 3.35                     # [decision, Adam 2026-12-07: rocker option R1, 3.3-4]
                                   # was 4.0 (and 5 before that, lowered so the barrel jack
                                   # clears the switch plate). With LID_FLOOR the board is
-                                  # 1.15 lower, so the rocker fits under key 4 (ROCKER_X)
+                                  # 1.15 lower, so the rocker fits under key 2 (ROCKER_X)
 LID_RELIEF = 0.6                  # [decision, 0.5-0.8] the lid's floor recessed under the
                                   # board, so the pins clear it by PIN_CLEAR
 BOSS_D = 7.0                      # [decision, 6-8]
@@ -943,10 +943,10 @@ ROCKER_CLIP_ROOM = 1.5            # [guess, 1-2.5] the thinned panel past the bo
                                   # side, for the clips that stand out beyond it
 ROCKER_BEZEL_T = 3.0              # [guess, 2-4] the bezel and paddle, proud of the pad
 ROCKER_X = 40.5                   # [decision, Adam 2026-12-07: rocker option R1, 40.25-41]
-                                  # the back right corner, beside key 4's switch pins; at x 22
-                                  # (stages 4, 5) its body ran into key 4's switch. Stage 5's
+                                  # the back left corner facing the printer, beside key 2's switch pins; at x 22
+                                  # (stages 4, 5) its body ran into key 2's switch. Stage 5's
                                   # 40 was with the switches at r 35.75: at r 34 the body
-                                  # comes 0.38 from key 4's switch pins there, and 0.53 (its
+                                  # comes 0.38 from key 2's switch pins there, and 0.53 (its
                                   # housing's underside) from x 40.25 on
 ROCKER_CLEAR = 0.5                # [decision, 0.3-1.0] least gap from the rocker's body to
                                   # the board, its parts, the keys' switches and stabilisers

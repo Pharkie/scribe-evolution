@@ -163,10 +163,20 @@ def dome_h(r):
     return pts[0][1] if r < pts[0][0] else 0.0
 
 
+# Facing the paper slot, number clockwise from front left. The CAD frame
+# faces +Y, so that first button is in the +X, +Y quadrant (scb-tr4o).
+KEY_PLUG = ("J6", "J5", "J4", "J3")
+
+
+def key_angle(k):
+    """Clockwise quarter turns, retaining the original CAD angles."""
+    return 90 * (-k % 4)
+
+
 def cap_frame(k):
     """Cap k's local frame: x along the chord (tangential), y outwards (radial).
     Stabiliser frame as the sofa's: +y away from the wire, so the wire is inwards."""
-    return Rot(0, 0, P.SW_ANGLE + P.KEY_TURN + 90 * k - 90)
+    return Rot(0, 0, P.SW_ANGLE + P.KEY_TURN + key_angle(k) - 90)
 
 
 # ---------------------------------------------------------------- references
@@ -2028,7 +2038,7 @@ def cap(k, *, stab_d=P.STAB_BOSS_D):
     ring = revolve(cap_profile_face(), Axis.Z, 360)
     g = P.BTN_SPLIT_GAP / 2
     keep = Box(60, 60, 50).moved(Pos(30 + g, 30 + g, CAP_U))
-    c = (ring & keep).moved(Rot(0, 0, 90 * k + P.SPLIT_TURN))
+    c = (ring & keep).moved(Rot(0, 0, key_angle(k) + P.SPLIT_TURN))
     # the pockets over the switch and stabiliser housings, closed all round
     bosses = None
     sockets = None
@@ -2461,10 +2471,10 @@ def led_link_points_stage15():
     """The link's route (LED_LINK; stage 18, scb-4f1): three wires from the
     base strip's end at the ports (LED_LINK_END: the barrel jack's side), up
     over the channel's lip, in past J12 (17.6 tall, so beside it, not over)
-    between key 3's and key 4's stabilisers, over J11 and J2, under the
+    between key 3's and key 2's stabilisers, over J11 and J2, under the
     plate at LED_LINK_Z to the bore, and up through the plate's spigot to the
     stem strip's foot. World (x, y, z). (Stage 15's route left from the
-    channel's other end, by the rocker, round key 4's stabiliser.)"""
+    channel's other end, by the rocker, round key 2's stabiliser.)"""
     (xs, ys, z_s), phi = ring_end(P.LED_LINK_END)
     d = math.radians(3.0) * (1 if P.LED_LINK_END == "right" else -1)   # back into the channel
     r_s = math.hypot(xs, ys)
@@ -2479,14 +2489,9 @@ def led_link_points_stage15():
 # The board's plugs (stage 18, scb-da8): which header takes what, its housing's
 # kind and how many leads. J1 (USB-C), J10-J13 take no lead inside.
 PLUGS = {"J2": ("XH", 2, "the rocker (in the head, up the bore)"),
-         "J3": ("XH", 2, "key 2's switch"), "J4": ("XH", 2, "key 3's switch"),
-         "J5": ("XH", 2, "key 4's switch"), "J6": ("XH", 2, "key 1's switch"),
+         **{ref: ("XH", 2, f"key {number}'s switch") for number, ref in enumerate(KEY_PLUG, 1)},
          "J7": ("XH", 3, "the base ring's right end (5 V, GND, data)"),
          "J8": ("PH", 5, "the printer's data, up the bore"), "J9": ("XH", 2, "the printer's power, up the bore")}
-
-
-KEY_PLUG = ("J6", "J3", "J4", "J5")   # [decision, stage 18] key k + 1's plug: each key to the plug nearest
-                                     # it, so no two keys' leads cross (it was J3 to J6 in key order)
 
 
 def mated_plugs():
@@ -5565,7 +5570,7 @@ def switch_turns(b, pl, ld, way=0.0):
 def switch_turn_checks(b, pl, ld, way=0.0):
     """The switches go in as modelled, their pins towards the base's rim, and
     the notes say which keys' switches would meet something turned (scb-cfq:
-    stage 18 took the rocker out of the base, which key 4's pins met turned
+    stage 18 took the rocker out of the base, which key 2's pins met turned
     90). Returns (fails, notes)."""
     fails, notes = [], []
     ts = switch_turns(b, pl, ld, way)
