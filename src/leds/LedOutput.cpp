@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "LedOutput.h"
+#include "LedRegions.h"
+#include <atomic>
 
 #include <config/config.h>
 #include <core/logging.h>
@@ -255,6 +257,7 @@ bool ledOutputBeginStatus(CRGB *led)
 
 bool ledOutputBeginStrip(int pin, CRGB *leds, int count)
 {
+    if (count < 1 || count > 300) return false;
     if (outputMutex == nullptr)
     {
         LOG_ERROR("LEDS", "strip registered before the status LED (a code bug)");
@@ -304,6 +307,16 @@ void ledOutputSetStripBrightness(uint8_t brightness)
     stripBrightness = brightness;
 }
 
+static std::atomic<uint8_t> heldButtons{0};
+
+void ledOutputHeldButtons(uint8_t mask)
+{
+    // Retry on the next scan if another output held the mutex too long.
+    static bool retry = false;
+    if (heldButtons.exchange(mask) != mask || retry)
+        retry = !ledShowAll();
+}
+
 bool ledShowAll()
 {
     if (outputMutex == nullptr)
@@ -330,7 +343,14 @@ bool ledShowAll()
     bool stripSending = false;
     if (stripOutput.ready)
     {
-        encodeFrame(stripOutput, powerLimitedBrightness(stripOutput.leds, stripOutput.count, stripBrightness));
+        // Compose under the output lock. Budget and encode the same snapshot,
+        // leaving the animation buffer and the separate status pixel intact.
+        static CRGB frame[300];
+        LedChannel composed = stripOutput;
+        for (int i = 0; i < composed.count; ++i) frame[i] = stripOutput.leds[i];
+        LedRegions::overlay(frame, composed.count, heldButtons.load());
+        composed.leds = frame;
+        encodeFrame(composed, powerLimitedBrightness(frame, composed.count, stripBrightness));
         stripSending = startFrame(stripOutput);
     }
 

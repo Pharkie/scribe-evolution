@@ -76,3 +76,23 @@ Adding an effect touches:
    template
 8. `src/js-source/stores/settings-leds.js`: `showColorControls()` and
    `updateEffectParams()` (default colour)
+
+### Physical regions (scb-6194)
+
+Use `ledEffects().startEffectCyclesAuto("pulse", 1, LedRegions::Region::Head)`
+to play one cycle on the head. The same optional argument on
+`startEffectCycles` follows the three colours. Existing callers target All.
+There is still one animation at a time. Its local LED zero is the beginning
+of the chosen region. Buttons targets the whole ring.
+
+The provisional 124-pixel layout starts at USB-C. With zero-based indices,
+button 2 is 0–7, button 1 is 8–18, button 4 is 19–30, button 3 is 31–40,
+Stem is 41–55 and Head is 56–123. These come from the key seams and modelled
+strip lengths at 6.25 mm pitch. Confirm the start end, counts and order on
+the assembled unit. Adjust layout in LedRegions.h and the host test together.
+Shorter strips use scaled boundaries. The configured count stays unchanged.
+
+Debounced holds overlay red, yellow, green and blue for buttons 1–4 in the
+output snapshot before current limiting. Releasing reveals the current
+animation, including any configured short or long press action. The status
+pixel has its own output. Run the standalone test in scripts/tests/led_regions.cpp.

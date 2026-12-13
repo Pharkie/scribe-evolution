@@ -270,7 +270,7 @@ void LedEffects::update()
     lastUpdate = now;
 
     // Update the current effect
-    bool frameChanged = currentEffect->update(leds, ledCount, effectStep, effectDirection,
+    bool frameChanged = currentEffect->update(leds + effectRange.first, effectRange.count, effectStep, effectDirection,
                                               effectPhase, effectColor1, effectColor2, effectColor3,
                                               completedCycles);
 
@@ -291,7 +291,7 @@ void LedEffects::update()
 }
 
 bool LedEffects::startEffectCycles(const String &effectName, int cycles,
-                                   CRGB color1, CRGB color2, CRGB color3)
+                                   CRGB color1, CRGB color2, CRGB color3, LedRegions::Region region)
 {
     if (!initialized)
     {
@@ -318,6 +318,9 @@ bool LedEffects::startEffectCycles(const String &effectName, int cycles,
         return false;
     }
 
+    const auto target = LedRegions::range(region, ledCount);
+    if (target.count == 0) return false;
+
     // Stop current effect (internal - mutex already held)
     stopEffectInternal();
 
@@ -329,7 +332,8 @@ bool LedEffects::startEffectCycles(const String &effectName, int cycles,
     }
 
     // Initialize effect if needed
-    currentEffect->initialize(ledCount);
+    effectRange = target;
+    currentEffect->initialize(effectRange.count);
 
     // Set effect parameters
     currentEffectName = effectName;
@@ -346,12 +350,12 @@ bool LedEffects::startEffectCycles(const String &effectName, int cycles,
     effectPhase = 0.0f;
 
     LOG_NOTICE("LEDS", "effect %s started: %d cycles, %d LEDs on GPIO %d",
-               effectName.c_str(), cycles, ledCount, ledPin);
+               effectName.c_str(), cycles, effectRange.count, ledPin);
 
     return true;
 }
 
-bool LedEffects::startEffectCyclesAuto(const String &effectName, int cycles)
+bool LedEffects::startEffectCyclesAuto(const String &effectName, int cycles, LedRegions::Region region)
 {
     if (!initialized)
     {
@@ -399,7 +403,7 @@ bool LedEffects::startEffectCyclesAuto(const String &effectName, int cycles)
     }
 
     // startEffectCycles will acquire its own lock
-    return startEffectCycles(effectName, cycles, c1, c2, c3);
+    return startEffectCycles(effectName, cycles, c1, c2, c3, region);
 }
 
 void LedEffects::stopEffect()

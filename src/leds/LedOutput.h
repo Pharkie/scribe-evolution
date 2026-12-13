@@ -53,4 +53,7 @@ void ledOutputSetStripBrightness(uint8_t brightness);
  */
 bool ledShowAll();
 
+// Debounced physical state, bit zero for button 1. Called from the loop.
+void ledOutputHeldButtons(uint8_t mask);
+
 #endif // LED_OUTPUT_H
