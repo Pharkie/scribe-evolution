@@ -408,6 +408,15 @@ PCB_OFFSET_Y = -8.0               # [Fusion] board centre 8 off the axis, flat t
 # Board frame (mm from its centre, +y to the flat). [KiCad] footprint origins.
 PCB_HOLES = {"H1": (-31.8, 15.8), "H2": (32.3, 15.5), "H3": (-30.25, -19.2), "H4": (13.05, -29.5)}
 PCB_HOLE_D = 3.2                  # [KiCad] MountingHole_3.2mm_M3
+# The board as Plynth shows it (ref_pcb_look, scb-xoma): the glTF meshes every face to
+# 0.1% of its size, so the real board took 38 MB of the 79 MB model (a 0603 resistor
+# 11k triangles, each electrolytic 110k, the board's 1,100 vias 313k). Drawn simpler, 5 MB.
+PCB_LOOK_HOLE_MIN = 0.5           # [decision, scb-xoma] holes this wide or more stay open
+                                  # (pins 0.8-1.0, mounting 3.2); the vias (0.3) are filled
+PCB_LOOK_BOX_VOL = 40.0           # [decision, scb-xoma] a part with a smaller box (mm3: the
+                                  # 0603s, SOTs, small ICs) is drawn as its box, above the board
+PCB_LOOK_BOX_FACES = 500          # [decision, scb-xoma] so is a part drawn in more faces (J1,
+                                  # U5, S1, S2, J10); the electrolytics are plain cylinders
 # The board's parts are pcb_reva.json (scb-1k8, 9 Dec 2026), written by pcb_step.py from
 # the RevA STEP: every part's body where it really is, as a box (the electrolytics a
 # cylinder on their base). Until then they were PCB_PARTS here, boxes centred on each

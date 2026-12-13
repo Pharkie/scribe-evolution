@@ -32,7 +32,7 @@ import sys
 import time
 from pathlib import Path
 
-from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, GeomType, Location, Part, Plane, Vector,
+from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, Face, GeomType, Location, Part, Plane, Vector,
                        Polyline, Pos, Rot, Spline, Line, Wire, ThreePointArc, export_gltf, export_stl,
                        fillet, import_step, import_stl, loft, make_face, revolve, Mesher, extrude,
                        Cone, Rectangle, RectangleRounded, FilletPolyline, sweep)
@@ -249,10 +249,41 @@ def pcb_look_geometry():
     if len(top.children) != PCB["look"]["components"]:
         raise SystemExit(f"the board's STEP has {len(top.children)} components, pcb_reva.json {PCB['look']['components']}")
     lay = {c.label: c for c in layers.children}
-    return Compound(children=[Compound(children=list(board.solids())),
-                              Compound(children=[Compound(children=list(c.solids()) or [c]) for c in top.children]),
+    body = {k: p["body"] for p in PCB["parts"] for k in p["look"]["nodes"]}
+    return Compound(children=[Compound(children=[pcb_look_board(board)]),
+                              Compound(children=[pcb_look_part(Compound(children=list(c.solids()) or [c]), body.get(k, ""))
+                                                 for k, c in enumerate(top.children)]),
                               Compound(children=list(lay["revA_silkscreen_top-0"].faces())),
                               Compound(children=list(lay["revA_silkscreen_bottom-0"].faces()))])
+
+
+def pcb_look_board(board):
+    """The bare board with its vias filled (scb-xoma): holes under PCB_LOOK_HOLE_MIN go, the
+    pins' and mounting holes stay. Its top face's outline and kept holes, down its thickness."""
+    if len(board.solids()) != 1:
+        raise SystemExit(f"the board's STEP board has {len(board.solids())} solids, not 1")
+    bb = board.bounding_box()
+    top = max((f for f in board.faces() if f.geom_type == GeomType.PLANE and f.normal_at().Z > 0.9),
+              key=lambda f: f.area)
+    if abs(top.center().Z - bb.max.Z) > 1e-3:
+        raise SystemExit(f"the board's top face is at z {top.center().Z:.3f}, its top {bb.max.Z:.3f}")
+    keep = [w for w in top.inner_wires()
+            if max(w.bounding_box().size.X, w.bounding_box().size.Y) >= P.PCB_LOOK_HOLE_MIN]
+    return extrude(Face(top.outer_wire(), keep), amount=-(bb.max.Z - bb.min.Z))
+
+
+def pcb_look_part(c, body):
+    """A part as the look draws it (scb-xoma): an electrolytic as a plain cylinder; a part whose
+    box is under PCB_LOOK_BOX_VOL mm3, or drawn in more than PCB_LOOK_BOX_FACES faces, as its box
+    from the board's top up (its pins under the board left out: the checks use ref_pcb's boxes);
+    anything else as drawn."""
+    z = c.bounding_box()
+    lo = max(z.min.Z, P.PCB_T)
+    if body.startswith("CP_Elec"):
+        return Pos(z.center().X, z.center().Y, (lo + z.max.Z) / 2) * Cylinder(min(z.size.X, z.size.Y) / 2, z.max.Z - lo)
+    if z.size.X * z.size.Y * z.size.Z < P.PCB_LOOK_BOX_VOL or len(c.faces()) > P.PCB_LOOK_BOX_FACES:
+        return Pos(z.center().X, z.center().Y, (lo + z.max.Z) / 2) * Box(z.size.X, z.size.Y, z.max.Z - lo)
+    return c
 
 
 def ref_pcb_look():
