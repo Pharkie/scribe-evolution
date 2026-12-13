@@ -813,7 +813,7 @@ LEAD_SLACK = 45.0                 # [decision, 40-60] each lead, past where it p
 # "teardrops" on the floor's and the top's edges, printed down then).
 # The head frame: the stem's axis is x = y = 0, the floor on z = HEAD_Z0; TILT leans
 # it all back 10 degrees.
-HEAD_FWD = 16.0                   # [decision, 15-20] the head box's middle this far in front of the
+HEAD_FWD = 0.0                    # [decision, 15-20] the head box's middle this far in front of the
                                   # stem's axis, so the printer's back (42.6 behind the front face)
                                   # is 10.3 in front of it and the strip, which comes up the bore's
                                   # FRONT wall (stage 15's hand-over, y 5.28), rises and twists
@@ -854,7 +854,7 @@ HEAD_BED_CHAMFER = 35.0           # [decision, 32-45] the front's edges on the b
 # wall through the strip's pocket. The hook's back face and the lip's are 45 degrees (the
 # lip's is an overhang as the body prints), so a firm pull, a coin in the pry notch, takes
 # the lid off without breaking anything; the ribs' back ends are the lid's stop.
-LID_SNAP_X = 26.0                 # [decision, 24-30] each hook's middle, x from the lid's middle: its
+LID_SNAP_X = 24.0                 # [decision, 24-30] each hook's middle, x from the lid's middle: its
                                   # rib clear of the strip's hairpin and bend (x up to 22); the arm
                                   # runs outwards from its root
 LID_RIB = (4.0, 0.5, 1.0)         # [decision] each rib: wide (x), its gap over (under) the printer's
@@ -886,10 +886,14 @@ HAND_TOOL = (3.0, 150.0)          # [guess] a flat spudger's or a fingernail's e
 # and the rocker takes 20.5 (ROCKER_PANEL + ROCKER_DEPTH + ROCKER_CLEAR). So its panel is the
 # bottom of a pod under the floor, and its pad the pod's underside. The head prints front
 # down, so the pod's front face slopes 45 degrees up to the floor.
-ROCKER_FLOOR_AT = (0.0, 32.0)     # [decision, scb-2x9's probe] its middle on the head's floor, head
-                                  # frame x and y: on the middle line, its clip room starting at the
-                                  # socket's buttress's foot (y 26.2) and ending inside the floor's
-                                  # flat outside (to y 38.9)
+ROCKER_FLOOR_AT = (32.0, 10.5)   # [decision, Adam 13 Dec (scb-hqgf): "turned 90 degrees beside the stem"]
+                                  # its middle on the head's floor, head frame x and y: right of the
+                                  # lid's lower rib (x 22 to 26), its pod's outer side on the floor's
+                                  # flat (x 39.8); with the stem centred (HEAD_FWD 0) the middle of
+                                  # the floor is the sleeve's (r 14) and its buttress's
+ROCKER_TURNED = True              # [decision, Adam 13 Dec] its long side runs front to back (y), its
+                                  # tabs at the back end; ROCKER_BODY, _BEZEL and _FIT stay as measured
+                                  # (long side first) and the model turns them
 ROCKER_POD = 4.0                  # [decision, Adam 9 Dec: 3-4] the panel's outside this far under the
                                   # floor's outside. 2.8 is the least (the rocker 0.5 under the
                                   # printer); 4.0 leaves 1.7 over its tabs, for the wires' solder
@@ -897,14 +901,15 @@ ROCKER_POD = 4.0                  # [decision, Adam 9 Dec: 3-4] the panel's outs
                                   # would leave 1.2
 ROCKER_POD_WALL = 2.0             # [decision, 1.6-3] the pod's walls round the clip room, five lines;
                                   # a pod the size of the pad (ROCKER_PAD_MARGIN) would leave 0.95
-ROCKER_PLUG = (-19.0, 12.0, 13.0)  # [decision] the rocker's XH-2 plug, mated (the housing on J2's
-                                  # leads, the header on the rocker's), lying along y under the
-                                  # printer, left of the socket's buttress: its middle's x, its back
-                                  # end's y, its middle's height over the floor's outside (the
-                                  # rocker's tabs' height)
-ROCKER_LEAD_UP = 24.5             # [decision] J2's leads rise out of the socket to this over the
-                                  # floor's outside, behind the printer, before they turn left over
-                                  # the strip's twist and down to the plug
+ROCKER_PLUG = (32.0, -19.0, 13.0)  # [decision, stage 25b] the rocker's XH-2 plug, mated (the housing on J2's
+                                  # leads, the header on the rocker's), lying along y behind the
+                                  # printer, in line with the rocker's tabs (at its back end): its
+                                  # middle's x, its back end's y, its middle's height over the floor's
+                                  # outside (the rocker's tabs' height). With the stem centred the
+                                  # printer's back is 5.7 behind the stem's axis: the plug is plugged
+                                  # in from behind, lid off, printer in
+ROCKER_LEAD_UP = 24.5             # [decision] J2's leads cross the lid's lower rib (top 18.2 over the
+                                  # floor) at this height over the floor's outside, behind the strip
 LED_BEAM = 60.0                   # [guess, 50-70] a strip LED's light, degrees off the way it faces
 LED_RIB = (1.2, 3.8)              # [decision] the channel's ribs: thick, and out from the wall. Stage
                                   # 17c (scb-2aw, the body printed front down): the front rib only, its
@@ -988,3 +993,34 @@ FILAMENT = {
     "stem": "white PLA (agreed 2026-12-07)",
     "head": "white PLA (agreed 2026-12-07)",
 }
+
+# Stage 25b (scb-4zi): the stem centred under the head (HEAD_FWD 0)
+LED_UNDER_Z = 15.6                # [decision, Adam 13 Dec: "accept the 0.7 mm band"] the strip's middle
+                                  # over the floor's outside as it runs back under the printer
+                                  # (underside 17.7): 14.3 to 16.9, the sleeve trimmed to SLEEVE_OVER
+LED_BEND_R = 4.5                  # [decision] the strip's two 90 degree bends, to its middle (3.2
+                                  # inside, LED_BEND_MIN 3.0), out of the bore's front wall and up
+                                  # behind the printer
+LED_LOOP_GAP = 5.0                # [decision, as stages 13 to 22 had it] the strip's loop plane (the
+                                  # head's inside) from the printer's back face, its middle
+SLEEVE_OVER = 0.6                 # [decision, stage 25b] the head socket's sleeve stands this far over
+                                  # the stem's top spigot (13.2): 13.8 over the floor, so the leads
+                                  # and strip pass over it, under the printer
+LEAD_LANE = 4.6                   # [decision, stage 25b] the printer's data leads (to -x) and the
+                                  # power and rocker leads (to +x) leave beside the strip: their
+                                  # middles at x -LEAD_LANE and +LEAD_LANE
+LEAD_BACK_Y = -24.7               # [decision, stage 25b] the leads rise behind the printer's plugs at this y
+
+# The split stem (stage 25b, scb-4zi): two halves, front and back, along a seam on the sides (y = SEAM_Y
+# in the stem's frame; the bore's 8.6 across the ribs 3.0 deep, the neck's outside stays 18.6)
+SEAM_Y = 3.0                      # [decision] the seam plane: 0.0 would put the ribs where the leads are
+                                  # (the back half's lanes run y -1 to -4.9), and the strip's housing on
+                                  # the front wall (its back face y 2.98) belongs to the front half
+SEAM_FIT = 0.2                    # [decision, FIT] the gap between the halves' faces: 0.1 each side
+SEAM_RIB_IN = 3.0                 # [Adam, scb-hqgf] the ribs' inner face, |x|: 7.3 - 3.0 = 4.3 at y 0; they
+                                  # stand under the strip's housing's side (3.5) and over the leads
+SEAM_RIB_BACK = 3.2               # [decision] the back half's rib, deep (y) under the seam: room for the
+                                  # groove (2.2) and 1.0 under it
+SEAM_RIB_FRONT = 1.6              # [decision] the front half's rib over the seam, 1.6 thick (y)
+SEAM_TONGUE = (1.6, 2.0)          # [decision] the tongue's thickness (x) and length (y), on the front
+                                  # half's rib, into the back half's groove; FIT a side
