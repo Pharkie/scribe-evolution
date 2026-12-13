@@ -257,6 +257,28 @@ def near(a, b, g=0.0):
             B.min.Y - g <= A.max.Y and A.min.Z - g <= B.max.Z and B.min.Z - g <= A.max.Z)
 
 
+def clearance(a, b):
+    """The gap between two shapes: 0.0 when they touch, intersect, or one lies wholly inside the
+    other, else the exact surface distance (scb-vg28). OCC's distance_to is to the nearest SURFACE,
+    so a part buried in the other solid's wall reads as that many mm of clearance (a 0.2 mm box 1.42
+    deep in the base gave 1.42): a check `clearance(a, b) >= need` must fail there. If the surfaces
+    are apart (distance > 0) and any one point of one of them is inside the other, all of it is.
+    The point is a vertex of each of its solids (on the surface, so never in a hole of its own
+    part), tried only when it lies in the other's box, so far-apart and cavity-side parts cost
+    one distance and nothing more."""
+    d = a.distance_to(b)
+    if d <= 0.0 or not near(a, b):
+        return d
+    for p, q in ((a, b), (b, a)):
+        qb = box_of(q)
+        for s in (p.solids() or [p]):
+            v = s.vertices()[0]
+            if (qb.min.X <= v.X <= qb.max.X and qb.min.Y <= v.Y <= qb.max.Y
+                    and qb.min.Z <= v.Z <= qb.max.Z and q.is_inside(Vector(v.X, v.Y, v.Z))):
+                return 0.0
+    return d
+
+
 def parts_far_from(solid, parts, reach, slack=0.25):
     """The refs of the parts [(ref, shape)] that are surely further than reach from solid: each part's
     box against the box of every triangle of solid's mesh (0.02 absolute, 0.05 rad), the gap needing to
