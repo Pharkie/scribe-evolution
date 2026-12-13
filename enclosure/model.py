@@ -1926,17 +1926,18 @@ def pocket_solid():
 POCKET_D = max(p[-1] for p in pockets())            # the deepest pocket's flat top
 
 
-def boss_cyls(grow=0.0):
+def boss_cyls(grow=0.0, *, stab_d=P.STEM_BOSS_D):
     """Each socket's round boss in the cap's frame, from below the underside to
     its pocket's flat top, with the fit its socket grips with."""
     o = P.STAB_OFFSET_2U
     tops = {round(p[0], 3): p[-1] for p in pockets()}
-    return [(Cylinder(P.STEM_BOSS_D / 2 + grow, tops[round(x, 3)] + 1).moved(
+    return [(Cylinder((stab_d if x else P.STEM_BOSS_D) / 2 + grow, tops[round(x, 3)] + 1).moved(
         Pos(x, P.SW_R, CAP_U + (tops[round(x, 3)] - 1) / 2)), fit)
         for x, fit in ((0.0, P.STEM_FIT), (-o, P.STAB_STEM_FIT), (o, P.STAB_STEM_FIT))]
 
 
-def cap(k):
+def cap(k, *, stab_d=P.STEM_BOSS_D):
+    """Only the two stabiliser bosses vary for the scb-qn4 fit comparison."""
     ring = revolve(cap_profile_face(), Axis.Z, 360)
     g = P.BTN_SPLIT_GAP / 2
     keep = Box(60, 60, 50).moved(Pos(30 + g, 30 + g, CAP_U))
@@ -1944,7 +1945,7 @@ def cap(k):
     # the pockets over the switch and stabiliser housings, closed all round
     bosses = None
     sockets = None
-    for bz, fit in boss_cyls():
+    for bz, fit in boss_cyls(stab_d=stab_d):
         bosses = bz if bosses is None else bosses + bz
         x = bz.center().X
         for bx, by in P.STEM_CROSS:
@@ -6698,7 +6699,9 @@ PART_PRINTS = [
      "note": "Underside down, the board's bosses and pegs up, its eight snap arms standing on the bed in their "
              "slots; no supports. Six bumper feet in its recesses. Press the board down onto the pegs until its "
              "four hooks click over its edge (push each out with a thumbnail to lift it off). It goes on one way "
-             "round only and snaps up into the base; a coin in the notch at the back levers it off. Ballast (scb-qog, not chosen yet: steel "
+             "round only and snaps up into the base. To remove it, pull by hand or look along the seam "
+             "below the USB-C and barrel jack, between the two rear feet. Slip the edge of a coin into the "
+             "shallow 12 mm wide notch there and gently lever the lid down. Ballast (scb-qog, not chosen yet: steel "
              "balls set in epoxy, or tungsten putty pressed in): fill the pockets level with their rims, which "
              "stop 1.0 under the board"},
     {"name": "head_body", "label": "Head body", "file": "head_body.3mf", "filament": {"material": "PLA", "colour": "white"},
@@ -6805,8 +6808,9 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
      "Underside down, as the lid: its four arms stand on the bed in their slots; B1 on its floor"),
     ("test_base_lid_band", "B2: the base's foot",
      "Bottom down, as the base: its four catches rise from the bed inside the wall; B2 on its top. Set "
-     "B1 by B2 and push the rim up into it until all four click and it sits tight on the foot. A coin "
-     "in the notch at the back levers it off"),
+     "B1 by B2 and push the rim up into it until all four click and it sits tight on the foot. "
+     "Pull apart by hand or use a coin in the shallow notch in B1 at the seam. Looking down from B2 "
+     "with the B marks at 12 o’clock, find it halfway between 4 and 5 o’clock"),
     ("test_plate", "C1: the switch plate, whole",
      "Bottom down, as the plate: its six snap arms stand on the bed in their slots, two at each corbel; "
      "C1 on its top at the front, by the arrow"),
@@ -6844,7 +6848,7 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
 TEST_PLATES += [{"name": "Test prints 10", "filament": BLACK,
                  "note": "Stage 21. A and B, each lid's snaps whole (Test prints 9's lone hooks slid off, "
                          "scb-fa4): does each lid push on with four clicks, sit without rattling, hold when "
-                         "pulled, and come off with a coin without breaking? C, the switch plate whole in a "
+                         "pulled, and release without breaking (B by hand or with a coin)? C, the switch plate whole in a "
                          "band of the base (scb-aeh): does it click home at all three catches, hold when "
                          "pulled up by its spigot, and come out again with a fingernail? D, the board on the "
                          "lid's floor (scb-aeh): does it press on with four clicks, sit without rattle, and lift "
@@ -6957,7 +6961,8 @@ BUILDERS = {"test": None, "key_section": None, "bore_section": None, "prints": N
 
 
 DRAWINGS = [{"file": "drawing_switch.svg", "title": "Baby Kangaroo switch (MX)"},
-            {"file": "drawing_printer.svg", "title": "CSN-A4L printer: what to measure"}]
+            {"file": "drawing_printer.svg", "title": "CSN-A4L printer: what to measure"},
+            {"file": "drawing_stabiliser.svg", "title": "2U stabiliser opening and cap sockets"}]
 
 
 def write_drawing(folder=OUT):
@@ -6967,6 +6972,7 @@ def write_drawing(folder=OUT):
     path.write_text(drawing.sheet(bk_switch(), P.CAP_SEAT - P.BK_COLLAR_Z,
                                   P.CAP_SEAT + P.STEM_DEPTH - P.BK_TIP_Z))
     (folder / DRAWINGS[1]["file"]).write_text(drawing.printer_sheet())   # stage 13
+    (folder / DRAWINGS[2]["file"]).write_text(drawing.stabiliser_sheet())
     return path
 
 
