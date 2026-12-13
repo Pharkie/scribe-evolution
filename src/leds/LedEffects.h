@@ -73,7 +73,8 @@ public:
      */
     bool startEffectCycles(const String &effectName, int cycles = 0,
                            CRGB color1 = CRGB::Blue, CRGB color2 = CRGB::Black, CRGB color3 = CRGB::Black,
-                           LedRegions::Region region = LedRegions::Region::All);
+                           LedRegions::Region region = LedRegions::Region::All,
+                           const LedRegions::Map *preview = nullptr);
 
     /**
      * @brief Start a new LED effect using autonomous default colors from configuration
@@ -93,6 +94,7 @@ public:
      * @brief Check if an effect is currently running
      * @return true if an effect is active, false otherwise
      */
+    int activeCount() const { return ledCount; }
     bool isEffectRunning() const;
 
     /**
@@ -135,6 +137,7 @@ private:
     unsigned long ledUpdateInterval;
 
     // Effect state variables
+    LedRegions::Map activeMap;
     LedRegions::Range effectRange{0, 0};
     bool effectActive;
     String currentEffectName;

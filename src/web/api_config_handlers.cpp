@@ -171,6 +171,16 @@ void handleConfigGet(AsyncWebServerRequest *request)
     JsonObject leds = configDoc["leds"].to<JsonObject>();
     leds["pin"] = config.ledPin;
     leds["count"] = config.ledCount;
+    leds["map"] = config.ledMap;
+    leds["activeCount"] = ledEffects().activeCount();
+    JsonArray estimate = leds["estimate"].to<JsonArray>();
+    for (const auto &section : LedRegions::layout)
+    {
+        auto span = LedRegions::range(section.region, config.ledCount);
+        JsonObject part = estimate.add<JsonObject>();
+        part["id"] = String("ABCDSH"[int(section.region)]);
+        part["end"] = span.first + span.count;
+    }
     leds["brightness"] = config.ledBrightness;
     // refreshRate removed - hardcoded to 60 Hz in firmware
 

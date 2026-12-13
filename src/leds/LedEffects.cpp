@@ -221,9 +221,10 @@ bool LedEffects::reinitializeInternal(int pin, int count, int brightness,
         ledCount = count;
     }
 
+    if (!activeMap.parse(getRuntimeConfig().ledMap.c_str(), count)) return false;
     ledBrightness = brightness;
     ledUpdateInterval = 1000 / DEFAULT_LED_REFRESH_RATE; // Convert Hz to milliseconds
-    ledOutputSetStripBrightness(ledBrightness);
+    if (!ledOutputConfigureStrip(ledBrightness, activeMap)) return false;
 
     // Create or update effect registry
     if (effectRegistry)
@@ -291,7 +292,8 @@ void LedEffects::update()
 }
 
 bool LedEffects::startEffectCycles(const String &effectName, int cycles,
-                                   CRGB color1, CRGB color2, CRGB color3, LedRegions::Region region)
+                                   CRGB color1, CRGB color2, CRGB color3, LedRegions::Region region,
+                                   const LedRegions::Map *preview)
 {
     if (!initialized)
     {
@@ -318,7 +320,8 @@ bool LedEffects::startEffectCycles(const String &effectName, int cycles,
         return false;
     }
 
-    const auto target = LedRegions::range(region, ledCount);
+    if (preview && preview->count != ledCount) return false;
+    const auto target = (preview ? *preview : activeMap).get(region);
     if (target.count == 0) return false;
 
     // Stop current effect (internal - mutex already held)

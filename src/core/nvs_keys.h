@@ -25,6 +25,7 @@ constexpr const char *NVS_MQTT_USERNAME = "mqtt_username";
 constexpr const char *NVS_MQTT_PASSWORD = "mqtt_password";
 
 // LED Configuration Keys
+constexpr const char *NVS_LED_MAP = "led_map";
 constexpr const char *NVS_LED_COUNT = "led_count";
 constexpr const char *NVS_LED_BRIGHTNESS = "led_brightness";
 

@@ -218,6 +218,7 @@ static const int cfgMaxWifiPasswordLength = 63;  // WPA2 passphrase limit
 static const int cfgMaxMqttUserLength = 100;
 static const int cfgMaxMqttPasswordLength = 100;
 static const int cfgMaxButtonActionLength = 20;
+static const int cfgMaxLedMapLength = 29; // six labels, 3 digits each, five commas
 static const int cfgMaxLedEffectLength = 20;
 static const uint32_t configWriterLockTimeoutMs = 2000; // A save waits this long for another, then 503 "busy"
 static const unsigned long configSlotReuseGraceMs = 2000; // A settings slot is reused only this long after it stopped being current

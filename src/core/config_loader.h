@@ -70,6 +70,7 @@ struct RuntimeConfig
 
     // LED Configuration (web: leds.*)
     int ledPin;                      // Web: leds.pin
+    String ledMap;                  // "auto" or calibrated exclusive LED ends
     int ledCount;                    // Web: leds.count (1-300)
     int ledBrightness;               // Web: leds.brightness (0-255)
     // ledRefreshRate removed - hardcoded to 60 Hz (see DEFAULT_LED_REFRESH_RATE in led_config.h)

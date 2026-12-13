@@ -52,18 +52,91 @@ export function createSettingsLedsStore() {
       "#00ffff", // Cyan
     ],
 
+    target: "all",
+    parts: null,
+    automatic: true,
+    previewStatus: null,
+    labels: {
+      A: ["Button A · 1", "#ff0000"], B: ["Button B · 2", "#ffff00"],
+      C: ["Button C · 3", "#00ff00"], D: ["Button D · 4", "#0000ff"],
+      S: ["Stem", "#00ffff"], H: ["Head", "#b000ff"],
+    },
+
+    loadMap(map) {
+      this.automatic = map === "auto";
+      const rows = this.automatic ? this.config.leds.estimate :
+        map.split(",").map((s) => ({ id: s[0], end: Number(s.slice(1)) }));
+      this.parts = rows.map(({ id, end }) => ({ id, last: end - 1 }));
+      this.previewStatus = null;
+    },
+
+    get countChanged() {
+      return this.config.leds.count !== this.originalConfig.leds.count;
+    },
+
+    first(i) {
+      return i ? this.parts[i - 1].last + 1 : 0;
+    },
+
+    get mapValue() {
+      if (this.automatic || this.countChanged) return "auto";
+      return this.parts.map((p) => p.id + (p.last + 1)).join(",");
+    },
+
+    get mapError() {
+      if (this.countChanged || this.automatic) return null;
+      const count = this.config.leds.count;
+      for (let i = 0; i < this.parts.length; ++i) {
+        const end = this.parts[i].last;
+        if (!Number.isInteger(end) || end < this.first(i) || end > count - (6 - i))
+          return "Use increasing LED numbers. Leave at least one LED for each section.";
+      }
+      return null;
+    },
+
+    get previewBlocked() {
+      return this.countChanged || this.mapError !== null ||
+        this.config.leds.activeCount !== this.config.leds.count;
+    },
+
+    swapButton(index, id) {
+      const other = this.parts.find((p) => p.id === id);
+      other.id = this.parts[index].id;
+      this.parts[index].id = id;
+      this.automatic = false;
+      this.previewStatus = null;
+    },
+
+    async previewPart(part) {
+      if (this.previewBlocked || this.testingEffect) return;
+      this.testingEffect = true;
+      this.previewStatus = null;
+      try {
+        const [label, colour] = this.labels[part.id];
+        await triggerLedEffect({ effect: "pulse", region: part.id, map: this.mapValue,
+          colors: [colour], speed: 50, intensity: 100, cycles: 1 });
+        this.previewStatus = label + " pulse started";
+      } catch (error) {
+        this.previewStatus = error.message;
+      } finally {
+        this.testingEffect = false;
+      }
+    },
+
     get canSave() {
-      return !this.saving && this.loaded && !this.error && this.hasChanges;
+      return !this.saving && this.loaded && !this.error && !this.mapError && this.hasChanges;
     },
 
     get hasChanges() {
       // Only check system settings that are actually saved (not playground effects)
       const currentSystemSettings = {
         count: this.config.leds.count,
+        map: this.mapValue,
         brightness: this.config.leds.brightness,
       };
       const originalSystemSettings = {
         count: this.originalConfig.leds.count,
+        map: this.originalConfig.leds.map,
         brightness: this.originalConfig.leds.brightness,
       };
       return (
@@ -85,7 +158,10 @@ export function createSettingsLedsStore() {
         this.config = {
           leds: {
             pin: data.leds.pin,
+            activeCount: data.leds.activeCount,
+            estimate: data.leds.estimate,
             count: data.leds.count,
+            map: data.leds.map,
             brightness: data.leds.brightness,
             effectDefaults: data.leds.effectDefaults,
           },
@@ -93,10 +169,12 @@ export function createSettingsLedsStore() {
         this.originalConfig = {
           leds: {
             count: data.leds.count,
+            map: data.leds.map,
             brightness: data.leds.brightness,
           },
         };
 
+        this.loadMap(data.leds.map);
         this.updateEffectParams();
       } catch (error) {
         this.error = `Failed to load configuration: ${error.message}`;
@@ -118,6 +196,7 @@ export function createSettingsLedsStore() {
         const partialConfig = {
           leds: {
             count: this.config.leds.count,
+            map: this.mapValue,
             brightness: this.config.leds.brightness,
           },
         };
@@ -181,7 +260,7 @@ export function createSettingsLedsStore() {
     },
 
     async testLedEffect() {
-      if (this.testingEffect) return;
+      if (this.testingEffect || this.previewBlocked) return;
 
       this.testingEffect = true;
       this.testError = null;
@@ -208,6 +287,8 @@ export function createSettingsLedsStore() {
 
         const effectParams = {
           effect: this.effect,
+          region: this.target,
+          map: this.mapValue,
           speed: this.speed,
           intensity: this.intensity,
           cycles: this.cycles,

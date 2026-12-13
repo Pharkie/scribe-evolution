@@ -302,9 +302,15 @@ bool ledOutputBeginStrip(int pin, CRGB *leds, int count)
     return true;
 }
 
-void ledOutputSetStripBrightness(uint8_t brightness)
+static LedRegions::Map outputMap;
+
+bool ledOutputConfigureStrip(uint8_t brightness, const LedRegions::Map &map)
 {
+    ManagerLock lock(outputMutex, "LEDS", ledOutputLockTimeoutMs);
+    if (!lock.isLocked() || map.count != stripOutput.count) return false;
     stripBrightness = brightness;
+    outputMap = map;
+    return true;
 }
 
 static std::atomic<uint8_t> heldButtons{0};
@@ -348,7 +354,7 @@ bool ledShowAll()
         static CRGB frame[300];
         LedChannel composed = stripOutput;
         for (int i = 0; i < composed.count; ++i) frame[i] = stripOutput.leds[i];
-        LedRegions::overlay(frame, composed.count, heldButtons.load());
+        LedRegions::overlay(frame, composed.count, heldButtons.load(), &outputMap);
         composed.leds = frame;
         encodeFrame(composed, powerLimitedBrightness(frame, composed.count, stripBrightness));
         stripSending = startFrame(stripOutput);

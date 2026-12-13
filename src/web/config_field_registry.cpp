@@ -78,6 +78,7 @@ const ConfigFieldDef CONFIG_FIELDS[] = {
     
     // LED configuration
     {"leds.pin", ValidationType::FIXED_PIN, offsetof(RuntimeConfig, ledPin), 0, 0, nullptr, 0, 0},
+    {"leds.map", ValidationType::NON_EMPTY_STRING, offsetof(RuntimeConfig, ledMap), 0, 0, nullptr, 0, cfgMaxLedMapLength},
     {"leds.count", ValidationType::RANGE_INT, offsetof(RuntimeConfig, ledCount), 1, 300, nullptr, 0, 0},
     // Brightness 1-255: the NVS loader resets 0 to the default, so 0 cannot be kept
     {"leds.brightness", ValidationType::RANGE_INT, offsetof(RuntimeConfig, ledBrightness), 1, 255, nullptr, 0, 0},

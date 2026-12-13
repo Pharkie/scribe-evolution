@@ -2,6 +2,7 @@
 #include "config_loader.h"
 #include <config/config.h>
 #include "nvs_keys.h"
+#include <leds/LedRegions.h>
 #include "logging.h"
 #include "ManagerLock.h"
 #include <Preferences.h>
@@ -364,6 +365,14 @@ bool ConfigManager::loadNVSConfigInternal(RuntimeConfig &config)
 
     // Load LED configuration (board-aware GPIO limits)
     config.ledCount = getNVSInt(prefs, NVS_LED_COUNT, DEFAULT_LED_COUNT, 1, 300);
+    config.ledMap = getNVSString(prefs, NVS_LED_MAP, "auto", cfgMaxLedMapLength);
+    LedRegions::Map loadedMap;
+    if (!loadedMap.parse(config.ledMap.c_str(), config.ledCount))
+    {
+        LOG_WARNING("CONFIG", "Invalid stored LED map, restoring automatic boundaries");
+        config.ledMap = "auto";
+        prefs.putString(NVS_LED_MAP, config.ledMap);
+    }
     config.ledBrightness = getNVSInt(prefs, NVS_LED_BRIGHTNESS, DEFAULT_LED_BRIGHTNESS, 0, 255);
     // ledRefreshRate removed - hardcoded to 60 Hz in LedEffects
 
@@ -423,6 +432,7 @@ static void fillDefaultConfig(RuntimeConfig &config)
     }
 
     // Load default LED configuration
+    config.ledMap = "auto";
     config.ledCount = DEFAULT_LED_COUNT;
     config.ledBrightness = DEFAULT_LED_BRIGHTNESS;
     // ledRefreshRate removed - hardcoded to 60 Hz in LedEffects
@@ -526,6 +536,7 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
     }
 
     // Save LED configuration (only if changed)
+    WRITE_IF_CHANGED_STRING(NVS_LED_MAP, config.ledMap);
     WRITE_IF_CHANGED_INT(NVS_LED_COUNT, config.ledCount);
     WRITE_IF_CHANGED_INT(NVS_LED_BRIGHTNESS, config.ledBrightness);
     // ledRefreshRate removed - hardcoded to 60 Hz in LedEffects
@@ -609,8 +620,18 @@ int ConfigManager::update(const ConfigMutator &mutator, String &errorMsg, const 
 
 bool ConfigManager::applyJsonToConfig(RuntimeConfig &config, JsonObject jsonObj, String &errorMsg)
 {
+    const int previousCount = config.ledCount;
     // processJsonObject uses offsetof into RuntimeConfig for each registry field
     if (!processJsonObject("", jsonObj, config, errorMsg)) {
+        return false;
+    }
+
+    if (config.ledCount != previousCount && jsonObj["leds"]["map"].isUnbound())
+        config.ledMap = "auto";
+    LedRegions::Map parsed;
+    if (!parsed.parse(config.ledMap.c_str(), config.ledCount))
+    {
+        errorMsg = "LED ranges must cover the configured strip exactly once";
         return false;
     }
 

@@ -337,7 +337,15 @@ static void pollRegionDemo()
     return;
   }
   const auto &step = steps[next];
-  const auto span = LedRegions::range(step.region, getRuntimeConfig().ledCount);
+  LedRegions::Map map;
+  const auto &cfg = getRuntimeConfig();
+  if (!map.parse(cfg.ledMap.c_str(),cfg.ledCount) || cfg.ledCount != ledEffects().activeCount())
+  {
+    LOG_WARNING("LEDS", "LEDDEMO could not start until restart");
+    running = false;
+    return;
+  }
+  const auto span = map.get(step.region);
   if (!ledEffects().startEffectCycles(next < 4 ? "pulse" : "chase_single", 1,
                                      CRGB(step.colour), CRGB::Black, CRGB::Black, step.region))
   {

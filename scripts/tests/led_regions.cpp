@@ -44,4 +44,29 @@ int main()
             }
         }
     }
+    Map calibrated;
+    assert(calibrated.parse("B10,A25,D40,C53,S72,H160",160));
+    assert(calibrated.get(Region::Buttons).count == 53);
+    assert(calibrated.get(Region::Head).first == 72);
+    assert(calibrated.parse("A7,B8,C10,D11,S14,H20",20));
+    Pixel scratch[20];
+    overlay(scratch,20,5,&calibrated);
+    for (int i=0;i<20;++i)
+        assert(scratch[i].rgb == (i < 7 ? 0xff0000 : (i==8 || i==9) ? 0x00ff00 : 0x010203));
+    for (auto invalid : {"","wrong","A1,B2,C3,D4,S5,H19","A1,B1,C3,D4,S5,H20",
+                         "A1,A2,C3,D4,S5,H20","A1,B2,C3,D4,H5,S20","A1,B2,C3,D4,S5,H21",
+                         "A1,B2,C3,D4,S5,H20,","A1,B2,C3,D4,S5","A1,B2,C3,D4,S5,H9999999999"})
+        assert(!calibrated.parse(invalid,20));
+    assert(calibrated.get(Region::Button1).count == 7);
+    assert(!calibrated.parse(nullptr,20));
+    for (int n=1;n<=300;++n)
+    {
+        assert(calibrated.parse("auto",n));
+        for (int i=0;i<8;++i)
+        {
+            const auto a = calibrated.get(static_cast<Region>(i));
+            const auto b = range(static_cast<Region>(i),n);
+            assert(a.first == b.first && a.count == b.count);
+        }
+    }
 }
