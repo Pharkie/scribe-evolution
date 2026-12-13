@@ -653,9 +653,11 @@ SNAP_ANGLES = (90.0, 270.0)       # [decision] the arms front and back, across t
                                   # top spigot leans 10 (at 0 and 180 they would be 35)
 KEY_ANGLE = 0.0                   # [decision] the key, between the arms
 SLEEVE_WALL = 3.0                 # [decision, 2.5-4] the socket round a spigot
-SOCKET_RIM = 1.0                  # [decision, stage 22, scb-21j: two lines and a bit] the head socket's
+SOCKET_RIM = 2.0                  # [decision, stage 22, scb-21j: two lines and a bit] the head socket's
                                   # 45 degree roof came out through the sleeve's flat top in a knife
-                                  # edge (0.60 at its thinnest over 0.8 of it); a step this thick
+                                  # edge (0.60 at its thinnest over 0.8 of it); a step this thick (stage 25e: 1.0 left a 0.54 sliver
+                                  # between the step and the groove's ear once the sleeve stood 0.6 over; 2.0 leaves none, the
+                                  # ring 1.1 thick at its lip)
                                   # instead (socket_rim)
 SLEEVE_BOT_MIN = 1.0              # sleeve bottom above the tallest connector near it
 # Moulded snaps (the guide's pattern): two curved arms in each spigot's wall,
