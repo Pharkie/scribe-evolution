@@ -228,6 +228,60 @@ def ref_pcb():
     return parts
 
 
+# scb-7b5c: the board as the Dutchman Electronics read draws it, for looking at (Plynth, plynth
+# clashes). The STEP and its logo are the PCB's layout, so they stay in the design folder, out of
+# this public repo. The checks use ref_pcb()'s boxes, which are conservative.
+PCB_LOOK_STEP = (Path.home() / "dev/scribe-evolution-design/Electronics/Andrius/revA"
+                 / "Dutchman export 13Dec26/enclosure/revA_dutchman.step")
+PCB_LOOK_MASK = (0.349, 0.0706, 0.443, 1)         # the solder mask's #591271
+PCB_LOOK_SILK = (0.984, 0.984, 0.984, 1)
+PCB_LOOK_SILK_BOTTOM = (0.31, 0.486, 0.412, 1)
+
+
+def pcb_look_geometry():
+    """[board, components, silkscreen top, silkscreen bottom] as one compound, in the STEP's own
+    frame (KiCad x, y flipped; z from the board's underside). Built once, then from out/cache."""
+    if not PCB_LOOK_STEP.exists():
+        raise SystemExit(f"the board's STEP is missing: {PCB_LOOK_STEP} (the Dutchman export, scb-7b5c)")
+    s = import_step(str(PCB_LOOK_STEP))
+    kids = {c.label: c for c in s.children}
+    board, top, layers = kids["revA_board"], kids["revA_components_top"], kids["revA_layers"]
+    if len(top.children) != PCB["look"]["components"]:
+        raise SystemExit(f"the board's STEP has {len(top.children)} components, pcb_reva.json {PCB['look']['components']}")
+    lay = {c.label: c for c in layers.children}
+    return Compound(children=[Compound(children=list(board.solids())),
+                              Compound(children=[Compound(children=list(c.solids()) or [c]) for c in top.children]),
+                              Compound(children=list(lay["revA_silkscreen_top-0"].faces())),
+                              Compound(children=list(lay["revA_silkscreen_bottom-0"].faces()))])
+
+
+def ref_pcb_look():
+    """The RevA board as drawn from its KiCad file: the purple mask, the white silkscreen with the
+    logo, and every part's real body, each named as ref_pcb()'s, so Plynth lists them alike. The
+    pins under the board are the parts' own, so there are no PCB_PIN_FIELDS boxes here."""
+    board, comps, silk_t, silk_b = list(cached("pcb_look", pcb_look_geometry))
+    place = Pos(-PCB["look"]["cx"], P.PCB_OFFSET_Y + PCB["look"]["cy"], BOARD_Z)
+    comps = list(comps)
+    out = []
+    b = list(board)
+    b = b[0] if len(b) == 1 else Compound(children=b)
+    b = place * b
+    b.label, b.color = "PCB RevA board", Color(*PCB_LOOK_MASK)
+    out.append(b)
+    for p in PCB["parts"]:
+        nodes = [place * comps[k] for k in p["look"]["nodes"]]
+        sh = nodes[0] if len(nodes) == 1 else Compound(children=nodes)
+        sh.label = f"PCB RevA {p['ref']} {p['body']}"
+        c = p["look"]["colour"]
+        sh.color = Color(*(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)), 1) if c else Color(*COLOURS["comp"])
+        out.append(sh)
+    for name, sk, col in (("silkscreen top", silk_t, PCB_LOOK_SILK), ("silkscreen bottom", silk_b, PCB_LOOK_SILK_BOTTOM)):
+        sk = place * sk
+        sk.label, sk.color = f"PCB RevA {name}", Color(*col)
+        out.append(sk)
+    return out
+
+
 _BBOX = {}
 
 
@@ -7255,7 +7309,7 @@ def assembly(press=0.0, test_pieces=None):
                                 Pos(0, 0, HEAD_Z0 - P.UC_TOP_Z) * Rot(0, 0, 180)),
                        ref_mesh("Ref head (Urban Circles)", "head.stl")])
     grp("Printer CSN-A4L", ref_printer())
-    grp("PCB RevA", ref_pcb())
+    grp("PCB RevA", ref_pcb_look())
     grp("Base", base() + lid() + plate() + lid_hardware() + ballast())
     sd = switch_dummies(press=press)
     sd[1] = stabiliser_look(sd[1].label, press)
