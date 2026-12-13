@@ -6955,7 +6955,7 @@ def write_prints(folder=OUT):
     failures."""
     import trimesh
     sys.path.insert(0, str(HERE))
-    from slicecheck import THIN, THIN_AREA, THIN_LAYERS, describe_thin
+    from slicecheck import THIN, THIN_AREA, THIN_LAYERS, describe_intended, describe_thin, split_thin
     files, fails, true = [], [], []
     checks = SliceChecks()
     tol, ang = P.PRINT_MESH
@@ -6993,23 +6993,27 @@ def write_prints(folder=OUT):
     sc, stopped = checks.result()
     fails += stopped
     print(f"   slicechecks (scb-gz08): {time.time() - t0:.1f} s waited for after the last file was written")
-    counts = []
+    counts, intended_all = [], []
     for name, pr in scans.items():
         pr = pr.result()
         out = pr.stdout
         if pr.returncode:
             fails.append(f"thin walls: the scan of {name}.stl stopped ({pr.returncode})")
             continue
-        found = json.loads(out)
+        intended, found = split_thin(f"{name}.stl", json.loads(out))
+        intended_all += [f"{name}.stl: {describe_intended(f)}" for f in intended]
         if name == "cap_1":
             f_, n_ = cap_thin_walls(folder / f"{name}.stl", cap_laid()[1], found)
             fails += f_
             print("  ", n_[0])
             continue
-        counts.append(f"{name} {len(found)}")
+        counts.append(f"{name} {len(found)}" + (f" (+{len(intended)} intended)" if intended else ""))
         fails += [f"thin walls: {name}.stl, {describe_thin(f)}" for f in found]
     print(f"   thin walls (scb-21j, every part's print file but cap 1's, above): places under {THIN:g} "
-          f"over {THIN_AREA:g} mm2 a layer for {THIN_LAYERS} layers or more: " + ", ".join(counts))
+          f"over {THIN_AREA:g} mm2 a layer for {THIN_LAYERS} layers or more, failing (intended ones, params.THIN_ON_PURPOSE, "
+          f"apart): " + ", ".join(counts))
+    for line in intended_all:
+        print("      " + line)
     print(f"   print files true to their solids (scb-7hy, worst of 3 sections each, the base's also at model z 13; "
           f"need {P.PRINT_TRUE:g}): "
           + ", ".join(true))
