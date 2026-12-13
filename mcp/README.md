@@ -15,7 +15,14 @@ For an interactive test, [start the virtual printer](virtual.md) with
 `node mcp/virtual.js`. It accepts the same MCP bridge and lets you inspect
 local and simulated remote slips in the terminal.
 
-## Start with discovery
+## Connect automatically
+
+From the checkout, run `npm ci --prefix mcp` then `node mcp/setup.js connect`.
+On macOS this finds the board with Bonjour and registers a read-only Codex
+connection. Start a new Codex session. See [managed setup](setup.md) for
+permissions, named contacts and routines.
+
+## Manual discovery setup
 
 ```sh
 npm ci --prefix mcp
@@ -82,7 +89,7 @@ request ID. Use `get_print_status` with that ID after a send, even when the
 HTTP response was lost. The last 16 slots live in RAM. An expired or unknown
 result leaves delivery uncertain. See the [HTTP contract](../docs/agent-api.md).
 
-Add `settings` to `SCRIBE_ALLOW` for [reviewed button and brightness changes](settings.md).
+Add `buttons` or `settings` to `SCRIBE_ALLOW` for [button or brightness changes](settings.md).
 Add `events` to read opt-in button presses with `read_button_events`. The
 [briefing listener](listener.md) runs separately for unattended workflows and
 needs its own explicit configuration.

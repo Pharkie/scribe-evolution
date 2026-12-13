@@ -132,7 +132,7 @@ test("virtual gestures baseline, print a local briefing once, and clear after re
 });
 
 test("binding changes persist across reboot and can be undone", async t => {
-  const { board, success } = await setup(t, "settings,events");
+  const { board, success } = await setup(t, "buttons,events");
   const before = await success("read_settings", {});
   assert.equal(board.press(1, "short"), false);
   const preview = await success("preview_settings", {

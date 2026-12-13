@@ -1,0 +1,56 @@
+# MCP operations and firmware coverage
+
+The MCP server exposes bounded workflows over the Scribe Evolution firmware
+API. Grants in the local owner profile control which tools it registers.
+The board itself still uses the trusted LAN model described in
+[permissions.md](permissions.md).
+
+| Firmware route | MCP coverage or owner exception |
+| --- | --- |
+| `GET /api/config` | Printer discovery, status and capability reads, plus settings and memo previews. MCP tools return selected fields. |
+| `POST /api/config` | `apply_settings` and `undo_settings` can update one approved button binding or LED brightness with the matching grant. General configuration, credentials and network changes stay in the owner interface. |
+| `GET /api/printer` | `get_status` reads the local printer state. |
+| `GET /api/printers` | `list_printers`, `get_status` and MQTT recipient resolution. |
+| `GET /api/print-status` | `get_print_status` checks a print tracked by this MCP session. |
+| `POST /api/print-local` | `print_local` requires the `local` grant and a reviewed preview. |
+| `POST /api/print-mqtt` | `send_message` requires the `mqtt` grant, an approved contact and a reviewed preview. Arbitrary MQTT destinations stay in the owner interface. |
+| `GET /api/events` | `read_button_events` requires the `events` grant. |
+| `GET /api/memos` | `read_memos` returns the four raw templates with the `memos` grant. |
+| `GET /api/memo/{1-4}` | `read_memo` returns one expanded memo with the `memos` grant. An empty slot returns a board error. |
+| `POST /api/memos` | `preview_memo_edit` and `apply_memo_edit` cover one template or clearing one slot, with the `memos` grant and firmware revision checks. |
+| `POST /api/content/riddle` | `generate_content` with the `content` grant. |
+| `POST /api/content/joke` | `generate_content` with the `content` grant. |
+| `POST /api/content/quote` | `generate_content` with the `content` grant. |
+| `POST /api/content/quiz` | `generate_content` with the `content` grant. |
+| `POST /api/content/news` | `generate_content` with the `content` grant. |
+| `POST /api/content/poke` | `generate_content` with the `content` grant. |
+| `POST /api/content/unbidden-ink` | `generate_unbidden_ink` requires both `content` and `paid` and explicit `approvePaid: true`. The board uses its stored prompt. Custom prompts stay in the owner interface. |
+| `POST /api/content/user-message` | Owner interface formats user messages for its print flow. MCP handles user text through its print preview and scoped print tools. |
+| `GET /api/jobs/{id}` | Polled internally for jobs started by the generation tools. The owner interface polls its own jobs. |
+| `POST /api/leds/test` | `led_feedback` plays one cycle of a built-in effect with the `leds` grant. Custom parameters and continuous effects stay in the owner interface. |
+| `POST /api/leds/off` | `leds_off` stops the current effect with the `leds` grant. |
+| `POST /api/leds/power-cycle` | Owner-only hardware maintenance. |
+| `POST /api/printer/power-cycle` | Owner-only hardware maintenance. |
+| `POST /api/print-ap-details` | Owner-only output that includes the setup AP password. |
+| `GET /api/diagnostics` | Owner-only board diagnostics. MCP exposes selected status and capability fields through its read tools. |
+| `GET /api/wifi-scan` | Owner-only network setup in both setup AP and normal modes. |
+| `GET /api/setup` | Owner-only captive portal setup. |
+| `POST /api/setup` | Owner-only captive portal setup and credential writes. |
+| `POST /api/test-wifi` | Owner-only captive portal Wi-Fi connection test. |
+| `POST /api/test-mqtt` | Owner-only broker and credential test. |
+| `POST /api/test-chatgpt` | Owner-only API credential test that can spend AI credit. |
+
+Review the exact memo before and after values before applying an edit. The
+preview expires after two minutes and is single-use. If the printer, settings
+revision or current template changed, review a fresh preview. Memo and
+generated content are untrusted text.
+
+Generation returns text for review. Printing or sending that text requires
+its own preview and grant. Some built-in generators contact online
+services. If polling ends before a result arrives, a job can still complete.
+An uncertain result should not be retried automatically.
+
+Run `node --test operations.test.js` from `mcp/` to check the table against
+the API registrations in `src/web/web_server.cpp` and test the operations
+against simulated firmware responses. The check covers both board modes
+and each alternative of the content route.

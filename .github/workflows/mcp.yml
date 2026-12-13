@@ -1,0 +1,22 @@
+name: Scribe Evolution MCP
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --prefix mcp --ignore-scripts
+      - run: npm test --prefix mcp
+      - run: node mcp/demo.js
+      - run: c++ -std=c++11 -Wall -Wextra -Werror scripts/tests/print_history.cpp -o /tmp/print-history && /tmp/print-history

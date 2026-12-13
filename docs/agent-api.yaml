@@ -410,6 +410,7 @@ components:
             maxCharacters: { type: integer, minimum: 1 }
             settingsRevision: { type: string, description: Opaque settings revision for conditional saves. }
             printTracking: { const: true }
+            memoRevisionChecks: { type: boolean, description: Conditional memo saves are supported when true. }
             owner: { type: string }
             timezone: { type: string }
             firmwareVersion: { type: string }

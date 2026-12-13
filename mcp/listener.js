@@ -1,3 +1,5 @@
+import { boardAddress } from "./address.js";
+import { defaultPath, profileSession } from "./profile.js";
 import { createHash } from "node:crypto";
 import { generateBriefing, sourceFromEnv, validBriefing } from "./briefing.js";
 import { lstat } from "node:fs/promises";
@@ -158,17 +160,41 @@ async function main() {
     console.log(message);
     return;
   }
-  if (process.argv.length !== 2) throw Error("Use --preview or no arguments.");
-  const config = readConfig(process.env);
+  const managed = process.argv.length === 3 && process.argv[2] === "--profile";
+  if (!managed && process.argv.length !== 2) throw Error("Use --preview, --profile or no arguments.");
+  const session = managed ? profileSession(defaultPath) : null;
+  const profile = session?.profile;
+  const routine = profile?.routine;
+  if (managed && (!routine || routine.paused || routine.expires <= Date.now() ||
+      !profile.grants.includes("events") || !profile.grants.includes("local")))
+    throw Error("No active routine with events and local permissions.");
+  const config = managed ? {
+    origin: new URL(profile.url), printerId: profile.printerId, button: routine.button,
+    press: routine.press, routine: "briefing", source: { kind: "text", value: routine.file },
+    expiresAt: routine.expires, cooldownMs: 60_000
+  } : readConfig(process.env);
+  let currentAddress;
   const tick = createListener(config, {
-    poll: () => request(config.origin, "events"),
-    print: payload => request(config.origin, "print-local", payload),
+    poll: async () => {
+      currentAddress = await boardAddress(config.origin);
+      return request(currentAddress, "events");
+    },
+    print: async payload => {
+      if (session && !session.current()) throw Error("The profile has changed.");
+      try {
+        await request(currentAddress, "print-local", payload);
+        session?.record("routine_print", "queued");
+      } catch (error) {
+        session?.record("routine_print", "error");
+        throw error;
+      }
+    },
     readBriefing: () => generateBriefing(config.source),
-    isPaused: () => isPaused(config.pausePath)
+    isPaused: () => session ? !session.current() : isPaused(config.pausePath)
   });
   console.log("Listening for " + config.routine + " on printer " + config.printerId + ".");
   let previous;
-  while (Date.now() < config.expiresAt) {
+  while (Date.now() < config.expiresAt && (!session || session.current())) {
     const status = await tick();
     if (status === "queued" || status === "print-failed" ||
       (status !== previous && ["offline", "board-changed", "wrong-board", "paused", "invalid-briefing", "unavailable-briefing"].includes(status))) {
@@ -178,7 +204,7 @@ async function main() {
     const remaining = config.expiresAt - Date.now();
     if (remaining > 0) await sleep(Math.min(pollMs, remaining));
   }
-  console.log("Listener opt-in expired.");
+  console.log("Listener ended after expiry or a profile change.");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

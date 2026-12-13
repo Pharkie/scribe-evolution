@@ -31,7 +31,7 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
   const receipts = new Map();
   const events = [];
   const device = { printerId, printerName: "desk", firmwareVersion: "virtual",
-    printTracking: true, maxCharacters: 1000 };
+    printTracking: true, memoRevisionChecks: true, maxCharacters: 1000 };
   const buttons = {};
   for (let i = 1; i <= 4; i++) {
     buttons["button" + i] = {
@@ -39,7 +39,8 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
       shortMqttTopic: "", longMqttTopic: "", shortLedEffect: "none", longLedEffect: "none"
     };
   }
-  const config = { device, buttons, leds: { brightness: 64 } };
+  const memos = { memo1: "Example memo", memo2: "", memo3: "", memo4: "" };
+  const config = { device, buttons, mqtt: { enabled: true, connected: true }, leds: { brightness: 64 } };
   let bootId, start, sequence;
   const uptime = () => Math.floor(performance.now() - start);
   function reboot() {
@@ -70,7 +71,13 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
         return refuse(403, "Use the loopback URL and X-Scribe-Request header");
       const { pathname, searchParams } = new URL(req.url, "http://127.0.0.1");
       if (req.method === "GET") {
+        if (/^\/api\/memo\/[1-4]$/.test(pathname)) {
+          const id = pathname.at(-1);
+          const body = memos["memo" + id];
+          return body ? json({ header: "MEMO " + id, body }) : refuse(404, "Memo not found");
+        }
         switch (pathname) {
+          case "/api/memos": return json(memos);
           case "/api/config": return json(config);
           case "/api/printers": return json({ ourPrinterId: printerId, count: 1, discoveredPrinters: [remote] });
           case "/api/printer": return json({ paper: "in", paperOutSinceMs: null, leftOff: false, waiting: 0 });
@@ -94,6 +101,16 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
       }
       const raw = Buffer.concat(chunks).toString("utf8");
       const body = JSON.parse(raw);
+      if (pathname === "/api/memos") {
+        const patch = z.record(z.string().regex(/^(?:memo[1-4]|ifSettingsRevision)$/),
+          z.string().refine(s => Buffer.byteLength(s) <= 500)).parse(body);
+        if (patch.ifSettingsRevision !== undefined && patch.ifSettingsRevision !== device.settingsRevision)
+          return refuse(409, "Settings changed. Read them again before saving");
+        delete patch.ifSettingsRevision;
+        Object.assign(memos, patch);
+        device.settingsRevision = token();
+        return res.end();
+      }
       if (pathname === "/api/config") {
         const patch = settingsPatch.parse(body);
         if (patch.ifSettingsRevision !== undefined && device.settingsRevision !== patch.ifSettingsRevision)

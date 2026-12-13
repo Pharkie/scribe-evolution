@@ -58,7 +58,12 @@ function payloadFor(selector, before, after, revision) {
 }
 
 export function registerSettings(tool, api, grants, Refusal) {
-  if (!grants.has("settings")) return;
+  if (!grants.has("buttons") && !grants.has("settings")) return;
+
+  function checkGrant(binding) {
+    const grant = binding ? "buttons" : "settings";
+    if (!grants.has(grant)) throw new Refusal(`This change requires the ${grant} grant.`);
+  }
 
   const pending = new Map();
   function discard(id) {
@@ -90,6 +95,7 @@ export function registerSettings(tool, api, grants, Refusal) {
     discard(id);
 
     const { printerId, selector, before, after } = entry.change;
+    checkGrant(selector.binding);
     const settings = await readSettings();
     requireRevision(settings);
     if (settings.device.printerId !== printerId)
@@ -110,10 +116,11 @@ export function registerSettings(tool, api, grants, Refusal) {
       return { printerId: settings.device.printerId, brightness: settings.leds.brightness, bindings };
     });
 
-  tool("preview_settings", "Prepare the exact before and after values for one local button binding or LED brightness change. No settings are saved.",
+  tool("preview_settings", "Prepare exact before and after values. Button bindings require the buttons grant. LED brightness requires the settings grant. No settings are saved.",
     previewInput, async ({ binding, brightness }) => {
       if ((binding === undefined) === (brightness === undefined))
         throw new Refusal("Specify one button binding or LED brightness.");
+      checkGrant(binding);
       if (binding && binding.action === undefined && binding.effect === undefined)
         throw new Refusal("Specify a button action or LED effect.");
       const settings = await readSettings();

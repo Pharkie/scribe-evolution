@@ -62,7 +62,7 @@ async function setup(t, allow = "local,mqtt") {
 test("default discovery and preview have no write tool or private config", async t => {
   const { client, call, board } = await setup(t, "");
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(tool => tool.name).sort(), ["get_print_status", "list_printers", "preview_print"]);
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ["get_capabilities", "get_print_status", "get_status", "list_printers", "preview_print"]);
   assert.ok(tools.find(tool => tool.name === "preview_print").inputSchema.properties.route);
   const result = await call("list_printers", {});
   assert.equal(result.structuredContent.online[0].name, "Studio");
