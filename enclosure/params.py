@@ -204,7 +204,9 @@ STAB_CROSS = BK_CROSS             # [estimate] the stabiliser's stem cross, take
 STAB_SLIDER = 5.0                 # [estimate] the stabiliser's slider under its cross, square;
                                   # its top is the shoulder the cap's boss sits on (CAP_SEAT)
 STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [guess] housing: wide, long, below plate, above plate
-STEM_BOSS_D = 5.5                 # [the sofa's STEM_D, KeyV2] the socket boss
+STEM_BOSS_D = 5.5                 # [decision] central MX boss through the 5.8 opening
+STAB_BOSS_D = 5.9                 # [decision, scb-qn4] both outer bosses, 59 passed the physical
+                                  # comparison with 55 on 13 Dec 2026. Keep the cross fit unchanged.
 STEM_CROSS = ((4.03, 1.25), (1.15, 4.23))  # [the sofa, KeyV2] the socket's bars
 STEM_FIT = 0.25                   # [measured, 9 Dec 2026 ladder, Test prints 4: Adam "25 is good"] added to each socket
                                   # bar, so the slots are 4.33 x 1.55 and 1.45 x 4.53 round the

@@ -19,7 +19,7 @@ def build():
     out.mkdir(parents=True, exist_ok=True)
     plate = "Stabiliser fit"
     shapes, files = [], []
-    control = m.cap(0)
+    control = m.cap(0, stab_d=5.5)
     _, axes = m.cap_laid()
     for i, d in enumerate((5.5, 5.9)):
         mark = str(round(10*d))
@@ -55,7 +55,7 @@ def build():
         if not mesh.is_volume or mesh.body_count != 1:
             raise ValueError(f"{name} mesh is open or disconnected")
         mesh.export(str(mf))
-        failures, notes = m.cap_thin_walls(stl, axes)
+        failures, notes = m.cap_thin_walls(stl, axes, stab_d=d)
         print(notes, flush=True)
         failures.extend(slicecheck.check_object([m.mesh_triangles(stl)]))
         if failures:

@@ -1925,7 +1925,7 @@ def pocket_solid():
 POCKET_D = max(p[-1] for p in pockets())            # the deepest pocket's flat top
 
 
-def boss_cyls(grow=0.0, *, stab_d=P.STEM_BOSS_D):
+def boss_cyls(grow=0.0, *, stab_d=P.STAB_BOSS_D):
     """Each socket's round boss in the cap's frame, from below the underside to
     its pocket's flat top, with the fit its socket grips with."""
     o = P.STAB_OFFSET_2U
@@ -1935,7 +1935,7 @@ def boss_cyls(grow=0.0, *, stab_d=P.STEM_BOSS_D):
         for x, fit in ((0.0, P.STEM_FIT), (-o, P.STAB_STEM_FIT), (o, P.STAB_STEM_FIT))]
 
 
-def cap(k, *, stab_d=P.STEM_BOSS_D):
+def cap(k, *, stab_d=P.STAB_BOSS_D):
     """Only the two stabiliser bosses vary for the scb-qn4 fit comparison."""
     ring = revolve(cap_profile_face(), Axis.Z, 360)
     g = P.BTN_SPLIT_GAP / 2
@@ -4355,7 +4355,7 @@ def _checks(fast=False):
     # the cap is thick enough over each socket and the pocket
     o = P.STAB_OFFSET_2U
     for x in (0, o):
-        r = math.hypot(x, P.SW_R) + P.STEM_BOSS_D / 2
+        r = math.hypot(x, P.SW_R) + (P.STAB_BOSS_D if x else P.STEM_BOSS_D) / 2
         roof = P.CAP_SKIRT + dome_h(r) - P.STEM_DEPTH
         if roof < P.CAP_ROOF:
             fails.append(f"cap roof over the socket at r {r:.1f} is {roof:.2f}, need {P.CAP_ROOF}")
@@ -5151,12 +5151,8 @@ def cap_gap_gate(steps=(0.0, 1.0, 2.0, P.REST_GAP)):
     with the stem into the housing's opening, keeps BOSS_GAP_MIN; every
     other part of the cap keeps CAP_GAP_MIN. Returns (fails, notes)."""
     fails, least = [], {}
-    tops = {round(p[0], 3): p[-1] for p in pockets()}
-    o = P.STAB_OFFSET_2U
     boss = None
-    for x in (0.0, -o, o):                          # exactly to each pocket's flat top
-        d = tops[round(x, 3)]
-        bz = Cylinder(P.STEM_BOSS_D / 2 + 0.005, d + 1).moved(Pos(x, P.SW_R, CAP_U + (d - 1) / 2))
+    for bz, _ in boss_cyls(grow=0.005):
         boss = bz if boss is None else boss + bz
     for k in range(4):
         ck = cap(k)
@@ -5222,9 +5218,9 @@ def switch_turn_checks(b, pl, ld, way=0.0):
 
 
 def socket_walls():
-    """The caps' sockets (scb-byb): a round boss STEM_BOSS_D across round
+    """The caps' sockets (scb-byb): a round boss around
     its cross's two slots (STEM_CROSS, each bar widened by the fit).
-    [(socket, least wall at a slot's outer corner, least at an arm's end,
+    [(socket, diameter, least wall at a slot's outer corner, least at an arm's end,
     the boss its slots' corners would need for two lines (THIN), the widest
     boss its housing's opening takes, that opening)]. The switch's opening
     is its top face's, round the collar (BK_SLIDER's narrow side and
@@ -5232,13 +5228,14 @@ def socket_walls():
     (scb-dlj). The boss keeps BOSS_GAP_MIN to it all the way down."""
     sys.path.insert(0, str(HERE))
     from slicecheck import THIN
-    R = P.STEM_BOSS_D / 2
     out = []
-    for what, fit, opening in (("the switch's", P.STEM_FIT, P.BK_SLIDER[1] + 2 * P.BK_SLIDER_SLOT),
-                               ("each stabiliser's", P.STAB_STEM_FIT, P.MX_STEM_WINDOW)):
+    for what, diameter, fit, opening in (
+            ("the switch's", P.STEM_BOSS_D, P.STEM_FIT, P.BK_SLIDER[1] + 2 * P.BK_SLIDER_SLOT),
+            ("each stabiliser's", P.STAB_BOSS_D, P.STAB_STEM_FIT, P.MX_STEM_WINDOW)):
+        R = diameter / 2
         far = max(math.hypot((a + fit) / 2, (b + fit) / 2) for a, b in P.STEM_CROSS)
         end = min(R - (max(a, b) + fit) / 2 for a, b in P.STEM_CROSS)
-        out.append((what, R - far, end, 2 * (far + THIN), opening - 2 * BOSS_GAP_MIN, opening))
+        out.append((what, diameter, R - far, end, 2 * (far + THIN), opening - 2 * BOSS_GAP_MIN, opening))
     return out
 
 
@@ -5246,12 +5243,14 @@ def socket_checks():
     """The walls round each cap socket's slots (scb-byb), against
     SOCKET_WALL_MIN. Returns (fails, notes)."""
     fails, notes = [], []
-    for what, corner, end, need, most, opening in socket_walls():
-        notes.append(f"{what} socket in each cap (scb-byb): the boss {P.STEM_BOSS_D:g} across leaves "
+    for what, diameter, corner, end, need, most, opening in socket_walls():
+        notes.append(f"{what} socket in each cap (scb-byb): the boss {diameter:g} across leaves "
                      f"{corner:.2f} at the slots' corners and {end:.2f} at the arms' ends (need "
-                     f"{P.SOCKET_WALL_MIN:g}); two lines all round would take a boss {need:.2f} across, and "
-                     f"its housing's opening ({opening:.2f}{', a guess: scb-dlj' if 'stabil' in what else ''}) "
-                     f"takes {most:.2f} at most")
+                     f"{P.SOCKET_WALL_MIN:g}). Two lines all round would take a boss {need:.2f} across.")
+        if "stabiliser" in what:
+            notes.append("Stabiliser fit verified on the physical 59 cap. Four pillar clearances are approximate in CAD.")
+        elif diameter > most + 1e-6:
+            fails.append(f"switch boss {diameter:g} exceeds {most:g} for the {opening:g} opening")
         if corner < P.SOCKET_WALL_MIN - 1e-6:
             fails.append(f"{what} socket: {corner:.2f} of wall at its slots' corners, need {P.SOCKET_WALL_MIN}")
     return fails, notes
@@ -5269,11 +5268,11 @@ def cap_laid():
     return c.moved(sh), [(v.X, v.Y) for v in axes]
 
 
-def cap_thin_walls(stl, axes, found=None):
+def cap_thin_walls(stl, axes, found=None, *, stab_d=P.STAB_BOSS_D):
     """The thin-wall scan (slicecheck.thin_walls) of a cap's print file
     (scb-byb), or what it found if given. Two kinds of thin place are known
     and left to other checks:
-    a socket's boss (within STEM_BOSS_D / 2 + 0.6 of its axis: socket_checks)
+    a socket's boss (within its radius + 0.6 of its axis: socket_checks)
     and, in the first 0.8 over the bed, the web where the switch pocket's
     45 degree mouth meets a stabiliser pocket's 75 degree one (under one line
     there, so the slicer leaves it out, and the two mouths are one for those
@@ -5281,7 +5280,9 @@ def cap_thin_walls(stl, axes, found=None):
     sys.path.insert(0, str(HERE))
     from slicecheck import THIN, describe_thin, stl_triangles, thin_walls
     found = thin_walls(stl_triangles(stl)) if found is None else found
-    boss = [f for f in found if min(math.hypot(f["x"] - x, f["y"] - y) for x, y in axes) <= P.STEM_BOSS_D / 2 + 0.6]
+    sockets = list(zip(axes, (P.STEM_BOSS_D, stab_d, stab_d), strict=True))
+    boss = [f for f in found if any(math.hypot(f["x"] - x, f["y"] - y) <= d / 2 + 0.6
+                                    for (x, y), d in sockets)]
     web = [f for f in found if f not in boss and f["z1"] < 0.8]
     rest = [f for f in found if f not in boss and f not in web]
     notes = [f"{Path(stl).name}, walls under {THIN:g} (scb-byb): {len(boss)} round the sockets' bosses (the thinnest "
@@ -5702,7 +5703,8 @@ def test_print():
             sys.exit(f"test print: {d.label} hits the plate piece ({hit:.1f} mm3)")
     # lay it: top face down
     q = q.moved(Pos(0, -(v0 + v1) / 2, -PLATE_TOP)).moved(Rot(180, 0, 0))
-    c = cap(0).moved(Rot(0, 0, -(P.SW_ANGLE + P.KEY_TURN - 90))).moved(Pos(0, 0, -CAP_U))
+    # Retain Test prints 5 as printed before the 59 comparison (scb-qn4).
+    c = cap(0, stab_d=5.5).moved(Rot(0, 0, -(P.SW_ANGLE + P.KEY_TURN - 90))).moved(Pos(0, 0, -CAP_U))
     out = []
     for name, part in (("test_switch_plate", q), ("test_cap", c)):
         bb = part.bounding_box()
