@@ -25,9 +25,11 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from build123d import (Axis, Box, Circle, Color, Compound, Cylinder, Ellipse, GeomType, Location, Part, Plane, Vector,
@@ -6138,6 +6140,35 @@ def test_led_channel():
     return laid(piece.moved(Rot(0, 0, -mid)))
 
 
+class SliceChecks:
+    """One slicecheck process per print file, started as the file is written
+    and run while the build goes on (scb-gz08; it was one process over every
+    file at the end, about 200 s). At most os.cpu_count() // 2 run at once.
+    result() waits for them and returns their output in the order the files
+    were added, the lines the single process printed, and the files whose
+    process stopped with an error."""
+
+    def __init__(self):
+        from concurrent.futures import ThreadPoolExecutor
+        self.pool = ThreadPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) // 2))
+        self.jobs = []
+
+    def add(self, stl):
+        self.jobs.append((Path(stl).name, self.pool.submit(
+            subprocess.run, [sys.executable, str(HERE / "slicecheck.py"), str(stl)],
+            capture_output=True, text=True)))
+
+    def result(self):
+        out, stopped = [], []
+        for name, job in self.jobs:
+            r = job.result()
+            if r.returncode:
+                stopped.append(f"slicecheck: the check of {name} stopped ({r.returncode}): {r.stderr.strip()[-300:]}")
+            out.append(r.stdout.strip())
+        self.pool.shutdown()
+        return "\n".join(out), stopped
+
+
 def write_test_print(folder=OUT):
     """STL and 3MF for each test piece in folder, meshed afresh at PRINT_MESH
     as the parts are (write_prints), the 3MF the STL's mesh, each checked
@@ -6147,6 +6178,7 @@ def write_test_print(folder=OUT):
     the slicecheck's output and the failures."""
     import trimesh
     files, fails, true = [], [], []
+    checks = SliceChecks()
     tol, ang = P.PRINT_MESH
     pieces = test_print()
     fails += test_label_checks(pieces)              # stage 23 (scb-wmy)
@@ -6162,6 +6194,7 @@ def write_test_print(folder=OUT):
         export_stl(part, str(stl), tolerance=tol, angular_tolerance=ang)
         trimesh.load(str(stl)).export(str(folder / f"{name}.3mf"))
         files.append(stl)
+        checks.add(stl)
         bb = part.bounding_box()
         zs = [round(bb.min.Z + (bb.max.Z - bb.min.Z) * f, 2) for f in (0.25, 0.5, 0.75)]
         for fn, worst, at in print_file_true(part, [stl, folder / f"{name}.3mf"], zs):
@@ -6171,9 +6204,10 @@ def write_test_print(folder=OUT):
                              f"more than PRINT_TRUE {P.PRINT_TRUE}")
     print(f"   test print files true to their solids (scb-m84, worst of 3 sections each; need "
           f"{P.PRINT_TRUE:g}): " + ", ".join(true))
-    r = subprocess.run([sys.executable, str(HERE / "slicecheck.py")] + [str(f) for f in files],
-                       capture_output=True, text=True)
-    return pieces, r.stdout.strip(), fails
+    t0 = time.time()
+    sc, stopped = checks.result()
+    print(f"   test slicechecks (scb-gz08): {time.time() - t0:.1f} s waited for after the last file was written")
+    return pieces, sc, fails + stopped
 
 
 def mesh_afresh(shape, tol, ang):
@@ -6313,6 +6347,7 @@ def write_prints(folder=OUT):
     sys.path.insert(0, str(HERE))
     from slicecheck import THIN, THIN_AREA, THIN_LAYERS, describe_thin
     files, fails, true = [], [], []
+    checks = SliceChecks()
     tol, ang = P.PRINT_MESH
     scans = {}
     for name, part in print_parts():
@@ -6321,6 +6356,7 @@ def write_prints(folder=OUT):
         export_stl(part, str(stl), tolerance=tol, angular_tolerance=ang)
         trimesh.load(str(stl)).export(str(folder / f"{name}.3mf"))
         files.append(stl)
+        checks.add(stl)
         if name in ("cap_2", "cap_3", "cap_4"):            # the same shape as cap_1's file
             continue
         # the thin-wall scan of every part's file (stage 22, scb-21j; until then cap 1's only),
@@ -6335,8 +6371,10 @@ def write_prints(folder=OUT):
             if worst > P.PRINT_TRUE:
                 fails.append(f"print file: {fn} is {worst:.3f} off its solid at (z, x, y) {at}, "
                              f"more than PRINT_TRUE {P.PRINT_TRUE}")
-    r = subprocess.run([sys.executable, str(HERE / "slicecheck.py")] + [str(f) for f in files],
-                       capture_output=True, text=True)
+    t0 = time.time()
+    sc, stopped = checks.result()
+    fails += stopped
+    print(f"   slicechecks (scb-gz08): {time.time() - t0:.1f} s waited for after the last file was written")
     counts = []
     for name, pr in scans.items():
         out, _ = pr.communicate()
@@ -6356,7 +6394,7 @@ def write_prints(folder=OUT):
     print(f"   print files true to their solids (scb-7hy, worst of 3 sections each, the base's also at model z 13; "
           f"need {P.PRINT_TRUE:g}): "
           + ", ".join(true))
-    return [f.stem for f in files], r.stdout.strip(), fails
+    return [f.stem for f in files], sc, fails
 
 
 # Checks that fail today and wait for the owner (stage 5): each is printed as
