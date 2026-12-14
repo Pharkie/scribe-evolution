@@ -62,6 +62,7 @@ Get your Scribe printer running in minutes with pre-built firmware. No coding ch
 - CSN‑A4L thermal printer (or compatible) and paper
 - 5V power supply (2.4A+ recommended, important)
 
+Start with the [illustrated RevA assembly guide (two-page PDF)](docs/assembly.pdf).
 See the [hardware guide](docs/hardware.md) and the [RevA base assembly and button wiring guide](enclosure/first-base.md).
 
 ### Optional extras
