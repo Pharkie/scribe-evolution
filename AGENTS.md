@@ -20,3 +20,10 @@ with `unzip -tq "$project"`, then use `open -a BambuStudio "$project"`
 on macOS with the absolute path to the prepared .3mf. Open the complete
 slicer project with its layout and settings. Leave starting the print to
 the user unless explicitly asked. If only the launch is confirmed, say so.
+
+## Build123D enclosure
+
+Follow [the enclosure build guide](enclosure/build.md) and Plynth's
+`docs/build123d.md` for modular builds. Keep one module per printed part
+and bought dummy. Track inputs to shapes and named checks. Verify a real
+parameter edit in a fresh process and run all checks before merging.
