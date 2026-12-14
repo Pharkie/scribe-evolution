@@ -6,7 +6,7 @@ import json
 import re
 import subprocess
 from build123d import Compound, Pos
-from cad_common import named
+from cad_common import STEM_WIRING_NOTE, named
 
 
 # Checks that fail today and wait for the owner (stage 5): each is printed as
@@ -45,12 +45,11 @@ PART_PRINTS = [
     {"name": "stem_h1", "label": "Stem, front half (H1)", "file": "stem_h1.3mf",
      "filament": {"material": "PLA", "colour": "white"},
      "note": "Upright on its foot, the seam face vertical, a brim; the tilted top and its spigot up. Lay the "
-             "LED strip in its housing on the half's inside wall"},
+             "LED strip in H1 with lenses towards the front shell and the flat back towards H2"},
     {"name": "stem_h2", "label": "Stem, back half (H2)", "file": "stem_h2.3mf",
      "filament": {"material": "PLA", "colour": "white"},
-     "note": "Upright on its foot, the seam face vertical, a brim; the tilted top and its spigot up. Lay the "
-             "leads in it, click H1 on over the four snap arms, then push the stem into the base and the head "
-             "on top"},
+     "note": "Upright on its foot, the seam face vertical, a brim; the tilted top and its spigot up. "
+             + STEM_WIRING_NOTE + " Check the seam is clear before clipping H1 onto H2."},
     {"name": "lid", "label": "Lid", "file": "lid.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Underside down, the board's bosses and pegs up, its eight snap arms standing on the bed in their "
              "slots; no supports. Six bumper feet in its recesses. Press the board down onto the pegs until its "
@@ -203,10 +202,10 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
                  "filament": BLACK, "note": note} for n, lab, note in (
     ("test_seam_front", "H1: the stem's front half, a length",
      "Upright on its cut end, the seam face vertical, a brim; H1 up its right side. The tongue and the notches "
-     "over each hook are on this half; the strip's housing is on its inside wall."),
+     "over each hook are on this half; fit the strip with lenses towards the shell and the flat back towards H2."),
     ("test_seam_back", "H2: the stem's back half, a length",
      "Upright on its cut end, the seam face vertical, a brim; H2 up its right side. Its two snap arms stand "
-     "in the groove. Hold H1 over H2, H1 by H2, the tongue over the groove, and push H1 onto H2 along the "
+     "in the groove. " + STEM_WIRING_NOTE + " Hold H1 over H2, H1 by H2, the tongue over the groove, and push H1 onto H2 along the "
      "seam until both arms click, one after the other; then pull them apart, firmly: the hooks' 45 degree "
      "faces let go."),
     )]

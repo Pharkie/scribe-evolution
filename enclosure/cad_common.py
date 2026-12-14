@@ -231,3 +231,13 @@ def laid(part):
 def laid_shift(part):
     """How far laid() moves part up: model z = laid z - this."""
     return -part.bounding_box().min.Z
+
+
+# Shared by the assembly sequence and the full and sample Plynth part notes.
+STEM_WIRING_NOTE = (
+    "With power disconnected, look down H2 from the head end with the round holder on the left. "
+    "Press wires sideways one at a time. On the right, fit both J2 rocker wires first, through "
+    "the shared opening to the outer wall. Seat both J9 printer power wires nearer the centre. "
+    "Fit all five J8 data wires in the left holder. Keep the centre and clips clear. "
+    "The 0.9 mm openings assume 1.1 mm over insulation. Stop if the jaws or insulation strain."
+)

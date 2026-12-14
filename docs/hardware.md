@@ -98,29 +98,51 @@ https://www.manualslib.com/manual/3035820/Cashino-Csn-A4l.html
 
 ## Assembly Instructions
 
-Dry-fit with printer power and data disconnected.
+Disconnect USB and DC power before fitting the wiring. Leave the printer unplugged.
+Follow the [RevA base guide](../enclosure/first-base.md) to mount the board and route the leads
+through the switch plate. Leave enough slack to lower the lid for servicing.
+Insulate solder joints, check continuity and check for shorts before applying power.
+Label the two-wire pairs at both ends before fitting them.
 
-### Assembly Process
+### Routing the split stem
 
-1. **Route Power Cable**
-   - Thread USB power cable through base channel
-   - Leave sufficient length for internal connections
+Look down **H2 (back half) from the head end towards the base**. Turn it until the
+round holder is on the left and the double holder is on the right. Both openings
+face the centre. The LED strip goes in **H1 (front half)**.
 
-2. **Prepare Electronics**
-   - Solder connections according to wiring diagram
-   - Test continuity and isolation of all connections
-   - Heat shrink or tape all exposed connections
+| Left to right in this view | What goes there |
+| --- | --- |
+| Round holder | J8 · five printer data wires |
+| Centre | Leave clear of loose wires so the halves can close |
+| Right chamber nearest the centre | J9 · two printer power wires |
+| Right chamber nearest the outside wall | J2 · two rocker switch wires |
 
-3. **Test**
-   - Connect power and test basic functionality
-   - Check the LED previews without a printer
-   - Check for any shorts or connection issues
+**Fit the rocker pair first.** Both right chambers share one opening.
 
-4. **Final Assembly**
-   - Carefully place electronics in head unit
-   - Ensure no wires are pinched or stressed
-   - Secure components without permanent adhesive (in case service is needed)
-   - Fit base to head unit and glue it together
+1. Press the two J2 wires sideways through the opening, one at a time. Guide each
+   past the nearer chamber into the far chamber against the outside wall.
+2. Press the two J9 wires into the nearer chamber. Check the pairs are separate.
+3. Press the five J8 wires individually into the round holder on the left.
+   Leave the connector housings beyond the ends of the stem.
+4. Lay the strip in H1 with the rounded lenses facing the front shell and the flat
+   back facing H2. Keep the wires clear of the strip backing, snap arms and seam.
+5. Align the tongue and groove. Press the halves together along the seam. Check
+   both sides sit flush with no trapped wires. If the seam resists, reopen and
+   check the routing before pressing again.
+
+**Check the fit on the short H1/H2 samples first.** Each opening is designed at
+0.9 mm for an assumed 1.1 mm insulated wire diameter. Measure over the insulation.
+AWG alone does not tell you the outside diameter. Test one wire before loading
+all nine. Stop if the jaws whiten or crack, the insulation catches or the wire
+needs force. Check that the wires stay in place when you turn H2 over.
+
+### Joining the enclosure
+
+Keep the wire ends and strip accessible. Match the alignment arrows and click
+the assembled stem into the base. Feed the wires and strip through the head
+socket into the open back, then click the head onto the stem. Leave these
+joints unglued for servicing. Check the J2 rocker and J9 printer power labels
+again before connecting anything. Test the LED previews with the printer disconnected.
 
 ### Tools Required
 
@@ -129,7 +151,6 @@ Dry-fit with printer power and data disconnected.
 - Heat shrink tubing or electrical tape
 - Multimeter (for continuity testing)
 - Small files or sandpaper (for fit adjustments)
-- CA glue or epoxy
 
 ## Troubleshooting Hardware Issues
 

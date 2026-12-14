@@ -53,7 +53,8 @@ diffusion from a CAD fit.
   Feed the input tail through the gap beside USB-C to J7. Bring the
   barrel-jack end up over the backing before turning towards the stem.
   Check for pinching as the switch plate goes on.
-- **Stem** — Lay the strip in the open front half, lenses forward.
+- **Stem** — Follow the [H2 cable layout](../docs/hardware.md#routing-the-split-stem) on the short samples first.
+  Lay the strip in the open front half, lenses forward.
   The rear half supplies the flat support when clipped on. Keep the
   tails clear of its feet and check that the seam closes without force.
 - **Head** — Seat the hairpin in the guide first and work round from

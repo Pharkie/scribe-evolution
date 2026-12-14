@@ -36,6 +36,8 @@ These lengths are starting estimates per wire. Lay out the actual tails before t
 
 Connect the pairs while the plate is loose. If fitting the LED ring, seat it before closing the base and route its input to J7. For a loom rehearsal, bring the free ends for J2 (rocker), J8 (printer data) and J9 (printer power) through the centre. Leave them disconnected from power. Keep leads off the clips, plate supports and moving parts. Aim for at most 3 mm of rise above the XH housings. The plate leaves 3.16 mm. Stop if it presses on the wires or lifts a plug.
 
+For the full build, follow the [split stem wiring order](../docs/hardware.md#routing-the-split-stem) before clipping the halves together.
+
 ## Close and test
 
 Match both C arrows at 12. Tilt the front up slightly, slide both rear tongues into their slots, then lower the plate. Press beside each of the three catches. Verify all six arms engage and the plate sits level. Fit the caps, engaging the centre and both stabilisers together. Press each at the centre and both ends. Check for full travel, free return and no neighbouring movement. Check the lid can still lower without pulling on the connectors.
