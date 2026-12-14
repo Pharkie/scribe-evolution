@@ -65,6 +65,20 @@ def _index():
     return definitions
 
 
+@cache
+def _helper_params(source):
+    """Fields read by a standalone helper, e.g. slicecheck's thin-wall rules."""
+    tree = ast.parse(source)
+    aliases = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.Import)
+               for a in n.names if a.name == "params"}
+    fields = {a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)
+              and n.module == "params" for a in n.names}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in aliases:
+            fields.add(n.attr)
+    return fields
+
+
 def cache_key(fn):
     """Return the content key and names reached, including shape builders."""
     definitions = _index()
@@ -87,14 +101,13 @@ def cache_key(fn):
             h.update(code.encode())
             params.update(fields)
             modules.update(imports)
-    for field in sorted(params):
-        h.update(f"{field}={getattr(P, field)!r};".encode())
     for module in sorted(modules):
         path = ROOT / (module.split(".")[0] + ".py")
         if path.exists() and not module.startswith("cad_"):
             h.update(path.read_bytes())
-            if "import params" in path.read_text():
-                h.update((ROOT / "params.py").read_bytes())
+            params.update(_helper_params(path.read_text()))
+    for field in sorted(params):
+        h.update(f"{field}={getattr(P, field)!r};".encode())
     if "PCB" in seen:
         h.update((ROOT / "pcb_reva.json").read_bytes())
     if "PCB_LOOK_STEP" in seen:

@@ -33,6 +33,20 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("board_pin_checks", changed)
         self.assertNotIn("check_ring", changed)
 
+    def test_helper_does_not_hash_unrelated_file_edits(self):
+        # Mirror the on-disk parameter edit that a separate CLI run sees.
+        cad_cache._index()  # snapshot the real definitions before pointing at the fixture
+        original = (cad_cache.ROOT / "params.py").read_text()
+        (self.root / "pcb_reva.json").write_text("{}")
+        (self.root / "slicecheck.py").write_text("import params\nx = params.THIN_ON_PURPOSE\n")
+        with patch.object(cad_cache, "ROOT", self.root):
+            (self.root / "params.py").write_text(original)
+            before = m.cache_key(m.board_pin_checks)
+            (self.root / "params.py").write_text(original + "\nHEAD_BED_CHAMFER = 35.1\n")
+            self.assertEqual(before, m.cache_key(m.board_pin_checks))
+            with patch.object(m.P, "THIN_ON_PURPOSE", None):
+                self.assertNotEqual(before, m.cache_key(m.board_pin_checks))
+
     def test_external_board(self):
         step = self.root / "look.step"
         with patch.object(cad_pcb, "PCB_LOOK_STEP", step):
