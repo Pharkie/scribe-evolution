@@ -11,6 +11,9 @@
 # may be using one; delete them by hand. The hot path is one checksum and an exec:
 # no uv call, no new files.
 set -euo pipefail
+# Queue itself through heavy when not already queued (HEAVY_RUN is set inside any heavy run).
+# Scribe builds keep Adam's standing no-wait exception.
+[ -n "${HEAVY_RUN:-}" ] || HEAVY_NO_WAIT=1 exec "$HOME/.claude/bin/heavy" scribe build "$0" "$@"
 here=$(cd "$(dirname "$0")" && pwd)
 pyver=$(grep -v '^#' "$here/../.python-version" | head -1 | tr -d ' ')
 [ -n "$pyver" ] || { echo "enclosure/py: no Python version in .python-version" >&2; exit 1; }
