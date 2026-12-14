@@ -98,6 +98,12 @@ https://www.manualslib.com/manual/3035820/Cashino-Csn-A4l.html
 
 ## Assembly Instructions
 
+[Print the two-page RevA assembly guide](assembly.pdf) for the connector map,
+stem cross-section and joint index. The numbered pieces show test sections of
+each joint. Use the lettered arrows on the full parts. See the
+[regeneration instructions](../enclosure/build.md#illustrated-assembly-guide)
+when changing the design.
+
 Disconnect USB and DC power before fitting the wiring. Leave the printer unplugged.
 Follow the [RevA base guide](../enclosure/first-base.md) to mount the board and route the leads
 through the switch plate. Leave enough slack to lower the lid for servicing.
