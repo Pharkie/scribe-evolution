@@ -1,14 +1,112 @@
 @import "tailwindcss";
 @import "./fonts.css";
 
+/* "A card from a friend" (scb-zr2h, 14 Dec 2026): a warm cream ground, white
+   cards with big soft corners, coral as the colour of sending, Nunito for
+   everything. The greys lose their blue so every gray-* and slate-* utility
+   in the markup turns warm with no change to the markup. */
 @theme {
   --font-sans: "Nunito", ui-sans-serif, system-ui, sans-serif;
+
+  --color-gray-50: #fbf6ee;
+  --color-gray-100: #f4ece1;
+  --color-gray-200: #eadfd2;
+  --color-gray-300: #d9ccbd;
+  --color-gray-400: #a8998b;
+  --color-gray-500: #6f655d;
+  --color-gray-600: #4f443d;
+  --color-gray-700: #3a312c;
+  --color-gray-800: #2c2521;
+  --color-gray-900: #1f1a17;
+  --color-gray-950: #15110f;
+
+  --color-slate-100: #f4ece1;
+  --color-slate-200: #eadfd2;
+  --color-slate-300: #d9ccbd;
+  --color-slate-600: #4f443d;
+  --color-slate-700: #3a312c;
+
+  /* Pink a step softer than Tailwind's neon */
+  --color-pink-50: #fbe4ee;
+  --color-pink-500: #d9548f;
+  --color-pink-600: #c2387a;
+  --color-pink-700: #a52d66;
 }
 
 /* Placeholders meet WCAG AA (4.5:1) on the input fills the pages use:
    gray-500 on white or gray-50, and a gray-300/400 mix on dark gray-700.
    Tailwind's default (half the text colour) measured 3.7:1 in dark mode. */
 @layer base {
+  /* The page's colours. --accent is the colour of the page's main button and
+     its title: coral on Home, the page's own colour on a settings page, and a
+     busy quick action's colour while it prints (body.busy-*). */
+  :root {
+    --page: #fbf6ee;
+    --card: #ffffff;
+    --ink: #2b2522;
+    --line: #f1e8dc;
+    --card-shadow: 0 1px 2px rgb(110 60 30 / 0.06),
+      0 14px 36px -12px rgb(120 70 30 / 0.2);
+
+    --coral: #c24e37;
+    --accent: var(--coral);
+    --on-accent: #ffffff;
+    --accent-tint: #fdeee8;
+
+    /* Quick actions: tint, ink */
+    --riddle-t: #fcefd2;
+    --riddle: #96600a;
+    --joke-t: #dff2e6;
+    --joke: #2b7a50;
+    --quote-t: #eee6fa;
+    --quote: #7443c2;
+    --memo-t: #fbe4ee;
+    --memo: #b2386f;
+    --quiz-t: #dcf1f3;
+    --quiz: #1d7480;
+    --news-t: #efebe5;
+    --news: #5e554e;
+    --poke-t: #e2ecf8;
+    --poke: #2e63a2;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #1f1a17;
+      --card: #2c2521;
+      --ink: #f4ede4;
+      --line: #3a312c;
+      --card-shadow: 0 1px 2px rgb(0 0 0 / 0.3),
+        0 14px 36px -12px rgb(0 0 0 / 0.5);
+
+      --coral: #f08a72;
+      --on-accent: #2b1510;
+      --accent-tint: #4a2a20;
+
+      --riddle-t: #4a3816;
+      --riddle: #f3c46b;
+      --joke-t: #1f3d2c;
+      --joke: #8fd6aa;
+      --quote-t: #352a4c;
+      --quote: #c9b0f5;
+      --memo-t: #4a2536;
+      --memo: #f4a5c6;
+      --quiz-t: #193f44;
+      --quiz: #86d4de;
+      --news-t: #3a312c;
+      --news: #d6cabd;
+      --poke-t: #22344a;
+      --poke: #9cc2ef;
+    }
+  }
+
+  html,
+  body {
+    background-color: var(--page);
+    color: var(--ink);
+    transition: background-color 0.4s ease;
+  }
+
   input::placeholder,
   textarea::placeholder {
     color: var(--color-gray-500);
@@ -24,6 +122,230 @@
       );
     }
   }
+}
+
+/* Each settings page's colour: a soft tint behind its cards, its title and its
+   main button. Light first, then dark. Diagnostics and the settings overview
+   stay plain cream. */
+@layer base {
+  .page-device { --page: #f1f5fb; --accent: #2e63a2; }
+  .page-wifi,
+  .page-setup { --page: #eef7f1; --accent: #2b7a50; }
+  .page-mqtt { --page: #fcf5e6; --accent: #96600a; }
+  .page-buttons { --page: #ecf6f7; --accent: #1d7480; }
+  .page-leds { --page: #fcf0f3; --accent: #b2386f; }
+  .page-memos { --page: #fdf1ea; --accent: #b0501f; }
+  .page-automations { --page: #f5f0fc; --accent: #7443c2; }
+
+  /* Home while a quick action prints: the page takes its tint (Pomofocus) */
+  .busy-riddle { --page: var(--riddle-t); --accent: var(--riddle); }
+  .busy-joke { --page: var(--joke-t); --accent: var(--joke); }
+  .busy-quote { --page: var(--quote-t); --accent: var(--quote); }
+  .busy-memo { --page: var(--memo-t); --accent: var(--memo); }
+  .busy-quiz { --page: var(--quiz-t); --accent: var(--quiz); }
+  .busy-news { --page: var(--news-t); --accent: var(--news); }
+  .busy-poke { --page: var(--poke-t); --accent: var(--poke); }
+
+  @media (prefers-color-scheme: dark) {
+    .page-device { --page: #1b1d22; --accent: #9cc2ef; }
+    .page-wifi,
+    .page-setup { --page: #1a201b; --accent: #8fd6aa; }
+    .page-mqtt { --page: #221d14; --accent: #f3c46b; }
+    .page-buttons { --page: #172022; --accent: #86d4de; }
+    .page-leds { --page: #2a1c21; --accent: #f4a5c6; }
+    .page-memos { --page: #261b16; --accent: #f6a891; }
+    .page-automations { --page: #211c28; --accent: #c9b0f5; }
+    [class*="busy-"] { --page: #241e1a; }
+  }
+}
+
+@layer components {
+  /* A white card with big soft corners and a warm shadow, no outline */
+  .card {
+    background-color: var(--card);
+    border-radius: 24px;
+    box-shadow: var(--card-shadow);
+  }
+
+  /* A card's heading: one size on every page (scb-2b3), the page's colour */
+  .card-title {
+    font-size: 1.375rem;
+    line-height: 1.75rem;
+    font-weight: 800;
+    color: var(--accent);
+  }
+
+  /* A page's title takes the logo's weight and the page's colour */
+  .page-title {
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--accent);
+  }
+
+  /* The main button: full colour from the start, with a darker bottom edge
+     that presses in (Pomofocus's START) */
+  .btn-main {
+    background-color: var(--accent);
+    color: var(--on-accent);
+    font-weight: 800;
+    font-size: 1.125rem;
+    letter-spacing: 0.01em;
+    border-radius: 16px;
+    box-shadow: 0 5px 0 color-mix(in oklab, var(--accent), black 32%);
+    margin-bottom: 5px;
+    transition:
+      transform 0.1s ease,
+      box-shadow 0.1s ease,
+      background-color 0.4s ease;
+  }
+  .btn-main:active:not(:disabled) {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 color-mix(in oklab, var(--accent), black 32%);
+  }
+  .btn-main:disabled {
+    cursor: not-allowed;
+  }
+
+  /* A secondary button: card-coloured, with a coloured label */
+  .btn-soft {
+    background-color: var(--card);
+    color: var(--accent);
+    border: 2px solid var(--line);
+    border-radius: 16px;
+    font-weight: 700;
+  }
+
+  /* Back, Settings and Diagnostics: a round card-coloured pill */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.5rem 1rem;
+    border-radius: 999px;
+    background-color: var(--card);
+    box-shadow: var(--card-shadow);
+    color: var(--color-gray-700);
+    font-weight: 700;
+    transition: box-shadow 0.2s ease;
+  }
+  .pill:hover {
+    box-shadow:
+      0 0 0 2px var(--line),
+      var(--card-shadow);
+  }
+  @media (prefers-color-scheme: dark) {
+    .pill {
+      color: var(--color-gray-300);
+    }
+  }
+
+  /* A text field, select or message box */
+  .field {
+    width: 100%;
+    border: 2px solid var(--line);
+    border-radius: 12px;
+    background-color: var(--card);
+    color: var(--ink);
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent), transparent 85%);
+  }
+
+  /* Home: a printer to choose */
+  .printer-option {
+    border: 2px solid var(--line);
+    border-radius: 16px;
+    background-color: var(--card);
+    color: var(--color-gray-700);
+    font-weight: 700;
+  }
+  .printer-option[aria-checked="true"] {
+    border-color: #e0826b;
+    background-color: var(--accent-tint);
+    color: #a83c28;
+  }
+  @media (prefers-color-scheme: dark) {
+    .printer-option {
+      color: var(--color-gray-300);
+    }
+    .printer-option[aria-checked="true"] {
+      border-color: #b85c46;
+      color: #ffc3b2;
+    }
+  }
+  .printer-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 999px;
+    background-color: var(--line);
+  }
+  .printer-option[aria-checked="true"] .printer-icon {
+    background-color: #fbd9cd;
+  }
+  @media (prefers-color-scheme: dark) {
+    .printer-option[aria-checked="true"] .printer-icon {
+      background-color: #6a3527;
+    }
+  }
+
+  /* Home: a quick action, its line icon on a soft tinted round (Daylio) */
+  .action-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 6px 12px;
+    border: 2px solid var(--line);
+    border-radius: 16px;
+    background-color: var(--card);
+    color: var(--tile-ink);
+    font-weight: 700;
+    cursor: pointer;
+    transition:
+      transform 0.2s ease,
+      box-shadow 0.2s ease,
+      opacity 0.2s ease;
+  }
+  .action-tile:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: var(--card-shadow);
+  }
+  .action-tile:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .action-tile.is-busy {
+    opacity: 1;
+    border-color: currentColor;
+  }
+  .action-icon {
+    box-sizing: content-box;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 11px;
+    margin-bottom: 8px;
+    border-radius: 999px;
+    background-color: var(--tile-tint);
+    stroke-width: 1.8;
+  }
+  .action-icon svg {
+    width: 24px;
+    height: 24px;
+  }
+  .action-riddle { --tile-ink: var(--riddle); --tile-tint: var(--riddle-t); }
+  .action-joke { --tile-ink: var(--joke); --tile-tint: var(--joke-t); }
+  .action-quote { --tile-ink: var(--quote); --tile-tint: var(--quote-t); }
+  .action-memo { --tile-ink: var(--memo); --tile-tint: var(--memo-t); }
+  .action-quiz { --tile-ink: var(--quiz); --tile-tint: var(--quiz-t); }
+  .action-news { --tile-ink: var(--news); --tile-tint: var(--news-t); }
+  .action-poke { --tile-ink: var(--poke); --tile-tint: var(--poke-t); }
 }
 
 @keyframes scribe-logo-entrance {

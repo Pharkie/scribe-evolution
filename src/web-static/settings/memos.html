@@ -24,7 +24,7 @@
   </head>
 
   <body
-    class="flex flex-col min-h-screen justify-between py-8 px-4 font-sans bg-gray-50 dark:bg-gray-900 transition-colors duration-200"
+    class="flex flex-col min-h-screen justify-between py-8 px-4 font-sans page-memos"
     x-data="$store.settingsMemos"
     x-init="loadConfiguration()"
   >
@@ -34,7 +34,7 @@
         <div class="flex-1 flex justify-start">
           <button
             onclick="window.location.href = '/settings/'"
-            class="inline-flex items-center space-x-1 px-2 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 rounded-full transition-all duration-200 hover:scale-105 hover:shadow-md cursor-pointer"
+            class="pill cursor-pointer"
           >
             <svg
               class="w-3 h-3 sm:w-4 sm:h-4"
@@ -54,7 +54,7 @@
         </div>
         <div class="flex-1 flex justify-center">
           <h1
-            class="text-2xl sm:text-3xl lg:text-4xl font-normal text-gray-800 dark:text-gray-100 flex items-center space-x-1 sm:space-x-2 whitespace-nowrap"
+            class="text-2xl sm:text-3xl lg:text-4xl page-title flex items-center space-x-1 sm:space-x-2 whitespace-nowrap"
           >
             <span
               x-html="renderSectionIcon('pencil')"
@@ -113,13 +113,13 @@
           <form @submit.prevent="saveMemos()" class="space-y-6">
             <!-- Memo Settings Card -->
             <div
-              class="bg-white dark:bg-gray-800 shadow-lg hover:shadow-xl rounded-2xl p-6 transition-shadow duration-200"
+              class="card p-6"
             >
               <div class="space-y-8">
                 <!-- Placeholder Documentation -->
                 <div class="p-4 bg-orange-50 dark:bg-gray-700 rounded-xl">
                   <h2
-                    class="text-lg font-semibold text-orange-800 dark:text-orange-300 mb-3"
+                    class="card-title mb-3"
                   >
                     Available Placeholders
                   </h2>
@@ -207,7 +207,7 @@
                   <textarea
                     id="memo-1"
                     rows="4"
-                    class="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700 resize-vertical"
+                    class="field w-full p-3 resize-vertical"
                     placeholder="Enter memo 1 content with placeholders..."
                     x-model="memos.memo1"
                     @input="hasUnsavedChanges = true"
@@ -230,7 +230,7 @@
                   <textarea
                     id="memo-2"
                     rows="4"
-                    class="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700 resize-vertical"
+                    class="field w-full p-3 resize-vertical"
                     placeholder="Enter memo 2 content with placeholders..."
                     x-model="memos.memo2"
                     @input="hasUnsavedChanges = true"
@@ -253,7 +253,7 @@
                   <textarea
                     id="memo-3"
                     rows="4"
-                    class="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700 resize-vertical"
+                    class="field w-full p-3 resize-vertical"
                     placeholder="Enter memo 3 content with placeholders..."
                     x-model="memos.memo3"
                     @input="hasUnsavedChanges = true"
@@ -276,7 +276,7 @@
                   <textarea
                     id="memo-4"
                     rows="4"
-                    class="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700 resize-vertical"
+                    class="field w-full p-3 resize-vertical"
                     placeholder="Enter memo 4 content with placeholders..."
                     x-model="memos.memo4"
                     @input="hasUnsavedChanges = true"
@@ -305,8 +305,8 @@
               <button
                 type="submit"
                 :disabled="!canSave"
-                class="flex-1 bg-orange-600 hover:bg-orange-700 text-white font-bold text-lg py-4 px-6 rounded-xl transition-all duration-200 hover:scale-[1.02] hover:shadow-xl transform active:scale-95 shadow-lg cursor-pointer"
-                :class="{ 'opacity-50 cursor-not-allowed': !canSave }"
+                class="flex-1 btn-main py-4 px-6 cursor-pointer"
+                :class="{ 'cursor-not-allowed': !canSave }"
               >
                 <span x-show="!saving" class="flex items-center justify-center">
                   <svg

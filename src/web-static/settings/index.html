@@ -27,7 +27,7 @@
   </head>
 
   <body
-    class="flex flex-col min-h-screen justify-between py-8 px-4 font-sans bg-gray-50 dark:bg-gray-900 transition-colors duration-200"
+    class="flex flex-col min-h-screen justify-between py-8 px-4 font-sans page-settings"
     x-data="$store.settingsOverview"
     x-init="loadData()"
   >
@@ -38,7 +38,7 @@
         <div class="flex-1 flex justify-start">
           <a
             href="/"
-            class="inline-flex items-center space-x-1 px-2 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 rounded-full transition-all duration-200 hover:scale-105 hover:shadow-md"
+            class="pill cursor-pointer"
           >
             <svg
               class="w-3 h-3 sm:w-4 sm:h-4"
@@ -60,7 +60,7 @@
         <!-- Centered title -->
         <div class="flex-1 flex justify-center">
           <h1
-            class="text-3xl sm:text-4xl font-normal text-gray-800 dark:text-gray-100 flex items-center space-x-1 sm:space-x-2"
+            class="text-3xl sm:text-4xl page-title flex items-center space-x-1 sm:space-x-2"
           >
             <svg
               class="w-7 h-7 sm:w-8 sm:h-8"
@@ -139,7 +139,7 @@
             <a
               href="/settings/device.html"
               class="block transition-all duration-300 group"
-              :class="deviceSaved ? 'bg-green-600 hover:bg-green-500 shadow-2xl rounded-3xl p-6' : 'bg-white dark:bg-gray-800 hover:bg-blue-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6'"
+              :class="deviceSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-blue-50 dark:hover:bg-gray-700 p-6'"
             >
               <div class="flex items-center space-x-4">
                 <div class="flex-shrink-0 relative">
@@ -198,7 +198,7 @@
             <a
               href="/settings/wifi.html"
               class="block transition-all duration-300 group"
-              :class="wifiSaved ? 'bg-green-600 hover:bg-green-500 shadow-2xl rounded-3xl p-6' : 'bg-white dark:bg-gray-800 hover:bg-green-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6'"
+              :class="wifiSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-green-50 dark:hover:bg-gray-700 p-6'"
             >
               <div class="flex items-center space-x-4">
                 <div class="flex-shrink-0 relative">
@@ -258,7 +258,7 @@
             <a
               href="/settings/mqtt.html"
               class="block transition-all duration-300 group"
-              :class="mqttSaved ? 'bg-green-600 hover:bg-green-500 shadow-2xl rounded-3xl p-6' : 'bg-white dark:bg-gray-800 hover:bg-yellow-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6'"
+              :class="mqttSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-yellow-50 dark:hover:bg-gray-700 p-6'"
             >
               <div class="flex items-center space-x-4">
                 <div class="flex-shrink-0 relative">
@@ -317,7 +317,7 @@
             <a
               href="/settings/buttons.html"
               class="block transition-all duration-300 group"
-              :class="buttonsSaved ? 'bg-green-600 hover:bg-green-500 shadow-2xl rounded-3xl p-6' : 'bg-white dark:bg-gray-800 hover:bg-cyan-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6'"
+              :class="buttonsSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-cyan-50 dark:hover:bg-gray-700 p-6'"
             >
               <div class="flex items-center space-x-4">
                 <div class="flex-shrink-0 relative">
@@ -376,7 +376,7 @@
             <a
               href="/settings/leds.html"
               class="block transition-all duration-300 group"
-              :class="ledsSaved ? 'bg-green-600 hover:bg-green-500 shadow-2xl rounded-3xl p-6' : 'bg-white dark:bg-gray-800 hover:bg-pink-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6'"
+              :class="ledsSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-pink-50 dark:hover:bg-gray-700 p-6'"
             >
               <div class="flex items-center space-x-4">
                 <div class="flex-shrink-0 relative">
@@ -435,7 +435,7 @@
             <a
               href="/settings/memos.html"
               class="block transition-all duration-300 group"
-              :class="memosSaved ? 'bg-green-600 hover:bg-green-500 shadow-2xl rounded-3xl p-6' : 'bg-white dark:bg-gray-800 hover:bg-orange-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6'"
+              :class="memosSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-orange-50 dark:hover:bg-gray-700 p-6'"
             >
               <div class="flex items-center space-x-4">
                 <div class="flex-shrink-0 relative">
@@ -492,7 +492,7 @@
 
             <a
               href="/settings/automations.html"
-              class="block bg-white dark:bg-gray-800 hover:bg-purple-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6 transition-all duration-300 group"
+              class="block card hover:bg-purple-50 dark:hover:bg-gray-700 p-6 transition-all duration-300 group"
             >
               <div class="flex items-center gap-4">
                 <svg
@@ -528,21 +528,21 @@
               <button
                 type="button"
                 disabled
-                class="bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 font-medium py-2 px-4 rounded-lg cursor-not-allowed"
+                class="btn-soft text-gray-600 dark:text-gray-400 py-2 px-4 cursor-not-allowed"
               >
                 Restart Device
               </button>
               <button
                 type="button"
                 disabled
-                class="bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 font-medium py-2 px-4 rounded-lg cursor-not-allowed"
+                class="btn-soft text-gray-600 dark:text-gray-400 py-2 px-4 cursor-not-allowed"
               >
                 Factory Reset
               </button>
               <button
                 type="button"
                 disabled
-                class="bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 font-medium py-2 px-4 rounded-lg cursor-not-allowed"
+                class="btn-soft text-gray-600 dark:text-gray-400 py-2 px-4 cursor-not-allowed"
               >
                 Clear NVS Storage
               </button>
