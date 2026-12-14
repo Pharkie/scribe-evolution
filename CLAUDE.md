@@ -18,6 +18,10 @@ npm run build                  # web pages only: src/{web-static,js-source,css-s
 pio run -e s3-pcb-dev -t upload && pio run -e s3-pcb-dev -t uploadfs
 ```
 
+`enclosure/py` (every enclosure build) queues itself through
+`~/.claude/bin/heavy scribe build`, no-wait, when run bare; `pio run` does not
+yet (scb-wuo9), so wrap it: `HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build pio run ...`.
+
 Every build, `upload` and `uploadfs` runs `npm run build` first (skipped when
 the web sources are unchanged). Firmware and web pages are separate flash
 images: an HTML, JS or CSS change reaches the board only with `uploadfs`, and

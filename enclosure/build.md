@@ -4,10 +4,14 @@ Run from the repository root with the project Beads environment set. The
 first run needs the normal reference files, RevA STEP and Plynth setup.
 
 ```sh
-~/.claude/bin/heavy scribe build enclosure/py enclosure/model.py
-~/.claude/bin/heavy scribe build enclosure/py enclosure/model.py --only head
+enclosure/py enclosure/model.py
+enclosure/py enclosure/model.py --only head
 enclosure/py enclosure/check_build.py
 ```
+
+`enclosure/py` and `plate_fit.py` queue themselves through `~/.claude/bin/heavy`
+(fleet `scribe`, no-wait) when run bare; a caller that still wraps heavy around
+them takes no second place.
 
 A full run executes every geometry check, even on a warm cache. Run it
 before merging. It also refreshes the assembly, viewer, print files,
