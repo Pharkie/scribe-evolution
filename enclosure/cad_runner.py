@@ -1,0 +1,60 @@
+"""Scribe Evolution enclosure — runner."""
+from __future__ import annotations
+
+import time
+from cad_cache import checked
+from cad_checks import led_bend_fail, socket_checks
+from cad_groups import check_groups, travel_checks
+
+
+_CHECK_TIMES = {"last": 0.0, "rows": []}
+
+
+def tick(label):
+    """Charge the seconds since the last tick (or the start of checks()) to label (scb-rywx).
+    Shapes are cached on first use, so the first check to need one pays for building it."""
+    now = time.time()
+    _CHECK_TIMES["rows"].append((now - _CHECK_TIMES["last"], label))
+    print(f"   check time: {now - _CHECK_TIMES['last']:7.1f} s  {label}", flush=True)
+    _CHECK_TIMES["last"] = time.time()
+
+
+def timed(label, fn):
+    """fn(), its seconds charged to label."""
+    t0 = time.time()
+    r = fn()
+    now = time.time()
+    _CHECK_TIMES["rows"].append((now - t0, label))
+    print(f"   check time: {now - t0:7.1f} s  {label}", flush=True)
+    _CHECK_TIMES["last"] = now
+    return r
+
+
+def checks(fast=False, reuse=False):
+    """Every one fails the build. Returns (fails, notes). Prints each check's seconds and, at
+    the end, the ten slowest (scb-rywx)."""
+    _CHECK_TIMES["rows"].clear()
+    _CHECK_TIMES["last"] = t0 = time.time()
+    r = _checks(fast, reuse)
+    rows = sorted(_CHECK_TIMES["rows"], reverse=True)
+    print(f"   checks phase: {time.time() - t0:.1f} s; the ten slowest:")
+    for s_, label in rows[:10]:
+        print(f"     {s_:7.1f} s  {label}")
+    return r
+
+
+def _checks(fast=False, reuse=False):
+    fails, notes = [], []
+    if led_bend_fail():
+        return [led_bend_fail()], notes
+    travel_note = []
+    for group in check_groups(fast):
+        f, n = timed(group.__name__, lambda: checked(group, reuse))
+        fails.extend(f)
+        # Keep the travel summary after the three detailed cap checks.
+        if group is travel_checks:
+            n, travel_note = n[:-1], n[-1:]
+        notes.extend(n)
+        if group is socket_checks:
+            notes.extend(travel_note)
+    return fails, notes
