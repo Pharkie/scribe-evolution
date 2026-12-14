@@ -676,7 +676,7 @@
               <button
                 type="submit"
                 :disabled="saving || !canSave"
-                class="btn-main py-4 px-8"
+                class="btn-main py-4 px-8 disabled:cursor-not-allowed"
                 :class="{ 'cursor-not-allowed': saving || !canSave }"
                 :title="!canSave ? 'Please fill in all required fields' : ''"
               >

@@ -373,7 +373,7 @@
               <button
                 type="submit"
                 :disabled="!canSave"
-                class="flex-1 btn-main py-4 px-6 cursor-pointer"
+                class="flex-1 btn-main py-4 px-6 cursor-pointer disabled:cursor-not-allowed"
                 :class="{ 'cursor-not-allowed': !canSave }"
               >
                 <span x-show="!saving" class="flex items-center justify-center">

@@ -339,7 +339,7 @@
               type="button"
               @click="saveConfig()"
               :disabled="saving || !canSave"
-              class="flex-1 btn-main py-4 px-6 cursor-pointer"
+              class="flex-1 btn-main py-4 px-6 cursor-pointer disabled:cursor-not-allowed"
               :class="{ 'cursor-not-allowed': saving || !canSave }"
               :title="!canSave ? (config.mqtt.enabled && !mqttTestPassed ? 'Please test MQTT connection before saving' : 'Please fill in all required fields to save') : ''"
             >

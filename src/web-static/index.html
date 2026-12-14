@@ -293,7 +293,7 @@
                     type="submit"
                     id="main-submit-btn"
                     :disabled="!canSubmit"
-                    class="btn-main w-full px-6 py-4 text-xl cursor-pointer"
+                    class="btn-main group w-full px-6 py-4 text-xl cursor-pointer disabled:cursor-not-allowed"
                   >
                     <span
                       x-show="!submitting && !buttonTextOverride"
@@ -302,7 +302,7 @@
                       <img
                         src="/images/scribe_magic.svg"
                         alt="Magic Scribe"
-                        class="w-[18px] h-[18px] mr-2 brightness-0 invert dark:invert-0"
+                        class="w-[18px] h-[18px] mr-2 brightness-0 invert dark:invert-0 group-disabled:invert-0 dark:group-disabled:invert"
                       />
                       <span x-text="submitLabel"></span>
                     </span>

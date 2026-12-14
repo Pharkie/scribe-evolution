@@ -202,8 +202,21 @@
     transform: translateY(4px);
     box-shadow: 0 1px 0 color-mix(in oklab, var(--accent), black 32%);
   }
+  /* Not usable yet (empty message, nothing changed to save): a lighter tint
+     of the same colour, the pressed edge flattened, a darker label that stays
+     legible (scb-pqnv, Adam 14 Dec) */
   .btn-main:disabled {
     cursor: not-allowed;
+    background-color: color-mix(in oklab, var(--accent) 35%, var(--card));
+    color: color-mix(in oklab, var(--accent), black 35%);
+    box-shadow: none;
+    transform: translateY(5px);
+  }
+  @media (prefers-color-scheme: dark) {
+    .btn-main:disabled {
+      background-color: color-mix(in oklab, var(--accent) 30%, var(--card));
+      color: color-mix(in oklab, var(--accent), white 40%);
+    }
   }
 
   /* A secondary button: card-coloured, with a coloured label */
