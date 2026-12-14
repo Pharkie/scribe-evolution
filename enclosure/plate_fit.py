@@ -1,6 +1,6 @@
 """Loaded switch plate, scb-q3s. From the repo root, with the enclosure pins:
 
-    ~/.claude/bin/heavy scribe build uv run --with-requirements enclosure/requirements.txt python enclosure/plate_fit.py
+    enclosure/py enclosure/plate_fit.py
     plynth plates enclosure/out/plate_fit --json
     plynth --no-open enclosure/out/plate_fit
 
@@ -8,6 +8,15 @@ C1 and C2 only. Keep the original Test prints 10 layout and shallow band.
 Motion shows the rigid insertion path. The six flexible hooks ride the catches
 as in plate_hook_checks. The board and lid are off, leads loose, caps off.
 """
+import os
+import sys
+
+# Queue itself through heavy when not already queued (HEAVY_RUN is set inside any heavy run).
+if "HEAVY_RUN" not in os.environ:
+    os.environ["HEAVY_NO_WAIT"] = "1"
+    os.execvp(os.path.expanduser("~/.claude/bin/heavy"),
+              ["heavy", "scribe", "build", sys.executable, *sys.argv])
+
 import json
 import math
 import shutil
