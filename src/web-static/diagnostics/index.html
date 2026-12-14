@@ -307,7 +307,7 @@
                 </dt>
                 <dd
                   class="font-semibold"
-                  :class="wifi.status.connected ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'"
+                  :class="wifi.status.connected ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400'"
                   x-text="wifi.status.connected ? 'Connected' : 'Disconnected'"
                 ></dd>
               </div>
@@ -359,7 +359,7 @@
                 <template x-if="mqtt.enabled">
                   <dd
                     class="font-semibold"
-                    :class="mqtt.connected ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'"
+                    :class="mqtt.connected ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400'"
                     x-text="mqtt.connected ? 'Connected' : 'Disconnected'"
                   ></dd>
                 </template>

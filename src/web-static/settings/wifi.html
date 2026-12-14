@@ -180,7 +180,7 @@
                         @click="wifiScan.mode = 'scan'"
                         :class="{
                                             'px-6 py-3 text-sm font-medium transition-all duration-200 border-b-2 focus:outline-none focus:ring-0 focus:ring-transparent cursor-pointer': true,
-                                            'text-green-600 dark:text-green-400 border-green-500 dark:border-green-400 bg-white dark:bg-gray-800': wifiScan.mode === 'scan',
+                                            'text-green-700 dark:text-green-400 border-green-500 dark:border-green-400 bg-white dark:bg-gray-800': wifiScan.mode === 'scan',
                                             'text-gray-500 dark:text-gray-400 border-transparent bg-transparent hover:text-gray-700 dark:hover:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500': wifiScan.mode !== 'scan'
                                         }"
                       >
@@ -191,7 +191,7 @@
                         @click="wifiScan.mode = 'manual'"
                         :class="{
                                             'px-6 py-3 text-sm font-medium transition-all duration-200 border-b-2 focus:outline-none focus:ring-0 focus:ring-transparent cursor-pointer': true,
-                                            'text-green-600 dark:text-green-400 border-green-500 dark:border-green-400 bg-white dark:bg-gray-800': wifiScan.mode === 'manual',
+                                            'text-green-700 dark:text-green-400 border-green-500 dark:border-green-400 bg-white dark:bg-gray-800': wifiScan.mode === 'manual',
                                             'text-gray-500 dark:text-gray-400 border-transparent bg-transparent hover:text-gray-700 dark:hover:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500': wifiScan.mode !== 'manual'
                                         }"
                       >
@@ -241,7 +241,7 @@
                               <div
                                 class="animate-spin rounded-full border-b-2 h-6 w-6 border-green-500 mx-auto mb-2"
                               ></div>
-                              <p class="text-green-600 dark:text-green-400">
+                              <p class="text-green-700 dark:text-green-400">
                                 Sniffing the airwaves...
                               </p>
                             </div>
@@ -297,7 +297,7 @@
                                     :value="network.ssid"
                                     x-model="wifiScan.selectedNetwork"
                                     @change="config.device.wifi.password = ''; passwordsModified.wifiPassword = true; validatePassword('');"
-                                    class="mr-3 text-green-600 focus:ring-green-500"
+                                    class="mr-3 text-green-700 focus:ring-green-500"
                                   />
                                   <div class="flex-1">
                                     <div
@@ -412,7 +412,7 @@
                       <input
                         type="checkbox"
                         x-model="openNetwork"
-                        class="mr-2 text-green-600 focus:ring-green-500"
+                        class="mr-2 text-green-700 focus:ring-green-500"
                       />
                       This is an open network (no password)
                     </label>
@@ -613,7 +613,7 @@
                 <div class="flex items-center justify-between">
                   <div class="flex items-center">
                     <svg
-                      class="w-5 h-5 text-yellow-600 dark:text-yellow-400 mr-2"
+                      class="w-5 h-5 text-yellow-800 dark:text-yellow-400 mr-2"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
