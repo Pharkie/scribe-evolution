@@ -13,7 +13,6 @@ import sys
 
 # Queue itself through heavy when not already queued (HEAVY_RUN is set inside any heavy run).
 if "HEAVY_RUN" not in os.environ:
-    os.environ["HEAVY_NO_WAIT"] = "1"
     os.execvp(os.path.expanduser("~/.claude/bin/heavy"),
               ["heavy", "scribe", "build", sys.executable, *sys.argv])
 
