@@ -1,11 +1,9 @@
+/* Nunito, variable weight 400 to 900, Latin subset (Google Fonts, OFL 1.1:
+   fonts/OFL-Nunito.txt). Rounded terminals echo the logo's "EVOLUTION". */
 @font-face {
-  font-family: "Outfit";
-  src: url("/fonts/outfit-variable.woff2") format("woff2");
-  font-weight: 100 900;
+  font-family: "Nunito";
+  src: url("/fonts/nunito-variable.woff2") format("woff2");
+  font-weight: 400 900;
   font-style: normal;
   font-display: block;
-  size-adjust: 100%;
-  ascent-override: 90%;
-  descent-override: 22%;
-  line-gap-override: 0%;
 }

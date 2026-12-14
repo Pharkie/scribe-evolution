@@ -2,7 +2,7 @@
 @import "./fonts.css";
 
 @theme {
-  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Nunito", ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Placeholders meet WCAG AA (4.5:1) on the input fills the pages use:
