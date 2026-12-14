@@ -9,7 +9,7 @@ from build123d import (
 from cad_arrows import cut_arrows
 from cad_cache import fresh_shape
 from cad_channel import cradle, lens_rows
-from cad_common import HEAD_Z0, TILT, named
+from cad_common import HEAD_Z0, STEM_WIRING_NOTE, TILT, named
 from cad_joints import groove_floor, socket_cut
 from cad_printer import head_box, head_port, screw_axes
 from cad_stem import led_stem_section
@@ -333,9 +333,9 @@ HEAD_ASSEMBLY = [
     "header and wires up through the opening in the pod under the head's floor, behind the socket, "
     "then push the rocker in from below, body first, its long side across, until its clips snap over the "
     "panel.",
-    "Lay the LED strip in its housing on the stem's front half (H1) and the printer's data and power leads "
-    "and the rocker's two (J2's, housings on) in their jaws in the back half (H2), their ends past the "
-    "stem's two ends; click H1 onto H2 along the seam (four clicks a side), push the stem into the base "
+    STEM_WIRING_NOTE + " Leave the plugs beyond the ends. Seat the LED strip in H1 with lenses towards "
+    "the shell and the flat back towards H2. Click H1 onto H2 along the seam (four clicks a side). "
+    "Check for pinched wires, then push the stem into the base "
     "until it clicks, then the head onto the stem's spigot until it clicks (a firm pull takes it off again), "
     "the strip and wires coming up through the socket into the head's open back.",
     "From behind: twist the strip at the riser and over in a hairpin, down onto the floor; push the "
