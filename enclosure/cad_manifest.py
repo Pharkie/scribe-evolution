@@ -240,8 +240,7 @@ CLASH_OK = [
     ["^PCB RevA ", "^PCB RevA "],
     # the switch dummy's plate clips are drawn into its own housing
     ["^Bottom housing and flange$", "^Plate clips$"],
-    # the strip rests on its channel's floor (touching, 0.000 mm3; 0.2 clear at
-    # each side; checked: the strip's path holds 0.000 mm3 of the base)
+    # The strip sits in the rounded seat. The insertion path is checked separately.
     ["^Base shell$", "^LED strip base channel$"],
     # the link's wires are soldered to the base strip's end pads and the stem
     # strip's foot: the bundle starts inside each strip's end

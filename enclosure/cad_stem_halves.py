@@ -6,7 +6,7 @@ from build123d import Axis, Box, Cone, Cylinder, Polyline, Pos, extrude, make_fa
 from cad_cache import fresh_shape
 from cad_common import HEAD_Z0, PLATE_TOP, named
 from cad_joints import bundle_d
-from cad_stem import bore_path, led_bend_z, led_stem_z0, mitred, socket_roof_apex, stem_plain
+from cad_stem import bore_path, led_stem_section, led_bend_z, led_stem_z0, mitred, socket_roof_apex, stem_plain
 from cad_wiring import LEAD_AT
 
 
@@ -89,11 +89,19 @@ def seam_features():
         frib = seam_box(sx * xi, sx * 8.0, ys + f, ys + f + P.SEAM_RIB_FRONT, z0, z1)
         frib -= seam_xz(sx, [(8.0, z0 - 1.0), (2.0, z0 - 1.0), (2.0, z0 + 3.1), (6.5, z0)], ys + f - 1, ys + f + 4.0)
         front_add = add(front_add, frib)
-        # the strip housing's lip is cut by the seam to 0.57: a block under it, 0.3 past the seam on the front half
-        lz0, lz1 = led_stem_z0(), led_bend_z()
-        za_ = socket_roof_apex() + 0.1             # under the housing's own 45 degree roof, so it starts as the lip does
-        roof = Cone(za_ - 10.0, 1.0, za_ - 11.0).moved(Pos(0, 0, 10.0 + (za_ - 11.0) / 2))
-        front_add = add(front_add, seam_box(sx * 1.9, sx * 2.8, ys + f - 0.3, ys + f + 0.5, lz0 - 6.0, lz1) - roof)
+        # H2 carries the flat backing. Two feet join it to the groove floors
+        # clear of the moving arms. Rise inwards at 45 degrees from the ribs.
+        z_start = led_stem_z0()
+        end = led_bend_z() - .4
+        y_stop = led_stem_section()[2] - P.LED_STRIP_T - P.LED_CHANNEL_FIT
+        edge = P.LED_STRIP_W / 2
+        shoulder = seam_box(sx * (edge - .9), sx * 3.4, -.1, .5, z_start, end)
+        leg = seam_box(sx * (edge - .9), sx * edge, .45, y_stop, z_start, end)
+        panel = seam_box(-edge, edge, y_stop - 1, y_stop, z_start, end)
+        side = shoulder + leg + panel
+        side -= seam_xz(sx, [(-3, z_start - 1), (4, z_start - 1),
+                             (-3, z_start + 6)], -1, 5)
+        back_add = add(back_add, side)
         tongue = seam_box(sx * SEAM_TONGUE_X[0], sx * SEAM_TONGUE_X[1], SEAM_TIP_Y, ys + f + 0.01, z0, z1)
         tongue -= seam_xz(sx, [(8.0, z0 - 1.0), (2.0, z0 - 1.0), (2.0, z0 + 3.1), (6.5, z0)], SEAM_TIP_Y - 1, ys + f + 0.5)
         for za in SEAM_ARM_AT:

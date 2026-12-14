@@ -48,7 +48,7 @@ def arrows():
          "inside the head once the lid is on"),
         ("A", "head", H, 8.5, 6.0, (x_r, y_g - 3.5, cz - A - 0.9 - 4.25), up, (1.0, 0.0, 0.0), D, None,
          "on the bottom left rib's inner face, just in from the opening, pointing up; under the printer"),
-        ("B", "lid", W, 8.5, 6.5, at(33.0, 0.0, ballast_top()), u, up, D, None,
+        ("B", "lid", W, 7.4, 6.5, at(32.5, 0.0, ballast_top()), u, up, D, None,
          "on the lid's front ballast rim, in front of the board's flat, pointing out at the front corbel's "
          "foot (12 o'clock); inside the base once the lid is on"),
         ("B", "base", W, 6.5, 5.5, at(r_c, -P.CORBEL_W / 2, z_c), u, (-v[0], -v[1], 0.0), D, None,

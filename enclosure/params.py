@@ -901,14 +901,8 @@ ROCKER_POD_WALL = 2.2             # [approved, scb-g6k9] extra material around t
 ROCKER_PLUG = (13.0, -17.6, 27.5)  # [trial] left end of mated XH-2, running along x
 ROCKER_LEAD_UP = ROCKER_PLUG[2]
 LED_BEAM = 60.0                   # [guess, 50-70] a strip LED's light, degrees off the way it faces
-LED_RIB = (1.2, 3.8)              # [decision] the channel's ribs: thick, and out from the wall. Stage
-                                  # 17c (scb-2aw, the body printed front down): the front rib only, its
-                                  # underside a 45 degree gusset, and a skin LED_SKIN from the wall
-                                  # rising from it, its top a hook 0.8 over the strip's back edge, 45
-                                  # degrees above and below: a J pocket the strip presses into from
-                                  # the back. The back rib would hang over the strip as the body prints
-LED_SKIN = (3.0, 0.8)             # [decision] the J pocket's skin: out from the wall (the strip's 2.6
-                                  # and LED_CHANNEL_FIT), thick
+LED_RIB = (1.2, 3.8)              # [decision] front rib with a 45 degree gusset, prints front down
+LED_SKIN = (3.0, 0.8)             # [decision] F backing inset and thickness, open at the rear
 LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to twist 90 degrees
 LED_HAIRPIN_R = 8.5               # [decision] the hairpin over to the floor's right run, to the
                                   # strip's middle (7.2 inside)
@@ -1031,3 +1025,10 @@ FOOT_SWITCH_W = 20.0               # [trial] width of the raised seat
 # mm), why (the bead or Adam's words). Give t as the scan measures it, not as drawn: its pixels
 # read a 0.5 wall as about 0.60. A place's x, y is its middle, so the box must take that in.
 THIN_ON_PURPOSE: list[dict] = []   # [decision]
+
+# F, scb-e9yn. C won the white PLA trial. The lens shape and fit remain estimates.
+LED_F_COVER = 4.2                 # [decision] base at the centre of the lens
+LED_F_RADIUS = 2.5                # [guess] measured envelope 5 x 2.6, semicircular lens
+LED_F_GAP = 0.30                  # [guess] lens clearance with backing on the flat
+LED_F_WEB = 1.2                   # [decision] base retaining wall
+LED_F_RELIEF = (2.12, -59, 31)    # [estimate] local outward bow round L1, mm, bearing, half span

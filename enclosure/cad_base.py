@@ -4,6 +4,8 @@ from __future__ import annotations
 import params as P
 import math
 from build123d import Axis, Box, Circle, Ellipse, Plane, Polyline, Pos, Rot, extrude, fillet, make_face, revolve
+from build123d import Edge, loft
+from cad_channel import bow, cradle, lens_rows
 from cad_common import (
     BOARD_TOP, CAP_U, LED_W_THICK, PLATE_BOT, RIM_Z, WALL, cached, clearance, dome_h, ell_ab, ell_loft,
     named, near, parts_far_from,
@@ -33,23 +35,23 @@ def port_sector(z0=-5, z1=40):
 
 
 def led_face_pts(n=3000):
-    """The LEDs' face round the channel at the strip's middle height (0.2 in
+    """The LEDs' face round the channel at the strip's middle height (0.22 in
     from the cover, as the strip sits), from the ring's right end at the
     ports, round the front, to its left end: [(x, y, outward unit normal)],
     each point with the strip's whole section (2.6 in from its face) outside
     port_sector() (stage 18)."""
     z = P.LED_BAND_Z[0] + P.LED_STRIP_W / 2
     a, b = ell_ab(z)
-    w = WALL + 0.2
+    w = P.LED_F_COVER + P.LED_F_GAP - .08
     x0, x1 = port_gap_x()
 
     def at(phi):
-        r = ell_r((a, b), phi)
-        x, y = r * math.cos(phi), r * math.sin(phi)
+        d = w - bow(phi)
+        x, y = (a - d) * math.cos(phi), (b - d) * math.sin(phi)
         nx, ny = x / a ** 2, y / b ** 2
         k = math.hypot(nx, ny)
         nx, ny = nx / k, ny / k
-        return x - w * nx, y - w * ny, nx, ny
+        return x, y, nx, ny
 
     def clear(phi):
         x, y, nx, ny = at(phi)
@@ -83,7 +85,7 @@ def ring_summary():
     face = []
     for i in range(3001):
         phi = 2 * math.pi * i / 3000
-        r = ell_r((a, b), phi) - WALL - 0.2
+        r = ell_r((a, b), phi) - P.LED_F_COVER - P.LED_F_GAP + .08 + bow(phi)
         face.append((r * math.cos(phi), r * math.sin(phi)))
     full = sum(math.dist(p, q) for p, q in zip(face, face[1:]))
     length = led_channel_length()
@@ -134,36 +136,69 @@ def band_reliefs(band):
         out = c if out is None else out + c
     # the board's own edge, FIT from the band's ends at the ports (its back
     # corners come 0.15 from the shelf where the band stops square at x)
-    bb = ref_pcb()[0].bounding_box()
-    c = Box(bb.size.X + 2 * P.FIT, bb.size.Y + 2 * P.FIT, bb.max.Z + P.FIT + 5).moved(
-        Pos(bb.center().X, bb.center().Y, (bb.max.Z + P.FIT - 5) / 2))
+    # Follow the round board instead of cutting a square ledge across the
+    # shelf. Taper the clearance above it to avoid starting a layer in air.
+    z = BOARD_TOP + P.FIT
+    r = P.PCB_R + P.FIT
+    c = loft([Plane.XY.offset(h) * Pos(0, P.PCB_OFFSET_Y) * Circle(radius)
+              for h, radius in [(-5, r), (z, r), (z + 6, r - 10.8)]], ruled=True)
     return c if out is None else out + c
 
 
-def led_band():
-    """The LED channel's wall thickening and its U channel, open upwards so it
-    prints (the base prints bottom down) and the strip drops in from above."""
-    lo = P.LED_BAND_Z[0]
-    z_b = lo - 1.2                                 # the channel's floor underside
-    z_a = z_b - (LED_W_THICK - WALL)               # 45 degree shelf below it
-    z_top = lo + P.LED_LIP
+def band_skin(rows):
+    """Ruled sections with a common angular datum, independent of the shell taper."""
+    a, b = ell_ab(P.LED_BAND_Z[0] + P.LED_STRIP_W / 2)
+    sections = []
+    for z, inset in rows:
+        pts = []
+        for i in range(60):
+            t = 2 * math.pi * i / 60
+            d = inset - bow(t)
+            pts.append(((a - d) * math.cos(t), (b - d) * math.sin(t), z))
+        sections.append(make_face(Edge.make_spline(pts, periodic=True, parameters=list(range(len(pts) + 1)))))
+    return loft(sections, ruled=True)
 
-    def w_in(z):
-        return WALL if z <= z_a else min(LED_W_THICK, WALL + (z - z_a))
-    zs = [z_a + i * (z_top - z_a) / 8 for i in range(9)]
-    outer = ell_loft(zs, WALL - 0.5)            # 0.5 into the wall (0.05 left slivers in the mesh)
-    # ruled, through z_a itself (scb-bni.2): the smooth loft through z_a - 1
-    # and zs[1] bulged in past the 45 degree line, so the band started at z_a
-    # as a flat ledge 2.6 wide held on its outer side only, which printed onto
-    # nothing in the 8 Dec LED channel test. Ruled, the shelf rises straight
-    # from the wall at 45 degrees; above it (the lip, the channel) nothing moves
-    inner = ell_loft([z_a - 1] + zs + [z_top + 1], w_in, ruled=True)
-    band = outer - inner
-    groove = ell_loft([lo, z_top + 1], WALL) - ell_loft([lo - 1, z_top + 2], WALL + P.LED_STRIP_T + P.LED_CHANNEL_FIT)
-    band -= groove
-    band -= port_sector()
-    rel = band_reliefs(band)
-    return band - rel if rel is not None else band
+
+def entry_rows():
+    """Ease the tape inwards above the seat to follow the tapered shell."""
+    top = P.LED_BAND_Z[0] + P.LED_STRIP_W
+    return [(top, 0), (top + 3, 1.65), (PLATE_BOT + 1, 2.25)]
+
+
+def band_window(clearance=0.0):
+    """Open seat, including the route from above the backing to the plate."""
+    lo = P.LED_BAND_Z[0]
+    top = lo + P.LED_STRIP_W
+    face = P.LED_F_COVER + clearance
+    back = face + P.LED_STRIP_T + P.LED_F_GAP - 2 * clearance
+    outside = band_skin([(lo + h + clearance, face + d) for h, d in cradle()] +
+                        [(z, face + d) for z, d in entry_rows()])
+    stop = band_skin([(lo - 1, back), (top - .35, back), (top, back + .35),
+                      (top + 3, back + 2), (PLATE_BOT + 2, back + 3)])
+    return outside - stop
+
+
+def led_band(blank=False):
+    lo = P.LED_BAND_Z[0]
+    top = lo + P.LED_STRIP_W
+    back = P.LED_F_COVER + P.LED_STRIP_T + P.LED_F_GAP
+    inside = back + P.LED_F_WEB
+    # Slope measured in the bed frame. The lid and RevA take local reliefs.
+    # Start flush inside the existing wall just above the lid lip.
+    start = 4.5 + P.FIT
+    inner = band_skin([(start - .1, -.55), (lo - .30, inside), (top + 1, inside)])
+    outer = ell_loft([start, 6, 8, 10, 12, 14, top], WALL - .45)
+    band = (outer - inner) - port_sector() - lid_lip_room()
+    band -= band_reliefs(band)
+    return band if blank else band - band_window()
+
+
+def base_tape():
+    lo = P.LED_BAND_Z[0]
+    face = P.LED_F_COVER + P.LED_F_GAP - .08
+    strip = band_skin([(lo + h + .025, face + d) for h, d in lens_rows()])
+    back = face + P.LED_STRIP_T
+    return strip - band_skin([(lo - 1, back), (lo + P.LED_STRIP_W + 1, back)]) - port_sector()
 
 
 CORBEL_ANGLES = tuple(a + P.SPLIT_TURN for a in P.CORBEL_SPLITS)  # under the splits; not the fourth, over J12
@@ -176,8 +211,9 @@ def strip_path():
     reach into it. 0.05 more on the inside for the lofts' facets."""
     lo = P.LED_BAND_Z[0]
     zs = [lo + i * (PLATE_BOT + 1.0 - lo) / 10 for i in range(11)]
-    w_in = WALL + P.LED_STRIP_T + P.LED_CHANNEL_FIT + 0.05
-    return ell_loft(zs, WALL - 0.3, ruled=True) - ell_loft([lo - 1] + zs + [PLATE_BOT + 2], w_in, ruled=True)
+    w_in = P.LED_F_COVER + P.LED_STRIP_T + P.LED_F_GAP + .12
+    return ell_loft(zs, WALL - 0.3, ruled=True) - band_skin(
+        [(lo - 1, w_in)] + [(z, w_in + d + .35) for z, d in entry_rows()] + [(PLATE_BOT + 2, w_in + 3)])
 
 
 def board_boxes():
@@ -207,8 +243,8 @@ def corbel_rs(ang):
     top edge and every part's."""
     phi = math.radians(ang)
     u, v = (math.cos(phi), math.sin(phi)), (-math.sin(phi), math.cos(phi))
-    w_in = WALL + P.LED_STRIP_T + P.LED_CHANNEL_FIT + 0.05
-    r_path = min(ell_r(ell_ab(PLATE_BOT - 4.0 + i), phi) for i in range(5)) - w_in
+    w_in = P.LED_F_COVER + P.LED_STRIP_T + P.LED_F_GAP + .12
+    r_path = ell_r(ell_ab(P.LED_BAND_Z[0] + P.LED_STRIP_W / 2), phi) - w_in - 2.6
     r_in = r_path - P.CORBEL_TOP
     h, cl = P.CORBEL_W / 2, P.CORBEL_CLEAR
     cl45 = cl * math.sqrt(2)                      # up the 45 degree line, for cl square to it
@@ -449,7 +485,9 @@ def base_shell():
     outer = ell_loft([P.LID_FLOOR] + zs + ext, 0.0)
     inner = ell_loft([P.LID_FLOOR - 1] + zs[:-1] + [P.BASE_H + 1], WALL)
     shell = outer - inner
-    shell += led_band()
+    shell += led_band(blank=True)
+    # The existing inside taper intrudes at the rear. Clear it for the lens.
+    shell -= band_window() - port_sector()
     shell += corbels()
     shell += base_catches()                 # stage 19 (scb-yx3): the lid's snaps click over these
     shell -= extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_cavity()), RIM_Z + 10 - PLATE_BOT)
