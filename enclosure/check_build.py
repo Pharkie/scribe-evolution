@@ -19,6 +19,19 @@ class BuildTests(unittest.TestCase):
         self.root = Path(home.name)
         self.enterContext(patch.object(cad_common, "SHAPES", self.root / "shapes"))
 
+    def test_channel_cover_change(self):
+        # The corbels follow the band. Their feet determine the lid pockets,
+        # so the lid's pin clearance must be checked again as well.
+        def keys():
+            return {f.__name__: m.cache_key(f)[0] for f in
+                    (m.base_shell, m.check_ring, m.board_pin_checks, m.cap_pocket_checks)}
+
+        before = keys()
+        with patch.object(m.P, "LED_F_COVER", m.P.LED_F_COVER + .15):
+            after = keys()
+        self.assertEqual({name for name in before if before[name] != after[name]},
+                         {"base_shell", "check_ring", "board_pin_checks"})
+
     def test_head_change(self):
         def keys():
             return {f.__name__: m.cache_key(f)[0] for f in m.check_groups()}

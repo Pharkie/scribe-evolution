@@ -5,11 +5,12 @@ import params as P
 import math
 from build123d import (
     Axis, Box, Circle, Cone, Cylinder, Line, Location, Polyline, Pos, Rot, Spline, Vector, Wire, loft,
-    make_face, revolve,
+    make_face, revolve, extrude,
 )
 from cad_arrows import cut_arrows
 from cad_base import port_gap_x
 from cad_cache import fresh_shape
+from cad_channel import bow, cradle, lens_rows, lens_drop
 from cad_common import HEAD_Z0, PLATE_TOP, POLE_TOP, TILT, WALL, ell_ab, named, vol
 from cad_joints import groove_floor, socket_cut, spigot
 from cad_plate import plate_collar
@@ -159,9 +160,8 @@ def in_led_housing(x, y, m=0.3):
     sw, sd, y_f, y_b, half = led_stem_section()
     if y < y_b - m or abs(x) > half + m:
         return False
-    slot = abs(x) < sw / 2 - m and y_f - sd + m < y < y_f - m
-    opening = abs(x) < sw / 2 - P.LED_STEM_LIP[0] - m and y < y_f - m
-    return not (slot or opening)
+    toe = lens_drop(max(0, -x))
+    return abs(x) > sw / 2 - m or y >= y_f - toe - m
 
 
 def socket_roof_apex():
@@ -171,19 +171,18 @@ def socket_roof_apex():
 
 
 def led_housing():
-    """The strip's housing up the stem (stage 15, scb-1xy): side walls and two
-    lips, LED_STEM_LIP over the strip's back edges, round a slot on the bore's
-    front wall, from the foot socket's roof to the top spigot's face. Its
-    underside carries the socket's 45 degree roof on inwards, so the stem
-    still prints upright with nothing hanging; everything else is upright
-    walls, tilted 10 degrees above the mitre."""
+    """Open tray on H1, lens against +y. H2 closes it with a flat back."""
     sw, sd, y_f, y_b, half = led_stem_section()
     R = P.CABLE_BORE / 2
-    over = P.LED_STEM_LIP[0]
     H, zc = 200.0, 100.0
     h = Box(2 * half, R + 1 - y_b, H).moved(Pos(0, (R + 1 + y_b) / 2, zc)) & Cylinder(R + 0.6, H).moved(Pos(0, 0, zc))
-    h -= Box(sw, sd, H + 2).moved(Pos(0, y_f - sd / 2, zc))
-    h -= Box(sw - 2 * over, y_f - sd - y_b + 2, H + 2).moved(Pos(0, (y_f - sd + y_b) / 2, zc))
+    # In the split stem the local floor is the left edge, and the strip
+    # lowers straight through the open seam instead of threading endwise.
+    a = sw / 2
+    pts = [(u - a, y_f - d) for u, d in cradle(P.LED_CHANNEL_FIT / 2)]
+    pts += [(a, y_f), (a, y_b + .55), (a + .25, y_b + .25),
+            (a + .25, y_b - 1), (-a - .25, y_b - 1), (-a - .25, y_b + .25), (-a, y_b + .55)]
+    h -= extrude(make_face(Polyline(*pts, close=True)), H + 2, dir=(0,0,1))
     # 0.1 over the roof's own cone, so their faces do not coincide (they made
     # the stem invalid), and stopped 1.0 short of its apex
     z_a = socket_roof_apex() + 0.1
@@ -211,7 +210,10 @@ def led_stem_strip():
     sw, sd, y_f, y_b, half = led_stem_section()
     z0 = led_stem_z0()
     t = P.LED_STRIP_T
-    return mitred(Box(P.LED_STRIP_W, t, 300).moved(Pos(0, y_f - 0.2 - t / 2, z0 + 150)), z0, led_bend_z())
+    # Stop the shaped section just before the transition into the head.
+    pts = [(h - P.LED_STRIP_W / 2, y_f - .2 - d) for h, d in lens_rows()]
+    pts.extend([(x, y_f - .2 - t) for x in (P.LED_STRIP_W / 2, -P.LED_STRIP_W / 2)])
+    return mitred(extrude(make_face(Polyline(*pts, close=True)), 300, dir=(0,0,1)), z0, led_bend_z())
 
 
 def led_handover():
@@ -233,9 +235,16 @@ def ring_end(which):
     USB-C side (+x), "left" the barrel jack's (-x)."""
     z = P.LED_BAND_Z[0] + P.LED_STRIP_W / 2
     a, b = ell_ab(z)
-    w = WALL + 0.2 + P.LED_STRIP_T / 2              # as led_path() lofts it
+    w = P.LED_F_COVER + P.LED_F_GAP - .08 + P.LED_STRIP_T / 2              # as led_path() lofts it
     x = port_gap_x()[1 if which == "right" else 0]   # the strip stops square at the gap's sides
-    y = -(b - w) * math.sqrt(1 - (x / (a - w)) ** 2)
+    left, right = -math.pi, 0.
+    for _ in range(32):
+        t = (left + right) / 2
+        if (a - w + bow(t)) * math.cos(t) < x:
+            left = t
+        else:
+            right = t
+    y = (b - w + bow(t)) * math.sin(t)
     return (x, y, z), math.atan2(y, x)
 
 

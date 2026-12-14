@@ -4,10 +4,11 @@ from __future__ import annotations
 import params as P
 import math
 from build123d import (
-    Box, Cylinder, Plane, Polyline, Pos, Rectangle, RectangleRounded, extrude, fillet, make_face,
+    Box, Cylinder, Plane, Polyline, Pos, Rectangle, RectangleRounded, loft, extrude, fillet, make_face,
 )
 from cad_arrows import cut_arrows
 from cad_cache import fresh_shape
+from cad_channel import cradle, lens_rows
 from cad_common import HEAD_Z0, TILT, named
 from cad_joints import groove_floor, socket_cut
 from cad_printer import head_box, head_port, screw_axes
@@ -121,28 +122,38 @@ def led_z_twist():
 
 
 def led_lip():
-    """The J pocket's hook (stage 17c), in the inset-y plane: (its tip's
-    inset, its tip's y, the skin's top y). The tip is 0.8 out from the skin,
-    0.45 over the strip's back face, 45 degrees above (the lead-in) and below
-    it, the underside LED_CHANNEL_FIT / 2 clear of the strip's back edge."""
+    """Flat backing up to the open mouth, with a lead-in at the rear."""
+    top = led_y() - P.LED_STRIP_W / 2 - .4
+    return P.LED_SKIN[0] + .25, top + .3, top
+
+
+def loop_skin(rows):
+    """Head loop loft in the same edge/depth coordinates as the base."""
+    (cx, cy, cz), (w, d, h) = head_box()
+    sections = []
+    for u, inset in rows:
+        y = led_y() + P.LED_STRIP_W / 2 - u
+        t = P.HEAD_WALL + inset
+        sections.append(Plane(origin=(cx, y, cz), x_dir=(1, 0, 0), z_dir=(0, 1, 0))
+                        * RectangleRounded(w - 2*t, h - 2*t, P.HEAD_R - t))
+    return loft(sections, ruled=True)
+
+
+def head_loop():
+    """Measured lens envelope round the head, stopping at the floor bend."""
     yc = led_y()
-    s0 = P.LED_SKIN[0]
-    ti = s0 - 0.8
-    back = P.LED_STRIP_T + 0.05                      # the strip's back face, out from the wall
-    tip_y = yc - P.LED_STRIP_W / 2 - (P.LED_CHANNEL_FIT / 2 + 0.022) - (back - ti)
-    return ti, tip_y, tip_y - (s0 - ti)
+    half = P.LED_STRIP_W / 2
+    loop = loop_skin([(h, .05 + d) for h, d in lens_rows()])
+    loop -= led_prof(.05 + P.LED_STRIP_T, yc - half - 1, yc + half + 1)
+    g0, _ = led_floor_gap()
+    x = 2 * P.LED_HAIRPIN_R + P.LED_FLOOR_BEND_R
+    return loop - Box(x - g0, 30, 30).moved(Pos((x + g0) / 2, yc, HEAD_Z0 + 15))
 
 
 def head_channel():
-    """The strip's J pocket round the head in the plane led_y() (stage 17c,
-    scb-2aw; the body prints front down): the front rib, LED_RIB out from
-    the wall, its underside a 45 degree gusset into the wall; a skin LED_SKIN
-    from the wall rising from it past the strip's back edge, its top a hook
-    over the strip, 45 degrees above (the lead-in) and below. The back rib
-    and lips of stages 13 to 17 would hang over the strip as it prints. Cut
-    where the strip is off the floor round the socket, and the skin where it
-    bends up to the hairpin. The hairpin's leg has its own guide
-    (hairpin_guide, stage 20; stage 17c's would not print)."""
+    """F opens to the rear. The front rib prints first, front face down.
+    Keep the guide and floor bend clear of the rounded seat.
+    """
     yc = led_y()
     half = P.LED_STRIP_W / 2 + P.LED_CHANNEL_FIT / 2
     rt, rh = P.LED_RIB
@@ -151,17 +162,20 @@ def head_channel():
     rib = led_ring(-0.5, rh, y_f, y_f + rt)
     gus = led_prof(-0.5, y_f + rt, y_f + rt + rh) - led_prof(rh, y_f + rt, y_f + rt + rh + 0.5, -0.5)
     ti, ty, top = led_lip()
-    skin = led_ring(s0, s0 + st, top, y_f + 0.01)
-    up = led_prof(s0, top, ty, ti) - led_prof(s0 + st, top - 0.5, ty + 0.5)
-    down = led_prof(ti, ty, ty + (s0 - ti), s0) - led_prof(s0 + st, ty - 0.5, ty + (s0 - ti) + 0.5)
-    lip = up + down
+    skin = led_ring(s0, s0 + st, ty, y_f + .01)
+    skin += led_prof(ti, top, ty, s0) - led_prof(s0 + st, top - .5, ty + .5)
+    # Keep the loop tangent to the floor bend, .05 from the wall. Offset
+    # the radius for lateral play without pinching the strip at the rib.
+    edge = P.LED_CHANNEL_FIT / 2
+    rows = [(h - edge, d * .65) for h, d in cradle(edge, 5)]
+    toe = led_ring(-.25, 2, yc, y_f + .01) - loop_skin([(-edge - .1, 2)] + rows + [(half + .1, 0)])
     g0, g1 = led_floor_gap()
     x_leg = 2 * P.LED_HAIRPIN_R
     ch = rib + gus
     ch -= Box(g1 - g0, 40, 20).moved(Pos((g0 + g1) / 2, yc, HEAD_Z0 + 10))
     # no skin where the strip bends up off the floor to the hairpin
     x1 = x_leg + P.LED_FLOOR_BEND_R + 0.5
-    sk = skin + lip
+    sk = skin + toe
     sk -= Box(x1 - g0, 40, 20).moved(Pos((g0 + x1) / 2, yc, HEAD_Z0 + 10))
     return ch + sk
 
@@ -282,7 +296,7 @@ def head_local(guide=True, rim=True):
     body -= pry_notch()
     # the socket's sleeve and what holds it as the body prints on its front
     body += sleeve_solid() & head_inner()
-    # the LED strip's J pocket, and the four ribs the lid's hooks click behind
+    # the LED strip's F seat, and the four ribs the lid's hooks click behind
     body += head_channel() & head_inner()
     body += snap_ribs()
     if guide:
@@ -326,8 +340,8 @@ HEAD_ASSEMBLY = [
     "the strip and wires coming up through the socket into the head's open back.",
     "From behind: twist the strip at the riser and over in a hairpin, down onto the floor; push the "
     "hairpin's leg forward into its slot in the guide on the floor, between the two fins and against the "
-    "slot's end, the bend under the outer fin; then press the strip into its pocket all round, its edge "
-    "past the pocket's hook, with a pencil's blunt end (a finger is too fat past the back's 45 degree "
+    "slot's end, the bend under the outer fin; then lower the strip into the open seat, "
+    "lens towards the shell, with a pencil's blunt end (a finger is too fat past the back's 45 degree "
     "closing), and a fingernail or a spudger beside each of the lid's ribs and by the socket.",
     "Bring J2 up between the sleeve and switch. With the back open, connect it to the switch "
     "harness and lay the mated pair across the rear cavity above the right lower lid rib. Loop the "

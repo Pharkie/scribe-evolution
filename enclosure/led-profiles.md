@@ -39,3 +39,31 @@ From the repository root with Plynth on PATH, run
 `HEAVY_WORK=scb-e9yn ~/.claude/bin/heavy scribe build enclosure/py enclosure/led_profiles.py`.
 The output includes individual meshes, the four-part STEP model and the
 Bambu Studio project under `enclosure/out/led-profiles/`.
+
+## Profile F trial across the assembly
+
+Adam chose C on the white PLA print. F keeps its nominal 4.2 mm at the
+base lens centre and extends the backing from 3 to 5 mm with a bevel at
+the mouth. The wall is locally thinner near L1 to clear the board. The
+5 × 2.6 mm envelope is measured. The semicircular lens, 2.5 mm radius
+and 0.3 mm nominal allowance are trial geometry. Do not infer grip or
+diffusion from a CAD fit.
+
+- **Base** — Set the flat side against the inner backing, lenses out.
+  Feed the input tail through the gap beside USB-C to J7. Bring the
+  barrel-jack end up over the backing before turning towards the stem.
+  Check for pinching as the switch plate goes on.
+- **Stem** — Lay the strip in the open front half, lenses forward.
+  The rear half supplies the flat support when clipped on. Keep the
+  tails clear of its feet and check that the seam closes without force.
+- **Head** — Seat the hairpin in the guide first and work round from
+  the open back. The cradle is shallower here to clear the bend. Check
+  that the loop stays down when the head is upright and the lid is fitted.
+
+Inspect the printed shelf for strings, check the unpowered strip can be
+removed without damage and compare with C using the same light settings.
+Use the installed LED count for the segment boundaries.
+
+After building, run `./py led_sections.py` from enclosure, then open
+`out/led-sections` in Plynth. The three sections use the same scale.
+Hide each amber strip to see its seat. Blue shows the stem's other half.

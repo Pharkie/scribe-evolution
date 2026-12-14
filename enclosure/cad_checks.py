@@ -7,6 +7,8 @@ import math
 import re
 import sys
 from build123d import Box, Cylinder, Location, Plane, Pos, Rot, Vector, extrude
+from cad_channel import bow, lens_drop
+from cad_base import band_window
 from cad_base import (
     CORBEL_ANGLES, base, board_boxes, corbel_rs, corbel_xy, ell_r, led_positions, lip_rs, lip_top,
     outside_r, oval, plate_outline, port_sector, ring_summary, wall_cuts,
@@ -65,6 +67,10 @@ def led_bend_fail():
     None when both are at least LED_BEND_MIN inside. checks() runs it before
     anything builds the strip (scb-1kd: with LED_HAIRPIN_R 3 the hairpin's
     geometry raised in build123d before its check could say why)."""
+    if abs(2 * P.LED_F_RADIUS - P.LED_STRIP_W) > 1e-6 or P.LED_F_RADIUS >= P.LED_STRIP_T:
+        return "F seat needs a semicircular lens within the strip thickness, with a flat substrate"
+    if P.LED_F_GAP <= P.LED_CHANNEL_FIT / 2:
+        return "F seat needs more radial allowance than the lateral play at the seated edge"
     least = min(P.LED_HAIRPIN_R, P.LED_FLOOR_BEND_R) - P.LED_STRIP_T / 2
     if least < P.LED_BEND_MIN:
         return f"the LED strip bends {least:.1f} inside, under LED_BEND_MIN {P.LED_BEND_MIN} (LED_HAIRPIN_R " \
@@ -363,6 +369,10 @@ def lead_checks(b, pl, st, ld):
         [(d_, d_.label) for d_ in switch_dummies(stems=False)] + [(lp[0], lp[0].label), (lp[1], lp[1].label)]
     sols = lead_solids()
     paths = base_lead_paths()
+    tip = Vector(*paths["J7"][2][0][-1])
+    gap = lp[0].distance_to(tip)
+    if gap > .05:
+        fails.append(f"J7: lead ends {gap:.2f} from the base strip")
     least = []
     for (what, ref, sol), rname in zip(sols, paths):
         name = ref or "link"
@@ -756,17 +766,8 @@ def cap_flat_ceilings(limit=100.0):
 
 
 def strip_core():
-    """The strip's own room in its path round the base: strip_path less 0.05
-    a side, so the channel's walls, lofted apart from it, are not caught, and
-    0.15 on the inside, where the channel's own loft (led_band, a loft of its
-    two ends) comes up to 0.1 inside the line a section every 0.5 gives, as
-    the wall curves in z. Stage 15 tried the channel ruled through a section
-    every 0.5, which broke the rocker panel test's mesh, so it is as tested."""
-    lo = P.LED_BAND_Z[0]
-    zs = [lo + 0.05 + i * (PLATE_BOT - 0.1 - lo) / 20 for i in range(21)]
-    w = WALL + P.LED_STRIP_T + P.LED_CHANNEL_FIT
-    return (ell_loft(zs, WALL + 0.05, ruled=True) - ell_loft([lo - 1] + zs + [PLATE_BOT + 2], w - 0.15, ruled=True)) \
-        - port_sector()
+    """Probe the complete open seat and insertion corridor, just inside its walls."""
+    return band_window(.06) - port_sector()
 
 
 def corbel_checks(b, ld):
@@ -809,7 +810,7 @@ def led_checks(st, b, pl, ld):
     """Stage 15 (scb-1xy): the strip is continuous and held from the base to
     the stem's top, where the head picks it up. The base strip in its channel
     (corbel_checks), the link from its end clear of every part and touching
-    both strips, the stem strip in its slot, held by the lips and side walls
+    both strips, the stem strip in its slot, held by H2 and the side walls
     in every 10 mm of its length, and its end at the top spigot's face.
     Returns (fails, notes)."""
     fails, notes = [], []
@@ -861,6 +862,10 @@ def led_checks(st, b, pl, ld):
     z0 = led_stem_z0()
     t = P.LED_STRIP_T
     hs = led_housing()
+    if vol(stem_s & halves[0]) > .001 or vol(stem_s & halves[1]) > .001:
+        fails.append("stem strip meets the split tray or backing")
+    if vol(halves[0] & halves[1]) > .001:
+        fails.append("stem halves interfere at the seam")
     L = HEAD_Z0 + P.STEM_SPIGOT_L - z0
     n = math.ceil(L / 10)
     loose = []
@@ -868,7 +873,7 @@ def led_checks(st, b, pl, ld):
         for i in range(n):
             za, zb = z0 + L * i / n, z0 + L * (i + 1) / n
             piece = mitred(Box(P.LED_STRIP_W, t, zb - za).moved(Pos(dx, y_f - 0.2 - t / 2 + dy, (za + zb) / 2)), z0)
-            if vol(piece & hs) < 0.05:
+            if vol(piece & (halves[1] if dy else hs)) < 0.05:
                 loose.append(f"{what} at {za - z0:.0f} to {zb - z0:.0f} up it")
     if loose:
         fails.append("stem strip: not held " + ", ".join(loose))
@@ -924,7 +929,7 @@ def rays_through(part, rays, keep=None, tol=0.02, ang=0.2):
 def ring_checks(b):
     """Stage 18 (scb-4f1): the ring round the base. Every LED shows through
     the plain cover (a ray out from its face, square to the wall, at its
-    middle and 1.5 above and below, crosses LED_COVER of the base, to
+    middle and 1.5 above and below, crosses the local cover, including taper, cradle and L1 relief, to
     0.35, and nothing else); the strip keeps LED_PORT_MARGIN from each opening; its
     floor is whole under it, wherever the band is let in over a part; the
     board's edge clears the band. Returns (fails, notes)."""
@@ -932,24 +937,25 @@ def ring_checks(b):
     fails, notes = [], []
     leds = led_positions()
     rays, which = [], []
-    w = WALL + 0.2
     for i, x, y, z, nx, ny in leds:
-        xo, yo = x + w * nx, y + w * ny                     # the outside, square out from the LED
-        phi = math.atan2(yo, xo)
-        r0 = ell_r(ell_ab(z), phi)
+        phi = math.atan2(y, x)
+        a, b0 = ell_ab(z)
+        t = math.atan2(y / (b0 - P.LED_F_COVER), x / (a - P.LED_F_COVER))
         for dz in (-1.5, 0.0, 1.5):
-            k = ell_r(ell_ab(z + dz), phi) / r0             # the wall leans in: the face with it
-            rays.append(((xo * k - (w + 0.1) * nx, yo * k - (w + 0.1) * ny, z + dz), (nx, ny, 0.0), 8.0))
-            which.append(i)
+            toe = lens_drop(max(0, -dz), P.LED_F_GAP)
+            taper = ell_r(ell_ab(z + dz), phi) - ell_r(ell_ab(z), phi)
+            target = P.LED_F_COVER - bow(t) + taper + toe
+            rays.append(((x - (toe + .3) * nx, y - (toe + .3) * ny, z + dz), (nx, ny, 0.), 9.0))
+            which.append((i, target))
     lo, hi = P.LED_BAND_Z[0] - 2, P.LED_BAND_Z[0] + P.LED_STRIP_W + 2
     # a triangle is kept if it reaches into the band's heights (the lofted
     # wall's are long, their middles far above or below the strip)
     res = rays_through(b, rays, lambda T: (T[:, :, 2].min(1) < hi) & (T[:, :, 2].max(1) > lo), 0.02, 0.05)
     hidden = {}
     covers = []
-    for i, (inside, n) in zip(which, res):
+    for (i, target), (inside, n) in zip(which, res):
         covers.append(inside)
-        if n != 2 or abs(inside - P.LED_COVER) > 0.35:     # the plain wall, and nothing else
+        if n != 2 or abs(inside - target) > 0.35:     # the plain wall, and nothing else
             hidden.setdefault(i, []).append(f"{inside:.2f} in {n} crossings")
     for i, why in hidden.items():
         fails.append(f"LED ring: LED {i} does not show through the plain cover ({'; '.join(why)})")

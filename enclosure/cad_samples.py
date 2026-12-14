@@ -249,7 +249,7 @@ TEST_LAID = {}
 # Test pieces from before the rule, with why each has no label; a reprint labels it first
 TEST_UNLABELLED = {
     "test_switch_plate": "Test prints 3's switch plate piece, passed (9 Dec); on no plate, kept as printed",
-    "test_led_channel": "Test prints 3's LED channel, passed (9 Dec); on no plate, kept as printed",
+    "test_led_channel": "Unplated front section for geometry checks. Profile F has no physical pass. Label before plating.",
     "test_cap": "Test prints 5's cap, passed (9 Dec, scb-bni.1); kept as printed",
     **{f"test_socket_{round(f * 100)}": "Test prints 4's socket fit ladder, which set 0.25 (9 Dec); on no "
        "plate, kept as printed, its fit its mark" for f in P.TEST_SOCKET_FITS},
@@ -734,20 +734,17 @@ def head_lid_test():
 
 
 def test_led_channel():
-    """The LED channel test (stage 6): an arc of the real base, TEST_LED_ARC
-    along the wall at the strip, from 1 below the band's 45 degree shelf to 2
-    above the strip's top. It prints as the base does, bottom down, so its
-    shelf and the U channel's lip are the base's own overhangs. Push the 5.0 x
-    2.6 strip in from above or from an end, and light it: the cover is the
-    base's 3.0 of white PLA."""
+    """Front arc with the production shelf and full-height F backing.
+    Print bottom down. Insert from above with the lenses facing out.
+    """
     b = base()[0]
     z_strip = P.LED_BAND_Z[0] + P.LED_STRIP_W / 2
     lo = P.LED_BAND_Z[0]
-    z0 = lo - 1.2 - (LED_W_THICK - WALL) - 1.0
+    z0 = P.LID_FLOOR
     z1 = lo + P.LED_STRIP_W + 2.0
     mid = 45.0 + P.SPLIT_TURN                      # between two corbels, which turn with the splits
     c = math.radians(mid)
-    r = ell_r(ell_ab(z_strip), c) - WALL - 0.2
+    r = ell_r(ell_ab(z_strip), c) - P.LED_F_COVER - .22
     h = P.TEST_LED_ARC / 2 / r
     R = 80
     wedge = extrude(Plane.XY.offset(z0) * make_face(Polyline(

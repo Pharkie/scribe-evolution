@@ -8,7 +8,7 @@ from cad_caps import caps
 from cad_checks import LEAD_GAP, join_checks
 from cad_common import HEAD_Z0, TILT, clearance, vol
 from cad_head import (
-    hairpin_guide, head_channel, head_inner, head_local, head_seam, led_floor_gap, led_lip, led_stem_y,
+    hairpin_guide, head_channel, head_loop, head_inner, head_local, head_seam, led_floor_gap, led_lip, led_stem_y,
     led_y, led_z_twist, sleeve_solid, socket_side_cut,
 )
 from cad_head_lid import (
@@ -152,7 +152,7 @@ def rocker_checks(body_h, lid_h):
 
 def hand_reach(r, reach, step=5.0):
     """Can a straight finger (or stick) r round, in through the back opening
-    with the lid off (stage 17c, scb-2aw), reach the mouth of the strip's J
+    with the lid off (stage 17c, scb-2aw), reach the mouth of the strip's F
     pocket all round: its tip's round on the wall and on the skin's top
     (LED_SKIN out), where it presses the strip's edge in? It looks for a line
     from a grid on the opening to there whose round r stays in the body's
@@ -480,16 +480,17 @@ def head_checks():
             fails.append(f"the LED strip overlaps {what} by {v:.2f} mm3")
     f2 = P.LED_CHANNEL_FIT / 2
     free = max(vol(strip.moved(Pos(0, s_ * (f2 - 0.02), 0)) & body) for s_ in (-1, 1))
-    held = min(vol(strip.moved(Pos(0, s_ * (f2 + 0.05), 0)) & body) for s_ in (-1, 1))
-    lift = vol(strip.moved(Pos(0, 0, 0.6)) & body)
-    ti, ty, top = led_lip()
-    notes.append(f"the LED strip in the head's J pocket: moves {f2:.2f} each way across it "
-                 f"(at {f2 - 0.02:.2f}: {free:.2f} mm3 in the rib or the hook, at {f2 + 0.05:.2f}: {held:.2f}); "
-                 f"lifted 0.6 off the floor it meets the skin ({lift:.1f} mm3); the hook {P.LED_SKIN[0] - ti:.1f} over "
-                 f"its back, its lead-in from y {top:.2f}, {P.LED_STRIP_W / 2 + ty - led_y() + (P.LED_STRIP_T + 0.05 - ti):.2f} "
-                 f"over the strip's edge seated")
-    if free > 0.01 or held < 0.01 or lift < 0.01:
-        fails.append(f"the LED strip: the pocket does not hold it with LED_CHANNEL_FIT ({free:.2f}, {held:.2f}, {lift:.2f})")
+    held = vol(strip.moved(Pos(0, f2 + .05, 0)) & body)
+    lift = vol(strip.moved(Pos(0, 0, .6)) & body)
+    # The old rear hook trapped the lens. Test insertion from the rear
+    # against the seat alone, before the strip is routed into the hairpin.
+    loop = head_loop()
+    seat = head_channel()
+    entry = max(vol(loop.moved(Pos(0, -dy, 0)) & seat) for dy in (.5, 2.5, 5.0))
+    notes.append(f"head F seat: rear insertion {entry:.3f} mm3 interference, "
+                 f"free play {free:.3f}, front stop {held:.3f}, radial stop {lift:.3f} mm3")
+    if free > .01 or entry > .01 or held < .01 or lift < .01:
+        fails.append(f"head F seat: insertion {entry:.3f}, play {free:.3f}, stops {held:.3f}/{lift:.3f}")
     g0, _ = led_floor_gap()
     notes.append(f"the LED loop: round the head's inside from the hairpin to {-g0:.1f} left of the stem's axis, "
                  f"0.5 short of the socket's sleeve")

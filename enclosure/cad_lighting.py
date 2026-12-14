@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import params as P
 from build123d import Box, Cylinder, Pos, Rectangle, Rot, loft
-from cad_base import port_sector
+from cad_base import base_tape
 from cad_common import HEAD_Z0, TILT, WALL, ell_loft, named
-from cad_head import led_floor_gap, led_ring, led_stem_y, led_y, led_z_twist
+from cad_head import head_loop, led_stem_y, led_y, led_z_twist
 from cad_stem import led_bend_z, led_stem_strip
 from cad_wiring import led_link
 
@@ -66,9 +66,7 @@ def head_strip_local():
     leg = Box(T, W, z_top - (zf + rb)).moved(Pos(x_leg, yc, (z_top + zf + rb) / 2))
     bend = (Cylinder(rb + T / 2, W) - Cylinder(rb - T / 2, W + 1)).moved(Rot(90, 0, 0)).moved(Pos(x_leg + rb, yc, zf + rb))
     bend &= Box(rb + T, W + 2, rb + T).moved(Pos(x_leg + rb - (rb + T) / 2, yc, zf + rb - (rb + T) / 2))
-    loop = led_ring(0.05, 0.05 + T, yc - W / 2, yc + W / 2)
-    g0, g1 = led_floor_gap()
-    loop -= Box(x_leg + rb - g0, 30, 30).moved(Pos((x_leg + rb + g0) / 2, yc, HEAD_Z0 + 15))
+    loop = head_loop()
     return up + twist + hp + leg + bend + loop
 
 
@@ -77,9 +75,7 @@ def led_path():
     three wires from its end to the stem strip (LED_LINK), the stem strip in
     its slot up the bore, LEDs out to the front (stage 15), and round the head
     in its channel (head_strip_local, stage 13)."""
-    lo = P.LED_BAND_Z[0]
-    strip = ell_loft([lo, lo + P.LED_STRIP_W], WALL + 0.2) - ell_loft([lo - 1, lo + P.LED_STRIP_W + 1], WALL + 0.2 + P.LED_STRIP_T)
-    strip -= port_sector()
+    strip = base_tape()
     riser = led_stem_strip()
     return [named(strip, "LED strip base channel", "led"), named(riser, "LED strip up the stem", "led"),
             named(head_strip_local().moved(TILT), "LED strip in the head", "led"),
