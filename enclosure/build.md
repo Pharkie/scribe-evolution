@@ -10,7 +10,7 @@ enclosure/py enclosure/check_build.py
 ```
 
 `enclosure/py` and `plate_fit.py` queue themselves through `~/.claude/bin/heavy`
-(fleet `scribe`, no-wait) when run bare; a caller that still wraps heavy around
+(fleet `scribe`, waiting its turn like every other project) when run bare; a caller that still wraps heavy around
 them takes no second place.
 
 A full run executes every geometry check, even on a warm cache. Run it

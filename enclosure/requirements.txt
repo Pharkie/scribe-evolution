@@ -2,7 +2,7 @@
 # --with build123d unpinned; a new release can change the geometry under the
 # checks). enclosure/py runs them in one persistent environment, made again only when
 # this file or .python-version changes (scb-ctpv). Run from the repo's root:
-#   HEAVY_NO_WAIT=1 ~/.claude/bin/heavy scribe build enclosure/py enclosure/model.py
+#   ~/.claude/bin/heavy scribe build enclosure/py enclosure/model.py
 # Upgrading build123d is Adam's call (~/.claude/bin/build123d-upgrade-check says
 # when PyPI has a newer one). The rest are what uv resolved on 9 Dec 2026:
 # trimesh, networkx and lxml read the Fusion 3MF meshes for the deviation check,
