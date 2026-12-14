@@ -382,7 +382,7 @@ void setupStaticAssets()
     server.rewrite("/settings/automations", "/settings/automations.html");
 
     // Font: explicitly disable gzip fallback (no .woff2.gz present / immutable)
-    server.serveStatic("/fonts/outfit-variable.woff2", LittleFS, "/fonts/outfit-variable.woff2")
+    server.serveStatic("/fonts/nunito-variable.woff2", LittleFS, "/fonts/nunito-variable.woff2")
         .setCacheControl("max-age=31536000");
 
     // All other static files (including favicons with better 1-year caching)

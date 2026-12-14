@@ -13,7 +13,7 @@
       rel="preload"
       as="font"
       type="font/woff2"
-      href="/fonts/outfit-variable.woff2"
+      href="/fonts/nunito-variable.woff2"
       crossorigin
     />
     <link rel="stylesheet" href="/css/app.css" />
@@ -21,23 +21,23 @@
     <script src="/js/alpine.js" defer></script>
   </head>
 
-  <body class="min-h-screen py-8 px-4 font-sans bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-100 transition-colors duration-200">
+  <body class="min-h-screen py-8 px-4 font-sans text-gray-800 dark:text-gray-100 page-automations">
     <main class="w-full max-w-4xl mx-auto space-y-6">
       <header class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
         <a
           href="/settings/"
-          class="justify-self-start inline-flex items-center gap-1 px-2 py-1.5 text-xs sm:text-sm font-medium bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 rounded-full transition-colors"
+          class="justify-self-start pill text-xs sm:text-sm"
         >
           <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m15 19-7-7 7-7" />
           </svg>
           Settings
         </a>
-        <h1 class="text-2xl sm:text-3xl lg:text-4xl font-normal">Automations</h1>
+        <h1 class="text-2xl sm:text-3xl lg:text-4xl page-title">Automations</h1>
       </header>
 
       <section aria-labelledby="print-endpoint-heading" class="rounded-2xl border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-900/20 p-5 sm:p-8">
-        <h2 id="print-endpoint-heading" class="text-xl font-semibold">Send text to this printer</h2>
+        <h2 id="print-endpoint-heading" class="card-title">Send text to this printer</h2>
         <p class="mt-2 text-gray-700 dark:text-gray-300">
           Generate text and choose when to send it in Apple Shortcuts or a scheduler on another device.
           Scribe Evolution queues the text for printing when it receives the request.
@@ -51,7 +51,7 @@
             spellcheck="false"
             :value="window.location.origin + '/api/print-local'"
             @focus="$event.target.select()"
-            class="block w-full rounded-lg border border-purple-200 dark:border-purple-700 bg-white dark:bg-gray-900 px-3 py-2.5 font-mono text-sm"
+            class="field block w-full px-3 py-2.5 font-mono text-sm"
           />
         </div>
         <p class="mt-3 text-sm text-gray-700 dark:text-gray-300">
@@ -60,7 +60,7 @@
       </section>
 
       <section aria-labelledby="shortcuts-heading" class="rounded-2xl bg-white dark:bg-gray-800 shadow-sm border border-gray-200 dark:border-gray-700 p-5 sm:p-8">
-        <h2 id="shortcuts-heading" class="text-xl font-semibold">Set up Apple Shortcuts</h2>
+        <h2 id="shortcuts-heading" class="card-title">Set up Apple Shortcuts</h2>
         <ol class="mt-4 list-decimal space-y-3 pl-5 text-gray-700 dark:text-gray-300">
           <li>In Shortcuts, create a shortcut and add <strong>Get Contents of URL</strong>. Paste the print URL above into the action.</li>
           <li>Expand the action and set <strong>Method</strong> to <code>POST</code>.</li>
@@ -84,7 +84,7 @@
       </section>
 
       <section aria-labelledby="schedule-heading" class="space-y-3">
-        <h2 id="schedule-heading" class="text-xl font-semibold">Scheduling examples</h2>
+        <h2 id="schedule-heading" class="card-title">Scheduling examples</h2>
         <div class="grid gap-4 sm:grid-cols-2">
           <article class="rounded-2xl bg-white dark:bg-gray-800 shadow-sm border border-gray-200 dark:border-gray-700 p-5">
             <h3 class="font-semibold">A joke every 2–4 hours</h3>

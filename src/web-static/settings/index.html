@@ -9,7 +9,7 @@
       rel="preload"
       as="font"
       type="font/woff2"
-      href="/fonts/outfit-variable.woff2"
+      href="/fonts/nunito-variable.woff2"
       crossorigin
     />
 
@@ -27,7 +27,7 @@
   </head>
 
   <body
-    class="flex flex-col min-h-screen justify-between py-8 px-4 font-sans bg-gray-50 dark:bg-gray-900 transition-colors duration-200"
+    class="flex flex-col min-h-screen justify-between py-8 px-4 font-sans page-settings"
     x-data="$store.settingsOverview"
     x-init="loadData()"
   >
@@ -38,7 +38,7 @@
         <div class="flex-1 flex justify-start">
           <a
             href="/"
-            class="inline-flex items-center space-x-1 px-2 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 rounded-full transition-all duration-200 hover:scale-105 hover:shadow-md"
+            class="pill cursor-pointer"
           >
             <svg
               class="w-3 h-3 sm:w-4 sm:h-4"
@@ -60,7 +60,7 @@
         <!-- Centered title -->
         <div class="flex-1 flex justify-center">
           <h1
-            class="text-3xl sm:text-4xl font-normal text-gray-800 dark:text-gray-100 flex items-center space-x-1 sm:space-x-2"
+            class="text-3xl sm:text-4xl page-title flex items-center space-x-1 sm:space-x-2"
           >
             <svg
               class="w-7 h-7 sm:w-8 sm:h-8"
@@ -139,7 +139,7 @@
             <a
               href="/settings/device.html"
               class="block transition-all duration-300 group"
-              :class="deviceSaved ? 'bg-green-600 hover:bg-green-500 shadow-2xl rounded-3xl p-6' : 'bg-white dark:bg-gray-800 hover:bg-blue-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6'"
+              :class="deviceSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-blue-50 dark:hover:bg-gray-700 p-6'"
             >
               <div class="flex items-center space-x-4">
                 <div class="flex-shrink-0 relative">
@@ -198,7 +198,7 @@
             <a
               href="/settings/wifi.html"
               class="block transition-all duration-300 group"
-              :class="wifiSaved ? 'bg-green-600 hover:bg-green-500 shadow-2xl rounded-3xl p-6' : 'bg-white dark:bg-gray-800 hover:bg-green-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6'"
+              :class="wifiSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-green-50 dark:hover:bg-gray-700 p-6'"
             >
               <div class="flex items-center space-x-4">
                 <div class="flex-shrink-0 relative">
@@ -223,7 +223,7 @@
                   >
                     <!-- WiFi icon -->
                     <svg
-                      class="w-8 h-8 text-green-600 dark:text-green-400"
+                      class="w-8 h-8 text-green-700 dark:text-green-400"
                       xmlns="http://www.w3.org/2000/svg"
                       fill="none"
                       viewBox="0 0 24 24"
@@ -241,7 +241,7 @@
                 <div>
                   <h2
                     class="text-lg font-semibold transition-colors duration-300"
-                    :class="wifiSaved ? 'text-white' : 'text-green-600 dark:text-green-400 group-hover:text-green-700 dark:group-hover:text-green-300'"
+                    :class="wifiSaved ? 'text-white' : 'text-green-700 dark:text-green-400 group-hover:text-green-700 dark:group-hover:text-green-300'"
                     x-text="wifiSaved ? 'WiFi settings saved' : 'WiFi'"
                   ></h2>
                   <p
@@ -258,7 +258,7 @@
             <a
               href="/settings/mqtt.html"
               class="block transition-all duration-300 group"
-              :class="mqttSaved ? 'bg-green-600 hover:bg-green-500 shadow-2xl rounded-3xl p-6' : 'bg-white dark:bg-gray-800 hover:bg-yellow-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6'"
+              :class="mqttSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-yellow-50 dark:hover:bg-gray-700 p-6'"
             >
               <div class="flex items-center space-x-4">
                 <div class="flex-shrink-0 relative">
@@ -283,7 +283,7 @@
                   >
                     <!-- MQTT megaphone icon -->
                     <svg
-                      class="w-8 h-8 text-yellow-600 dark:text-yellow-400"
+                      class="w-8 h-8 text-yellow-800 dark:text-yellow-400"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -300,7 +300,7 @@
                 <div>
                   <h2
                     class="text-lg font-semibold transition-colors duration-300"
-                    :class="mqttSaved ? 'text-white' : 'text-yellow-600 dark:text-yellow-400 group-hover:text-yellow-700 dark:group-hover:text-yellow-300'"
+                    :class="mqttSaved ? 'text-white' : 'text-yellow-800 dark:text-yellow-400 group-hover:text-yellow-700 dark:group-hover:text-yellow-300'"
                     x-text="mqttSaved ? 'MQTT settings saved' : 'MQTT'"
                   ></h2>
                   <p
@@ -317,7 +317,7 @@
             <a
               href="/settings/buttons.html"
               class="block transition-all duration-300 group"
-              :class="buttonsSaved ? 'bg-green-600 hover:bg-green-500 shadow-2xl rounded-3xl p-6' : 'bg-white dark:bg-gray-800 hover:bg-cyan-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6'"
+              :class="buttonsSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-cyan-50 dark:hover:bg-gray-700 p-6'"
             >
               <div class="flex items-center space-x-4">
                 <div class="flex-shrink-0 relative">
@@ -342,7 +342,7 @@
                   >
                     <!-- Default button icon -->
                     <svg
-                      class="w-8 h-8 text-cyan-600 dark:text-cyan-400"
+                      class="w-8 h-8 text-cyan-700 dark:text-cyan-400"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -351,7 +351,7 @@
                       <path
                         stroke-linecap="round"
                         stroke-linejoin="round"
-                        d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"
+                        d="M4 17h16a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1zM7 17v-2a5 5 0 0 1 10 0v2M12 3v5m-2.5-2.5L12 8l2.5-2.5"
                       ></path>
                     </svg>
                   </div>
@@ -359,7 +359,7 @@
                 <div>
                   <h2
                     class="text-lg font-semibold transition-colors duration-300"
-                    :class="buttonsSaved ? 'text-white' : 'text-cyan-600 dark:text-cyan-400 group-hover:text-cyan-700 dark:group-hover:text-cyan-300'"
+                    :class="buttonsSaved ? 'text-white' : 'text-cyan-700 dark:text-cyan-400 group-hover:text-cyan-700 dark:group-hover:text-cyan-300'"
                     x-text="buttonsSaved ? 'Button settings saved' : 'Buttons'"
                   ></h2>
                   <p
@@ -376,7 +376,7 @@
             <a
               href="/settings/leds.html"
               class="block transition-all duration-300 group"
-              :class="ledsSaved ? 'bg-green-600 hover:bg-green-500 shadow-2xl rounded-3xl p-6' : 'bg-white dark:bg-gray-800 hover:bg-pink-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6'"
+              :class="ledsSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-pink-50 dark:hover:bg-gray-700 p-6'"
             >
               <div class="flex items-center space-x-4">
                 <div class="flex-shrink-0 relative">
@@ -425,7 +425,7 @@
                     class="text-sm transition-colors duration-300"
                     :class="ledsSaved ? 'text-green-100' : 'text-gray-600 dark:text-gray-400'"
                   >
-                    Light effects and colors configuration
+                    Light effects and colours configuration
                   </p>
                 </div>
               </div>
@@ -435,7 +435,7 @@
             <a
               href="/settings/memos.html"
               class="block transition-all duration-300 group"
-              :class="memosSaved ? 'bg-green-600 hover:bg-green-500 shadow-2xl rounded-3xl p-6' : 'bg-white dark:bg-gray-800 hover:bg-orange-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6'"
+              :class="memosSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-orange-50 dark:hover:bg-gray-700 p-6'"
             >
               <div class="flex items-center space-x-4">
                 <div class="flex-shrink-0 relative">
@@ -460,7 +460,7 @@
                   >
                     <!-- Memo/pencil icon -->
                     <svg
-                      class="w-8 h-8 text-orange-600 dark:text-orange-400"
+                      class="w-8 h-8 text-orange-700 dark:text-orange-400"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -477,7 +477,7 @@
                 <div>
                   <h2
                     class="text-lg font-semibold transition-colors duration-300"
-                    :class="memosSaved ? 'text-white' : 'text-orange-600 dark:text-orange-400 group-hover:text-orange-700 dark:group-hover:text-orange-300'"
+                    :class="memosSaved ? 'text-white' : 'text-orange-700 dark:text-orange-400 group-hover:text-orange-700 dark:group-hover:text-orange-300'"
                     x-text="memosSaved ? 'Memo settings saved' : 'Memos'"
                   ></h2>
                   <p
@@ -492,7 +492,7 @@
 
             <a
               href="/settings/automations.html"
-              class="block bg-white dark:bg-gray-800 hover:bg-purple-50 dark:hover:bg-gray-700 shadow-lg hover:shadow-xl rounded-2xl p-6 transition-all duration-300 group"
+              class="block card hover:bg-purple-50 dark:hover:bg-gray-700 p-6 transition-all duration-300 group"
             >
               <div class="flex items-center gap-4">
                 <svg
@@ -528,21 +528,21 @@
               <button
                 type="button"
                 disabled
-                class="bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 font-medium py-2 px-4 rounded-lg cursor-not-allowed"
+                class="btn-soft text-gray-600 dark:text-gray-400 py-2 px-4 cursor-not-allowed"
               >
                 Restart Device
               </button>
               <button
                 type="button"
                 disabled
-                class="bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 font-medium py-2 px-4 rounded-lg cursor-not-allowed"
+                class="btn-soft text-gray-600 dark:text-gray-400 py-2 px-4 cursor-not-allowed"
               >
                 Factory Reset
               </button>
               <button
                 type="button"
                 disabled
-                class="bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 font-medium py-2 px-4 rounded-lg cursor-not-allowed"
+                class="btn-soft text-gray-600 dark:text-gray-400 py-2 px-4 cursor-not-allowed"
               >
                 Clear NVS Storage
               </button>
