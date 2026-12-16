@@ -83,7 +83,7 @@
             <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
             <button
               @click="window.location.reload()"
-              class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200"
+              class="btn-main px-6 py-2 cursor-pointer"
             >
               Retry
             </button>
@@ -522,7 +522,7 @@
                           $refs.dropdown?.querySelector(`[data-index='${focusedIndex}']`)?.focus();
                         }
                       "
-                      class="w-full p-3 pr-10 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700"
+                      class="w-full p-3 pr-10 rounded-xl border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-(--accent) focus:border-transparent text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-700"
                       placeholder="Search timezones (e.g., New York, London, UTC)"
                       autocomplete="off"
                     />
@@ -555,7 +555,7 @@
                       class="p-3 text-center text-gray-500 dark:text-gray-400 text-sm flex items-center justify-center"
                     >
                       <div
-                        class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mr-2"
+                        class="w-4 h-4 border-2 border-(--accent) border-t-transparent rounded-full animate-spin mr-2"
                       ></div>
                       Loading timezones...
                     </div>
@@ -597,7 +597,7 @@
                         class="w-full text-left px-4 py-3 focus:outline-none transition-colors duration-150"
                         :class="{
                           'border-b border-gray-100 dark:border-gray-700': index < Math.min(filteredTimezones.length, 5) - 1,
-                          'bg-blue-100 dark:bg-blue-900/50': focusedIndex === index
+                          'bg-[color-mix(in_oklab,var(--accent)_14%,var(--card))]': focusedIndex === index
                         }"
                         @click="selectTimezone(timezone); isOpen = false; focusedIndex = -1"
                         @mouseenter="focusedIndex = index"
@@ -781,17 +781,17 @@
               </li>
               <li class="flex items-start gap-4">
                 <span
-                  class="text-sm mt-1 w-6 h-6 flex items-center justify-center rounded-full bg-blue-600 text-white font-semibold shadow select-none"
+                  class="text-sm mt-1 w-6 h-6 flex items-center justify-center rounded-full bg-(--accent) text-white font-semibold shadow select-none"
                   >2</span
                 >
                 <div class="flex-1">
                   <div
-                    class="text-xs uppercase tracking-wider text-blue-300/80 mb-2 font-medium"
+                    class="text-xs uppercase tracking-wider text-gray-300 mb-2 font-medium"
                   >
                     Visit
                   </div>
                   <div
-                    class="bg-gradient-to-r from-blue-600/30 to-green-600/30 border border-blue-500/40 rounded-xl px-4 py-4 shadow-inner"
+                    class="bg-(--accent)/25 border border-(--accent)/50 rounded-xl px-4 py-4 shadow-inner"
                   >
                     <div
                       class="text-lg md:text-xl font-semibold text-white break-all font-mono"
