@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""
+Pre-build script: a pio build waits its turn in the machine's heavy queue.
+
+Several agents and the owner build on one Mac, so every firmware build takes a
+place through ~/.claude/bin/heavy, the way enclosure/py does. A plain "pio run"
+(also "-t upload", "-t uploadfs") must queue with nothing to wrap by hand.
+
+An "exec" into heavy from here is not possible: this script runs in scons, a
+child of the pio process, so the outer pio would carry on and build as well.
+Instead, when HEAVY_RUN is unset (the build is not already inside a heavy run,
+for instance one wrapped by hand), this starts "heavy scribe build" on a small
+holder (queue_holder.py) that lives as long as the pio process. The build then
+waits here until heavy has granted the place (its run file appears). Another
+env of the same "pio run" is another scons child of the same pio process: it
+finds the state file in .pio/queue/ and reuses the place instead of queuing.
+The holder exits when pio does, however it ends, which frees the place.
+
+Only commands that build or upload queue (the targets build_frontend.py also
+uses); "-t clean", "-t envdump" and the like do not.
+"""
+
+import os
+import subprocess
+import sys
+import time
+
+from SCons.Script import COMMAND_LINE_TARGETS  # pylint: disable=import-error
+
+Import("env")  # type: ignore # pylint: disable=undefined-variable
+
+HEAVY = os.path.expanduser("~/.claude/bin/heavy")
+LOAD_DIR = os.environ.get("HEAVY_DIR", os.path.expanduser("~/.claude/machine-load"))
+PROJECT_DIR = env.subst("$PROJECT_DIR")  # type: ignore # pylint: disable=undefined-variable
+HOLDER = os.path.join(PROJECT_DIR, "scripts", "pio", "queue_holder.py")
+BUILD_TARGETS = {
+    "buildprog",
+    "buildfs",
+    "upload",
+    "uploadfs",
+    "uploadfsota",
+    "program",
+    "erase_upload",
+}
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def run_file(heavy_pid):
+    return os.path.join(LOAD_DIR, f"scribe-{heavy_pid}.json")
+
+
+def pio_command(pid):
+    return subprocess.run(
+        ["ps", "-ww", "-o", "command=", "-p", str(pid)],
+        capture_output=True, text=True, check=True,
+    ).stdout
+
+
+def take_place(pio_pid, state_file):
+    proc = subprocess.Popen(
+        [HEAVY, "scribe", "build", sys.executable, HOLDER, str(pio_pid), state_file],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    print("Waiting for a place in the heavy queue (~/.claude/machine-load/waiting/)", flush=True)
+    started = time.time()
+    last_note = started
+    try:
+        while not os.path.exists(run_file(proc.pid)):
+            code = proc.poll()
+            if code is not None:
+                sys.exit(f"queue.py: heavy ended with exit code {code} before granting a place")
+            if time.time() - last_note >= 60:
+                print(f"Still waiting for a place in the heavy queue ({int(time.time() - started)} s)", flush=True)
+                last_note = time.time()
+            time.sleep(0.5)
+    except BaseException:
+        # Ctrl-C or an error while waiting: leave the queue, take no place.
+        proc.terminate()
+        raise
+    os.makedirs(os.path.dirname(state_file), exist_ok=True)
+    with open(state_file, "w", encoding="utf-8") as f:
+        f.write(str(proc.pid))
+    print(f"Got a heavy place after {int(time.time() - started)} s", flush=True)
+
+
+def queue():
+    if os.environ.get("HEAVY_RUN"):
+        return  # already inside a heavy run: it holds the place
+    # "-t clean" reaches scons as its -c option with no targets, so it looks like a plain build.
+    if env.IsCleanTarget():  # type: ignore # pylint: disable=undefined-variable
+        return
+    targets = set(COMMAND_LINE_TARGETS)
+    if targets and not targets & BUILD_TARGETS:
+        return
+    # scons is a child of the pio process: its parent is the one place-holder's lifetime.
+    pio_pid = os.getppid()
+    command = pio_command(pio_pid)
+    if "pio" not in command and "platformio" not in command:
+        sys.exit(f"queue.py: the parent process is not pio ({command.strip()}), cannot hold a heavy place for it")
+    state_file = os.path.join(PROJECT_DIR, ".pio", "queue", str(pio_pid))
+    if os.path.isfile(state_file):
+        with open(state_file, encoding="utf-8") as f:
+            heavy_pid = int(f.read())
+        if alive(heavy_pid) and os.path.exists(run_file(heavy_pid)):
+            return  # an earlier env of this same pio run holds the place
+    take_place(pio_pid, state_file)
+
+
+queue()
