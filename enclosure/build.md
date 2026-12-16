@@ -76,7 +76,10 @@ The renderer in `howto.py` identifies visible surfaces for the label leaders.
 The top views use the board component envelopes,
 real cap positions and a cut at z = 80 mm through both stem halves, the LED
 strip and all nine conductors. H1 is lifted 2 mm in the view to expose the
-seat. The colours identify parts and routes, independent of wire insulation.
+seat. Keep printed meshes white in the inventory, reference views and finished
+assembly. Use `fitting()` for the complete moving group in each assembly step.
+Only its printed parts turn orange. Hardware and wire colours identify parts
+and routes independently of the insulation.
 
 1. Change geometry and connector assignments in their owning CAD modules.
    For an enclosure change run the normal full model checks before release.

@@ -158,7 +158,7 @@ class Guide:
             ("bottom","B1","Bottom lid"), ("shell","B2","Base shell"), ("plate","C1","Switch plate"),
             ("keys","K","4 keycaps"), ("halves","H1 + H2","2 stem halves"), ("housing","A2","Head body"),
             ("cover","A1","Rear lid"), ("pcb","RevA","Controller"), ("mx","4 sets","MX + 2U stabiliser"),
-            ("rocker","J2","Mini rocker"), ("printer","P","CSN-A4L"), ("clamps","L + S","2 brackets + 2 screws")]):
+            ("rocker","J2","Mini rocker"), ("printer","P","CSN-A4L"), ("clamps","L + S","2 sets fitted to P")]):
             x, y = 84+118*(i%3), 100+97*(i//3)
             self.image("part-"+key, x-44, y, 88, 66)
             self.tag(x, y+67, code, INK, 8)
@@ -174,7 +174,7 @@ class Guide:
             self.wrap(141, y, copy, 424, y+39, 10.5)
         self.text(30, 751, "BEFORE YOU START", 10, True, DARK["J2"])
         self.wrap(30, 769, "Use prepared leads with verified pinouts. Leave the A4L electrically disconnected even after fitting it. The RevA printer safety checks are still open.", 535, 791, 10.5)
-        self.end("Letters identify parts and mating features in the drawings. Blue arrows show the direction of movement.")
+        self.end("Orange highlights the printed parts being fitted. Blue arrows show which way to move them.")
 
     def base(self):
         self.start("Mount the controller", "For the base, work from behind. Keep the ports nearest you and the flat edge of the board away from you.")
@@ -216,7 +216,7 @@ class Guide:
             self.line(x, y, tx, ty, DARK[ref], 1.15)
             self.tag(tx, ty, ref, DARK[ref])
         self.tag(160, 169, "LED", "#735300", 8)
-        self.tag(72, 167, "H1", "#924700")
+        self.tag(72, 167, "H1", MUTE)
         self.tag(61, 241, "H2", MUTE)
         self.step(100, 98, "J2 first, far right", "Insert one rocker wire sideways at a time. Push each past the first chamber into the pocket against the outside wall.")
         self.step(198, 90, "J9 next, inner right", "Seat the two printer power wires in the same holder, in the chamber nearest the centre.")
@@ -240,9 +240,9 @@ class Guide:
     def printer(self):
         self.start("Install the CSN-A4L", "Compare the actual unit and brackets with the drawings. Stop if the hardware differs or the plugs do not fit.")
         self.rows(94, [
-            ("ports","Identify the rear sockets", "Leave both leads unplugged. The coloured areas show estimated positions on P from behind. J8 data is upper left and J9 power upper right. Check the actual sockets. Secure the insulated leads clear of the grooves, lid clips and screws."),
+            ("ports","Remove both brackets", "P comes with both brackets fitted. Loosen the screws and slide each bracket off towards the rear. Keep each screw with its bracket. Leave J8 data and J9 power unplugged. The colours show estimated socket positions from behind. Keep leads clear of the side grooves."),
             ("insert","Slide P in from the front", "Support A2 with one hand. With the paper door facing you, insert the back of the printer through the front opening. Slide it straight in until the bezel rests evenly against the face. Check through the open back that the leads are free."),
-            ("rails","Fit both brackets", "The drawing omits A2 to show the grooves. From the rear, start each supplied M3 screw S in its clear bracket L. Keep the screw head towards you and the wide U-shaped end towards the bezel. Slide one assembly forward in each side groove."),
+            ("rails","Refit the brackets", "Hold the bezel against the front. From the open rear, slide each clear bracket L and its screw S back along the side groove. The wide U-shaped end faces the bezel and the screw head faces you. A2 is hidden here to show the grooves."),
             ("clamp","Secure the printer", "Hold the bezel flat. From the open rear, use a PH1 screwdriver to snug each screw in turn. The two brackets should bear against the inside front wall, clamping it against the bezel. Stop if the wall bows. Check the printer stays put and the paper door opens freely.")])
         self.end("To remove P, support the bezel, loosen both screws, slide L out backwards and withdraw P from the front.")
 
