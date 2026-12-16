@@ -346,9 +346,9 @@ HEAD_ASSEMBLY = [
     "Bring J2 up between the sleeve and switch. With the back open, connect it to the switch "
     "harness and lay the mated pair across the rear cavity above the right lower lid rib. Loop the "
     "switch wires back above the tabs. Keep the lid arms and screw paths clear.",
-    "Draw the printer's two leads out through the port and plug them into the printer's back (the data plug "
-    "top left and the power plug top right, seen from behind), the printer outside.",
-    "Slide the printer in through the port, back first, the leads going in ahead of it, until the bezel "
+    "Keep both printer leads disconnected pending docs/a4l-commissioning.md. Identify the sockets (data "
+    "top left and the power plug top right, seen from behind). Insulate and park both ends clear of the brackets.",
+    "Slide the printer in through the port, back first, keeping the leads clear, until the bezel "
     "rests on the head's front face.",
     "From behind, through the open back: thread each clear bracket on its screw and slide it forward along "
     "the printer's side groove; turn each screw home on a PH1 (shaft at least 45 long): its tip pushes the "
@@ -357,7 +357,7 @@ HEAD_ASSEMBLY = [
     "behind its rib. Nothing is fixed to the lid and no wire runs to it.",
     "To take the lid off: a coin or a fingernail in the notch under its bottom edge, lever it out, then "
     "pull the top edge; it comes away free. To take the printer out: undo both side screws and slide the "
-    "brackets off backwards; slide the printer out and unplug it. With the printer out, the rocker's plug "
+    "brackets off backwards; slide the printer out. With the printer out, the rocker's plug "
     "is under where it was.",
 ]
 

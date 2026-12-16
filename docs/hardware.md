@@ -98,9 +98,11 @@ https://www.manualslib.com/manual/3035820/Cashino-Csn-A4l.html
 
 ## Assembly Instructions
 
-[Print the two-page RevA assembly guide](assembly.pdf) for the connector map,
-stem cross-section and joint index. The numbered pieces show test sections of
-each joint. Use the lettered arrows on the full parts. See the
+[Print the RevA assembly manual](assembly.pdf) for the parts inventory and
+numbered build sequence from the bare board to the installed CSN-A4L, rear
+lid and paper roll. The drawings use the full enclosure. Keep both printer
+leads disconnected pending [A4L commissioning](a4l-commissioning.md).
+See the
 [regeneration instructions](../enclosure/build.md#illustrated-assembly-guide)
 when changing the design.
 

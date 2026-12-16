@@ -1,4 +1,4 @@
-"""Two A4 bench sheets. Run ./guide to build or ./guide --check to detect drift."""
+"""Full RevA build manual. Run ./guide to build or ./guide --check to detect drift."""
 from pathlib import Path
 import hashlib
 import json
@@ -6,7 +6,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 PDF = ROOT.parent / "docs" / "assembly.pdf"
-CACHE = ROOT / "out" / "guide"
+CACHE = ROOT / "out" / "manual"
 
 
 def digest(paths):
@@ -23,12 +23,13 @@ def figure_key():
 
 def revision():
     return hashlib.sha256((figure_key() + digest([Path(__file__), ROOT / "guide",
-        ROOT / "first-base.md", ROOT.parent / "docs" / "hardware.md"])).encode()).hexdigest()
+        ROOT / "first-base.md", ROOT.parent / "docs" / "hardware.md",
+        ROOT.parent / "docs" / "a4l-commissioning.md"])).encode()).hexdigest()
 
 
 def check():
     if not PDF.exists() or revision().encode() not in PDF.read_bytes():
-        raise SystemExit("Assembly PDF missing or out of date. Run enclosure/guide and inspect both pages.")
+        raise SystemExit("Assembly PDF missing or out of date. Run enclosure/guide and inspect every page.")
     print("Assembly PDF matches its sources.")
 
 
@@ -51,6 +52,7 @@ class Guide:
         self.c.setTitle("Scribe Evolution | RevA assembly guide")
         self.c.setAuthor("Scribe Evolution")
         self.c.setKeywords(revision())
+        self.number = 0
         self.d = data
 
     def text(self, x, y, text, size=10.5, bold=False, colour=INK, centre=False, limit=None):
@@ -78,98 +80,135 @@ class Guide:
     def image(self, key, x, y, w, h):
         self.c.drawImage(str(CACHE / (key+".png")), x, H-y-h, w, h)
 
-    def start(self, number, title, subtitle):
+    def start(self, title, subtitle):
+        n = self.c.getPageNumber()
+        self.c.bookmarkPage(str(n))
+        self.c.addOutlineEntry(title, str(n))
         self.text(30, 32, "SCRIBE EVOLUTION    /    REV A", 10, True, BLUE)
-        self.text(451, 32, f"ASSEMBLY     {number} / 2", 10, True, MUTE)
-        self.text(30, 63, title, 24, True)
+        self.text(455, 32, f"ASSEMBLY     {n} / 7", 10, True, MUTE)
+        self.text(30, 63, title, 24, True, limit=535)
         self.text(30, 82, subtitle, 10.5, False, MUTE, limit=535)
         self.line(30, 94, 565, 94, BLUE, 1.4)
 
-    def row(self, index, key, title, lines):
-        y = 393 + index*101
-        self.line(30, y, 565, y)
-        width, height = 132, 132*440/620
-        for x, state in [(29, "apart"), (164, "home")]:
-            self.image(key+"-"+state, x, y+3, width, height)
-        placed = []
-        for label, (px, py) in self.d["joints"][key].items():
-            x, yy = 29 + px*width/620, y + 3 + py*height/440
-            # Place labels outside the coloured parts, with a leader to
-            # the actual engraved mark projected by the joint renderer.
-            tx = 43 if x < 95 else 147
-            ty = max(y+14, min(y+86, yy + (-15 if yy < y+50 else 15)))
-            if key in ("B", "C"):
-                tx = 43 if label.endswith("1") else 147
-            if any(abs(tx-a) < 22 and abs(ty-b) < 16 for a, b in placed):
-                raise ValueError(f"Overlapping joint labels on {key}")
-            placed.append((tx, ty))
-            self.line(x, yy, tx, ty, INK, .8)
-            self.c.setFillColor(HexColor(INK))
-            self.c.circle(x, H-yy, 1.6, fill=1, stroke=0)
-            self.tag(tx, ty, label, "#924700" if label.endswith("1") else MUTE, 8)
-        self.tag(316, y+21, key, BLUE, 10)
-        self.text(333, y+25, title, 13, True, limit=232)
-        for i, line in enumerate(lines):
-            self.text(307, y+43+13.3*i, line, 10, limit=258)
-
-    def joints(self, rows):
-        for x, t in [(30,"ALIGN"), (166,"SEATED"), (307,"JOINT INDEX   /   BLUE ARROW = PUSH")]:
-            self.text(x, 385, t, 8.8, True, BLUE)
-        for i, row in enumerate(rows):
-            self.row(i, *row)
+    def end(self, note):
         self.line(30, 797, 565, 797)
-        self.text(30, 816, "Joint labels identify the test pieces. Match the arrows on the full parts.", 9, False, MUTE)
-        self.text(474, 816, "REV A   /   FIT TRIAL", 8.5, True, MUTE)
+        self.text(30, 816, note, 9, True, MUTE, limit=535)
         self.c.showPage()
 
+    def wrap(self, x, y, words, width, bottom, size=11):
+        line = ""
+        for word in words.split() + [None]:
+            trial = (line + " " + (word or "")).strip()
+            if word and self.c.stringWidth(trial, "Helvetica", size) <= width:
+                line = trial
+                continue
+            if y > bottom:
+                raise ValueError(f"Overflow on page {self.c.getPageNumber()}: {words}")
+            self.text(x, y, line, size, limit=width)
+            line = word
+            y += size * 1.33
+
+    def scene(self, name, x, y, w, h):
+        view = self.d["views"][name]
+        a, b = view["size"]
+        scale = min(w/a, h/b)
+        left, top = x+(w-a*scale)/2, y+(h-b*scale)/2
+        self.image(name, left, top, a*scale, b*scale)
+        used = []
+        for label, (u, v) in view["marks"].items():
+            px, py = left+u*a*scale, top+v*b*scale
+            tx = x+16 if u < .5 else x+w-16
+            ty = max(y+10, min(y+h-10, py+(14 if v > .5 else -14)))
+            if any(tx == i and abs(ty-j) < 20 for i, j in used):
+                ty += 24 if ty < y+h/2 else -24
+            used.append((tx, ty))
+            self.line(px, py, tx, ty, INK, .9)
+            self.c.setFillColor(HexColor(INK))
+            self.c.circle(px, H-py, 2, fill=1, stroke=0)
+            self.tag(tx, ty, label, DARK.get(label, INK))
+
+    def step(self, y, h, title, copy, x=300):
+        self.number += 1
+        self.tag(x+12, y+22, f"{self.number:02}", BLUE, 11)
+        self.text(x+35, y+27, title, 14, True, limit=530-x)
+        self.wrap(x, y+50, copy, 565-x, y+h-6)
+
+    def rows(self, y, rows):
+        h = (797-y)/len(rows)
+        for key, title, copy in rows:
+            if y > 95:
+                self.line(30, y, 565, y)
+            if key == "caps":
+                size = h-18
+                left = 150-size/2
+                self.image(key, left, y+9, size, size)
+                for i, ref in enumerate(self.d["keys"]):
+                    u, v = self.d["caps"][ref]
+                    self.tag(left+size*u, y+9+size*v, f"{i+1} / {ref}", INK, 8)
+            else:
+                self.scene(key, 30, y+6, 254, h-12)
+            self.step(y, h, title, copy)
+            y += h
+
+    def inventory(self):
+        self.start("Assembly manual", "Lay out the 11 printed pieces and the hardware. Leave USB and DC disconnected throughout the build.")
+        self.scene("desk", 388, 121, 177, 324)
+        self.text(476, 459, "ASSEMBLED   /   FRONT", 9, True, MUTE, True)
+        for i, (key, code, title) in enumerate([
+            ("bottom","B1","Bottom lid"), ("shell","B2","Base shell"), ("plate","C1","Switch plate"),
+            ("keys","K","4 keycaps"), ("halves","H1 + H2","2 stem halves"), ("housing","A2","Head body"),
+            ("cover","A1","Rear lid"), ("pcb","RevA","Controller"), ("mx","4 sets","MX + 2U stabiliser"),
+            ("rocker","J2","Mini rocker"), ("printer","P","CSN-A4L"), ("clamps","L + S","2 brackets + 2 screws")]):
+            x, y = 84+118*(i%3), 100+97*(i//3)
+            self.image("part-"+key, x-44, y, 88, 66)
+            self.tag(x, y+67, code, INK, 8)
+            self.text(x, y+87, title, 9.3, True, INK, True, 116)
+        self.line(30, 500, 565, 500)
+        for i, (title, copy) in enumerate([
+            ("Base hardware", "Six self-adhesive feet (10 x 3.1 mm), four plate-mount stabiliser pairs with wires and four two-wire JST-XH switch leads."),
+            ("Lighting", "5 x 2.6 mm strip, 160 LEDs/m. Prepare a base run and a continuous stem and head run with a three-wire link and JST-XH input."),
+            ("Harnesses", "Label both ends. Use two-pin XH pairs for the rocker and printer power, an inline XH rocker joint and the five-pin PH data lead."),
+            ("At the bench", "PH1 screwdriver with at least 45 mm of shaft, solder kit, heat-shrink, meter, blunt tool and thermal paper (57.5 ± 0.5 mm wide, up to 30 mm across).")]):
+            y = 524+55*i
+            self.text(30, y, title, 11, True, BLUE)
+            self.wrap(141, y, copy, 424, y+39, 10.5)
+        self.text(30, 751, "BEFORE YOU START", 10, True, DARK["J2"])
+        self.wrap(30, 769, "Use prepared leads with verified pinouts. Leave the A4L electrically disconnected even after fitting it. The RevA printer safety checks are still open.", 535, 791, 10.5)
+        self.end("Letters identify parts and mating features in the drawings. Blue arrows show the direction of movement.")
+
     def base(self):
-        self.start(1, "Wire the board and fit the base",
-                   "Disconnect USB and DC. Look down from above, with both ports nearest you and the paper slot away.")
-        self.text(30, 113, "01   /   RevA board", 12, True)
-        self.image("board", 37, 120, 232, 232)
+        self.start("Mount the controller", "For the base, work from behind. Keep the ports nearest you and the flat edge of the board away from you.")
+        self.image("board", 45, 103, 211, 211)
         for ref, (u, v) in self.d["board"].items():
-            self.tag(37+232*u, 120+232*v, ref, DARK.get(ref, INK), 8)
-        self.text(153, 362, "DC       /       USB-C", 9, True, MUTE, True)
-        self.text(297, 113, "02   /   Switch plate", 12, True)
-        self.image("caps", 301, 124, 138, 138)
-        for i, ref in enumerate(self.d["keys"]):
-            u, v = self.d["caps"][ref]
-            self.tag(301+138*u, 124+138*v, str(i+1), INK, 9)
-            self.text(453, 154+23*i, f"{i+1}   {chr(65+i)}   /   {ref}", 11, True)
-        self.text(453, 134, "KEY     HEADER", 8.5, True, MUTE)
-        self.text(297, 278, "Fit each switch with its pins towards the rim.", 10.5)
-        self.text(297, 292, "Point the stabiliser wires towards the centre.", 10.5)
-        for i, (ref, name) in enumerate([("J7","Base LED input"), ("J8","Printer data"),
-                                        ("J9","Printer power"), ("J2","Rocker switch")]):
-            y = 309 + i*16
-            kind, count = self.d["plugs"][ref]
-            self.tag(309, y, ref, DARK.get(ref,INK), 8.5)
-            self.text(330, y+3, name, 10, True)
-            self.text(450, y+3, f"JST-{kind}   /   {count} wires", 9.5, False, MUTE)
-        self.joints([
-            ("D", "Mount the board", [
-                "D1 shows the underside lid. Align all four holes",
-                "with the pegs. Press near the hooks until the",
-                "board sits flat. Keep the ports facing you."]),
-            ("E", "Check a tight peg", [
-                "Optional test only. Try the marked gauge on",
-                "two board holes if the fit is tight. Stop if the",
-                "board flexes. Leave the gauge out of the build."]),
-            ("B", "Clip in the lid", [
-                "Match the B arrows. Push the loaded lid B1",
-                "up into shell B2. Check both ports are clear.",
-                "Seat the LED ring with its lenses facing out.",
-                "Fit each labelled lead to its matching header."]),
-            ("C", "Lower the switch plate", [
-                "Feed J2, J8, J9 and the strip through the centre.",
-                "Match the C arrows. Engage the rear tongues",
-                "of plate C1 in shell C2. Lower the front, check",
-                "for trapped wires and fit the four caps."])])
+            self.tag(45+211*u, 103+211*v, ref, DARK.get(ref, INK), 8)
+        self.text(150, 326, "DC       /       USB-C", 9, True, MUTE, True)
+        self.step(100, 92, "Identify the headers", "Match each lead to the board before fitting it. J2 and J9 look alike. Mark both ends so they cannot be swapped.")
+        for i, (ref, title, plug) in enumerate([
+            ("J2", "Rocker", "XH   /   2 pins"), ("J3–J6", "Four keys", "XH   /   2 each"),
+            ("J7","LED input","XH   /   3 pins"), ("J8","Printer data","PH   /   5 pins"), ("J9","Printer power","XH   /   2 pins")]):
+            y = 210+25*i
+            self.tag(320, y, ref, DARK.get(ref,INK), 8.5)
+            self.text(352, y+3, title, 10.5, True)
+            self.text(467, y+3, plug, 10, False, MUTE)
+        self.rows(340, [
+            ("feet","Stick on the feet", "Turn B1 over. Clean the six shallow recesses and let them dry. Centre a clear bumper in each recess, flat adhesive face down. Turn B1 feet down on the bench."),
+            ("mount","Press RevA onto B1", "Lower the four board holes over the pegs. Press at the edges beside the four hooks until they catch. Check the board rests flat on its supports. Stop if a peg binds or the board bends."),
+            ("bottom","Clip B1 into B2", "Match the B arrows and line up both ports with the openings. Push the loaded lid up into the shell. Check the rim sits flush all round and both sockets are accessible.")])
+        self.end("Keep USB and DC unplugged. The header colours identify routes in this manual, independent of wire colour.")
+
+    def controls(self):
+        self.start("Wire the base and fit the keys", "Keep the ports towards you. C2 is the top rim of B2. The four K caps are interchangeable.")
+        self.rows(94, [
+            ("ring","Seat the LED strip", "Place the input by USB-C and connect it to J7. Lower the strip into the open channel, lenses out. From the DC end take the three-wire link over the lip towards the centre. Match 5 V and GND. Link data out to the stem input."),
+            ("switch","Fit four switch sets", "Clip the 2U stabilisers into C1 with wires towards the centre. Seat an MX switch between each pair with both pins towards the rim. Key 3 can hit C15 if turned. Check the stabilisers swing freely."),
+            ("caps","Label the switch tails", "Use this top view before flipping C1. Label the four pairs 1/A to J6, 2/B to J5, 3/C to J4 and 4/D to J3. Solder one wire to each switch pin away from the board. Insulate and check each pair with a meter."),
+            ("wired","Connect the loom", "Plug in the four switch pairs and J2. Route the labelled J8 and J9 cables with both ends insulated and unplugged. Feed the free plugs and strip through the centre of C1 one at a time. Pass the plug end of J2 through, keeping the rocker separate."),
+            ("close","Lower C1 onto C2", "Match the C arrows. Engage the two rear tongues and lower the front until the catches seat. Leave service slack clear of clips and supports. Keep bends within 3 mm above the XH plugs. Reopen if a lead lifts a plug."),
+            ("keyfit","Press on the caps", "Line up each cap with the MX stem and both stabilisers. Press evenly over all three posts. Each key should travel and return freely at the centre and both ends.")])
+        self.end("Facing the paper slot, 1 is front left, 2 back left, 3 back right and 4 front right.")
 
     def stem(self):
-        self.start(2, "Route the stem and attach the head",
-                   "Look down from the head towards the base. Turn H2 until its round holder is on the left.")
-        self.text(30, 113, "03   /   Stem cross-section", 12, True)
+        self.start("Route the cables and fit the stem", "Look down from the head towards the base. Turn H2 so its round holder is on the left. Both openings face in.")
         self.image("stem", 45, 120, 230, 230)
         for ref, (u, v) in self.d["stem"].items():
             x, y = 45+230*u, 120+230*v
@@ -179,44 +218,47 @@ class Guide:
         self.tag(160, 169, "LED", "#735300", 8)
         self.tag(72, 167, "H1", "#924700")
         self.tag(61, 241, "H2", MUTE)
-        self.text(297, 113, "04   /   Load H2 one wire at a time", 12, True)
-        for i, (ref, title, lines) in enumerate([
-            ("J2", "Rocker first", ["Push both wires through the right opening",
-                                    "into the far chamber against the outer wall."]),
-            ("J9", "Printer power", ["Seat both wires in the same holder, in the",
-                                     "chamber nearest the centre."]),
-            ("J8", "Printer data", ["Press the five wires sideways into the left",
-                                   "round holder. Keep the centre clear."])]):
-            y = 137 + 54*i
-            self.tag(309, y, ref, DARK[ref])
-            self.text(330, y+4, title, 11, True)
-            for j, line in enumerate(lines):
-                self.text(297, y+19+13*j, line, 10.5, limit=268)
-        self.line(297, 287, 565, 287)
-        self.text(297, 305, "Check one wire on the short sample first", 11, True)
-        self.text(297, 322, f"Jaw opening {self.d['mouth']:g} mm   /   Assumed wire diameter {self.d['diameter']:g} mm", 10, True, BLUE)
-        self.text(297, 338, "Measure over the insulation. Stop if the jaws turn", 10.5)
-        self.text(297, 352, "white or the insulation catches. Never force a wire.", 10.5)
-        self.joints([
-            ("H", "Close the stem", [
-                "Seat the LED strip in H1, lenses towards the",
-                "shell and flat back towards H2. Keep plugs past",
-                "the ends. Align tongue and groove, then press",
-                "the seam shut. Check both sides sit flush."]),
-            ("F", "Attach the foot", [
-                "Match the F arrows on the plate spigot F1 and",
-                "stem foot F2. Keep the strip and wires clear.",
-                "Press the foot onto the spigot until it clicks."]),
-            ("G", "Attach the head", [
-                "Fit the rocker. Feed leads and strip through G2.",
-                "Align the key on G1 with the slot in sleeve G2.",
-                "Press together along the tilt. Guide the strip",
-                "through the hairpin and around the head."]),
-            ("A", "Connect and close", [
-                "Connect J2 to the rocker. With the printer out,",
-                "connect J8 data and J9 power. Slide it in",
-                "back first. Secure both brackets. Clear the",
-                "wires. Clip A1 to A2, top edge first."])])
+        self.step(100, 98, "J2 first, far right", "Insert one rocker wire sideways at a time. Push each past the first chamber into the pocket against the outside wall.")
+        self.step(198, 90, "J9 next, inner right", "Seat the two printer power wires in the same holder, in the chamber nearest the centre.")
+        self.step(288, 100, "J8 last, round holder", "Ease the five data wires into the left holder separately. Turn H2 over to check they stay in. Keep all plugs beyond the ends.")
+        self.line(30, 393, 565, 393)
+        self.wrap(30, 414, f"Try one wire first. The {self.d['mouth']:g} mm opening assumes {self.d['diameter']:g} mm over the insulation. Stop if the jaws whiten or the insulation snags. Leave the middle clear.", 535, 443, 10.5)
+        self.rows(449, [
+            ("seam","Close H1 over H2", "Seat the strip in H1, rounded lenses towards the front shell and flat back towards H2. Align the tongue and groove. Press along the seam for four clicks on each side. If a gap remains, reopen and check the strip, snap arms and wires."),
+            ("foot","Attach the stem to C1", "F1 is the raised collar on the switch plate. F2 is the lower end of the stem. Line up the F arrows. Guide the slack clear as you press F2 straight onto F1 until it clicks. Keep the strip and plugs accessible at the top.")])
+        self.end("Keep both stem joints free of glue so the head and base can be removed for servicing.")
+
+    def head(self):
+        self.start("Fit the head and lighting", "Set the rear lid A1 aside. Work through the open back of A2 before the printer occupies the centre.")
+        self.rows(94, [
+            ("button","Fit the rocker from below", "Solder two short wires from the inline two-pin XH header to the rocker tabs. Heat-shrink each joint separately. Pass the header up through the opening behind the socket. Push the rocker in body first, long side across, until both clips catch."),
+            ("join","Press G2 onto G1", "Support the base. Feed the loose strip and three leads up through socket G2 into the open back. Align the key on the stem top G1 with the slot in G2. Press along the tilt until it clicks. Check that nothing is trapped at the joint."),
+            ("loop","Seat the head strip", "Rear view, shell shown see-through. Twist the riser a quarter turn, then bend it down to the right. Slide the leg between the fins to the stop, bend under the outer fin. Seat the strip up the right wall, across the top and down the left to the floor. Keep lenses out. Use a blunt tool beside the ribs."),
+            ("harness","Join the rocker lead", "Bring J2 between the sleeve and the rocker. Check both labels before mating the inline plug. Loop the tails above the tabs. Park the joint above the lower right lid rib, clear of the screw paths. Keep J8 and J9 separate.")])
+        self.end("Move the rocker both ways with power disconnected. Check for a free click and leave it switched off.")
+
+    def printer(self):
+        self.start("Install the CSN-A4L", "Compare the actual unit and brackets with the drawings. Stop if the hardware differs or the plugs do not fit.")
+        self.rows(94, [
+            ("ports","Identify the rear sockets", "Leave both leads unplugged. The coloured areas show estimated positions on P from behind. J8 data is upper left and J9 power upper right. Check the actual sockets. Secure the insulated leads clear of the grooves, lid clips and screws."),
+            ("insert","Slide P in from the front", "Support A2 with one hand. With the paper door facing you, insert the back of the printer through the front opening. Slide it straight in until the bezel rests evenly against the face. Check through the open back that the leads are free."),
+            ("rails","Fit both brackets", "The drawing omits A2 to show the grooves. From the rear, start each supplied M3 screw S in its clear bracket L. Keep the screw head towards you and the wide U-shaped end towards the bezel. Slide one assembly forward in each side groove."),
+            ("clamp","Secure the printer", "Hold the bezel flat. From the open rear, use a PH1 screwdriver to snug each screw in turn. The two brackets should bear against the inside front wall, clamping it against the bezel. Stop if the wall bows. Check the printer stays put and the paper door opens freely.")])
+        self.end("To remove P, support the bezel, loosen both screws, slide L out backwards and withdraw P from the front.")
+
+    def finish(self):
+        self.start("Close the case and load paper", "Leave the power cables off. Finish with a mechanical check on a flat desk.")
+        self.scene("back", 30, 104, 254, 175)
+        self.step(106, 176, "Clip A1 onto A2", "Check the leads once more. No wire attaches to the rear lid. Seat its top edge first, then press the bottom edge home. Check all four hooks catch and the seam sits flush. To reopen, ease the bottom notch out with a coin and release the top.")
+        self.line(30, 296, 565, 296)
+        self.scene("desk", 30, 312, 246, 390)
+        self.step(310, 154, "Load a thermal roll", "Open the front paper door. Set in the roll with the coated side facing the print head. Bring the free end out through the slot and latch the door. Check the paper runs freely. Steady the head with one hand when tearing paper.")
+        self.step(477, 181, "Check the finished unit", "Stand Scribe Evolution on its six feet with the paper slot facing you. Check the base sits level and the head is secure. Press all four keys at both ends. Check the rocker moves freely and both rear ports are clear. Confirm the printer stays seated when you open the door.")
+        self.text(153, 710, "FRONT   /   READY FOR INSPECTION", 9, True, MUTE, True)
+        self.line(30, 728, 565, 728)
+        self.text(30, 750, "STOP BEFORE POWER-UP", 11, True, DARK["J2"])
+        self.wrap(30, 769, "Mechanical assembly is complete. Keep the A4L disconnected. Local printing is disabled in the current firmware. Older builds may print at startup. Follow the commissioning record before any powered test.", 535, 791, 10.5)
+        self.end("Commissioning record    /    docs/a4l-commissioning.md                           Wiring reference    /    docs/hardware.md")
         self.c.save()
 
 
@@ -224,16 +266,17 @@ def main():
     import tempfile
     key = figure_key()
     stamp = CACHE / "source"
-    views = ["board", "caps", "stem"] + [
-        f"{j}-{state}" for j in "ABCDEFGH" for state in ("apart", "home")]
-    complete = (CACHE / "figures.json").is_file() and all(
-        (CACHE / (view + ".png")).is_file() for view in views)
-    if not complete or not stamp.exists() or stamp.read_text() != key:
+    manifest = CACHE / "figures.json"
+    current = stamp.is_file() and stamp.read_text() == key and manifest.is_file()
+    if current:
+        views = ["board", "caps", "stem", *json.loads(manifest.read_text())["views"]]
+        current = all((CACHE / (view + ".png")).is_file() for view in views)
+    if not current:
         stamp.unlink(missing_ok=True)
         from guide_figures import generate
         generate(CACHE)
         stamp.write_text(key)
-    data = json.loads((CACHE / "figures.json").read_text())
+    data = json.loads(manifest.read_text())
     if data["keys"] != ["J6", "J5", "J4", "J3"] or data["plugs"] != {
         **{f"J{i}": ["XH", 2] for i in (2, 3, 4, 5, 6, 9)}, "J7": ["XH", 3], "J8": ["PH", 5]
     }:
@@ -241,8 +284,13 @@ def main():
     with tempfile.TemporaryDirectory(dir=PDF.parent) as tmp:
         path = Path(tmp) / PDF.name
         guide = Guide(path, data)
+        guide.inventory()
         guide.base()
+        guide.controls()
         guide.stem()
+        guide.head()
+        guide.printer()
+        guide.finish()
         path.replace(PDF)
     check()
 
