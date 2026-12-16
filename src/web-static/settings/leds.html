@@ -200,7 +200,7 @@
                 <div class="flex items-center justify-between gap-2">
                   <h3 id="regions-title" class="text-lg font-semibold text-gray-800 dark:text-gray-100">LED regions</h3>
                   <button type="button" @click="loadMap('auto')" :disabled="automatic || countChanged"
-                    class="text-sm font-medium text-pink-600 dark:text-pink-400 disabled:opacity-50 cursor-pointer">Reset to estimate</button>
+                    class="btn-soft text-sm px-3 py-1">Reset to estimate</button>
                 </div>
                 <p x-show="countChanged" class="text-sm text-amber-700 dark:text-amber-300">Changing the count resets the ranges to estimates. Save and restart before calibrating.</p>
                 <div x-show="!countChanged" class="space-y-3">
@@ -307,7 +307,7 @@
                 <button
                   type="button"
                   @click="cancelConfiguration()"
-                  class="sm:flex-initial sm:w-32 text-gray-700 dark:text-gray-300 py-3 px-4 rounded-xl font-medium transition-all duration-200 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-600 cursor-pointer"
+                  class="btn-soft sm:flex-initial sm:w-32 py-3 px-4"
                 >
                   Cancel
                 </button>
@@ -586,12 +586,12 @@
                   @click="turnOffLeds()"
                   :class="stopPressed
                   ? (stopStatus === 'error'
-                      ? 'bg-red-600 text-white border border-red-600'
-                      : 'bg-gray-600 text-white border border-gray-600')
+                      ? 'bg-red-600 text-white border-red-600'
+                      : 'bg-gray-600 text-white border-gray-600')
                   : (stopFading
-                      ? 'transition-colors duration-[2000ms] text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600'
-                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-600')"
-                  class="sm:flex-initial sm:w-32 py-3 px-4 rounded-xl font-medium cursor-pointer"
+                      ? 'transition-colors duration-[2000ms]'
+                      : '')"
+                  class="btn-soft sm:flex-initial sm:w-32 py-3 px-4"
                 >
                   <span x-text="stopButtonLabel"></span>
                 </button>
@@ -600,12 +600,12 @@
                   @click="powerCycleLeds()"
                   :class="powerCyclePressed
                   ? (powerCycleStatus === 'error'
-                      ? 'bg-red-600 text-white border border-red-600'
-                      : 'bg-gray-600 text-white border border-gray-600')
+                      ? 'bg-red-600 text-white border-red-600'
+                      : 'bg-gray-600 text-white border-gray-600')
                   : (powerCycleFading
-                      ? 'transition-colors duration-[2000ms] text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600'
-                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-600')"
-                  class="sm:flex-initial sm:w-44 py-3 px-4 rounded-xl font-medium cursor-pointer"
+                      ? 'transition-colors duration-[2000ms]'
+                      : '')"
+                  class="btn-soft sm:flex-initial sm:w-44 py-3 px-4"
                 >
                   <span x-text="powerCycleButtonLabel"></span>
                 </button>

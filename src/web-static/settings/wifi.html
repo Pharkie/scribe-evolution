@@ -180,7 +180,7 @@
                         @click="wifiScan.mode = 'scan'"
                         :class="{
                                             'px-6 py-3 text-sm font-medium transition-all duration-200 border-b-2 focus:outline-none focus:ring-0 focus:ring-transparent cursor-pointer': true,
-                                            'text-green-700 dark:text-green-400 border-green-500 dark:border-green-400 bg-white dark:bg-gray-800': wifiScan.mode === 'scan',
+                                            'text-(--accent) border-(--accent) bg-(--card)': wifiScan.mode === 'scan',
                                             'text-gray-500 dark:text-gray-400 border-transparent bg-transparent hover:text-gray-700 dark:hover:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500': wifiScan.mode !== 'scan'
                                         }"
                       >
@@ -191,7 +191,7 @@
                         @click="wifiScan.mode = 'manual'"
                         :class="{
                                             'px-6 py-3 text-sm font-medium transition-all duration-200 border-b-2 focus:outline-none focus:ring-0 focus:ring-transparent cursor-pointer': true,
-                                            'text-green-700 dark:text-green-400 border-green-500 dark:border-green-400 bg-white dark:bg-gray-800': wifiScan.mode === 'manual',
+                                            'text-(--accent) border-(--accent) bg-(--card)': wifiScan.mode === 'manual',
                                             'text-gray-500 dark:text-gray-400 border-transparent bg-transparent hover:text-gray-700 dark:hover:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500': wifiScan.mode !== 'manual'
                                         }"
                       >
@@ -723,7 +723,7 @@
                 <button
                   type="button"
                   @click="cancelConfiguration"
-                  class="sm:flex-initial sm:w-32 text-gray-700 dark:text-gray-300 py-3 px-4 rounded-xl font-medium transition-all duration-200 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-600 cursor-pointer"
+                  class="btn-soft sm:flex-initial sm:w-32 py-3 px-4"
                 >
                   Cancel
                 </button>
