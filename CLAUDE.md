@@ -18,9 +18,12 @@ npm run build                  # web pages only: src/{web-static,js-source,css-s
 pio run -e s3-pcb-dev -t upload && pio run -e s3-pcb-dev -t uploadfs
 ```
 
-`enclosure/py` (every enclosure build) queues itself through
-`~/.claude/bin/heavy scribe build`, waiting its turn, when run bare; `pio run` does not
-yet (scb-wuo9), so wrap it: `~/.claude/bin/heavy scribe build pio run ...`.
+`enclosure/py` (every enclosure build) and every `pio run` (`-t upload` and
+`-t uploadfs` too) queue themselves through `~/.claude/bin/heavy scribe build`,
+waiting their turn, when run bare: don't wrap them. For pio,
+`scripts/pio/queue.py` holds one place for the whole command, however many
+envs. A wrapped call is fine: the inner one sees `HEAVY_RUN` and takes no
+second place.
 
 Every build, `upload` and `uploadfs` runs `npm run build` first (skipped when
 the web sources are unchanged). Firmware and web pages are separate flash
