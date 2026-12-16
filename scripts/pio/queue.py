@@ -95,6 +95,9 @@ def take_place(pio_pid, state_file):
 def queue():
     if os.environ.get("HEAVY_RUN"):
         return  # already inside a heavy run: it holds the place
+    # "-t clean" reaches scons as its -c option with no targets, so it looks like a plain build.
+    if env.IsCleanTarget():  # type: ignore # pylint: disable=undefined-variable
+        return
     targets = set(COMMAND_LINE_TARGETS)
     if targets and not targets & BUILD_TARGETS:
         return
