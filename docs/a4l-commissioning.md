@@ -6,6 +6,53 @@
 may print on startup. The [incident review](a4l-review.md) covers the two
 failures. Neither the cause nor a reliable end-of-print signal is known.
 
+## Replacement batch received 16 December 2026
+
+The photographed unit is marked CSN-A4L, 5–9 V, TTL + USB. Both clear
+brackets and both leads arrived fitted. Keep the free ends disconnected.
+The label disagrees with [Cashino page 8](https://empere.in/wp-content/uploads/2023/02/CSN-A4L-User-Manual.pdf#page=8).
+Do not wire from the generic manual, the CAD drawing or insulation colours.
+
+| Reference | Pin designations in increasing numerical order |
+| --- | --- |
+| Replacement label, power | GND, NC, VH |
+| Manual, power | VH, NC, GND |
+| Replacement label, serial | NC, TXD, RXD, DTR, GND |
+| Manual, serial | VH, TXD, RXD, DTR, GND |
+| PRINTER PWR (J9), Rev A PCB | Printer_VDDOUT, GND |
+| PRINTER DATA (J8), Rev A PCB | GND, GPIO15, UART0_TX, UART0_RX, NC |
+
+With the components facing up and the USB-C and DC ports nearest you,
+PRINTER PWR (J9) has ground on the left and printer positive on the right.
+Leave both PRINTER PWR and PRINTER DATA empty for controller-only checks.
+
+These are separate numbering systems. The table does not establish the
+physical socket orientation or how the supplied cables connect them. The
+discrepancy does not explain the earlier failures.
+
+### Controller check and bench handover
+
+On 16 December 2026 with USB-C to the PCB only, no DC input and both
+printer sockets empty, the live controller reported `leftOff=true`,
+`waiting=0`, `paper=unknown` and "Local printing locked pending A4L hardware
+verification". No printer was powered or queried. This confirms software
+state only. Keep the other units out of the test.
+
+1. **No power, harnesses loose at both ends.** Photograph the keyed faces.
+   Record continuity for every conductor, unused contacts and any shorts.
+   Check that PRINTER PWR ground reaches printer ground, positive reaches
+   VH and the middle printer contact is unused. Confirm the exact revision
+   with Cashino before accepting the pinout. Do not repin by wire colour.
+   Check PRINTER DATA ground, crossed TX/RX, DTR and the unused contact.
+2. **PCB only, dummy load and receiver.** Record PRINTER PWR and PRINTER
+   DATA through startup, reset and controller loss as described below.
+   Verify the independent power cutoff. Do not attach the printer.
+3. **One printer on an isolated bench, no PCB.** After review, confirm the
+   exact TX and DTR levels with appropriate instruments. Capture normal
+   behaviour as below. Stop before coupling it to the PCB for review.
+
+Record evidence in scb-5l81. Keep scb-b1qf blocked pending clearance.
+
 ## Current builds
 
 Both builds keep the printer eFuse disabled. The app leaves the data pins

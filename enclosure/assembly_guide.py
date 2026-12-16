@@ -49,7 +49,7 @@ DARK = {"J2": "#AA204C", "J8": "#006D75", "J9": "#5141B4"}
 class Guide:
     def __init__(self, path, data):
         self.c = Canvas(str(path), pagesize=A4, invariant=1, pageCompression=1)
-        self.c.setTitle("Scribe Evolution | RevA assembly guide")
+        self.c.setTitle("Scribe Evolution | Rev A assembly guide")
         self.c.setAuthor("Scribe Evolution")
         self.c.setKeywords(revision())
         self.number = 0
@@ -157,7 +157,7 @@ class Guide:
         for i, (key, code, title) in enumerate([
             ("bottom","B1","Bottom lid"), ("shell","B2","Base shell"), ("plate","C1","Switch plate"),
             ("keys","K","4 keycaps"), ("halves","H1 + H2","2 stem halves"), ("housing","A2","Head body"),
-            ("cover","A1","Rear lid"), ("pcb","RevA","Controller"), ("mx","4 sets","MX + 2U stabiliser"),
+            ("cover","A1","Rear lid"), ("pcb","PCB","Controller"), ("mx","4 sets","MX + 2U stabiliser"),
             ("rocker","J2","Mini rocker"), ("printer","P","CSN-A4L"), ("clamps","L + S","2 sets fitted to P")]):
             x, y = 84+118*(i%3), 100+97*(i//3)
             self.image("part-"+key, x-44, y, 88, 66)
@@ -173,36 +173,36 @@ class Guide:
             self.text(30, y, title, 11, True, BLUE)
             self.wrap(141, y, copy, 424, y+39, 10.5)
         self.text(30, 751, "BEFORE YOU START", 10, True, DARK["J2"])
-        self.wrap(30, 769, "Use prepared leads with verified pinouts. Leave the A4L electrically disconnected even after fitting it. The RevA printer safety checks are still open.", 535, 791, 10.5)
+        self.wrap(30, 769, "Use prepared leads with verified pinouts. Leave the A4L electrically disconnected even after fitting it. The printer safety checks are still open.", 535, 791, 10.5)
         self.end("Orange highlights the printed parts being fitted. Blue arrows show which way to move them.")
 
     def base(self):
-        self.start("Mount the controller", "For the base, work from behind. Keep the ports nearest you and the flat edge of the board away from you.")
+        self.start("Mount the PCB", "For the base, work from behind. Keep the ports nearest you and the flat edge of the board away from you.")
         self.image("board", 45, 103, 211, 211)
         for ref, (u, v) in self.d["board"].items():
             self.tag(45+211*u, 103+211*v, ref, DARK.get(ref, INK), 8)
         self.text(150, 326, "DC       /       USB-C", 9, True, MUTE, True)
-        self.step(100, 92, "Identify the headers", "Match each lead to the board before fitting it. J2 and J9 look alike. Mark both ends so they cannot be swapped.")
+        self.step(100, 92, "Identify the headers", "Read the labels on the PCB. ROCKER and PRINTER PWR look alike. Mark both ends of each lead.")
         for i, (ref, title, plug) in enumerate([
-            ("J2", "Rocker", "XH   /   2 pins"), ("J3–J6", "Four keys", "XH   /   2 each"),
-            ("J7","LED input","XH   /   3 pins"), ("J8","Printer data","PH   /   5 pins"), ("J9","Printer power","XH   /   2 pins")]):
+            ("J2", "ROCKER", "XH   /   2 pins"), ("J3–J6", "BTN1 to BTN4", "XH   /   2 each"),
+            ("J7","LED STRIP","XH   /   3 pins"), ("J8","PRINTER DATA","PH   /   5 pins"), ("J9","PRINTER PWR","XH   /   2 pins")]):
             y = 210+25*i
             self.tag(320, y, ref, DARK.get(ref,INK), 8.5)
             self.text(352, y+3, title, 10.5, True)
             self.text(467, y+3, plug, 10, False, MUTE)
         self.rows(340, [
             ("feet","Stick on the feet", "Turn B1 over. Clean the six shallow recesses and let them dry. Centre a clear bumper in each recess, flat adhesive face down. Turn B1 feet down on the bench."),
-            ("mount","Press RevA onto B1", "Lower the four board holes over the pegs. Press at the edges beside the four hooks until they catch. Check the board rests flat on its supports. Stop if a peg binds or the board bends."),
+            ("mount","Press PCB onto B1", "Lower the four board holes over the pegs. Press at the edges beside the four hooks until they catch. Check the board rests flat on its supports. Stop if a peg binds or the board bends."),
             ("bottom","Clip B1 into B2", "Match the B arrows and line up both ports with the openings. Push the loaded lid up into the shell. Check the rim sits flush all round and both sockets are accessible.")])
         self.end("Keep USB and DC unplugged. The header colours identify routes in this manual, independent of wire colour.")
 
     def controls(self):
         self.start("Wire the base and fit the keys", "Keep the ports towards you. C2 is the top rim of B2. The four K caps are interchangeable.")
         self.rows(94, [
-            ("ring","Seat the LED strip", "Place the input by USB-C and connect it to J7. Lower the strip into the open channel, lenses out. From the DC end take the three-wire link over the lip towards the centre. Match 5 V and GND. Link data out to the stem input."),
+            ("ring","Seat the LED strip", "Place the input by USB-C and connect it to LED STRIP (J7). Lower the strip into the open channel, lenses out. From the DC end take the three-wire link over the lip towards the centre. Match 5 V and GND. Link data out to the stem input."),
             ("switch","Fit four switch sets", "Clip the 2U stabilisers into C1 with wires towards the centre. Seat an MX switch between each pair with both pins towards the rim. Key 3 can hit C15 if turned. Check the stabilisers swing freely."),
-            ("caps","Label the switch tails", "Use this top view before flipping C1. Label the four pairs 1/A to J6, 2/B to J5, 3/C to J4 and 4/D to J3. Solder one wire to each switch pin away from the board. Insulate and check each pair with a meter."),
-            ("wired","Connect the loom", "Plug in the four switch pairs and J2. Route the labelled J8 and J9 cables with both ends insulated and unplugged. Feed the free plugs and strip through the centre of C1 one at a time. Pass the plug end of J2 through, keeping the rocker separate."),
+            ("caps","Label the switch tails", "Use this top view before flipping C1. Wire 1/A to BTN4, 2/B to BTN3, 3/C to BTN2 and 4/D to BTN1. Solder one wire to each switch pin away from the board. Insulate and check each pair with a meter."),
+            ("wired","Connect the loom", "Connect the keys and ROCKER. Leave PRINTER DATA and PRINTER PWR empty. Insulate the loose ends. Pass each free plug and the strip through the centre of C1 separately. Keep the rocker switch off the lead."),
             ("close","Lower C1 onto C2", "Match the C arrows. Engage the two rear tongues and lower the front until the catches seat. Leave service slack clear of clips and supports. Keep bends within 3 mm above the XH plugs. Reopen if a lead lifts a plug."),
             ("keyfit","Press on the caps", "Line up each cap with the MX stem and both stabilisers. Press evenly over all three posts. Each key should travel and return freely at the centre and both ends.")])
         self.end("Facing the paper slot, 1 is front left, 2 back left, 3 back right and 4 front right.")
@@ -240,7 +240,7 @@ class Guide:
     def printer(self):
         self.start("Install the CSN-A4L", "Compare the actual unit and brackets with the drawings. Stop if the hardware differs or the plugs do not fit.")
         self.rows(94, [
-            ("ports","Remove both brackets", "P comes with both brackets fitted. Loosen the screws and slide each bracket off towards the rear. Keep each screw with its bracket. Leave J8 data and J9 power unplugged. The colours show estimated socket positions from behind. Keep leads clear of the side grooves."),
+            ("ports","Remove both brackets", "P comes with both brackets fitted. Loosen the screws and slide each bracket off towards the rear. Keep each screw with its bracket. Leave PRINTER DATA and PRINTER PWR unplugged. The colours show estimated socket positions from behind. Keep leads clear of the side grooves."),
             ("insert","Slide P in from the front", "Support A2 with one hand. With the paper door facing you, insert the back of the printer through the front opening. Slide it straight in until the bezel rests evenly against the face. Check through the open back that the leads are free."),
             ("rails","Refit the brackets", "Hold the bezel against the front. From the open rear, slide each clear bracket L and its screw S back along the side groove. The wide U-shaped end faces the bezel and the screw head faces you. A2 is hidden here to show the grooves."),
             ("clamp","Secure the printer", "Hold the bezel flat. From the open rear, use a PH1 screwdriver to snug each screw in turn. The two brackets should bear against the inside front wall, clamping it against the bezel. Stop if the wall bows. Check the printer stays put and the paper door opens freely.")])
