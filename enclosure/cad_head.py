@@ -348,9 +348,11 @@ HEAD_ASSEMBLY = [
     "switch wires back above the tabs. Keep the lid arms and screw paths clear.",
     "Keep both printer leads disconnected pending docs/a4l-commissioning.md. Identify the sockets (data "
     "top left and the power plug top right, seen from behind). Insulate and park both ends clear of the brackets.",
+    "The printer comes with both brackets attached. Loosen the screws and slide the brackets off "
+    "towards the rear before inserting the printer. Keep each screw with its bracket.",
     "Slide the printer in through the port, back first, keeping the leads clear, until the bezel "
     "rests on the head's front face.",
-    "From behind, through the open back: thread each clear bracket on its screw and slide it forward along "
+    "From behind, through the open back: slide each clear bracket and its screw back along "
     "the printer's side groove; turn each screw home on a PH1 (shaft at least 45 long): its tip pushes the "
     "bracket forward onto the front wall's back face, clamping the wall against the bezel.",
     "Set the lid in its opening and press it home, top edge then bottom: each of its four hooks clicks "

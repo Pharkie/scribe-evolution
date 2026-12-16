@@ -7,7 +7,8 @@ from PIL import Image, ImageDraw
 import howto
 import model as m
 
-ORANGE, GREY = howto.PIECE_RGB[1], howto.PIECE_RGB[2]
+ORANGE = howto.PIECE_RGB[1]
+SHELL = (.80, .85, .9)
 COLOURS = {"J8": (.07, .68, .73), "J9": (.38, .36, .92), "J2": (.94, .34, .53)}
 
 
@@ -47,7 +48,7 @@ def stem(folder):
     cut = Box(32, 32, .6).moved(Pos(0, 0, 80))
     h1, h2 = m.stem_halves()
     shift = Pos(0, 2, 0)
-    meshes = [mesh((h1 & cut).moved(shift), ORANGE), mesh(h2 & cut, GREY),
+    meshes = [mesh((h1 & cut).moved(shift), SHELL), mesh(h2 & cut, SHELL),
               mesh((m.led_stem_strip() & cut).moved(shift), (1., .84, .19))]
     points = {}
     for i, (_, group) in enumerate(m.bore_leads()):
@@ -62,7 +63,6 @@ def stem(folder):
     return top(folder, "stem", meshes, {k: np.mean(v, axis=0) for k, v in points.items()}, 1080)
 
 
-SHELL = (.80, .85, .9)
 INK = (.22, .29, .39)
 TEAL = (.14, .70, .69)
 GOLD = (1., .79, .10)
@@ -73,6 +73,12 @@ REAR = (.58, -1., .60)
 
 def shifted(group, delta):
     return [(v + delta, f, colour) for v, f, colour in group]
+
+
+def fitting(group, delta):
+    """Highlight only the moving printed pieces, leaving their hardware in colour."""
+    return shifted([(v, f, ORANGE if colour == SHELL else colour)
+                    for v, f, colour in group], delta)
 
 
 def item(solid, colour=SHELL):
@@ -127,7 +133,7 @@ def scenes(folder):
         views[name] = dict(size=size, marks=marks)
         print("Rendered", name, flush=True)
 
-    shell, lid, plate = item(m.base()[0]), item(m.lid()[0], ORANGE), item(m.plate()[0], ORANGE)
+    shell, lid, plate = item(m.base()[0]), item(m.lid()[0]), item(m.plate()[0])
     feet = item(m.lid_hardware()[0], TEAL)
     board_parts = m.ref_pcb()
     pcb = item(board_parts[0], PURPLE) + [
@@ -139,15 +145,15 @@ def scenes(folder):
     stabilisers = [mesh(s, TEAL) for s in hardware[1::2]]
     strip, riser, loop, link = [item(part, GOLD) for part in m.led_path()]
     front, back = m.stem_halves()
-    h1, h2 = item(front, ORANGE), item(back)
+    h1, h2 = item(front), item(back)
     body, lid_top = m.head()
-    head, cover = item(body), item(lid_top, ORANGE)
+    head, cover = item(body), item(lid_top)
     button, lead, plug = m.head_rocker_parts()
     rocker = item(button, COLOURS["J2"])
     pair = item(lead, COLOURS["J2"]) + item(plug, PURPLE)
     mechanism, bezel, feed, screw, bracket, sockets = m.ref_printer()
     printer = item(mechanism, (.33, .39, .48)) + item(bezel, INK) + item(feed, TEAL)
-    screws, brackets = item(screw, ORANGE), item(bracket, TEAL)
+    screws, brackets = item(screw, (.68, .73, .79)), item(bracket, TEAL)
     separated = []
     for v, f, colour in keys:
         radial = v.mean(axis=0)
@@ -155,13 +161,15 @@ def scenes(folder):
         separated.append((v + radial * (11 / np.linalg.norm(radial)), f, colour))
     base = shell + lid + feet + plate + keys
     pole = h1 + h2
+    # Face the set along its radial axis so the two stabilisers flank the switch.
+    mx_view = tuple((m.cap_frame(0) * Pos(0, -1, .38)).position)
     # Single parts share the same meshes as the assembly diagrams.
     for code, parts, direction in [
         ("bottom", lid, REAR), ("shell", shell, REAR), ("plate", plate, REAR),
         ("keys", separated, REAR), ("halves", shifted(h1, (0, 24, 0))+h2, (-1, .1, .5)),
         ("housing", head, FRONT), ("cover", cover, REAR), ("pcb", pcb, REAR),
-        ("mx", switches[:1] + stabilisers[:1], REAR), ("rocker", rocker, (1,-1,-.6)),
-        ("printer", printer, FRONT), ("clamps", screws + brackets, (1,-.6,.5))]:
+        ("mx", switches[:1] + stabilisers[:1], mx_view), ("rocker", rocker, (1,-1,-.6)),
+        ("printer", printer + brackets + screws, FRONT), ("clamps", screws + brackets, (1,-.6,.5))]:
         draw("part-"+code, direction, [("", parts)], size=(420, 315))
     complete = base + pole + head + cover + printer + rocker
     # A short paper tail through the reference slot identifies the paper exit.
@@ -173,7 +181,7 @@ def scenes(folder):
     draw("feet", (.15, -.35, -1), [("B1", lid), ("", feet)])
     draw("mount", (.4,-1,.52), [("B1", lid), ("RevA", shifted(pcb, (0,0,34)))],
          [((-30,-17,34), (-30,-17,10)), ((30,-17,34), (30,-17,10))])
-    draw("bottom", REAR, [("B2", shell), ("B1", shifted(lid+pcb, (0,0,-46)))],
+    draw("bottom", REAR, [("B2", shell), ("B1", fitting(lid+pcb, (0,0,-46)))],
          [((0,-48,-39), (0,-48,-5))])
     draw("ring", (.12,-.7,1), [("B2", shell), ("LED", shifted(strip,(0,0,35)))],
          [((-32,20,43),(-32,20,20)), ((32,20,43),(32,20,20))])
@@ -181,24 +189,24 @@ def scenes(folder):
          ("2U",shifted(stabilisers,(0,0,18)))], [((0,-31,52),(0,-31,30))])
     draw("wired", (0,-.01,1), [("",shell+pcb+strip+link), ("", [mesh(w, TEAL)
          for _, ref, w in m.lead_solids() if ref in m.KEY_PLUG])])
-    draw("close", (.45,-1,.50), [("C2", shell+lid), ("C1",shifted(plate+switches+stabilisers,(0,0,47)))],
+    draw("close", (.45,-1,.50), [("C2", shell+lid), ("C1",fitting(plate+switches+stabilisers,(0,0,47)))],
          [((0,-41,63),(0,-41,30))])
-    draw("keyfit", REAR, [("", shell+plate+switches+stabilisers), ("K",shifted(keys,(0,0,30)))],
+    draw("keyfit", REAR, [("", shell+plate+switches+stabilisers), ("K",fitting(keys,(0,0,30)))],
          [((-22,-29,56),(-22,-29,31)), ((24,-25,56),(24,-25,31))])
-    draw("seam", (1,-.22,.32), [("H1",shifted(h1+riser,(0,48,0))), ("H2",h2)],
+    draw("seam", (1,-.22,.32), [("H1",fitting(h1+riser,(0,48,0))), ("H2",h2)],
          [((0,41,z),(0,10,z)) for z in (58,103)])
-    draw("foot", FRONT, [("F1",base), ("F2",shifted(pole,(0,0,42)))],
+    draw("foot", FRONT, [("F1",base), ("F2",fitting(pole,(0,0,42)))],
          [((0,0,62),(0,0,37))])
     draw("button", (.65,-1,-.85), [("A2",head), ("J2",shifted(rocker,(0,0,-33)))],
          [((0,-23,m.HEAD_Z0-24),(0,-23,m.HEAD_Z0-3))])
-    draw("join", (.9,1,.32), [("G1",pole), ("G2",shifted(head+rocker,(0,-8,49)))],
+    draw("join", (.9,1,.32), [("G1",pole), ("G2",fitting(head+rocker,(0,-8,49)))],
          [((0,-6,m.HEAD_Z0+46),(0,-3,m.HEAD_Z0+15))])
     draw("loop", (.06,-1,-.12), [("LED",loop), ("",head+rocker)])
     draw("harness", (-.24,-1,.12), [("",head+loop+rocker), ("J2",pair)])
     # The two estimated plug envelopes identify the socket locations only.
     data, power = sorted(sockets.solids(), key=lambda solid: solid.center().X)
     assert data.center().X < 0 < power.center().X
-    draw("ports", (0,-1,-.18), [("",printer), ("J8",item(data, COLOURS["J8"])),
+    draw("ports", (.52,-1,-.08), [("",printer+screws), ("L",brackets), ("J8",item(data, COLOURS["J8"])),
          ("J9",item(power, COLOURS["J9"]))])
     draw("insert", (-1,.7,.34), [("A2",head), ("P",shifted(printer,(0,95,0)))],
          [((0,100,m.HEAD_Z0+44),(0,55,m.HEAD_Z0+44))])
@@ -206,8 +214,8 @@ def scenes(folder):
     draw("rails", (1,-.75,.38), [("",printer), ("L",shifted(brackets,(0,-56,-10))),
          ("S",shifted(screws,(0,-56,-10)))])
     draw("clamp", (.24,-1,.04), [("",head+printer+brackets+screws),
-         ("PH1",item(m.screwdriver_look(1).moved(m.TILT), ORANGE))])
-    draw("back", (1,-.85,.32), [("A2",head+printer), ("A1",shifted(cover,(0,-60,-11)))],
+         ("PH1",item(m.screwdriver_look(1).moved(m.TILT), PURPLE))])
+    draw("back", (1,-.85,.32), [("A2",head+printer), ("A1",fitting(cover,(0,-60,-11)))],
          [((0,-71,m.HEAD_Z0+40),(0,-34,m.HEAD_Z0+46))])
     return views
 
