@@ -179,7 +179,7 @@ def scenes(folder):
     paper = Box(m.P.PAPER_W, 16, .18).moved(Pos(0, end+7.9, z)).moved(m.TILT)
     draw("desk", FRONT, [("", complete + item(paper, (.97, .98, 1.)))], size=(660, 1050))
     draw("feet", (.15, -.35, -1), [("B1", lid), ("", feet)])
-    draw("mount", (.4,-1,.52), [("B1", lid), ("RevA", shifted(pcb, (0,0,34)))],
+    draw("mount", (.4,-1,.52), [("B1", lid), ("PCB", shifted(pcb, (0,0,34)))],
          [((-30,-17,34), (-30,-17,10)), ((30,-17,34), (30,-17,10))])
     draw("bottom", REAR, [("B2", shell), ("B1", fitting(lid+pcb, (0,0,-46)))],
          [((0,-48,-39), (0,-48,-5))])
