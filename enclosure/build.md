@@ -59,8 +59,8 @@ targeted run still checks the selected print meshes from scratch.
 
 ## Illustrated assembly guide
 
-The [two A4 pages](../docs/assembly.pdf) are a bench reference for the RevA
-build. Regenerate from the repository root with the enclosure prerequisites
+The [seven-page A4 manual](../docs/assembly.pdf) covers the complete RevA
+mechanical build. The joint test plates have their own how-to sheets. Regenerate from the repository root with the enclosure prerequisites
 above and uv. The build takes one shared machine slot. The check just reads
 files and needs only Python 3.
 
@@ -69,9 +69,11 @@ enclosure/guide
 enclosure/guide --check
 ```
 
-The generator reads the same Build123D joint samples, engraved label points,
-view directions and separation vectors as the test plate sheets. It renders
-both states with `howto.py`. The top views use the board component envelopes,
+The parts inventory and assembly views in `guide_figures.py` use the production
+parts and bought hardware from the enclosure model. Define each scene in the
+assembly frame, offset moving parts, and use model coordinates for push arrows.
+The renderer in `howto.py` identifies visible surfaces for the label leaders.
+The top views use the board component envelopes,
 real cap positions and a cut at z = 80 mm through both stem halves, the LED
 strip and all nine conductors. H1 is lifted 2 mm in the view to expose the
 seat. The colours identify parts and routes, independent of wire insulation.
@@ -81,10 +83,10 @@ seat. The colours identify parts and routes, independent of wire insulation.
 2. Update the assembly steps in `assembly_guide.py` and the relevant Markdown
    instructions. Review the mapping guard when changing a connector.
 3. Run the commands above. The source fingerprint includes CAD, board data,
-   drawing code, the PDF layout and the hardware and base instructions.
-   Layout-only changes reuse the illustrations under `enclosure/out/guide`.
-4. Inspect both pages at print size. Check label leaders, assembly direction,
-   port orientation, switch order, J2 versus J9 and readable text. Commit
+   drawing code, the PDF layout and the hardware, commissioning and base instructions.
+   Layout-only changes reuse the illustrations under `enclosure/out/manual`.
+4. Inspect all pages at print size. Check label leaders, assembly direction,
+   port orientation, switch order, J2 versus J9, bracket orientation, the printer hold and step numbering. Commit
    the updated PDF with its sources. CI checks freshness without running CAD.
    A matching fingerprint cannot tell whether the prose still describes the
    design correctly.

@@ -1,10 +1,9 @@
-"""Illustrate the same mated solids, labels and push directions as the joint sheets."""
+"""Render the production enclosure and hardware in their CAD assembly frames."""
 import json
 import numpy as np
 from build123d import Box, Pos
-from PIL import ImageDraw
+from PIL import Image, ImageDraw
 
-import cad_samples as samples
 import howto
 import model as m
 
@@ -15,37 +14,6 @@ COLOURS = {"J8": (.07, .68, .73), "J9": (.38, .36, .92), "J2": (.94, .34, .53)}
 def mesh(part, colour):
     vertices, faces = part.tessellate(.04, .14)
     return np.array([tuple(v) for v in vertices]), np.asarray(faces), colour
-
-
-def joint(folder, key, pieces):
-    parts, tags, push = [], [], None
-    for i, (name, _, shape, pull) in enumerate(pieces):
-        pull = np.array(pull, float)
-        colour = howto.REAL_RGB
-        if name:
-            lab, at, _, _ = samples.TEST_LABELS[name][0]
-            colour = howto.PIECE_RGB[1 + (int(lab[1:]) - 1) % 3]
-            tags.append((lab, colour, np.array(tuple(at)), pull, i))
-        v, f, colour = mesh(shape, colour)
-        if np.linalg.norm(pull):
-            centre = (v.min(0) + v.max(0)) / 2
-            push = centre + .85 * pull, centre + .2 * pull
-        parts.append((v, f, colour, pull))
-    fit = np.vstack([np.vstack((v, v + p)) for v, _, _, p in parts])
-    labels = {}
-    for state, k in (("apart", 1), ("home", 0)):
-        image, view, ids = howto.render([(v + k*p, f, rgb) for v, f, rgb, p in parts],
-                                        samples.howto_view(key), 620, 440, fit=fit, pad=30)
-        if k and push:
-            howto.arrow(ImageDraw.Draw(image), *(view.project(pt)[0, :2] for pt in push),
-                        width=10, head=30)
-        for lab, _, at, p, i in tags:
-            if not howto.seen(ids, view, at + k*p, i):
-                raise ValueError(f"{lab} hidden in {state}")
-            if k:
-                labels[lab] = view.project(at + p)[0, :2].tolist()
-        image.save(folder / f"{key}-{state}.png")
-    return labels
 
 
 def top(folder, name, meshes, points, size):
@@ -94,18 +62,162 @@ def stem(folder):
     return top(folder, "stem", meshes, {k: np.mean(v, axis=0) for k, v in points.items()}, 1080)
 
 
+SHELL = (.80, .85, .9)
+INK = (.22, .29, .39)
+TEAL = (.14, .70, .69)
+GOLD = (1., .79, .10)
+PURPLE = (.48, .28, .65)
+FRONT = (-.70, 1., .48)
+REAR = (.58, -1., .60)
+
+
+def shifted(group, delta):
+    return [(v + delta, f, colour) for v, f, colour in group]
+
+
+def item(solid, colour=SHELL):
+    return [mesh(solid, colour)]
+
+
+def scenes(folder):
+    """Push arrows use model-space vectors. Attach leaders to visible pixels."""
+    views = {}
+
+    def draw(name, view, groups, pushes=(), size=(900, 560)):
+        parts, labels = [], []
+        for label, group in groups:
+            labels.extend([label] * len(group))
+            parts.extend(group)
+        w, h = size
+        image, cam, ids = howto.render(parts, view, w, h, ss=1, pad=28)
+        if name == "loop":
+            # Project the concealed strip through the shell with the same camera.
+            fit = np.vstack([v for v, _, _ in parts])
+            tape, _, mask = howto.render(loop, view, w, h, ss=1, pad=28, fit=fit)
+            pixels = np.asarray(image).copy()
+            pixels[mask >= 0] = np.asarray(tape)[mask >= 0]
+            image = Image.fromarray(pixels)
+        marks = {}
+        for label in dict.fromkeys(labels):
+            if not label:
+                continue
+            y, x = np.where(np.isin(ids, [i for i, k in enumerate(labels) if k == label]))
+            if not len(x):
+                raise ValueError(f"{label} hidden in {name}")
+            # Median visible point, snapped to a surface of this part.
+            idx = np.argmin((x - np.median(x))**2 + (y - np.median(y))**2)
+            # Joint tags describe the mating end, even on a long stem.
+            if label in ("G1", "G2"):
+                edge = np.percentile(y, 3 if label.endswith("1") else 97)
+                idx = np.argmin((x - w/2)**2 + 5*(y - edge)**2)
+            if name == "switch":
+                u, v = {"MX": (.69, .31), "2U": (.72, .57), "C1": (.28, .72)}[label]
+                idx = np.argmin((x-u*w)**2 + (y-v*h)**2)
+            if name == "foot":
+                # Label the collar and stem either side of the push arrow.
+                idx = np.argmin((x - w/2 - (23 if label == "F2" else -23))**2 +
+                                (y - h*(.60 if label == "F2" else .72))**2)
+            marks[label] = [float(x[idx]/w), float(y[idx]/h)]
+        dr = ImageDraw.Draw(image)
+        for start, end in pushes:
+            a, b = cam.project([start, end])[:, :2]
+            howto.arrow(dr, a, b, rgb=(255, 255, 255), width=20, head=41)
+            howto.arrow(dr, a, b, width=13, head=32)
+        image.save(folder / (name + ".png"))
+        views[name] = dict(size=size, marks=marks)
+        print("Rendered", name, flush=True)
+
+    shell, lid, plate = item(m.base()[0]), item(m.lid()[0], ORANGE), item(m.plate()[0], ORANGE)
+    feet = item(m.lid_hardware()[0], TEAL)
+    board_parts = m.ref_pcb()
+    pcb = item(board_parts[0], PURPLE) + [
+        mesh(p, (.94, .93, .85) if p.label.split()[2] in m.PLUGS else (.40, .42, .50))
+        for p in board_parts[1:] if "pins" not in p.label]
+    keys = [mesh(s, SHELL) for s in m.caps()]
+    hardware = m.switch_dummies()
+    switches = [mesh(s, INK) for s in hardware[::2]]
+    stabilisers = [mesh(s, TEAL) for s in hardware[1::2]]
+    strip, riser, loop, link = [item(part, GOLD) for part in m.led_path()]
+    front, back = m.stem_halves()
+    h1, h2 = item(front, ORANGE), item(back)
+    body, lid_top = m.head()
+    head, cover = item(body), item(lid_top, ORANGE)
+    button, lead, plug = m.head_rocker_parts()
+    rocker = item(button, COLOURS["J2"])
+    pair = item(lead, COLOURS["J2"]) + item(plug, PURPLE)
+    mechanism, bezel, feed, screw, bracket, sockets = m.ref_printer()
+    printer = item(mechanism, (.33, .39, .48)) + item(bezel, INK) + item(feed, TEAL)
+    screws, brackets = item(screw, ORANGE), item(bracket, TEAL)
+    separated = []
+    for v, f, colour in keys:
+        radial = v.mean(axis=0)
+        radial[2] = 0
+        separated.append((v + radial * (11 / np.linalg.norm(radial)), f, colour))
+    base = shell + lid + feet + plate + keys
+    pole = h1 + h2
+    # Single parts share the same meshes as the assembly diagrams.
+    for code, parts, direction in [
+        ("bottom", lid, REAR), ("shell", shell, REAR), ("plate", plate, REAR),
+        ("keys", separated, REAR), ("halves", shifted(h1, (0, 24, 0))+h2, (-1, .1, .5)),
+        ("housing", head, FRONT), ("cover", cover, REAR), ("pcb", pcb, REAR),
+        ("mx", switches[:1] + stabilisers[:1], REAR), ("rocker", rocker, (1,-1,-.6)),
+        ("printer", printer, FRONT), ("clamps", screws + brackets, (1,-.6,.5))]:
+        draw("part-"+code, direction, [("", parts)], size=(420, 315))
+    complete = base + pole + head + cover + printer + rocker
+    # A short paper tail through the reference slot identifies the paper exit.
+    (_, cy, cz), (_, depth, _) = m.head_box()
+    end = cy + depth/2 + m.P.PRN_BEZEL_T
+    z = cz + m.P.PRN_BODY[2]/2 - m.P.PRN_TEAR[1]
+    paper = Box(m.P.PAPER_W, 16, .18).moved(Pos(0, end+7.9, z)).moved(m.TILT)
+    draw("desk", FRONT, [("", complete + item(paper, (.97, .98, 1.)))], size=(660, 1050))
+    draw("feet", (.15, -.35, -1), [("B1", lid), ("", feet)])
+    draw("mount", (.4,-1,.52), [("B1", lid), ("RevA", shifted(pcb, (0,0,34)))],
+         [((-30,-17,34), (-30,-17,10)), ((30,-17,34), (30,-17,10))])
+    draw("bottom", REAR, [("B2", shell), ("B1", shifted(lid+pcb, (0,0,-46)))],
+         [((0,-48,-39), (0,-48,-5))])
+    draw("ring", (.12,-.7,1), [("B2", shell), ("LED", shifted(strip,(0,0,35)))],
+         [((-32,20,43),(-32,20,20)), ((32,20,43),(32,20,20))])
+    draw("switch", (.25,-1,1), [("C1",plate), ("MX",shifted(switches,(0,0,29))),
+         ("2U",shifted(stabilisers,(0,0,18)))], [((0,-31,52),(0,-31,30))])
+    draw("wired", (0,-.01,1), [("",shell+pcb+strip+link), ("", [mesh(w, TEAL)
+         for _, ref, w in m.lead_solids() if ref in m.KEY_PLUG])])
+    draw("close", (.45,-1,.50), [("C2", shell+lid), ("C1",shifted(plate+switches+stabilisers,(0,0,47)))],
+         [((0,-41,63),(0,-41,30))])
+    draw("keyfit", REAR, [("", shell+plate+switches+stabilisers), ("K",shifted(keys,(0,0,30)))],
+         [((-22,-29,56),(-22,-29,31)), ((24,-25,56),(24,-25,31))])
+    draw("seam", (1,-.22,.32), [("H1",shifted(h1+riser,(0,48,0))), ("H2",h2)],
+         [((0,41,z),(0,10,z)) for z in (58,103)])
+    draw("foot", FRONT, [("F1",base), ("F2",shifted(pole,(0,0,42)))],
+         [((0,0,62),(0,0,37))])
+    draw("button", (.65,-1,-.85), [("A2",head), ("J2",shifted(rocker,(0,0,-33)))],
+         [((0,-23,m.HEAD_Z0-24),(0,-23,m.HEAD_Z0-3))])
+    draw("join", (.9,1,.32), [("G1",pole), ("G2",shifted(head+rocker,(0,-8,49)))],
+         [((0,-6,m.HEAD_Z0+46),(0,-3,m.HEAD_Z0+15))])
+    draw("loop", (.06,-1,-.12), [("LED",loop), ("",head+rocker)])
+    draw("harness", (-.24,-1,.12), [("",head+loop+rocker), ("J2",pair)])
+    # The two estimated plug envelopes identify the socket locations only.
+    data, power = sorted(sockets.solids(), key=lambda solid: solid.center().X)
+    assert data.center().X < 0 < power.center().X
+    draw("ports", (0,-1,-.18), [("",printer), ("J8",item(data, COLOURS["J8"])),
+         ("J9",item(power, COLOURS["J9"]))])
+    draw("insert", (-1,.7,.34), [("A2",head), ("P",shifted(printer,(0,95,0)))],
+         [((0,100,m.HEAD_Z0+44),(0,55,m.HEAD_Z0+44))])
+    # Remove the shell for a clear view down the two side grooves.
+    draw("rails", (1,-.75,.38), [("",printer), ("L",shifted(brackets,(0,-56,-10))),
+         ("S",shifted(screws,(0,-56,-10)))])
+    draw("clamp", (.24,-1,.04), [("",head+printer+brackets+screws),
+         ("PH1",item(m.screwdriver_look(1).moved(m.TILT), ORANGE))])
+    draw("back", (1,-.85,.32), [("A2",head+printer), ("A1",shifted(cover,(0,-60,-11)))],
+         [((0,-71,m.HEAD_Z0+40),(0,-34,m.HEAD_Z0+46))])
+    return views
+
+
 def generate(folder):
     folder.mkdir(exist_ok=True, parents=True)
-    m.test_print()
-    labels = {}
-    for key in "DEBCHFGA":
-        labels[key] = joint(folder, key, samples.TEST_MATED[key])
-        print("Rendered joint", key, flush=True)
-    caps = m.caps()
     keys = {ref: tuple((m.cap_frame(k) * Pos(0, m.P.SW_R, 0)).position)[:2]
             for k, ref in enumerate(m.KEY_PLUG)}
-    info = dict(joints=labels, board=board(folder), stem=stem(folder),
-                caps=top(folder, "caps", [mesh(c, (.82, .87, .92)) for c in caps], keys, 720),
+    info = dict(views=scenes(folder), board=board(folder), stem=stem(folder),
+                caps=top(folder, "caps", [mesh(c, SHELL) for c in m.caps()], keys, 720),
                 keys=m.KEY_PLUG, plugs={k: v[:2] for k, v in m.PLUGS.items()},
                 mouth=m.JAW_MOUTH, diameter=m.P.WIRE_OD, colours=COLOURS)
     (folder / "figures.json").write_text(json.dumps(info, indent=2))
