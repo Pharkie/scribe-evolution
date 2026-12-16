@@ -398,6 +398,33 @@
     width: 24px;
     height: 24px;
   }
+  /* An icon on a soft tinted round, set on the svg itself: the page's colour
+     (Daylio), the logo's stroke (2 px at 24 px, round caps). Used for the
+     settings cards and the page titles. */
+  .icon-tile,
+  .title-icon {
+    box-sizing: content-box;
+    flex: none;
+    border-radius: 999px;
+    color: var(--accent);
+    background-color: color-mix(in oklab, var(--accent) 14%, var(--card));
+  }
+  .icon-tile {
+    width: 24px;
+    height: 24px;
+    padding: 12px;
+  }
+  .title-icon {
+    padding: 8px;
+  }
+  .icon-tile,
+  .icon-tile *,
+  .title-icon,
+  .title-icon * {
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
   .action-riddle { --tile-ink: var(--riddle); --tile-tint: var(--riddle-t); }
   .action-joke { --tile-ink: var(--joke); --tile-tint: var(--joke-t); }
   .action-quote { --tile-ink: var(--quote); --tile-tint: var(--quote-t); }
