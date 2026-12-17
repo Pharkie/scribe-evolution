@@ -49,3 +49,29 @@ and electrical engineer confirmed the nominal 9 V RevA design.
 
 The LED indications use cached state and estimates only. They provide
 no thermal protection. An agent or web preview only changes LEDs.
+
+## DTR observations on the paired unit, 17 December
+
+With PCB USB connected and printer DC off, the app reported a communication
+error. After DC and rocker power returned, automatic checks reported paper
+present over HTTP and MCP. The queue was empty before each test.
+The paired board sent two individual web API jobs at 9600 baud. The owner
+confirmed clear physical output, the correct orientation and inverse header
+on the short slip, and a complete 12-line slip with a normal stop. The
+printer kept its own heat and density settings.
+
+| Capture | TX start (ms) | UART drained (ms) | TX duration (ms) | DTR transitions |
+| --- | ---: | ---: | ---: | ---: |
+| [Hello Adam!](../scripts/tests/fixtures/a4l/short.txt) | 374.342 | 720.473 | 346.131 | 0 |
+| [12 lines](../scripts/tests/fixtures/a4l/long.txt) | 244.670 | 834.872 | 590.202 | 0 |
+
+The times are relative to the start of each separate capture. GPIO15 read
+low at the start, at both UART markers and at the end of each 30-second
+capture. The interrupt recorder logged no edges or overflow. There was no
+independent timestamp for paper motion. DTR could not distinguish printing
+from idle in either test. Buffer saturation and jam behaviour remain unknown.
+
+Keep the one-second minimum gap after UART drain and the fresh paper check
+for every queued job. Neither proves motion has stopped. To inspect the
+captures, run `python3 scripts/dtr_report.py scripts/tests/fixtures/a4l/short.txt`
+and repeat with `long.txt`.

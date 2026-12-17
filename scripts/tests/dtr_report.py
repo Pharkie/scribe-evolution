@@ -18,3 +18,13 @@ for invalid in [sample[:-1], sample + "\nDTRTRACE INVALID overflow", sample.repl
     except ValueError:
         continue
     raise AssertionError(invalid)
+
+# The paired unit printed both slips with no change of level. Preserve
+# unknown paper-stop timing and the observed UART drain markers.
+fixtures = Path(__file__).parent / "fixtures" / "a4l"
+for name, duration in (("short", "346.131"), ("long", "590.202")):
+    rows = report((fixtures / (name + ".txt")).read_text()).splitlines()[1:]
+    assert [r.split(",")[2] for r in rows] == ["start", "tx_start", "tx_end", "end"]
+    assert all(r.split(",")[1] == "0" and r.endswith(",") for r in rows)
+    assert rows[1].endswith(f",tx_start,-{duration},")
+    assert rows[2].endswith(",tx_end,0.000,")
