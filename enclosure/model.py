@@ -343,7 +343,7 @@ def main():
             print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")
     viewer = {"title": "Scribe Evolution enclosure", "floor_z": -(P.FOOT[1] - P.FOOT_RECESS),   # on its feet
               "hidden": ["References/Ref stem (Urban Circles)", "Assembly aids/Screwdriver PH1 at the right screw"],
-              "frame": "Base shell", "storage_prefix": "scribe-enclosure",
+              "storage_prefix": "scribe-enclosure",
               # the model faces +y (params.py HEAD_BOX), Plynth's Front looks from -y:
               # turn it so the view cube's Front shows the paper slot (scb-dch)
               "rotate_z": 180,
