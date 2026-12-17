@@ -79,15 +79,37 @@ def pocket_rects():
     return [(u - a, u + a, v - b, v + b) for u, v, a, b, *_ in pockets()]
 
 
+def pocket_divide():
+    """Where the switch pocket's mouth and each stabiliser pocket's overlap along the chord (scb-o7ny),
+    as the |u| halfway through the overlap, or None when they do not meet. The wall between them must
+    stand on the bed: left to the pockets' own walls, two slopes cross in a V whose edge starts in
+    mid-air, a 12 mm bridge over the bed."""
+    pk = pockets()
+    sw_half = pk[0][2]
+    stab_edge = min(abs(u) - a for u, v, a, b, *_ in pk[1:])
+    return (sw_half + stab_edge) / 2 if stab_edge < sw_half else None
+
+
 def pocket_solid():
-    """The pockets as one solid to cut, in the cap's frame."""
+    """The pockets as one solid to cut, in the cap's frame. Where the switch pocket's mouth meets a
+    stabiliser pocket's, each is clipped square to the chord, P.CAP_POCKET_WALL apart about the middle
+    of their overlap, so the wall between them is whole from the bed up (scb-o7ny)."""
     out = None
+    uc = pocket_divide()
+    big = 200.0
     for u, v, a, b, a1, b1, d in pockets():
         e = 0.05                                   # start just below the underside, so the cut is clean
         ea, eb = e * (a - a1) / d, e * (b - b1) / d
         pk = loft([Plane.XY.offset(CAP_U - e) * Rectangle(2 * (a + ea), 2 * (b + eb)),
-                   Plane.XY.offset(CAP_U + d) * Rectangle(2 * a1, 2 * b1)], ruled=True)
-        out = pk.moved(Pos(u, v, 0)) if out is None else out + pk.moved(Pos(u, v, 0))
+                   Plane.XY.offset(CAP_U + d) * Rectangle(2 * a1, 2 * b1)], ruled=True).moved(Pos(u, v, 0))
+        if uc is not None:
+            half = P.CAP_POCKET_WALL / 2
+            if u == 0.0:
+                pk &= Box(2 * (uc - half), big, big).moved(Pos(0, v, CAP_U))
+            else:
+                lo, sgn = uc + half, 1 if u > 0 else -1
+                pk &= Box(big, big, big).moved(Pos(sgn * (lo + big / 2), v, CAP_U))
+        out = pk if out is None else out + pk
     return out
 
 

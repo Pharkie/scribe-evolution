@@ -256,6 +256,9 @@ POCKET_STAB_MARGIN = 0.2          # [decision, stage 20, scb-ps2: 0.1-0.3] added
                                   # bigger still keeps Adam's 0.3. The switch's pocket has none: its
                                   # housing is measured, so its 0.3 is the floor itself, and its
                                   # mouth is 1.01 from the cap's inner edge (CAP_INNER_WALL 0.9)
+CAP_POCKET_WALL = 0.85            # [decision, two lines, scb-o7ny] the wall left between the switch pocket and a
+                                  # stabiliser pocket where their mouths meet: whole on the bed, not a V
+                                  # whose edge starts in mid-air
 POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above the housing
                                   # with the cap down on the rim (the hard stop, so this
                                   # gap is fixed); was 0.5, lowered to keep CAP_ROOF over
@@ -999,6 +1002,8 @@ SEAM_Y = 3.0                      # [decision] the seam plane: 0.0 would put the
                                   # (the back half's lanes run y -1 to -4.9), and the strip's housing on
                                   # the front wall (its back face y 2.98) belongs to the front half
 SEAM_FIT = 0.2                    # [decision, FIT] the gap between the halves' faces: 0.1 each side
+SEAM_PRINT_ERR = 0.1              # [the guide] a printed edge's error, taken off every hold
+SEAM_SLIT_MIN = 0.5               # [the guide] a gap that must stay open, walls straight up (scb-nsxb)
 SEAM_RIB_IN = 3.0                 # [Adam, scb-hqgf] the ribs' inner face, |x|: 7.3 - 3.0 = 4.3 at y 0; they
                                   # stand under the strip's housing's side (3.5) and over the leads
 SEAM_RIB_BACK = 3.2               # [decision] the back half's rib, deep (y) under the seam: room for the

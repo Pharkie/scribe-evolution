@@ -8,7 +8,7 @@ from cad_caps import caps
 from cad_checks import LEAD_GAP, fastener_contacts, join_checks
 from cad_common import HEAD_Z0, TILT, clearance, vol
 from cad_head import (
-    hairpin_guide, head_channel, head_loop, head_inner, head_local, head_seam, led_floor_gap, led_lip, led_stem_y,
+    HEAD_ASSEMBLY, hairpin_guide, head_channel, head_loop, head_inner, head_local, head_seam, led_floor_gap, led_lip, led_stem_y,
     led_y, led_z_twist, sleeve_solid, socket_side_cut,
 )
 from cad_head_lid import (
@@ -20,7 +20,7 @@ from cad_printer import (
     PRINTER_KEYS, head_box, head_port, printer_parts, printer_solid, screw_axes, screwdriver_paths,
 )
 from cad_rocker import (
-    head_rocker, rocker_at, rocker_dims, rocker_finger, rocker_handover, rocker_lead_lengths,
+    head_rocker, lead_cut_list, rocker_at, rocker_dims, rocker_finger, rocker_handover, rocker_lead_lengths,
     rocker_leads_local, rocker_light, rocker_plug, rocker_pod,
 )
 from cad_stem import bore_path, led_bend_z, led_stem_strip, stem
@@ -150,7 +150,7 @@ def rocker_checks(body_h, lid_h):
     return fails, notes
 
 
-def hand_reach(r, reach, step=5.0):
+def hand_reach(r, reach, step=5.0, rocker=False):
     """Can a straight finger (or stick) r round, in through the back opening
     with the lid off (stage 17c, scb-2aw), reach the mouth of the strip's F
     pocket all round: its tip's round on the wall and on the skin's top
@@ -158,7 +158,8 @@ def hand_reach(r, reach, step=5.0):
     from a grid on the opening to there whose round r stays in the body's
     inside (its back closing at 45 degrees), clear of the lid's ribs, the
     socket's sleeve and buttress, the printer, its plugs and
-    brackets, and the strip's riser and hairpin, at most reach in from the
+    brackets, and the strip's riser and hairpin (and, with rocker, the
+    rocker's body, once it is clipped in), at most reach in from the
     back face. Done as distances, not solids. Returns ([(x, z up) not
     reached], worst reach, points)."""
     (cx, cy, cz), (w, d, h) = head_box()
@@ -196,6 +197,9 @@ def hand_reach(r, reach, step=5.0):
                   yc + P.LED_STRIP_W / 2 + 0.1, HEAD_Z0, hp_top))
     gbb = hairpin_guide()[0].bounding_box()                       # the hairpin's guide (stage 20)
     boxes.append((gbb.min.X, gbb.max.X, gbb.min.Y, gbb.max.Y, gbb.min.Z, gbb.max.Z))
+    if rocker:                                                    # scb-2l3s
+        rbb = head_rocker()[0].bounding_box()
+        boxes.append((rbb.min.X, rbb.max.X, rbb.min.Y, rbb.max.Y, rbb.min.Z, rbb.max.Z))
     boxes = [(min(b[0], b[1]), max(b[0], b[1]), b[2], b[3], min(b[4], b[5]), max(b[4], b[5])) for b in boxes]
 
     def inner_sdf(x, y, z):
@@ -274,6 +278,15 @@ def hand_reach(r, reach, step=5.0):
         else:
             worst = max(worst, best)
     return missed, worst, len(pts)
+
+
+def hand_unreached(rocker):
+    """The strip's pocket points that neither the finger, the pencil nor the flat
+    tool reaches (hand_reach in turn), with the rocker clipped in or not."""
+    missed, _, _ = hand_reach(P.HAND_FINGER[0] / 2, P.HAND_FINGER[1], rocker=rocker)
+    for size in (P.HAND_STICK, P.HAND_TOOL):
+        missed = [m_ for m_ in missed if m_ in hand_reach(size[0] / 2, size[1], rocker=rocker)[0]] if missed else []
+    return missed
 
 
 def frange(a, b, step):
@@ -586,6 +599,20 @@ def head_checks():
                  f"{len(left)} (beside the lid's ribs), {tworst:.0f} in" + (f", but not {left2}" if left2 else ""))
     if left2:
         fails.append(f"the strip cannot be pressed into its pocket from behind at {left2} (x, z up)")
+    # scb-2l3s: HEAD_ASSEMBLY clips the rocker in first; with it in, is the pocket still reached?
+    with_rocker = hand_unreached(True)
+    notes.append(f"the same with the rocker's body clipped in: {len(with_rocker)} points not reached"
+                 + (f", {with_rocker}" if with_rocker else ""))
+    i_press = next(i for i, t_ in enumerate(HEAD_ASSEMBLY) if "lower the strip into the open seat" in t_)
+    i_clip = next(i for i, t_ in enumerate(HEAD_ASSEMBLY) if "clips snap" in t_)
+    if with_rocker and i_clip < i_press:
+        fails.append(f"HEAD_ASSEMBLY clips the rocker in (step {i_clip + 1}) before it presses the strip in "
+                     f"(step {i_press + 1}), but with the rocker in the strip cannot be pressed at {with_rocker} (x, z up)")
+    notes.append(f"the rocker is clipped in at step {i_clip + 1}, the strip pressed at step {i_press + 1}")
+    # the cut list (scb-m2g1): each lead's whole length, from the paths above
+    notes.append("leads to cut (mm, each group to its longest; the how-to prints these): " + "; ".join(
+        f"{name} {cut} = " + " + ".join(f"{v:.0f} {part}" for part, v in parts)
+        for name, (cut, parts) in lead_cut_list().items()))
     # the power rocker under the head's floor (stage 22, scb-s0v)
     f_, n_ = rocker_checks(body, lid_h)
     jf, jn = join_checks()
