@@ -12,7 +12,7 @@ import sys
 # it from that key's last 5 runs (else light), and a run that outgrows its size grows.
 PIO_SIZES = {
     "clean": "medium",  # 1 measured clean s3-pcb-dev run, 124 s at load 98 (so a quiet Mac is nearer 2 min than 10); earlier unkeyed pio runs 38 to 114 s
-    "objects": "light",  # 16 earlier pio builds (bench and holder runs, objects present) 2 to 114 s, median 9 s, none past 2 min; re-measured below by the second run
+    "objects": "light",  # 16 earlier pio builds (bench and holder runs, objects present) 2 to 114 s, median 9 s, none past 2 min
     # "upload" and "uploadfs" add a flash write of well under a minute to the build: an
     # "upload" with objects is light, with a clean tree it is a clean build. uploadfs
     # alone compiles nothing, so it is light (no recorded scribe uploadfs runs: reasoned,
