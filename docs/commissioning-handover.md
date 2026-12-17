@@ -21,11 +21,10 @@ The saved `scribe-bench/auto` flag can enable power on reboot. It cannot
 identify the printer on the other end of the lead.
 
 **Reloading can resume printing automatically.** The eight-slot RAM
-queue accepts jobs while paper is out. When unsent jobs are held solely
-by `0x72`, the app checks every five seconds. A fresh `0x12` lets the
-queue resume in order. No reply before printing leaves unsent jobs
-pending until an explicit **Check paper**. Do not retry a UART failure
-automatically.
+queue accepts jobs while paper is out. After the startup guard, the app checks
+every five seconds while idle, including when paper is out. After no valid reply,
+it backs off through 5, 10, 20 and 30 seconds until the printer responds. A fresh
+`0x12` lets unsent jobs resume in order. Never retry a job after transmission starts.
 
 Read cached state with `GET /api/printer`. A manual `POST /api/printer/check`
 can release jobs. Wait for `checking` to clear and `paperCheckedAtMs` to

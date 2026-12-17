@@ -18,15 +18,13 @@ local jobs and the standalone bench diagnostic has no web interface.
    paper is out, up to its limit. Jobs run automatically in arrival order.
    If MQTT is already enabled, the printer also accepts fresh messages.
    It drops print packets flagged as retained or duplicate.
-3. **Expect printing to resume when you reload.** While unsent jobs are
-   waiting solely because the printer returned `0x72`, the app checks
-   every five seconds. A positive paper reading releases the queue one
-   job at a time. **Check paper** (`POST /api/printer/check`) can also
-   resume jobs. To inspect cached state without requesting a check, use
-   `GET /api/printer`.
-4. **If the printer does not reply before printing,** unsent jobs stay
-   pending. Investigate the cause and select **Check paper** when ready.
-   There is no automatic retry after a communication failure.
+3. **Expect printing to resume when you reload.** After the startup guard,
+   the app checks every five seconds while idle. A positive paper reading
+   releases unsent jobs one at a time. Read `GET /api/printer` for cached
+   status or use `POST /api/printer/check` to request a fresh reading.
+4. **If the printer does not reply before printing,** unsent jobs stay pending
+   and the app rechecks at longer intervals, up to 30 seconds. Once a job
+   starts transmitting, a failure ends that attempt without a retry.
 5. **Interpret the result.** Acceptance means the app queued the request.
    A sent result means the bytes left the controller. Neither confirms
    physical output. Never replay a missing or uncertain job automatically.

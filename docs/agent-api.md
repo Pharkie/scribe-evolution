@@ -61,7 +61,10 @@ print workflow with an empty 200 on queue acceptance.
 `GET /api/printer` reads cached status. `out` means “Paper out or lid open.
 Check the paper roll and close the lid.” `in` means paper was detected and
 leaves lid closure unconfirmed. `unknown` means there is no known reading.
-`error` means the printer could not be checked.
+`error` means the printer could not be checked. A paired printer checks
+automatically while idle, with a longer interval after a failed reading,
+and checks again just before each print. Waiting slips resume when paper
+is detected.
 
 When `device.paperCheck` is true and the user requests a fresh reading,
 explain that waiting slips can print when paper is detected and confirm

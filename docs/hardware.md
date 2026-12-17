@@ -202,10 +202,10 @@ can heat up by itself. Keep suspect units disconnected.
 
 - If paper stalls, the head heats unexpectedly or a slip fails to appear,
   switch off and disconnect power. Investigate before any further attempt.
-- **Reloading can restart printing.** While jobs wait for paper after a
-  `0x72` reading, the printer checks every five seconds. Guide the paper
-  freely through the slot and latch the lid. If the printer failed to
-  reply before printing, use **Check paper** after investigating the cause.
+- **Reloading can restart printing.** The paired printer checks for paper
+  every five seconds while idle. Missing or invalid replies lengthen the
+  interval up to 30 seconds. Guide the paper freely through the slot and latch
+  the lid. Waiting jobs resume automatically when paper is detected.
 - A fully open lid and an empty roll both gave `0x72`. A slightly open lid
   with paper covering the sensor gave `0x12`. Neither reading identifies
   lid position.
