@@ -79,8 +79,22 @@ void initializeStatusLED()
     StatusLed::begin();
 }
 
+static bool showingBootFlash = false;
+static unsigned long bootFlashStarted = 0;
+
+void showBootComplete()
+{
+    bootFlashStarted = millis();
+    showingBootFlash = true;
+    StatusLed::setSolid(CRGB::White, "Boot complete");
+}
+
 void updateStatusLED()
 {
+    // Let loop() run during the white flash. Fault indications take priority.
+    if (showingBootFlash && millis() - bootFlashStarted >= 200)
+        showingBootFlash = false;
+
     // Safe mode overrides the WiFi colours: something crashed the device
     // bootLoopResetLimit times in a row (see system_health.h)
     if (isSafeMode())
@@ -99,6 +113,8 @@ void updateStatusLED()
         StatusLed::update();
         return;
     }
+
+    if (showingBootFlash) return;
 
     // WS2812 RGB LED on custom PCB - color-coded status
     switch (currentWiFiMode)
@@ -183,7 +199,7 @@ WiFiConnectionMode connectToWiFi()
     while (WiFi.status() != WL_CONNECTED && (millis() - startTime) < timeout)
     {
         updateStatusLED(); // Fast blink during connection
-        delay(500);
+        delay(smallDelayMs); // Poll for connection without missing the 250 ms blink.
         // Connection attempt in progress
 
         // Feed watchdog during connection attempt

@@ -82,7 +82,6 @@ void initializeGlobalTestEnvironment()
 
     globalTestEnvironmentInitialized = true;
     Serial.println("=== Global Test Environment Ready ===");
-    delay(1000); // Give system time to stabilize
 }
 
 

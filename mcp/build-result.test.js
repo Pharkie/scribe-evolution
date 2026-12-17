@@ -19,9 +19,16 @@ function setup() {
       assert.equal(request.redirect, "error");
       calls.push([request.method, url.pathname + url.search,
         request.body === undefined ? undefined : JSON.parse(request.body)]);
-      if (url.pathname === "/api/capabilities") return Response.json(state.config);
-      if (url.pathname === "/api/print-status")
+      if (url.pathname === "/api/capabilities") {
+        return state.legacy
+          ? Response.json({ error: "Not found" }, { status: 404 })
+          : Response.json(state.config);
+      }
+      if (url.pathname === "/api/config") return Response.json(state.config);
+      if (url.pathname === "/api/print-status") {
+        state.onStatus?.();
         return Response.json(state.status[1], { status: state.status[0] });
+      }
       assert.equal(url.pathname, "/api/print-local");
       if (state.post instanceof Error) throw state.post;
       return new Response(null, { status: state.post });
@@ -40,7 +47,7 @@ test("default preview uses exact explicit fields and never talks to a board", as
   assert.deepEqual(calls, []);
 });
 
-test("verified tracked sends wait between requests and reuse a deterministic run ID", async () => {
+test("verified tracked sends reuse a deterministic run ID without waiting between unmetered reads", async () => {
   const { calls, state, deps } = setup();
   const result = await runBuildResult(send, deps);
   assert.equal(result.state, "queued");
@@ -48,8 +55,8 @@ test("verified tracked sends wait between requests and reuse a deterministic run
   assert.equal(result.existing, false);
   assert.match(result.requestId, /^[a-f0-9]{8}-[a-f0-9]{4}-8[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
   assert.deepEqual(calls, [
-    ["GET", "/api/capabilities", undefined], 100,
-    ["GET", "/api/print-status?id=" + result.requestId, undefined], 100,
+    ["GET", "/api/capabilities", undefined],
+    ["GET", "/api/print-status?id=" + result.requestId, undefined],
     ["POST", "/api/print-local", { message: expectedText, requestId: result.requestId }]
   ]);
   state.status = [200, { state: "sent" }];
@@ -57,6 +64,22 @@ test("verified tracked sends wait between requests and reuse a deterministic run
   const duplicate = await runBuildResult({ ...send, result: "failed" }, deps);
   assert.deepEqual(duplicate, { state: "sent", requestId: result.requestId, existing: true, deliveryConfirmed: false });
   assert.equal(calls.some(call => call[0] === "POST"), false);
+});
+
+test("legacy sends keep the required spacing around the metered config read", async () => {
+  const { calls, state, deps } = setup();
+  let time = 0;
+  state.legacy = true;
+  state.onStatus = () => { time += 30; };
+
+  const result = await runBuildResult(send, { ...deps, now: () => time });
+
+  assert.deepEqual(calls, [
+    ["GET", "/api/capabilities", undefined], 120,
+    ["GET", "/api/config", undefined],
+    ["GET", "/api/print-status?id=" + result.requestId, undefined], 90,
+    ["POST", "/api/print-local", { message: expectedText, requestId: result.requestId }]
+  ]);
 });
 
 test("missing opt-in details, wrong board and missing tracking all prevent sends", async () => {

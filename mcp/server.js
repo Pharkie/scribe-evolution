@@ -57,8 +57,7 @@ function api(path, payload, signal) {
   if (path !== "config" && path !== "capabilities" && payload === undefined) return request(path, payload, signal);
   const result = nextRequest.then(async () => {
     if (session && payload !== undefined) {
-      await request("capabilities");
-      await sleep(120);
+      await request("capabilities", undefined, undefined, { beforeWrite: true });
     }
     return request(path, payload);
   });
@@ -66,7 +65,7 @@ function api(path, payload, signal) {
   return result;
 }
 
-async function request(path, payload, signal = AbortSignal.timeout(8000)) {
+async function request(path, payload, signal = AbortSignal.timeout(8000), { beforeWrite = false } = {}) {
   checkSession();
   const writing = payload !== undefined;
   const body = writing ? JSON.stringify(payload) : undefined;
@@ -81,7 +80,9 @@ async function request(path, payload, signal = AbortSignal.timeout(8000)) {
     if (path === "capabilities" && !writing && response.status === 404) {
       await response.body?.cancel();
       await sleep(120);
-      return request("config");
+      const config = await request("config");
+      if (beforeWrite) await sleep(120);
+      return config;
     }
     if (response.status !== 200) {
       const result = await response.json();

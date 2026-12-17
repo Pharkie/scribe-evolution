@@ -13,7 +13,6 @@ namespace ScribeTime
     constexpr unsigned long Hours(unsigned long h) { return h * 60UL * 60UL * 1000UL; }
 }
 
-static const int serialTimeoutMs = 5000;                          // Serial connection timeout (5s)
 static const int smallDelayMs = 50;                               // Small delay for CPU/power management
 static const int maxRetries = 3;                                  // Max retries for API calls (runtime-only, not NVS)
 static const int baseDelayMs = 1000;                              // Base delay for backoff (1s) (runtime-only, not NVS)

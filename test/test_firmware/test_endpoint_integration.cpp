@@ -269,7 +269,6 @@ void test_content_variety_generation()
         Serial.printf("  Riddle %d: %s [%d chars]\n", i, riddle.c_str(), riddle.length());
         TEST_ASSERT_TRUE(riddle.length() > 0);
         TEST_ASSERT_LESS_OR_EQUAL(maxCharacters, riddle.length());
-        delay(100); // Small delay between generations
     }
 
     // Generate multiple quotes to show variety
@@ -363,9 +362,6 @@ void run_endpoint_integration_tests()
 {
     // Initialize the test environment
     initializeSimpleTestEnvironment();
-
-    // Give system time to stabilize
-    delay(1000);
 
     // Run direct endpoint tests
     RUN_TEST(test_config_endpoint_direct);

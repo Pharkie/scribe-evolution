@@ -57,7 +57,6 @@ void test_millis_basic()
 {
     // Test basic Arduino millis() function works
     unsigned long start = millis();
-    delay(1); // Reduce delay to speed up tests
     unsigned long end = millis();
 
     TEST_ASSERT_GREATER_OR_EQUAL(start, end); // Should have advanced (even by 0ms is OK)

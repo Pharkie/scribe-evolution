@@ -200,6 +200,9 @@ class KeyboardListener:
         os._exit(0)  # pylint: disable=protected-access
 
 
+MQTT_READY_TIMEOUT_SECONDS = 5
+
+
 class ScribePrinterSimulator:
     def __init__(
         self, broker_host, broker_port, username=None, password=None, use_tls=False
@@ -272,49 +275,83 @@ class ScribePrinterSimulator:
         lwt_payload = self.create_offline_payload(printer_name)
         client.will_set(topic, json.dumps(lwt_payload), qos=1, retain=True)
 
-        def on_connect(_client, _userdata, _flags, reason_code, _properties):
-            if reason_code == 0:
-                print(f"✅ {printer_name}: Connected to MQTT broker")
-            else:
-                print(f"❌ {printer_name}: Failed to connect (code {reason_code})")
-
         def on_disconnect(_client, _userdata, _flags, reason_code, _properties):
             if reason_code != 0:
                 print(f"🔌 {printer_name}: Unexpectedly disconnected (LWT triggered)")
             else:
                 print(f"🔌 {printer_name}: Clean disconnect")
 
-        client.on_connect = on_connect
         client.on_disconnect = on_disconnect
 
         return client
+
+    @staticmethod
+    def _publish_confirmed(client, topic, payload):
+        """Publish a retained QoS 1 status and wait for the broker to acknowledge it."""
+        result = client.publish(topic, json.dumps(payload), qos=1, retain=True)
+        if result.rc != mqtt.MQTT_ERR_SUCCESS:
+            return False
+        try:
+            result.wait_for_publish(timeout=MQTT_READY_TIMEOUT_SECONDS)
+            return result.is_published()
+        except (RuntimeError, ValueError):
+            return False
+
+    def _connect_and_announce(self, name, ip_suffix, firmware):
+        """Start a printer only after the broker accepts it and acknowledges its status."""
+        client = self.setup_client(name, ip_suffix, firmware)
+        connect_done = threading.Event()
+        accepted = False
+
+        def on_connect(_client, _userdata, _flags, reason_code, _properties):
+            nonlocal accepted
+            accepted = reason_code == 0
+            if not accepted:
+                print(f"❌ {name}: Failed to connect (code {reason_code})")
+            connect_done.set()
+
+        client.on_connect = on_connect
+        if client.connect(self.broker_host, self.broker_port, 60) != mqtt.MQTT_ERR_SUCCESS:
+            print(f"❌ {name}: Failed to start MQTT connection")
+            return None
+        if client.loop_start() != mqtt.MQTT_ERR_SUCCESS:
+            client.disconnect()
+            print(f"❌ {name}: Failed to start MQTT network loop")
+            return None
+
+        announced = False
+        try:
+            if not connect_done.wait(MQTT_READY_TIMEOUT_SECONDS):
+                print(f"❌ {name}: Timed out waiting for the broker to accept the connection")
+                return None
+            if not accepted:
+                return None
+            print(f"✅ {name}: Connected to MQTT broker")
+            topic = f"scribe/printer-status/{name.lower()}"
+            payload = self.create_printer_payload(name, ip_suffix, firmware, "online")
+            announced = self._publish_confirmed(client, topic, payload)
+            if not announced:
+                print(f"❌ {name}: Broker did not acknowledge online status")
+                return None
+            return client
+        finally:
+            if not announced:
+                client.disconnect()
+                client.loop_stop()
 
     def start_printer(self, name, ip_suffix, firmware="1.0.0"):
         """Start simulating a printer"""
         print(f"🖨️  Starting printer: {name}")
 
-        client = self.setup_client(name, ip_suffix, firmware)
-
         try:
             print(
                 f"🔗 {name}: Attempting connection to {self.broker_host}:{self.broker_port}"
             )
-            client.connect(self.broker_host, self.broker_port, 60)
-            client.loop_start()
-
-            # Wait a moment for connection
-            time.sleep(1)
-
-            # Publish initial status
-            topic = f"scribe/printer-status/{name.lower()}"
-            payload = self.create_printer_payload(name, ip_suffix, firmware, "online")
-
-            result = client.publish(topic, json.dumps(payload), qos=1, retain=True)
-            if result.rc == 0:
-                print(f"📡 {name}: Published status to {topic}")
-                print(f"   IP: 192.168.1.{ip_suffix}, Firmware: {firmware}")
-            else:
-                print(f"❌ {name}: Failed to publish status")
+            client = self._connect_and_announce(name, ip_suffix, firmware)
+            if client is None:
+                return False
+            print(f"📡 {name}: Published status to scribe/printer-status/{name.lower()}")
+            print(f"   IP: 192.168.1.{ip_suffix}, Firmware: {firmware}")
 
             self.clients[name] = client
             return True
@@ -352,26 +389,13 @@ class ScribePrinterSimulator:
         )
 
         try:
-            client = fallback_sim.setup_client(name, ip_suffix, firmware)
-            client.connect(fallback_sim.broker_host, fallback_sim.broker_port, 60)
-            client.loop_start()
-
-            time.sleep(1)
-
-            # Publish initial status
-            topic = f"scribe/printer-status/{name.lower()}"
-            payload = self.create_printer_payload(name, ip_suffix, firmware, "online")
-
-            result = client.publish(topic, json.dumps(payload), qos=1, retain=True)
-            if result.rc == 0:
-                print(f"✅ {name}: Fallback connection successful (non-TLS)")
-                print(f"📡 {name}: Published status to {topic}")
-                print(f"   IP: 192.168.1.{ip_suffix}, Firmware: {firmware}")
-                self.clients[name] = client
-                return True
-            else:
-                print(f"❌ {name}: Fallback connection failed to publish")
+            client = fallback_sim._connect_and_announce(name, ip_suffix, firmware)
+            if client is None:
                 return False
+            print(f"✅ {name}: Fallback connection successful (non-TLS)")
+            print(f"📡 {name}: Published status to scribe/printer-status/{name.lower()}")
+            self.clients[name] = client
+            return True
 
         except (OSError, ValueError, ConnectionRefusedError) as fallback_error:
             print(f"❌ {name}: Fallback connection also failed - {fallback_error}")
@@ -391,16 +415,10 @@ class ScribePrinterSimulator:
                 offline_payload = self.create_offline_payload(name)
 
                 # Publish offline status
-                result = self.clients[name].publish(
-                    topic, json.dumps(offline_payload), qos=1, retain=True
-                )
-                if result.rc == 0:
+                if self._publish_confirmed(self.clients[name], topic, offline_payload):
                     print(f"📡 {name}: Published graceful offline status")
                 else:
-                    print(f"❌ {name}: Failed to publish offline status")
-
-                # Wait a moment for message to be sent
-                time.sleep(0.5)
+                    print(f"❌ {name}: Broker did not acknowledge offline status")
 
                 # Clean disconnect (won't trigger LWT)
                 self.clients[name].disconnect()

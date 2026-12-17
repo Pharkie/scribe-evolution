@@ -86,9 +86,11 @@ void initializeHardwareButtons()
         {
             LOG_WARNING("BUTTONS", "button %d: GPIO %d: %s", i + 1, gpio, getGPIODescription(gpio));
         }
+        pinMode(gpio, buttonActiveLow ? INPUT_PULLUP : INPUT_PULLDOWN);
     }
 
-    // Initialize GPIO pins with error handling
+    // All pull resistors can settle together before the first sample.
+    delay(10);
     for (int i = 0; i < numHardwareButtons; i++)
     {
         int gpio = config.buttonGpios[i];
@@ -108,11 +110,6 @@ void initializeHardwareButtons()
             buttonStates[i].windowStartTime = 0;
             continue;
         }
-
-        pinMode(gpio, buttonActiveLow ? INPUT_PULLUP : INPUT_PULLDOWN);
-
-        // Small delay for GPIO stabilization
-        delay(10);
 
         // Initialize button state with safe reading
         buttonStates[i].currentState = digitalRead(gpio);

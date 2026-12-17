@@ -276,7 +276,7 @@ void setupTime()
             esp_task_wdt_reset();
             lastWatchdogReset = millis();
         }
-        delay(100); // Small delay to prevent tight polling
+        if (timeStatus() == timeNotSet) delay(100); // Yield only while waiting for NTP.
     }
     if (timeStatus() != timeSet)
     {

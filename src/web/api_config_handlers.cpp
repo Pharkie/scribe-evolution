@@ -39,9 +39,6 @@ void handleConfigGet(AsyncWebServerRequest *request)
     // Get current runtime configuration (from NVS or defaults)
     const RuntimeConfig &config = getRuntimeConfig();
 
-    // Feed watchdog to prevent timeout during JSON construction
-    delay(1);
-
     // Create response with runtime configuration data
     JsonDocument configDoc;
 
@@ -121,9 +118,6 @@ void handleConfigGet(AsyncWebServerRequest *request)
         signalStrength += " (Weak)";
     }
     wifiStatus["signalStrength"] = signalStrength;
-
-    // Feed watchdog after WiFi processing
-    delay(1);
 
     // MQTT configuration - top-level section matching settings.html
     JsonObject mqtt = configDoc["mqtt"].to<JsonObject>();
@@ -256,9 +250,6 @@ void handleConfigGet(AsyncWebServerRequest *request)
         sendErrorResponse(request, 500, "Configuration too large for buffer");
         return;
     }
-
-    // Feed watchdog before JSON serialization
-    delay(1);
 
     String configString;
     size_t jsonSize = serializeJson(configDoc, configString);

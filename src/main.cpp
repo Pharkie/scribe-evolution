@@ -74,12 +74,8 @@ void setup()
   // it to the new settings (ConfigManager::update). loop() opens its own.
   ConfigScope bootScope;
 
-  // 3. USB CDC: wait up to serialTimeoutMs for a host so the first lines are seen
+  // 3. A USB console is optional. Standalone boots must not wait for a host.
   Serial.begin(115200);
-  while (!Serial && (millis() - bootStartTime < serialTimeoutMs))
-  {
-    delay(smallDelayMs);
-  }
   LogManager::instance().begin();
 
   // The boot and ready lines print in every build, release included: they
@@ -197,10 +193,7 @@ void setup()
     LOG_ERROR("BOOT", "LED effects initialization failed");
   }
 
-  // Boot complete - show brief white flash before transitioning to WiFi status
-  StatusLed::setSolid(CRGB::White, "Boot complete");
-  delay(200);
-  // Now updateStatusLED() in loop() will take over with WiFi status
+  showBootComplete();
 
   // One line an agent can grep for: "BOOT: ready"
   float bootSeconds = (millis() - bootStartTime) / 1000.0f;
