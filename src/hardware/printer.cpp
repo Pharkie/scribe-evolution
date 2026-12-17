@@ -288,7 +288,7 @@ int PrinterManager::readStatusByte(uint8_t n)
         delay(1);
     }
     if (!isReady() || uart->available()) return -1;
-    return value;
+    return value == -1 ? PrinterSafety::noReply : value;
 }
 
 PaperState PrinterManager::queryStatus()

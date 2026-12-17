@@ -14,6 +14,12 @@ int main()
 {
     const int colours[] = {0xff2080, 0x00e5c6, 0x8020ff, 0xffab80};
     using LedFeedback::State;
+    assert(LedFeedback::welcomeOnRecovery(State::Waiting, State::Idle));
+    assert(LedFeedback::welcomeOnRecovery(State::Waiting, State::Printing));
+    for (auto next : {State::Paper, State::Fault, State::Waiting})
+        assert(!LedFeedback::welcomeOnRecovery(State::Waiting, next));
+    assert(!LedFeedback::welcomeOnRecovery(State::Idle, State::Idle));
+    assert(!LedFeedback::welcomeOnRecovery(State::Paper, State::Idle));
     Map map;
     assert(map.parse("auto",124));
     Pixel frame[124];
@@ -40,6 +46,8 @@ int main()
         draw(1200,15,State::Printing);
         draw(2020,15,State::Printing);
         assert(frame[key].rgb==colours[i] && frame[56].g>0 && !frame[56].r && !frame[56].b);
+        draw(2200,0,State::Waiting);
+        assert(!frame[56].r && frame[56].b > frame[56].g && frame[0].rgb==0x010203);
         draw(2400,15,State::Paper);
         assert(a.travelling==-1 && frame[56].r>frame[56].g && frame[56].g>0);
         draw(2500,15,State::Fault);

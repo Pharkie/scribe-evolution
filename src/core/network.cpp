@@ -11,6 +11,7 @@
 
 #include "leds/StatusLed.h"
 #include "hardware/printer.h"
+#include "print_queue.h"
 
 // Network status variables
 unsigned long lastReconnectAttempt = 0;
@@ -101,6 +102,12 @@ void updateStatusLED()
     {
         StatusLed::setBlink(CRGB::Magenta, 500, "Safe mode");
         StatusLed::update();
+        return;
+    }
+
+    if (!printerLeftOff() && printActivity() == PrintActivity::WaitingForReply)
+    {
+        StatusLed::setSolid(CRGB::Blue, "Waiting for printer");
         return;
     }
 

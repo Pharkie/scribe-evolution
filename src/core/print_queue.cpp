@@ -239,6 +239,7 @@ public:
         auto &p = printerManager;
         const bool watched = esp_task_wdt_add(NULL) == ESP_OK;
         PaperState result = PaperState::ERROR;
+        bool silent = false;
         if (watched && !isSafeMode() && !printerLeftOff() && p.openExchange()) {
             auto fault = lastFault.load();
 #ifndef RELEASE_BUILD
@@ -249,10 +250,17 @@ public:
             {
                 // Idle checks remain paper-only unless a fault needs rechecking.
                 // A held job always passes a fresh preflight again before TX.
-                if (job || fault != PrinterFault::None)
-                    fault = PrinterSafety::errorReply(p.readStatusByte(3), fault);
-                if (fault == PrinterFault::None)
-                    result = PrinterSafety::paperReply(p.readStatusByte(4));
+                if (job || fault != PrinterFault::None) {
+                    const int error = p.readStatusByte(3);
+                    fault = PrinterSafety::errorReply(error, fault);
+                    // Silence must never mask an outstanding hardware fault.
+                    silent = error == PrinterSafety::noReply && fault == PrinterFault::StatusUnavailable;
+                }
+                if (fault == PrinterFault::None) {
+                    const int paper = p.readStatusByte(4);
+                    result = PrinterSafety::paperReply(paper);
+                    silent = paper == PrinterSafety::noReply;
+                }
             }
             lastFault.store(fault);
             if (result == PaperState::IN && job) {
@@ -265,16 +273,22 @@ public:
                 spacingMs = lines == 2 + PrinterSafety::feedLines ? 500 : 1000;
             }
         }
-        if (!p.endExchange(result, attempted)) result = PaperState::ERROR;
+        if (!p.endExchange(result, attempted)) {
+            result = PaperState::ERROR;
+            silent = false;
+        }
 #ifndef RELEASE_BUILD
         if (status4.exchange(false)) Serial.printf("STATUS4 UART unavailable\n");
 #endif
         const uint32_t now = millis();
+        // Publish waiting before the paper error so neither LED flashes red for one frame.
+        if (silent && p.canCheckAgain()) activity.store(PrintActivity::WaitingForReply);
+        else if (result == PaperState::ERROR) activity.store(PrintActivity::Failed);
         if (p.paperState() != result)
             p.paper.store((now & ~3u) | uint32_t(result));
         checkedAt.store(now);
         if (watched) esp_task_wdt_delete(NULL);
-        activity.store(result == PaperState::ERROR ? PrintActivity::Failed : PrintActivity::Idle);
+        if (result != PaperState::ERROR) activity.store(PrintActivity::Idle);
         return result;
     }
 
