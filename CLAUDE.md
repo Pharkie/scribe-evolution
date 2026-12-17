@@ -35,6 +35,13 @@ to. Unit tests (`pio test -e s3-pcb-test`) run on a board, by hand, only when
 asked; don't build test envs. A USB port goes in the git-ignored
 `platformio_override.ini`.
 
+## Printer commissioning
+
+Follow the [bench handover guide](docs/commissioning-handover.md) before
+requesting wiring changes or flashing a diagnostic. Match the image to
+the requested result, carry forward approvals and confirmed connections,
+and give the next action after each check or interruption.
+
 ## Rules the code won't tell you
 
 - **Never open `src/config/device_config.h`** or any `device_config.h*` but

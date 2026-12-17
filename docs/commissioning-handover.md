@@ -1,0 +1,74 @@
+# Guiding an A4L bench session
+
+Read the [commissioning record](a4l-commissioning.md), [bench notes](../scripts/rail-bench/README.md)
+and the active Beads issue before planning work. Keep one hardware operator.
+Record current facts in that issue, including changes after the handover.
+A newer request can change the priority or scope.
+
+## Before proposing another step
+
+- Name the result the owner wants to see. A power indicator, paper from
+  the printer's own test and a slip from the host are three separate results.
+  Match the proposed image, trigger, duration and available equipment to
+  that result **before** asking anyone to move leads or waiting for a build.
+- Separate a preference from a physical dependency or documented safety
+  condition. If a safety condition conflicts with the proposed setup, cite
+  it once, say what remains unknown and which action it affects. Resolve
+  the conflict before that action. Continue independent offline work.
+  Repeating a declined method or quietly dropping the condition helps nobody.
+- Reuse explicit permission within its scope until withdrawn. A flash
+  approval does not grant permission to energise a printer, change its
+  startup behaviour, send data or run unattended. Check side effects of
+  rebooting with saved settings. Ask only for a missing fact or decision.
+- Check existing photos, prior replies and board evidence first. The
+  replacement batch has TTL and USB. Whether a suitable USB cable is
+  available, where it is connected and which interface the computer sees
+  are separate questions. Use the PCB labels **PRINTER PWR** and
+  **PRINTER DATA**. Distinguish PCB USB-C from the printer's USB socket.
+
+## Keep the live record short
+
+| Record | Evidence to carry forward |
+| --- | --- |
+| Goal and scope | Requested paper result, approvals, declined methods, outstanding holds |
+| Connections | Last confirmed USB endpoints, DC, rocker, PRINTER PWR, PRINTER DATA, paper and lid. Mark requested changes pending until observed or confirmed. |
+| Images | Reviewed build path, digest, tested modes, write result and fresh board identity and status. Keep the previous installed version until verified or mark it unknown after a partial write. |
+| Power and output | Saved setting, trigger, duration, current enable, command actually sent, physical observation. An enable pin cannot measure output voltage. |
+| Next action | Who acts, what to do, expected observation, stop condition, and any active queue ID or recovery step |
+
+## Check the image and follow through
+
+Use existing runtime options where they meet the goal. Group missing
+capabilities into one reviewed build. Keep queued inputs stable and follow
+the shared machine queue. Before flashing the isolated bench app, check
+the **actual binary** for all requested modes. For example, for saved
+rocker power and a later host slip use
+
+```sh
+python3 scripts/bin/check_bench_image.py "$image" rocker host
+```
+
+The modes are `pulse` (brief power check), `manual` (timed USB trigger),
+`rocker` (saved startup controls) and `host` (one-line sender). Some builds
+support only a subset. A missing command rules out that image for that
+mode. The presence of strings alone cannot prove behaviour. Check the
+sketch and simulation, then use `--sha256 "$reviewed_digest"` on the same
+file at write time to detect a replacement during a queue wait.
+
+Recheck the target and relevant physical conditions before the write. If
+they change while waiting, cancel the affected operation and verify the
+outcome. State the exact condition for resuming immediately. Once resolved,
+continue the authorised step with the verified artifact. Distinguish queue
+wait, execution, cancellation and idle time in reports.
+
+After writing, verify the flash and live status separately. Explain whether
+power needs a command or follows the rocker, whether the setting is active,
+and who still has to act. An LED response cannot prove cable continuity,
+data compatibility, paper state or a successful print. Never retry a
+missing slip automatically.
+
+**End each interaction with the next useful action.** For example, after
+a cancelled write, “The previous image is still running. Leave PCB USB-C
+connected. Tell me when DC is unplugged so I can resume the approved flash.”
+If work is running, give the next check you will perform. If blocked, name
+the unresolved condition and the smallest decision that would change it.
