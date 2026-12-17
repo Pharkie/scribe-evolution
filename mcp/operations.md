@@ -11,7 +11,8 @@ The board itself still uses the trusted LAN model described in
 | `GET /api/config` | Settings and memo workflows. Older firmware without the discovery route uses this for metadata. MCP tools return selected fields. |
 | `POST /api/config` | `apply_settings` and `undo_settings` can update one approved button binding or LED brightness with the matching grant. General configuration, credentials and network changes stay in the owner interface. |
 | `GET /api/printer` | `get_status` reads cached local printer state. |
-| `POST /api/printer/check` | `check_printer` starts one local sensor check with the `paper-check` grant and reads the cached result. |
+| `POST /api/printer/check` | `check_printer` runs a sensor check with the `paper-check` grant and confirmation that waiting jobs may resume. |
+| `GET /api/printer/queue` | `list_print_queue` reads private waiting slip contents with the `queue` grant and trusted-LAN HTTP policy. |
 | `GET /api/printers` | `list_printers`, `get_status` and MQTT recipient resolution. |
 | `GET /api/print-status` | `get_print_status` checks a print tracked by this MCP session. |
 | `POST /api/print-local` | `print_local` requires the `local` grant and a reviewed preview. |

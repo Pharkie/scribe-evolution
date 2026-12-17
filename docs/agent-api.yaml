@@ -43,6 +43,9 @@ paths:
                       paperCheck:
                         type: boolean
                         description: Current printer state and HTTP policy allow a manual local paper check.
+                      printQueue:
+                        type: boolean
+                        description: This firmware and HTTP policy allow reading private queued slips.
                       httpAccess: { type: string, enum: [trusted-lan, read-only, local-print] }
                       settingsRevisionChecks: { type: boolean }
                       memoRevisionChecks: { type: boolean }
@@ -257,7 +260,10 @@ paths:
     post:
       operationId: checkLocalPrinter
       summary: Request one local paper sensor check
-      description: With device.paperCheck enabled, request a single check and read the result from GET /api/printer once checking is false.
+      description: >
+        With device.paperCheck enabled, request a single check and read the result
+        from GET /api/printer once checking is false. A paper-detected result can
+        release waiting jobs. Confirm they may resume before requesting a check.
       requestBody:
         required: true
         content:
@@ -282,6 +288,30 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/printer/queue:
+    get:
+      operationId: listWaitingPrintJobs
+      summary: Read the source and private text of waiting local jobs
+      description: Available in trusted-LAN mode when device.printQueue is true.
+      responses:
+        '200':
+          description: Snapshot of local jobs awaiting transmission.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobs]
+                properties:
+                  jobs:
+                    type: array
+                    items:
+                      type: object
+                      required: [source, text]
+                      properties:
+                        source: { type: string }
+                        text: { type: string }
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/printers:
     get:
       operationId: listPrinters

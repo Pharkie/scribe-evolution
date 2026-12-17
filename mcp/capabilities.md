@@ -5,7 +5,8 @@ name and firmware version, its maximum input size in UTF-8 bytes, and support
 for tracking prints and checking settings or memo revisions. The response
 includes the tools registered and grants enabled for the current MCP session.
 `paperCheck` reflects current printer availability and the board's HTTP
-access policy.
+access policy. `printQueue` indicates whether trusted-LAN HTTP can read the
+waiting slips.
 The column count comes from the firmware source bundled with this checkout.
 Older boards may report a null firmware version or false feature flags.
 
@@ -27,11 +28,15 @@ Use `paperMessage` to explain the raw `paper` value in status and previews.
 means there is no known reading and `error`
 means the printer could not be checked.
 
-With the `paper-check` grant, call `check_printer` with an empty object
-when the user requests a fresh local reading. The bridge starts one check
-and waits up to 12 seconds for its cached result. An unsupported board or
-read-only HTTP policy refuses the check. Inspect `get_status` if the
-result is uncertain. Request each print separately.
+With the `paper-check` grant, call `check_printer` when the user requests
+a fresh local reading. Explain that waiting slips can print if paper is
+detected. The tool requires `confirm: true` to send one check and waits up
+to 12 seconds for its cached result. Inspect `get_status` if the result
+is uncertain.
+
+With the `queue` grant, `list_print_queue` reads the private contents of
+waiting slips on supported trusted-LAN boards. Use `get_status` for the
+waiting count.
 
 `preview_print` includes the original message and its UTF-8 byte count for
 validation against the board's limit. The `layout` field shows how the

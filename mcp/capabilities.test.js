@@ -49,7 +49,7 @@ test("capabilities expose the board's byte limit, feature support and live tool 
   assert.deepEqual(await call("get_capabilities"), {
     printer: { printerId: "abcd1234", name: "Desk", firmwareVersion: "1.2.3" },
     print: { maxBytes: 1000, columns: 32, tracking: true },
-    httpAccess: "legacy", paperCheck: false, settingsRevisionChecks: true,
+    httpAccess: "legacy", paperCheck: false, printQueue: false, settingsRevisionChecks: true,
     memoRevisionChecks: true,
     grants: ["local", "mqtt"],
     tools: ["get_capabilities", "get_status", "preview_print"]

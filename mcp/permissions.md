@@ -34,6 +34,9 @@ Configure networking first. Neither mode changes physical button behaviour,
 inbound MQTT subscriptions or scheduled jobs. Local-print mode allows any
 client with HTTP access to submit local text and request a sensor check.
 The MCP bridge requires the separate `paper-check` grant for a sensor check.
+The caller confirms that waiting jobs may resume if paper is detected.
+Only trusted-LAN mode exposes private queue contents, and MCP requires
+the separate `queue` grant to read them.
 There are no per-client credentials or revocation on the board yet.
 
 ## Proposed per-client permissions

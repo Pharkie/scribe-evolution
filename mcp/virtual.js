@@ -31,7 +31,7 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
   const receipts = new Map();
   const events = [];
   const device = { printerId, printerName: "desk", firmwareVersion: "virtual",
-    printTracking: true, memoRevisionChecks: true, maxCharacters: 1000, paperCheck: true };
+    printTracking: true, memoRevisionChecks: true, maxCharacters: 1000, paperCheck: true, printQueue: true };
   const buttons = {};
   for (let i = 1; i <= 4; i++) {
     buttons["button" + i] = {
@@ -85,6 +85,7 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
           }
           case "/api/config": return json(config);
           case "/api/printers": return json({ ourPrinterId: printerId, count: 1, discoveredPrinters: [remote] });
+          case "/api/printer/queue": return json({ jobs: [] });
           case "/api/printer": return json({ paper: "in", paperOutSinceMs: null, leftOff: false, waiting: 0,
             printBlockedReason: null, checking: false, paperCheckedAtMs });
           case "/api/events": return json({ printerId, bootId, sequence, uptimeMs: uptime(), events });

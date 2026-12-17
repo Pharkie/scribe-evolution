@@ -41,12 +41,13 @@ does the bridge request the full settings document to obtain this metadata.
 
 On boards with the fresh paper check, each local job runs a sensor check
 before writing print data. The board waits at least one second after the
-last byte before the next job. An `out` reading pauses accepted jobs
-awaiting transmission in the bounded queue. After reloading paper or
-closing the lid, request a fresh check. An `in` result resumes the queue
-one job at a time. A sensor error fails pending jobs. After a failed
-or attempted transmission, require a new explicit request before printing
-the slip again.
+last byte before the next job. The queue holds up to eight jobs in RAM,
+including the active job. An `out` reading pauses transmission. While jobs
+are waiting, the board checks every five seconds and resumes one job at a
+time when paper is detected. A missing sensor response before transmission
+holds the job until a manual check. A transmission failure latches a
+printer fault. Require a new explicit request before printing a slip again
+after a failed or uncertain transmission.
 
 The board keeps up to 16 tracked jobs in RAM. Waiting jobs keep their
 entries, and a new request can evict the oldest completed entry. Restarting
@@ -63,13 +64,23 @@ leaves lid closure unconfirmed. `unknown` means there is no known reading.
 `error` means the printer could not be checked.
 
 When `device.paperCheck` is true and the user requests a fresh reading,
-send `POST /api/printer/check` with `{}`. An empty 200 means the board
+explain that waiting slips can print when paper is detected and confirm
+they may resume. Send `POST /api/printer/check` with `{}`. An empty 200 means the board
 accepted the check. Read `GET /api/printer` about twice per second for up to
 12 seconds until `checking` is false. The result reports `paper` and
 `paperCheckedAtMs` in milliseconds since boot, or null when unavailable.
 The manual check is available under trusted-LAN and local-print HTTP policy.
-The MCP bridge requires the separate `paper-check` grant. After a failed
+The MCP bridge requires the separate `paper-check` grant and
+`confirm: true` in the tool call. After a failed
 job, request each replacement print explicitly.
+
+## Read waiting jobs
+
+When `device.printQueue` is true, `GET /api/printer/queue` lists the source
+and text of local jobs awaiting transmission. This is a private snapshot
+available only under trusted-LAN HTTP policy. Use `GET /api/printer` for the
+count. The MCP bridge exposes `list_print_queue` with the separate `queue`
+grant. Handle job text as private data.
 
 ## Change settings
 
