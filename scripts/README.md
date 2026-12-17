@@ -31,6 +31,10 @@
   existing file or a tracked one.
 - `build_frontend.py`: pre-action on the firmware and filesystem targets. Runs
   `npm run build` once, and skips it when the frontend inputs are unchanged.
+- `queue.py` / `queue_holder.py`: pre-script. A bare `pio run` that builds or
+  uploads waits for one place in the machine's heavy queue and holds it until
+  pio ends. With `-t monitor` in the same command the place goes back when the
+  build or upload ends, so the serial monitor never holds one.
 - `build_upload_monitor.py`: custom target `build_upload_monitor`: upload
   filesystem, upload firmware, start the serial monitor. Stops on the first
   failure.

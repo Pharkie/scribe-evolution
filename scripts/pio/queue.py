@@ -16,11 +16,19 @@ env of the same "pio run" is another scons child of the same pio process: it
 finds the state file in .pio/queue/ and reuses the place instead of queuing.
 The holder exits when pio does, however it ends, which frees the place.
 
+With "-t monitor" in the command, pio runs the serial monitor itself after
+scons has ended, and the monitor can stay open for hours. COMMAND_LINE_TARGETS
+never lists "monitor" (pio takes it out), so it is read from pio's command
+line. Then the holder watches this scons process, not pio: the place goes back
+when the build or upload ends, before the monitor starts. Each env of such a
+command queues for its own place (state file named by the scons pid).
+
 Only commands that build or upload queue (the targets build_frontend.py also
 uses); "-t clean", "-t envdump" and the like do not.
 """
 
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -65,9 +73,19 @@ def pio_command(pid):
     ).stdout
 
 
-def take_place(pio_pid, state_file):
+def monitor_requested(command):
+    args = shlex.split(command)
+    for i, arg in enumerate(args):
+        if arg in ("-t", "--target") and i + 1 < len(args) and args[i + 1] == "monitor":
+            return True
+        if arg in ("-tmonitor", "--target=monitor"):
+            return True
+    return "monitor" in env.GetProjectOption("targets", [])  # type: ignore # pylint: disable=undefined-variable
+
+
+def take_place(watch_pid, state_file):
     proc = subprocess.Popen(
-        [HEAVY, "scribe", "build", sys.executable, HOLDER, str(pio_pid), state_file],
+        [HEAVY, "scribe", "build", sys.executable, HOLDER, str(watch_pid), state_file],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     print("Waiting for a place in the heavy queue (~/.claude/machine-load/waiting/)", flush=True)
@@ -106,6 +124,10 @@ def queue():
     command = pio_command(pio_pid)
     if "pio" not in command and "platformio" not in command:
         sys.exit(f"queue.py: the parent process is not pio ({command.strip()}), cannot hold a heavy place for it")
+    if monitor_requested(command):
+        # Hold the place only while this scons runs: never through the monitor.
+        take_place(os.getpid(), os.path.join(PROJECT_DIR, ".pio", "queue", f"{pio_pid}.{os.getpid()}"))
+        return
     state_file = os.path.join(PROJECT_DIR, ".pio", "queue", str(pio_pid))
     if os.path.isfile(state_file):
         with open(state_file, encoding="utf-8") as f:
