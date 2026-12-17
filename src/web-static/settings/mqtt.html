@@ -17,10 +17,10 @@
     <link rel="stylesheet" href="/css/app.css" />
 
     <!-- Common JS -->
-    <script src="/js/app-common.js"></script>
+    <script defer src="/js/app-common.js"></script>
 
     <!-- MQTT page bundle (includes settings-api) -->
-    <script src="/js/page-settings-mqtt.js"></script>
+    <script defer src="/js/page-settings-mqtt.js"></script>
 
     <!-- Alpine.js (load last) -->
     <script defer src="/js/alpine.js"></script>
@@ -124,12 +124,7 @@
 
       <!-- MQTT Settings Form -->
       <template x-if="loaded && !error">
-        <div
-          x-data="{ show: false }"
-          x-init="$nextTick(() => show = true)"
-          x-show="show"
-          x-transition.opacity.duration.300ms
-        >
+        <div>
           <!-- MQTT Configuration Card -->
           <div
             class="card p-6"

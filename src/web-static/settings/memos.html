@@ -18,8 +18,8 @@
       crossorigin
     />
     <link rel="stylesheet" href="/css/app.css" />
-    <script src="/js/app-common.js"></script>
-    <script src="/js/page-settings-memos.js"></script>
+    <script defer src="/js/app-common.js"></script>
+    <script defer src="/js/page-settings-memos.js"></script>
     <script src="/js/alpine.js" defer></script>
   </head>
 
@@ -104,12 +104,7 @@
 
       <!-- Main Content -->
       <template x-if="loaded && !error">
-        <div
-          x-data="{ show: false }"
-          x-init="$nextTick(() => show = true)"
-          x-show="show"
-          x-transition.opacity.duration.300ms
-        >
+        <div>
           <form @submit.prevent="saveMemos()" class="space-y-6">
             <!-- Memo Settings Card -->
             <div

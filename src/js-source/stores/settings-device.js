@@ -47,8 +47,8 @@ export function createSettingsDeviceStore() {
         // Store all data in this.config
         this.config = serverConfig;
 
-        // Preload timezone data for proper display formatting
-        await this.loadTimezones();
+        // Load the picker labels without delaying the settings form.
+        void loadTimezones(this.timezonePicker);
       } catch (error) {
         console.error(
           "Alpine Device Store: Failed to load configuration:",
@@ -95,11 +95,6 @@ export function createSettingsDeviceStore() {
       return filterTimezones(this.timezonePicker.timezones, this.searchQuery);
     },
 
-    // Load timezone data from API
-    async loadTimezones() {
-      await loadTimezones(this.timezonePicker);
-    },
-
     // Include shared timezone UI methods
     ...createTimezonePickerUI(),
 
@@ -111,7 +106,7 @@ export function createSettingsDeviceStore() {
     // Get display name for selected timezone (without offset)
     getSelectedTimezoneDisplayName(timezoneId) {
       const timezone = this.getSelectedTimezone(timezoneId);
-      return timezone ? timezone.displayName : "";
+      return timezone?.displayName ?? timezoneId;
     },
 
     // Get offset display for selected timezone

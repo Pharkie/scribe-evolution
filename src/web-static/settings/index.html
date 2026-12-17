@@ -17,10 +17,10 @@
     <link rel="stylesheet" href="/css/app.css" />
 
     <!-- Common JS -->
-    <script src="/js/app-common.js"></script>
+    <script defer src="/js/app-common.js"></script>
 
     <!-- Settings overview page bundle -->
-    <script src="/js/page-settings-overview.js"></script>
+    <script defer src="/js/page-settings-overview.js"></script>
 
     <!-- Alpine.js (load last) -->
     <script defer src="/js/alpine.js"></script>
@@ -127,12 +127,7 @@
 
       <!-- Main Content -->
       <template x-if="loaded && !error">
-        <div
-          x-data="{ show: false }"
-          x-init="$nextTick(() => show = true)"
-          x-show="show"
-          x-transition.opacity.duration.300ms
-        >
+        <div>
           <!-- Settings Grid -->
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             <!-- Device Settings -->
