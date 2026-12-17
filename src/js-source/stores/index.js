@@ -31,6 +31,7 @@ const paperStatus = {
 
 // The manual check cancels any in-flight read of the old, cached status.
 let paperPollRequest = null;
+let printerQueueRequest = null;
 
 async function fetchPrinterState(signal) {
   const response = await apiFetch("/api/printer", { signal, cache: "no-store" });
@@ -109,6 +110,7 @@ export function createIndexStore() {
     ourPrinterId: null,
     // Cached status from the board, null until the first answer
     printerState: null,
+    printQueue: null,
     paperCheckPending: false,
     paperCheckError: null,
 
@@ -228,10 +230,6 @@ export function createIndexStore() {
       return null;
     },
 
-    get resumesPrintQueue() {
-      return this.printerState?.paused === true && this.printerState.waiting > 0;
-    },
-
     get paperCheckAvailable() {
       return this.printerState?.paperCheck === true;
     },
@@ -328,7 +326,9 @@ export function createIndexStore() {
     },
 
     selectPrinter(value) {
+      if (this.selectedPrinter === value) return;
       this.selectedPrinter = value;
+      void this.refreshPrinterQueue();
     },
 
     async sendLocalPrint(content, tracked) {
@@ -1029,6 +1029,38 @@ export function createIndexStore() {
       setTimeout(() => this.pollPrinters(), printerPollIntervalMs);
     },
 
+    async refreshPrinterQueue() {
+      printerQueueRequest?.abort();
+      if (this.selectedPrinter !== "local-direct" || !this.localWaitingText) {
+        this.printQueue = null;
+        return;
+      }
+
+      const request = new AbortController();
+      printerQueueRequest = request;
+      try {
+        const response = await apiFetch("/api/printer/queue", {
+          cache: "no-store",
+          signal: request.signal,
+        });
+        if (!response.ok) throw new Error(await errorMessage(response));
+        const { jobs } = await response.json();
+        if (!request.signal.aborted) this.printQueue = jobs;
+      } catch (error) {
+        if (!request.signal.aborted) {
+          console.error("Failed to load the print queue:", error);
+          this.printQueue = null;
+        }
+      } finally {
+        if (printerQueueRequest === request) printerQueueRequest = null;
+      }
+    },
+
+    updatePrinterState(state) {
+      this.printerState = state;
+      void this.refreshPrinterQueue();
+    },
+
     // GET reads cached status. Only the explicit check requests a new reading.
     async refreshPrinterState() {
       if (this.paperCheckPending) return;
@@ -1037,11 +1069,11 @@ export function createIndexStore() {
       paperPollRequest = request;
       try {
         const state = await fetchPrinterState(request.signal);
-        if (!request.signal.aborted) this.printerState = state;
+        if (!request.signal.aborted) this.updatePrinterState(state);
       } catch (error) {
         if (!request.signal.aborted) {
           console.error("Failed to load the paper state:", error);
-          this.printerState = null;
+          this.updatePrinterState(null);
         }
       } finally {
         if (paperPollRequest === request) paperPollRequest = null;
@@ -1060,7 +1092,6 @@ export function createIndexStore() {
         this.paperCheckBusy
       ) return;
 
-      const payload = this.resumesPrintQueue ? { resume: true } : {};
       this.paperCheckPending = true;
       this.paperCheckError = null;
       paperPollRequest?.abort();
@@ -1071,7 +1102,7 @@ export function createIndexStore() {
         const response = await apiFetch("/api/printer/check", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: "{}",
           signal: request.signal,
         });
         if (!response.ok) throw new Error(await errorMessage(response));
@@ -1089,6 +1120,7 @@ export function createIndexStore() {
       } finally {
         clearTimeout(timeout);
         this.paperCheckPending = false;
+        void this.refreshPrinterQueue();
       }
     },
   };

@@ -260,15 +260,30 @@
                           @click="checkPaper()"
                           :disabled="paperCheckBusy"
                           class="btn-soft px-4 py-2 text-sm"
-                          x-text="paperCheckBusy ? 'Checking paper…' : (resumesPrintQueue ? 'Check paper and resume' : 'Check paper')"
+                          x-text="paperCheckBusy ? 'Checking paper…' : 'Check paper'"
                         ></button>
                       </div>
                       <template x-if="localWaitingText">
-                        <div class="mt-2 text-sm text-gray-700 dark:text-gray-200" role="status">
-                          <p x-text="localWaitingText"></p>
-                          <p x-show="resumesPrintQueue && printerState.paper === 'out'">
-                            After reloading, select Check paper and resume.
-                          </p>
+                        <div class="mt-2 text-sm text-gray-700 dark:text-gray-200">
+                          <div role="status">
+                            <p x-text="localWaitingText"></p>
+                            <p x-show="printerState.paused && printerState.paper === 'out'">
+                              After reloading, select Check paper.
+                            </p>
+                          </div>
+                          <template x-if="printQueue?.length">
+                            <ol
+                              aria-label="Waiting prints"
+                              class="mt-2 divide-y divide-gray-200 dark:divide-gray-600"
+                            >
+                              <template x-for="(job, index) in printQueue" :key="index">
+                                <li class="py-2">
+                                  <p class="font-semibold wrap-anywhere" x-text="job.source"></p>
+                                  <p class="whitespace-pre-wrap wrap-anywhere" x-text="job.text"></p>
+                                </li>
+                              </template>
+                            </ol>
+                          </template>
                         </div>
                       </template>
                       <p
