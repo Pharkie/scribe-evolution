@@ -5,10 +5,11 @@ import params as P
 import math
 from build123d import Box, Circle, Cylinder, FilletPolyline, Plane, Pos, RectangleRounded, Rot, loft, sweep
 from cad_common import HEAD_Z0, TILT, named
-from cad_head import head_inner, led_y
+from cad_head import HEAD_ASSEMBLY, head_inner, led_y
 from cad_joints import bundle_d
 from cad_printer import head_box
-from cad_wiring import LEAD_AT
+from cad_stem import led_link_points
+from cad_wiring import BORE_REST_Z, LEAD_AT, LEAD_ROUTES, LEAD_SERVICE, lead_paths
 
 
 def rocker_at():
@@ -96,6 +97,67 @@ def rocker_lead_lengths():
     px,py,pz = P.ROCKER_PLUG
     up = FilletPolyline(*pts[:4], (px,py,HEAD_Z0+pz), radius=P.WIRE_BEND_MIN).length
     return up, FilletPolyline(*pts,radius=P.WIRE_BEND_MIN).length-up-P.XH_PLUG_L
+
+
+def lead_cut_list():
+    """Each lead's whole cut length, from the model's own paths (scb-m2g1):
+    {name: (cut, [(part, mm), ...])}, the cut rounded up to a whole mm. A
+    group's leads are cut to its longest. J8, J9: the base (to the bore's
+    mouth), up the stem's bore, in the head to the printer's plug, LEAD_SLACK
+    past it, and LEAD_SERVICE for the lid to come down. J2: the same to the
+    rocker's plug in the head, no slack. The rocker's own two wires: from its
+    plug to its tabs. The LED link: its route, and the stem's lift onto the
+    plate's spigot (STEM_SPIGOT_L)."""
+    def run(pts):
+        return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+
+    def stem_run(key, end):
+        xe, ye = LEAD_AT[key]
+        via = [(end[0], end[1], 33.0)] if key == "rocker" else []
+        return run([end] + via + [(xe, ye, BORE_REST_Z + 0.5), (xe, ye, HEAD_Z0 + 1.0)])
+
+    def longest(ref, key):
+        runs = [(run(pts), stem_run(key, pts[-1])) for name, (n, pts) in LEAD_ROUTES.items()
+                if name.split(":")[0] == ref]
+        return max(runs, key=sum)
+    data, power = lead_paths()
+    head = {"J8": FilletPolyline(*data[0], radius=P.WIRE_BEND_MIN).length,
+            "J9": FilletPolyline(*power[0], radius=P.WIRE_BEND_MIN).length,
+            "J2": rocker_lead_lengths()[0]}
+    out = {}
+    for ref, key in (("J8", "data"), ("J9", "power"), ("J2", "rocker")):
+        base, up = longest(ref, key)
+        parts = [("base", base), ("stem", up), ("head", head[ref])]
+        parts += [("slack past the plug", P.LEAD_SLACK)] if ref != "J2" else []
+        parts += [("lid service", LEAD_SERVICE)]
+        out[ref] = (math.ceil(sum(v for _, v in parts)), parts)
+    on = rocker_lead_lengths()[1]
+    out["rocker wires"] = (math.ceil(on), [("plug to tabs", on)])
+    link = run(led_link_points())
+    out["LED link"] = (math.ceil(link + P.STEM_SPIGOT_L), [("route", link), ("stem lift onto the spigot", P.STEM_SPIGOT_L)])
+    return out
+
+
+def lead_cut_words():
+    """The cut lengths and the slacks for the how-to's placeholders: {key: mm}."""
+    c = {k: v[0] for k, v in lead_cut_list().items()}
+    return {"J8": c["J8"], "J9": c["J9"], "J2": c["J2"], "rocker_wires": c["rocker wires"], "link": c["LED link"],
+            "slack": f"{P.LEAD_SLACK:g}", "service": f"{LEAD_SERVICE:g}"}
+
+
+def lead_cut_markdown():
+    """first-base.md's cut-list paragraph; check_build.py keeps the file in step with it."""
+    return ("Cut each lead to its whole length, from the board plug's crimp to its far end: "
+            "J8's five wires {J8} mm, J9's two {J9} mm, J2's two {J2} mm and the LED link {link} mm. "
+            "J8 and J9 include {slack} mm of slack past the printer's plug, and J8, J9 and J2 include {service} mm "
+            "for the lid to come down. The rocker's own two wires, from its plug to its tabs, are {rocker_wires} mm."
+            ).format(**lead_cut_words())
+
+
+def head_assembly():
+    """HEAD_ASSEMBLY with the cut lengths filled in from the model."""
+    words = lead_cut_words()
+    return [step.format(**words) for step in HEAD_ASSEMBLY]
 
 
 def rocker_plug():

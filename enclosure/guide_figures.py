@@ -197,12 +197,15 @@ def scenes(folder):
          [((0,41,z),(0,10,z)) for z in (58,103)])
     draw("foot", FRONT, [("F1",base), ("F2",fitting(pole,(0,0,42)))],
          [((0,0,62),(0,0,37))])
-    draw("button", (.65,-1,-.85), [("A2",head), ("J2",shifted(rocker,(0,0,-33)))],
-         [((0,-23,m.HEAD_Z0-24),(0,-23,m.HEAD_Z0-3))])
-    draw("join", (.9,1,.32), [("G1",pole), ("G2",fitting(head+rocker,(0,-8,49)))],
+    # The rocker hangs 33 below the pod on its wires until the last row (scb-2l3s).
+    hung = shifted(rocker, (0,0,-33))
+    draw("button", (.65,-1,-.85), [("A2",head), ("J2",hung)])
+    draw("join", (.9,1,.32), [("G1",pole), ("G2",fitting(head+hung,(0,-8,49)))],
          [((0,-6,m.HEAD_Z0+46),(0,-3,m.HEAD_Z0+15))])
-    draw("loop", (.06,-1,-.12), [("LED",loop), ("",head+rocker)])
-    draw("harness", (-.24,-1,.12), [("",head+loop+rocker), ("J2",pair)])
+    draw("loop", (.06,-1,-.12), [("LED",loop), ("",head+hung)])
+    draw("harness", (-.24,-1,.12), [("",head+loop+hung), ("J2",pair)])
+    draw("clip", (.65,-1,-.85), [("A2",head), ("J2",hung)],
+         [((0,-23,m.HEAD_Z0-24),(0,-23,m.HEAD_Z0-3))])
     # The two estimated plug envelopes identify the socket locations only.
     data, power = sorted(sockets.solids(), key=lambda solid: solid.center().X)
     assert data.center().X < 0 < power.center().X
@@ -227,5 +230,5 @@ def generate(folder):
     info = dict(views=scenes(folder), board=board(folder), stem=stem(folder),
                 caps=top(folder, "caps", [mesh(c, SHELL) for c in m.caps()], keys, 720),
                 keys=m.KEY_PLUG, plugs={k: v[:2] for k, v in m.PLUGS.items()},
-                mouth=m.JAW_MOUTH, diameter=m.P.WIRE_OD, colours=COLOURS)
+                cuts={k: v[0] for k, v in m.lead_cut_list().items()}, mouth=m.JAW_MOUTH, diameter=m.P.WIRE_OD, colours=COLOURS)
     (folder / "figures.json").write_text(json.dumps(info, indent=2))

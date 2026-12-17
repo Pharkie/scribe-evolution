@@ -117,7 +117,7 @@ from cad_printer import (
 )
 from cad_rocker import (
     head_rocker, head_rocker_cuts, head_rocker_parts, rocker_at, rocker_dims, rocker_finger,
-    rocker_handover, rocker_lead_lengths, rocker_lead_path, rocker_leads_local, rocker_light, rocker_plug,
+    head_assembly, lead_cut_list, rocker_handover, rocker_lead_lengths, rocker_lead_path, rocker_leads_local, rocker_light, rocker_plug,
     rocker_pod,
 )
 from cad_runner import _CHECK_TIMES, _checks, checks, tick, timed
@@ -223,7 +223,7 @@ def main():
     for n in notes:
         print("  ", n)
     print("   the head goes together:")
-    for k, step in enumerate(HEAD_ASSEMBLY):
+    for k, step in enumerate(head_assembly()):
         print(f"     {k + 1}. {step}")
     for f in [f for f in fails if f.split(":")[0] in OPEN]:
         print(f"OPEN ({OPEN[f.split(':')[0]]}): {f}")
