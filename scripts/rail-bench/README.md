@@ -152,3 +152,20 @@ Check observed combinations before claiming independent lid detection.
   stops the test. The firmware requests enable low and blocks another
   exchange until reboot. This does not measure voltage or rocker position.
   Disconnect DC before resetting. Saved startup persists.
+
+### Queueing a reviewed trace image on the shared Mac
+
+With owner flash authority, verify the backup and the active RevA app slot
+at 0x20000, disconnect DC and confirm the target USB identity. Use the
+previously reviewed SHA256 and serial number. Pass these as environment
+values so successive uploads of the same kind have a stable queue command.
+The normal shared queue decides fast lane eligibility.
+
+```sh
+BENCH_DC=unplugged BENCH_SHA256="$reviewed_digest" BENCH_USB_SERIAL="$target_serial" \
+  HEAVY_WORK="$bead" ~/.claude/bin/heavy scribe build python3 scripts/bin/flash_bench_trace.py
+```
+
+Cancel the waiter if the wiring changes. Check esptool verification and
+live USB STATUS including trace=1 and the saved startup flag before DC
+is reconnected. The script does not detect physical DC power.
