@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "mqtt_handler.h"
+#include "remote_heading.h"
+#include <utils/character_mapping.h>
 #include "system_health.h"
 #include <utils/time_utils.h>
 #include <core/print_queue.h>
@@ -496,14 +498,15 @@ void MQTTManager::queueInboundPrint(const String& payload)
         body = processMemoPlaceholders(body);
     }
 
-    String finalHeader = header;
-    if (senderName.length() > 0)
+    // The receiving board owns the attribution, including for third-party publishers.
+    String printMessage = cleanString(header);
+    senderName = cleanString(senderName);
+    if (!RemoteHeading::format(printMessage, senderName) ||
+        (body.length() && (!printMessage.concat("\n\n") || !printMessage.concat(body))))
     {
-        finalHeader += " from " + senderName;
+        LOG_ERROR("MQTT", "Could not assemble attributed remote slip");
+        return;
     }
-
-    // Same shape as the local path: header alone when there is no body
-    String printMessage = body.length() > 0 ? finalHeader + "\n\n" + body : finalHeader;
 
     if (!enqueuePrint(printMessage, PrintSource::MQTT))
     {

@@ -24,6 +24,20 @@ struct Profile
 };
 constexpr Profile revA{false, false, -1, 0};
 
+// Cashino p. 42, DLE EOT 3. Bit 6 cannot distinguish head temperature
+// from voltage. Only a valid normal byte clears a previously observed fault.
+enum class Fault : uint8_t { None, TemperatureOrVoltage, Unrecoverable, Cutter, StatusUnavailable };
+inline Fault errorReply(int value, Fault previous = Fault::None)
+{
+    if (value == 0x12) return Fault::None;
+    if (value >= 0 && value <= 255 && (value & 0x97) == 0x12) {
+        if (value & 0x40) return Fault::TemperatureOrVoltage;
+        if (value & 0x20) return Fault::Unrecoverable;
+        if (value & 0x08) return Fault::Cutter;
+    }
+    return previous == Fault::None ? Fault::StatusUnavailable : previous;
+}
+
 // Observed on the paired unit. Neither value independently identifies
 // lid position. An unexpected byte never qualifies as paper present.
 inline PaperState paperReply(int byte)

@@ -46,7 +46,10 @@ private:
     esp_timer_handle_t exchangeTimer = nullptr;
     bool beginPaired();
     bool openExchange();
-    PaperState readPaper();
+    int readStatusByte(uint8_t n);
+#ifndef RELEASE_BUILD
+    PaperState readStatus4(PrinterSafety::Fault &fault);
+#endif
     bool endExchange(PaperState result, bool attempted);
     void initialize();
     PaperState queryStatus();

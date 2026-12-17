@@ -7,6 +7,7 @@
 // At most eight RAM-resident slips, including a slip being sent.
 constexpr unsigned pairedQueueDepth = 8;
 bool printQueuePaused();
+const char *printerFaultName();
 struct WaitingSlip { String text; const char *source; };
 int snapshotPrintQueue(WaitingSlip (&jobs)[pairedQueueDepth]);
 const char *printerBlockReason();
@@ -37,6 +38,9 @@ unsigned printQueueWaiting();
 
 // GET never triggers a check. Each print has its own preflight.
 bool requestPaperCheck();
+#ifndef RELEASE_BUILD
+bool requestStatus4();
+#endif
 bool paperCheckAvailable();
 bool paperCheckRunning();
 uint32_t paperCheckedAtMs();

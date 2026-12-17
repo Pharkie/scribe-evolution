@@ -34,7 +34,9 @@ async function main() {
       printBlockedReason: null, waiting: 2, paused: true,
     };
     let checkPosts = 0;
+    let printPosts = 0;
     let noRemote = true;
+    let remoteState = { paper: "out" };
     let queueReads = 0;
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const pageErrors = [];
@@ -47,9 +49,10 @@ async function main() {
       if (p.startsWith("/api/")) assert.equal(request.headers()["x-scribe-request"], "1");
       if (p === "/api/config") return route.fulfill({ json: fixture });
       if (p === "/api/printers") {
-        const discoveredPrinters = noRemote ? [] : [{ printerId: "r", paper: "out", name: "Remote" }];
+        const discoveredPrinters = noRemote ? [] : [{ printerId: "r", name: "Remote", ...remoteState }];
         return route.fulfill({ json: { discoveredPrinters, count: discoveredPrinters.length, ourPrinterId: "board" } });
       }
+      if (p === "/api/print-local") printPosts++;
       if (p === "/api/printer/check") {
         checkPosts++;
         return route.fulfill({ status: 405 });
@@ -153,6 +156,35 @@ async function main() {
     await page.evaluate(() => window.Alpine.store("index").refreshPrinterState());
     await dialog.waitFor({ state: "detached" });
     await waiting.waitFor({ state: "hidden" });
+    for (const [printerFault, title] of [
+      ["temperatureOrVoltage", "Printer temperature or voltage warning"],
+      ["unrecoverable", "Printer fault"],
+      ["cutter", "Printer cutter fault"],
+      ["statusUnavailable", "Printer status unavailable"]
+    ]) {
+      state = { ...state, paper: "error", paused: true, waiting: 2, printerFault };
+      await page.evaluate(() => window.Alpine.store("index").refreshPrinterState());
+      const fault = page.getByRole("button", { name: title, exact: true });
+      await fault.click();
+      await dialog.getByText("Waiting prints are paused.", { exact: false }).waitFor();
+      assert.match(await dialog.innerText(), /recheck automatically/);
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+    }
+    const lastFault = page.getByRole("button", { name: "Printer status unavailable", exact: true });
+    state = { ...state, paper: "in", waiting: 0, paused: false, printerFault: null };
+    await page.evaluate(() => window.Alpine.store("index").refreshPrinterState());
+    await lastFault.waitFor({ state: "hidden" });
+    await waiting.waitFor({ state: "hidden" });
+    noRemote = false;
+    remoteState = { paper: "error", printerFault: "cutter" };
+    await page.evaluate(() => window.Alpine.store("index").pollPrinters());
+    await page.getByRole("button", { name: "Printer cutter fault", exact: true }).click();
+    assert.match(await dialog.innerText(), /Ask its owner/);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(checkPosts, 0);
+    assert.equal(printPosts, 0);
     assert.deepEqual(pageErrors, []);
     console.log("PASS warning and waiting overlays, quiet ready state, stable layout, and on-demand queue");
   } finally {

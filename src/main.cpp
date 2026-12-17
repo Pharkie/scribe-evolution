@@ -304,6 +304,8 @@ static void pollBenchCommands()
         if (length && line[length-1] == '\r') --length;
         line[length] = 0;
 #ifndef RELEASE_BUILD
+        if (!strcmp(line, "STATUS4"))
+          Serial.printf("STATUS4 %s\n", requestStatus4() ? "accepted" : "busy or unavailable");
         if (!strcmp(line, "DTRTRACE")) startDtrTrace();
         if (!strcmp(line, "LEDDEMO")) demo = true;
 #endif

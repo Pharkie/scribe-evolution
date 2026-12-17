@@ -12,6 +12,7 @@ const bundles = {
   "page-index": "src/js-source/pages/index.js",
   "page-setup": "src/js-source/pages/setup.js",
   "page-settings-overview": "src/js-source/pages/settings-overview.js",
+  "page-settings-automations": "src/js-source/pages/settings-automations.js",
   "page-settings-device": "src/js-source/pages/settings-device.js",
   "page-settings-wifi": "src/js-source/pages/settings-wifi.js",
   "page-settings-mqtt": "src/js-source/pages/settings-mqtt.js",

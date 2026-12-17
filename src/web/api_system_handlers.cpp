@@ -33,6 +33,7 @@
 static void addPaperState(JsonDocument &doc)
 {
     doc["paused"] = printQueuePaused();
+    doc["printerFault"] = printerFaultName();
     doc["checking"] = paperCheckRunning();
     const uint32_t checked = paperCheckedAtMs();
     if (checked) doc["paperCheckedAtMs"] = checked;

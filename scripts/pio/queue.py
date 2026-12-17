@@ -28,6 +28,7 @@ uses); "-t clean", "-t envdump" and the like do not.
 """
 
 import os
+import runpy
 import shlex
 import subprocess
 import sys
@@ -83,10 +84,15 @@ def monitor_requested(command):
     return "monitor" in env.GetProjectOption("targets", [])  # type: ignore # pylint: disable=undefined-variable
 
 
-def take_place(watch_pid, state_file):
+def take_place(watch_pid, state_file, command):
+    child_env = os.environ.copy()
+    if not child_env.get('HEAVY_KEY'):
+        history = runpy.run_path(os.path.join(PROJECT_DIR, 'scripts', 'queue_history.py'))
+        child_env['HEAVY_KEY'] = history['pio_key'](
+            shlex.split(command), env.subst('$PIOENV'), env.subst('$PROJECT_BUILD_DIR'))
     proc = subprocess.Popen(
         [HEAVY, "scribe", "build", sys.executable, HOLDER, str(watch_pid), state_file],
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        env=child_env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     print("Waiting for a place in the heavy queue (~/.claude/machine-load/waiting/)", flush=True)
     started = time.time()
@@ -126,7 +132,7 @@ def queue():
         sys.exit(f"queue.py: the parent process is not pio ({command.strip()}), cannot hold a heavy place for it")
     if monitor_requested(command):
         # Hold the place only while this scons runs: never through the monitor.
-        take_place(os.getpid(), os.path.join(PROJECT_DIR, ".pio", "queue", f"{pio_pid}.{os.getpid()}"))
+        take_place(os.getpid(), os.path.join(PROJECT_DIR, ".pio", "queue", f"{pio_pid}.{os.getpid()}"), command)
         return
     state_file = os.path.join(PROJECT_DIR, ".pio", "queue", str(pio_pid))
     if os.path.isfile(state_file):
@@ -134,7 +140,7 @@ def queue():
             heavy_pid = int(f.read())
         if alive(heavy_pid) and os.path.exists(run_file(heavy_pid)):
             return  # an earlier env of this same pio run holds the place
-    take_place(pio_pid, state_file)
+    take_place(pio_pid, state_file, command)
 
 
 queue()

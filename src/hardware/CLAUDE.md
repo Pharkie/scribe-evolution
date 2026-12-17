@@ -5,7 +5,7 @@ Printer (CSN-A4L, UART1, 9600 baud, RevA):
 - Read [the commissioning record](../../docs/a4l-commissioning.md) and
   [the incident review](../../docs/a4l-review.md). Two heads failed on
   8 December 2026. The cause remains unknown. Never restore ESC 7, startup
-  slips, paper-back messages, automatic retries of sent jobs or idle polling.
+  slips, paper-back messages, or automatic retries of sent jobs.
 - On 17 December the owner approved local printing, including unattended
   jobs, on the tested board and printer. Preserve the board's saved
   `scribe-bench/auto` opt-in, safe mode and restart guard. It cannot detect
@@ -20,10 +20,12 @@ Printer (CSN-A4L, UART1, 9600 baud, RevA):
   post-slip queries or remote power cycle.
 - Start monitoring after the startup guard. Check every five seconds while
   idle. On missing or invalid replies, hold unsent jobs and back off through
-  5, 10, 20 and 30 seconds. Resume on paper detected. Never retry a job once
+  5, 10, 20 and 30 seconds. Resume after both checks pass. Never retry a job once
   transmission starts. On a fatal fault, fail all remaining jobs.
-- Send one `10 04 04` per idle or manual check and as a fresh preflight
-  per job. GET reads cached state only. Accept only `0x12` (paper detected)
+- Check error status (DLE EOT 3) before each job and while a fault is held.
+  Only 0x12 clears it. Stop before paper or print data on any other reply.
+  Healthy idle checks use DLE EOT 4 alone. Check paper again per job.
+  GET reads cached state only. Accept only `0x12` (paper detected)
   or `0x72` (unavailable). Only `0x12` allows print data. Stop on stale,
   missing, late, extra or invalid bytes. Both DLE EOT 2 and 4 returned
   `0x12` with the lid slightly open. Keep lid position unknown.

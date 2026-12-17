@@ -68,12 +68,12 @@ except on `POST /api/setup`, which calls `isRateLimitedInAnyMode()`.
   200 with an empty body once queued. Settings → Automations documents this
   handoff for Apple Shortcuts and external schedulers.
 - `GET /api/printer` and diagnostics report cached paper state,
-  paperOutSinceMs, leftOff and printBlockedReason. GET /api/printer adds
+  printerFault, paperOutSinceMs, leftOff and printBlockedReason. GET /api/printer adds
   waiting, paperCheck, checking, paused and paperCheckedAtMs. On the paired
   unit, up to eight jobs (including the active one) fit in RAM. The printer
   task checks the sensor automatically while idle, backs off if it receives
   no valid reply, and checks again before every print. Waiting jobs resume
-  when paper is detected. GET never probes. POST /api/printer/check still
+  when errors clear and paper is detected. GET never probes. POST /api/printer/check still
   requests an immediate check for API clients. The homepage shows problems
   under the affected printer and fetches slip details when the waiting
   count is opened. GET /api/printer/queue is trusted-LAN only. Mask Wi-Fi

@@ -227,25 +227,69 @@ static int askRealTimeStatus(HardwareSerial *uart, uint8_t n)
     return -1;
 }
 
-PaperState PrinterManager::readPaper()
+#ifndef RELEASE_BUILD
+// USB only. No user-provided UART bytes, no print and no retry. Keep each
+// reply separate and expose malformed replies instead of guessing a status.
+PaperState PrinterManager::readStatus4(PrinterSafety::Fault &fault)
 {
-    if (!isReady() || uart->available()) return PaperState::ERROR;
-    const uint8_t query[] = {0x10, 0x04, 0x04};
+    for (uint8_t n = 1; n <= 4; ++n) {
+        if (!isReady() || uart->available()) {
+            Serial.printf("STATUS4 %u stopped before TX (not ready or stale RX)\n", n);
+            return PaperState::ERROR;
+        }
+        const uint8_t cmd[] = {0x10, 0x04, n};
+        if (uart_tx_chars(UART_NUM_1, reinterpret_cast<const char *>(cmd), sizeof(cmd)) != sizeof(cmd) ||
+            uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(100)) != ESP_OK) {
+            Serial.printf("STATUS4 %u TX failed\n", n);
+            return PaperState::ERROR;
+        }
+        uint8_t rx[16];
+        unsigned count = 0;
+        const uint32_t start = millis();
+        unsigned firstMs = 0;
+        while (isReady() && millis() - start < printerStatusReplyMs && count < sizeof(rx)) {
+            int byte = uart->read();
+            if (byte >= 0) {
+                if (!count) firstMs = millis() - start;
+                rx[count++] = uint8_t(byte);
+            }
+            delay(1);
+        }
+        char hex[sizeof(rx) * 3 + 1] = {};
+        for (unsigned i = 0; i < count; ++i)
+            snprintf(hex + 3*i, 4, " %02X", unsigned(rx[i]));
+        Serial.printf("STATUS4 TX 10 04 %02X RX%s first_ms=%u%s\n", unsigned(n),
+                      count ? hex : " none", firstMs, count == sizeof(rx) ? " capture full" : "");
+        if (!isReady() || count != 1 || firstMs >= 150 || uart->available()) return PaperState::ERROR;
+        if (n == 3) {
+            fault = PrinterSafety::errorReply(rx[0], fault);
+            if (fault != PrinterSafety::Fault::None) return PaperState::ERROR;
+        }
+        if (n == 4) return PrinterSafety::paperReply(rx[0]);
+    }
+    return PaperState::ERROR;
+}
+#endif
+
+int PrinterManager::readStatusByte(uint8_t n)
+{
+    if (!isReady() || uart->available()) return -1;
+    const uint8_t query[] = {0x10, 0x04, n};
     if (uart_tx_chars(UART_NUM_1, reinterpret_cast<const char *>(query), sizeof(query)) != sizeof(query) ||
-        uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(100)) != ESP_OK) return PaperState::ERROR;
+        uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(100)) != ESP_OK) return -1;
     const uint32_t start = millis();
     int value = -1;
     while (millis() - start < printerStatusReplyMs) {
-        if (!isReady()) return PaperState::ERROR;
+        if (!isReady()) return -1;
         if (uart->available()) {
-            if (value != -1 || millis() - start >= 150) return PaperState::ERROR;
+            if (value != -1 || millis() - start >= 150) return -1;
             value = uart->read();
-            if (value < 0) return PaperState::ERROR;
+            if (value < 0) return -1;
         }
         delay(1);
     }
-    if (!isReady() || uart->available()) return PaperState::ERROR;
-    return PrinterSafety::paperReply(value);
+    if (!isReady() || uart->available()) return -1;
+    return value;
 }
 
 PaperState PrinterManager::queryStatus()

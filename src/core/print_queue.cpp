@@ -49,6 +49,21 @@ static std::atomic<unsigned> depth{0};
 static std::atomic<bool> paused{false};
 static std::atomic<bool> checking{false};
 static bool inFlight = false;
+using PrinterFault = PrinterSafety::Fault;
+static std::atomic<PrinterFault> lastFault{PrinterFault::None};
+
+const char *printerFaultName()
+{
+    // A terminal stop takes precedence over any recoverable warning.
+    if (phase.load() == Phase::Fault) return nullptr;
+    switch (lastFault.load()) {
+    case PrinterFault::TemperatureOrVoltage: return "temperatureOrVoltage";
+    case PrinterFault::Unrecoverable: return "unrecoverable";
+    case PrinterFault::Cutter: return "cutter";
+    case PrinterFault::StatusUnavailable: return "statusUnavailable";
+    default: return nullptr;
+    }
+}
 bool printQueuePaused() { return paused.load(); }
 
 int snapshotPrintQueue(WaitingSlip (&jobs)[pairedQueueDepth])
@@ -146,6 +161,20 @@ bool printQueueBegin()
     return true;
 }
 
+#ifndef RELEASE_BUILD
+static std::atomic<bool> status4{false};
+
+bool requestStatus4()
+{
+    std::lock_guard<std::mutex> guard(queueLock);
+    if (!paperCheckAvailable() || checking.load() || inFlight || depth.load()) return false;
+    status4.store(true);
+    checking.store(true);
+    xTaskNotifyGive(printerTask);
+    return true;
+}
+#endif
+
 bool requestPaperCheck()
 {
     std::lock_guard<std::mutex> guard(queueLock);
@@ -207,7 +236,21 @@ public:
         const bool watched = esp_task_wdt_add(NULL) == ESP_OK;
         PaperState result = PaperState::ERROR;
         if (watched && !isSafeMode() && !printerLeftOff() && p.openExchange()) {
-            result = p.readPaper();
+            auto fault = lastFault.load();
+#ifndef RELEASE_BUILD
+            if (!job && status4.exchange(false))
+                result = p.readStatus4(fault);
+            else
+#endif
+            {
+                // Idle checks remain paper-only unless a fault needs rechecking.
+                // A held job always passes a fresh preflight again before TX.
+                if (job || fault != PrinterFault::None)
+                    fault = PrinterSafety::errorReply(p.readStatusByte(3), fault);
+                if (fault == PrinterFault::None)
+                    result = PrinterSafety::paperReply(p.readStatusByte(4));
+            }
+            lastFault.store(fault);
             if (result == PaperState::IN && job) {
                 p.paper.store(uint32_t(result));
                 activity.store(PrintActivity::Sending);
@@ -216,6 +259,9 @@ public:
             }
         }
         if (!p.endExchange(result, attempted)) result = PaperState::ERROR;
+#ifndef RELEASE_BUILD
+        if (status4.exchange(false)) Serial.printf("STATUS4 UART unavailable\n");
+#endif
         const uint32_t now = millis();
         if (p.paperState() != result)
             p.paper.store((now & ~3u) | uint32_t(result));

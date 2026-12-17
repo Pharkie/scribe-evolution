@@ -23,7 +23,10 @@ identify the printer on the other end of the lead.
 **Reloading can resume printing automatically.** The eight-slot RAM
 queue accepts jobs while paper is out. After the startup guard, the app checks
 every five seconds while idle, including when paper is out. After no valid reply,
-it backs off through 5, 10, 20 and 30 seconds until the printer responds. A fresh
+or while a fault persists, it backs off through 5, 10, 20 and 30 seconds.
+Before each job, check DLE EOT 3 for errors, then DLE EOT 4 for paper.
+A fault holds the queue and stops further print data. Recheck error status
+until it clears. On each query only a fresh
 `0x12` lets unsent jobs resume in order. Never retry a job after transmission starts.
 
 Read cached state with `GET /api/printer`. A manual `POST /api/printer/check`
@@ -31,7 +34,7 @@ can release jobs. Wait for `checking` to clear and `paperCheckedAtMs` to
 advance before reporting a fresh result. The GET itself does not initiate a check.
 
 Allow at least one second from the previous slip's final UART byte before
-the next job's fresh paper check. Never replay a job once transmission
+the next job's fresh fault and paper checks. Never replay a job once transmission
 starts. A fatal fault fails the remaining jobs. Reject retained or
 duplicate MQTT print packets when MQTT is enabled. Record transmission and observed paper output separately. Cut
 power for a stall, abnormal heat or reset. The DTR study concerns physical
@@ -115,3 +118,18 @@ a cancelled write, “The previous image is still running. Leave PCB USB-C
 connected. Tell me when DC is unplugged so I can resume the approved flash.”
 If work is running, give the next check you will perform. If blocked, name
 the unresolved condition and the smallest decision that would change it.
+
+## Raw status on the paired ESP32
+
+Use PCB USB-C for diagnostics. Leave PRINTER DATA connected. The development
+application accepts `STATUS4` followed by a newline at 115200 baud with an
+empty, idle queue. The printer task sends DLE EOT 1, 2, 3 and 4 over UART
+at 9600 baud, in order, without sending a slip. Each line reports TX and RX
+in hexadecimal. The elapsed time to the first byte is in milliseconds.
+A missing, late or multiple reply or a fault on query 3 stops the sequence. A busy refusal sends
+nothing. The release build has no such command.
+
+Interpret the four bytes separately using Cashino pp. 41–43. Bit 6 in
+reply 3 flags temperature or voltage. A clear bit only describes that
+instant. The fourth reply supplies the normal paper reading. This manual
+diagnostic does not add queries to printing or change the print policy.
