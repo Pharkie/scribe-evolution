@@ -149,3 +149,15 @@ test("MQTT paper estimate includes heading, separator and sender wrapping when k
   assert.equal(known.estimatedTotalLines, 8);
   assert.equal(known.paperEstimateIsMinimum, false);
 });
+
+test("remote attribution survives a blank or unprintable owner", () => {
+  const fallback = "MESSAGE from remote [unidentified]";
+  for (const sender of ["", "  ", "\r\n\t", "\u200b"]) {
+    const layout = previewLayout("Thanks!", { route: "mqtt", sender });
+    assert.equal(layout.remoteHeading, fallback);
+    assert.equal(layout.estimatedHeaderLines, 4);
+  }
+  assert.equal(previewLayout("Thanks!", { route: "mqtt" }).unnamedRemoteHeading, fallback);
+  assert.equal(previewLayout("Thanks!", { route: "mqtt", sender: " Andy\n" }).remoteHeading, "MESSAGE from Andy");
+  assert.equal(previewLayout("Thanks!").remoteHeading, undefined);
+});

@@ -51,8 +51,8 @@ at the limit.
 
 The paper estimate includes the body lines, one timestamp line and two feed
 lines, at about 4 mm per line. MQTT adds the receiver's `MESSAGE` heading
-and one blank line. The board appends its configured sender name to that
-heading when available. MQTT previews mark the paper figure as a minimum
+and one blank line. The receiver adds the sending board’s owner name, or
+`MESSAGE from remote [unidentified]` when the name is absent or blank. MQTT previews mark the paper figure as a minimum
 because that sender name may wrap. For the underlying rules, see the
 [character mapping](../src/utils/character_mapping.cpp) and
 [printer layout](../src/hardware/printer.cpp).

@@ -87,7 +87,9 @@ means the board accepted the request. Delivery and physical printing remain
 unconfirmed. If the outcome is failed or uncertain, read the receipt and
 require a new explicit print request.
 
-The receiving board may add a MESSAGE heading and the configured sender name.
+The receiver prints `MESSAGE from Andy` for an owner named Andy, or
+`MESSAGE from remote [unidentified]` if the name is missing or blank.
+A sender name is a label supplied by the publisher, not proof of identity.
 MQTT routes by printer name. The bridge checks the ID and name against discovery
 before sending, but other subscribers to the same topic may also receive it.
 Use a trusted broker and network. Permissions here apply only to this MCP server.

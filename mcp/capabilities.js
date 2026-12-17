@@ -54,11 +54,18 @@ export function previewLayout(message, { route = "local", sender } = {}) {
   const lines = wrap(cleanedText);
   // Jobs carry a one-line timestamp. MQTT receivers prepend their own message
   // heading to the body, with a blank line between it and the text.
-  const mqttHeading = route === "mqtt" ? wrap(cleanString(sender ? "MESSAGE from " + sender : "MESSAGE")).length + 1 : 0;
+  // Unknown to this client differs from an explicitly empty owner setting.
+  const fallback = "MESSAGE from remote [unidentified]";
+  const owner = cleanString(sender ?? "").replace(/[\r\n\t]/g, " ").trim();
+  const heading = sender === undefined ? undefined : owner ? "MESSAGE from " + owner : fallback;
+  const mqttHeading = route === "mqtt" ? wrap(heading ?? "MESSAGE from A").length + 1 : 0;
   const estimatedHeaderLines = 1 + mqttHeading;
   const estimatedTotalLines = lines.length + estimatedHeaderLines + feedLines;
   return {
     columns, cleanedText, lines,
+    ...(route === "mqtt" ? (heading === undefined
+      ? { remoteHeading: "MESSAGE from <owner>", unnamedRemoteHeading: fallback }
+      : { remoteHeading: heading }) : {}),
     altered: cleanedText !== message,
     cleanedBytes: Buffer.byteLength(cleanedText),
     estimatedHeaderLines, feedLines, estimatedTotalLines,

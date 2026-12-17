@@ -20,6 +20,7 @@ jobs:
       - run: npm test --prefix mcp
       - run: node mcp/demo.js
       - run: c++ -std=c++11 -Wall -Wextra -Werror scripts/tests/print_history.cpp -o /tmp/print-history && /tmp/print-history
+      - run: c++ -std=c++11 -Wall -Wextra -Werror scripts/tests/remote_heading.cpp -o /tmp/remote-heading && /tmp/remote-heading
       - run: python3 scripts/tests/queue_history.py
       - name: Check bench image selection and simulate the rail diagnostic
         run: |
