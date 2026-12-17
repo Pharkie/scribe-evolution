@@ -24,7 +24,7 @@ rating says nothing about its TX or DTR voltage.
 
 This is separate firmware for supervised bench use. It temporarily replaces
 the application. It has no web server, printer UART, Wi-Fi or queue. No
-normal application build includes it. The printer power switch starts off.
+normal application build includes it. The default observer starts with printer power off.
 Only a fresh local USB challenge can request one four-second pulse per boot.
 There is no automatic pulse at startup, on opening USB or after a reset.
 
@@ -76,3 +76,79 @@ a reset occurs or the indicator shows a fault, cut power and stop. Before
 any data connection, follow the [commissioning record](../../docs/a4l-commissioning.md)
 for signal levels, shutdown checks and DTR measurements. Restore the locked
 app with DC disconnected when bench work ends.
+
+### Optional one-line build (scb-3vuv)
+
+The default environment remains power-only. The separate `rev-a-one-line`
+environment adds a supervised USB request for one fixed slip. Build with
+`HEAVY_WORK=scb-3vuv ~/.claude/bin/heavy scribe build pio run --project-conf scripts/rail-bench/bench.ini -e rev-a-one-line -j 2`.
+It has no web server or normal print queue. Flash only the application
+partition after confirming the selected slot and saving its contents.
+
+`STATUS` includes `ONE_LINE attempted=0` after startup. The existing power-only
+request never selects a print. The separate `ARM ONE LINE` challenge requires
+its matching PRINT response within ten seconds. The timed requests share the
+single use per boot. Power-only and one-line have a four-second cutoff. The print request allows a
+200 ms window two seconds after power enable to submit "Hello Adam!" and
+four line feeds at 9600 8N1. No printer queries, heat settings, or retries.
+The two-second interval is an estimate. The USB report records an attempt
+only. It cannot confirm voltage, paper motion or even receipt of the bytes.
+
+The host test exercises both variants. It cannot verify the actual harness,
+the printer's baud rate or TX/DTR voltages. Leaving RX and DTR as inputs
+does not isolate the PCB from signals on the attached cable. See the
+[commissioning record](../../docs/a4l-commissioning.md) for physical risks.
+
+
+### Saved power for the printer's own front-button test
+
+Only the optional one-line image supports these native USB commands. Keep
+PRINTER DATA unplugged. With continuous power selected, the printer can
+start as soon as DC is supplied through the rocker. There is no time limit
+or USB disconnect cutoff in this mode. Stay at the printer and switch off
+at the rocker after testing. Disconnect DC immediately if the printer stalls
+or heats unexpectedly. Disconnect DC before flashing or moving connectors.
+
+- `STARTUP ON` saves the choice in the scribe-bench NVS namespace and
+  asserts the enable now and on subsequent boots of this firmware. No
+  UART slip is sent. The setting survives replacement and reinstallation
+  of the bench image if NVS is retained.
+- `OFF` drops the enable for this session. `STARTUP OFF` also removes
+  automatic startup. Check STATUS for startup=0 and enable_pad=0.
+- `STATUS` reports the saved choice and current control signal. It cannot
+  measure the switched voltage. The first boot without a saved choice
+  starts off.
+- After disabling continuous power, `ARM MANUAL` and its matching MANUAL
+  response allow 60 seconds of power with no UART traffic. The timed modes
+  still share one use per boot. Disable continuous mode before arming.
+
+### Manual UART readings
+
+Use the supervised pairing in the commissioning record. With the printer
+powered, idle and in continuous mode, check USB STATUS for trace=1 fault=0.
+Each manual command sends at most one request at 9600 8N1. No print,
+automatic polling or retries. A valid reply permits another explicit request.
+
+| USB command | Request (hex) | Interpretation per Cashino pp. 41–43 |
+| --- | --- | --- |
+| READ PAPER | 10 04 04 | 12 in, 1E near, 72 or 7E out |
+| READ LID | 10 04 02 | Bit 2 cover open, 3 feed pressed, 5 paper shortage, 6 error |
+
+Compare both replies with loaded/closed, loaded/open, empty/closed and
+reloaded/closed observations. An open lid can also affect the paper path.
+Check observed combinations before claiming independent lid detection.
+
+- REQUEST gives intended bytes, pin setup result, count accepted by the
+  UART and TX completion return code (-1 when skipped). It cannot prove
+  what reached the printer.
+- PRE shows data received before transmission, including queued bytes and
+  a 10 ms observation window. Any such data prevents transmission.
+- RX shows the next 300 ms after the write attempt. Times are relative
+  to capture start and record software reads. Each buffer holds at most
+  256 bytes. full=1 means the capture stopped at capacity. Hex pairs
+  represent consecutive bytes. An empty field means no bytes captured.
+- DECODE is the local interpretation. LOCAL names a diagnostic fault.
+  A missing, invalid, late (150 ms or more), extra or pre-existing byte
+  stops the test. The firmware requests enable low and blocks another
+  exchange until reboot. This does not measure voltage or rocker position.
+  Disconnect DC before resetting. Saved startup persists.
