@@ -333,7 +333,13 @@ HEAD_ASSEMBLY = [
     "header and wires up through the opening in the pod under the head's floor, behind the socket, "
     "then push the rocker in from below, body first, its long side across, until its clips snap over the "
     "panel.",
-    STEM_WIRING_NOTE + " Leave the plugs beyond the ends. Seat the LED strip in H1 with lenses towards "
+    "Disconnect USB and DC. Seat the base ring and feed the head end of the linked strip up through "
+    "the centre of C1. Leave only the flexible link in the hole. Feed the board plugs down from above, "
+    "one at a time, J8 first, then J9, then the small J2 plug. Leave the switch in the head. "
+    "Stop if a plug binds. Lower B1 on its service slack, connect the keys, J7 and J2, and park the "
+    "insulated printer plugs for commissioning. Refit B1 and C1 at their matching arrows.",
+    STEM_WIRING_NOTE + " Leave the plugs beyond the ends. Keep the foot close to the base so the link "
+    "stays slack. Lower the strip into the open tray in H1 with lenses towards "
     "the shell and the flat back towards H2. Click H1 onto H2 along the seam (four clicks a side). "
     "Check for pinched wires, then push the stem into the base "
     "until it clicks, then the head onto the stem's spigot until it clicks (a firm pull takes it off again), "
@@ -346,8 +352,8 @@ HEAD_ASSEMBLY = [
     "Bring J2 up between the sleeve and switch. With the back open, connect it to the switch "
     "harness and lay the mated pair across the rear cavity above the right lower lid rib. Loop the "
     "switch wires back above the tabs. Keep the lid arms and screw paths clear.",
-    "Keep both printer leads disconnected pending docs/a4l-commissioning.md. Identify the sockets (data "
-    "top left and the power plug top right, seen from behind). Insulate and park both ends clear of the brackets.",
+    "Keep both printer leads disconnected pending docs/a4l-commissioning.md. Identify power and data "
+    "on the actual printer label. Insulate and park both ends clear of the brackets.",
     "The printer comes with both brackets attached. Loosen the screws and slide the brackets off "
     "towards the rear before inserting the printer. Keep each screw with its bracket.",
     "Slide the printer in through the port, back first, keeping the leads clear, until the bezel "
@@ -359,8 +365,8 @@ HEAD_ASSEMBLY = [
     "behind its rib. Nothing is fixed to the lid and no wire runs to it.",
     "To take the lid off: a coin or a fingernail in the notch under its bottom edge, lever it out, then "
     "pull the top edge; it comes away free. To take the printer out: undo both side screws and slide the "
-    "brackets off backwards; slide the printer out. With the printer out, the rocker's plug "
-    "is under where it was.",
+    "brackets off backwards and slide the printer out. Reach the rocker plug through the open back, "
+    "behind the printer position and above the lower right lid rib.",
 ]
 
 

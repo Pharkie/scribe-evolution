@@ -34,7 +34,12 @@ The four printed caps are interchangeable. Each switch gets its number from the 
 
 These lengths are starting estimates per wire. Lay out the actual tails before trimming. Solder and insulate each switch pair away from the board. Dry-route the slack so the lid can lower for unplugging. The model checks the nominal runs and leaves the extra slack for you to arrange.
 
-Connect the pairs while the plate is loose. If fitting the LED ring, seat it before closing the base and route its input to J7. For a loom rehearsal, bring the free ends for J2 (rocker), J8 (printer data) and J9 (printer power) through the centre. Leave them disconnected from power. Keep leads off the clips, plate supports and moving parts. Aim for at most 3 mm of rise above the XH housings. The plate leaves 3.16 mm. Stop if it presses on the wires or lifts a plug.
+### Pass the leads through C1
+
+1. Keep USB and DC disconnected. Seat the ring in the base. Pass the head end of the joined strip **up** through the centre of the loose plate until only the flexible three-wire link crosses the hole. Leave slack to lift the stem onto F1.
+2. Pass the small **board ends down** through the same hole from above, one at a time. Start with J8 (five-pin PRINTER DATA), then J9 (two-pin PRINTER PWR), then the small J2 rocker plug. Keep the larger printer plugs above C1. The switch body stays at the head. Do not force a housing or pull on its wires.
+3. Support B1 as you lower it from below on the service slack (allow 40 mm). Connect the four keys, LED input J7 and rocker J2. Leave the labelled printer leads disconnected and insulated until [commissioning](../docs/a4l-commissioning.md). To access their board headers later, lower B1 again with power disconnected.
+4. Match the B arrows and refit B1. Keep leads off clips, supports and moving parts. Aim for at most 3 mm of rise above the XH housings. The plate leaves 3.16 mm. Stop if it presses on the wires or lifts a plug.
 
 For the full build, follow the [split stem wiring order](../docs/hardware.md#routing-the-split-stem) before clipping the halves together.
 

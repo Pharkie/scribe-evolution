@@ -35,14 +35,16 @@ The opt-in is the board's saved `scribe-bench/auto` startup preference.
 It belongs to the board and cannot identify a replacement mechanism.
 With the preference on and the boot guards clear, the printer can receive
 power as soon as DC is available through the rocker. The enable signal
-cannot measure the output voltage. Powering up sends no slip or query.
-Safe mode and the restart guard take precedence over the preference.
+cannot measure the output voltage. No slip is sent at startup. Monitoring
+starts after the guard. Safe mode and the restart guard take precedence
+over the preference.
 
 The app sends one `10 04 04` per paper check and makes a fresh check
 before every job. Only an exact `0x12` permits print data. An exact
 `0x72` indicates paper unavailable. Reject stale, extra, late or unexpected
-bytes. Never retry a job whose transmission has started. No ESC 7 heat
-settings, idle or post-slip polling, paper-back slip or remote power cycle.
+bytes. Never retry a job whose transmission has started. The app leaves
+ESC 7 heat settings alone and sends no dedicated post-slip query or
+paper-back slip. Remote power cycling is disabled.
 
 Allow at least one second from the last UART byte of the previous slip
 before the next job's fresh check. This minimum gap is a pacing choice.
