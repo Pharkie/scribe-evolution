@@ -231,10 +231,10 @@ class Guide:
     def head(self):
         self.start("Fit the head and lighting", "Set the rear lid A1 aside. Work through the open back of A2 before the printer occupies the centre.")
         self.rows(94, [
-            ("button","Fit the rocker from below", "Solder two short wires from the inline two-pin XH header to the rocker tabs. Heat-shrink each joint separately. Pass the header up through the opening behind the socket. Push the rocker in body first, long side across, until both clips catch."),
+            ("button","Prepare the rocker", "Solder two wires, cut to the length in the lead list, from the inline two-pin XH header to the rocker tabs. Heat-shrink each joint separately. Pass the header up through the opening behind the socket and leave the rocker hanging below it. It is clipped in at the last step of this page, after the strip is pressed in."),
             ("join","Press G2 onto G1", "Support the base. Feed the loose strip and three leads up through socket G2 into the open back. Align the key on the stem top G1 with the slot in G2. Press along the tilt until it clicks. Check that nothing is trapped at the joint."),
             ("loop","Seat the head strip", "Rear view, shell shown see-through. Twist the riser a quarter turn, then bend it down to the right. Slide the leg between the fins to the stop, bend under the outer fin. Seat the strip up the right wall, across the top and down the left to the floor. Keep lenses out. Use a blunt tool beside the ribs."),
-            ("harness","Join the rocker lead", "Bring J2 between the sleeve and the rocker. Check both labels before mating the inline plug. Loop the tails above the tabs. Park the joint above the lower right lid rib, clear of the screw paths. Keep J8 and J9 separate.")])
+            ("harness","Join the rocker lead", "Bring J2 between the sleeve and the rocker. Check both labels before mating the inline plug. Loop the tails above the tabs. Park the joint above the lower right lid rib, clear of the screw paths. Keep J8 and J9 separate. Then pull the rocker up by its wires and push it in from below, body first, long side across, until both clips catch.")])
         self.end("Move the rocker both ways with power disconnected. Check for a free click and leave it switched off.")
 
     def printer(self):

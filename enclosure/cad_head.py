@@ -331,8 +331,8 @@ def bracket_seats():
 HEAD_ASSEMBLY = [
     "The rocker: solder a 2-pin XH header on two wires {rocker_wires} mm long to its tabs, heat-shrink over each; feed the "
     "header and wires up through the opening in the pod under the head's floor, behind the socket, "
-    "then push the rocker in from below, body first, its long side across, until its clips snap over the "
-    "panel.",
+    "and leave the rocker hanging below the pod on its wires: it is clipped in only after the strip is pressed "
+    "in, since its body would block the pencil beside the lower-left lid rib.",
     "Cut the stem's leads first, each from the board plug's crimp to its far end, counting the "
     "{slack} mm of slack past the printer's plug and the {service} mm for the lid to come down: J8's five wires "
     "{J8} mm, J9's two {J9} mm, J2's two {J2} mm (they stop at the rocker's plug, no slack), and the LED link "
@@ -355,7 +355,8 @@ HEAD_ASSEMBLY = [
     "closing), and a fingernail or a spudger beside each of the lid's ribs and by the socket.",
     "Bring J2 up between the sleeve and switch. With the back open, connect it to the switch "
     "harness and lay the mated pair across the rear cavity above the right lower lid rib. Loop the "
-    "switch wires back above the tabs. Keep the lid arms and screw paths clear.",
+    "switch wires back above the tabs. Keep the lid arms and screw paths clear. Then pull the rocker up by its wires and push it in from "
+    "below, body first, its long side across, until its clips snap over the panel.",
     "Keep both printer leads disconnected pending docs/a4l-commissioning.md. Identify power and data "
     "on the actual printer label. Insulate and park both ends clear of the brackets.",
     "The printer comes with both brackets attached. Loosen the screws and slide the brackets off "

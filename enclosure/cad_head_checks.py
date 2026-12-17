@@ -8,7 +8,7 @@ from cad_caps import caps
 from cad_checks import LEAD_GAP, fastener_contacts, join_checks
 from cad_common import HEAD_Z0, TILT, clearance, vol
 from cad_head import (
-    hairpin_guide, head_channel, head_loop, head_inner, head_local, head_seam, led_floor_gap, led_lip, led_stem_y,
+    HEAD_ASSEMBLY, hairpin_guide, head_channel, head_loop, head_inner, head_local, head_seam, led_floor_gap, led_lip, led_stem_y,
     led_y, led_z_twist, sleeve_solid, socket_side_cut,
 )
 from cad_head_lid import (
@@ -585,8 +585,12 @@ def head_checks():
     with_rocker = hand_unreached(True)
     notes.append(f"the same with the rocker's body clipped in: {len(with_rocker)} points not reached"
                  + (f", {with_rocker}" if with_rocker else ""))
-    if with_rocker:
-        fails.append(f"with the rocker clipped in, the strip cannot be pressed into its pocket at {with_rocker} (x, z up)")
+    i_press = next(i for i, t_ in enumerate(HEAD_ASSEMBLY) if "lower the strip into the open seat" in t_)
+    i_clip = next(i for i, t_ in enumerate(HEAD_ASSEMBLY) if "clips snap" in t_)
+    if with_rocker and i_clip < i_press:
+        fails.append(f"HEAD_ASSEMBLY clips the rocker in (step {i_clip + 1}) before it presses the strip in "
+                     f"(step {i_press + 1}), but with the rocker in the strip cannot be pressed at {with_rocker} (x, z up)")
+    notes.append(f"the rocker is clipped in at step {i_clip + 1}, the strip pressed at step {i_press + 1}")
     # the cut list (scb-m2g1): each lead's whole length, from the paths above
     notes.append("leads to cut (mm, each group to its longest; the how-to prints these): " + "; ".join(
         f"{name} {cut} = " + " + ".join(f"{v:.0f} {part}" for part, v in parts)

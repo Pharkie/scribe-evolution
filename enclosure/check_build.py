@@ -11,6 +11,7 @@ import cad_common
 import cad_exports
 import cad_groups
 import cad_pcb
+import cad_rocker
 import model as m
 
 
@@ -140,6 +141,12 @@ class BuildTests(unittest.TestCase):
         with patch.object(cad_exports, "base", side_effect=AssertionError), \
                 patch.object(cad_exports, "head_local", return_value=(cad.Box(1, 2, 3), cad.Box(3, 2, 1))):
             self.assertEqual([n for n, _ in m.print_parts("head")], ["head_body", "head_lid"])
+
+    def test_first_base_cut_list(self):
+        # The cut lengths in the how-to are the model's, never typed (scb-m2g1).
+        text = (Path(__file__).parent / "first-base.md").read_text()
+        block = text.split("<!-- cut-list -->\n")[1].split("\n<!-- /cut-list -->")[0]
+        self.assertEqual(block, cad_rocker.lead_cut_markdown())
 
 
 if __name__ == "__main__":

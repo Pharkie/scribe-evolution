@@ -145,6 +145,15 @@ def lead_cut_words():
             "slack": f"{P.LEAD_SLACK:g}", "service": f"{LEAD_SERVICE:g}"}
 
 
+def lead_cut_markdown():
+    """first-base.md's cut-list paragraph; check_build.py keeps the file in step with it."""
+    return ("Cut each lead to its whole length, from the board plug's crimp to its far end: "
+            "J8's five wires {J8} mm, J9's two {J9} mm, J2's two {J2} mm and the LED link {link} mm. "
+            "J8 and J9 include {slack} mm of slack past the printer's plug, and J8, J9 and J2 include {service} mm "
+            "for the lid to come down. The rocker's own two wires, from its plug to its tabs, are {rocker_wires} mm."
+            ).format(**lead_cut_words())
+
+
 def head_assembly():
     """HEAD_ASSEMBLY with the cut lengths filled in from the model."""
     words = lead_cut_words()
