@@ -43,7 +43,6 @@ test("a virtual button runs through the HTTP check and produces exactly one loca
     },
     onReady() {
       assert.equal(board.press(2, "long"), true);
-      assert.equal(board.press(2, "long"), true);
     }
   });
   assert.equal(result.event.sequence, 2);
@@ -121,4 +120,43 @@ test("an event overlapping the preceding snapshot still qualifies after the base
   });
   assert.deepEqual(result.event, event);
   assert.equal(result.slips.length, 1);
+});
+
+test("two matching events for a single prompted gesture fail verification", async () => {
+  const { board, deps } = setup();
+  await assert.rejects(checkButton(input, {
+    ...deps,
+    onReady() {
+      Object.assign(board, { sequence: 2, uptimeMs: 25, events: [
+        event, { ...event, sequence: 2, uptimeMs: 23 }
+      ] });
+    }
+  }), /More than one matching button event/);
+});
+
+test("a second matching event arriving during the final binding recheck fails verification", async () => {
+  const { board, deps, requests } = setup();
+  await assert.rejects(checkButton(input, {
+    ...deps,
+    async fetchBoard(url, options) {
+      if (requests.length === 4)
+        Object.assign(board, { sequence: 2, uptimeMs: 30, events: [
+          event, { ...event, sequence: 2, uptimeMs: 28 }
+        ] });
+      return deps.fetchBoard(url, options);
+    },
+    onReady() {
+      Object.assign(board, { sequence: 1, uptimeMs: 25, events: [event] });
+    }
+  }), /More than one matching button event/);
+});
+
+test("an event history gap prevents verifying the number of matching events", async () => {
+  const { board, deps } = setup();
+  await assert.rejects(checkButton(input, {
+    ...deps,
+    onReady() {
+      Object.assign(board, { sequence: 2, uptimeMs: 25, events: [{ ...event, sequence: 2 }] });
+    }
+  }), /event history has a gap/);
 });

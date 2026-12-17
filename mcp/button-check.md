@@ -26,7 +26,8 @@ to create a saved profile, follow [MCP setup](setup.md).
 
 4. Wait for **Ready**, then perform the selected gesture once. The terminal
    reports the verified button and event sequence, followed by the virtual
-   slip. Use `--timeout-seconds` to set a limit from 1 to 300 seconds. If the
+   slip. A second matching event or a gap in the event history fails the check.
+   Use `--timeout-seconds` to set a limit from 1 to 300 seconds. If the
    board restarts or becomes unavailable, start a new check and wait for
    **Ready** again.
 5. Restore the previous action and MQTT topic in **Button Settings**, then
