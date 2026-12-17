@@ -37,7 +37,8 @@ does the bridge request the full settings document to obtain this metadata.
    after an uncertain POST. `queued` means work remains pending, `sent`
    means the local write completed, `published` means the MQTT publish
    succeeded, and `failed` means the asynchronous operation failed.
-   Physical printing and remote delivery remain unverified.
+   Physical printing and remote delivery remain unverified. See the
+   [proposed receipt protocol](mqtt-receipts.md) for the offline simulation.
 
 On boards with the fresh paper check, each local job runs a sensor check
 before writing print data. The board waits at least one second after the
@@ -45,7 +46,7 @@ last byte before the next job. The queue holds up to eight jobs in RAM,
 including the active job. An `out` reading pauses transmission. While jobs
 are waiting, the board checks every five seconds and resumes one job at a
 time when paper is detected. A missing sensor response before transmission
-holds the job until a manual check. A transmission failure latches a
+holds the job while automatic checks back off to at most 30 seconds. A transmission failure latches a
 printer fault. Require a new explicit request before printing a slip again
 after a failed or uncertain transmission.
 
