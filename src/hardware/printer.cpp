@@ -351,8 +351,7 @@ void PrinterManager::sendRotationCommandInternal()
 {
     writeByte(0x1B);
     writeByte('{');
-    writeByte(0x01); // ESC { 1
-    delay(200);
+    writeByte(0x01); // ESC { 1, followed by text on the same ordered UART
 }
 
 void PrinterManager::setInverseInternal(bool enable)
@@ -500,8 +499,8 @@ int PrinterManager::printWithHeader(const String& headerText, const String& body
     lines += printWrappedInternal(cleanHeaderText);
     setInverseInternal(false);
 
-    advancePaperInternal(2);
-    lines += 2;
+    advancePaperInternal(PrinterSafety::feedLines);
+    lines += PrinterSafety::feedLines;
 
     // Every byte has left the UART (9600 baud: about 1 ms a byte); the
     // printer may still be printing them

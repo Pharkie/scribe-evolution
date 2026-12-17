@@ -33,8 +33,10 @@ Read cached state with `GET /api/printer`. A manual `POST /api/printer/check`
 can release jobs. Wait for `checking` to clear and `paperCheckedAtMs` to
 advance before reporting a fresh result. The GET itself does not initiate a check.
 
-Allow at least one second from the previous slip's final UART byte before
-the next job's fresh fault and paper checks. Never replay a job once transmission
+Feed one blank line after every slip. The newest timestamp may sit close
+to the tear edge. After UART drain wait 500 ms for a one-line message plus
+timestamp, otherwise 1000 ms.
+Then check faults and paper again. Never replay a job once transmission
 starts. A fatal fault fails the remaining jobs. Reject retained or
 duplicate MQTT print packets when MQTT is enabled. Record transmission and observed paper output separately. Cut
 power for a stall, abnormal heat or reset. The DTR study concerns physical

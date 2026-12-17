@@ -9,6 +9,8 @@ namespace PrinterSafety
 {
 // No runtime override. Values require electrical and mechanical bench evidence.
 // A buffer-ready signal alone does not qualify as completion.
+constexpr int feedLines = 1;
+
 struct Profile
 {
     bool railAndShutdownVerified;

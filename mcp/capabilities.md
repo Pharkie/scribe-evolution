@@ -52,8 +52,8 @@ changed the message. The line list keeps explicit blank lines. Wrapping uses
 the last space within the column limit when possible and splits longer words
 at the limit.
 
-The paper estimate includes the body lines, one timestamp line and two feed
-lines, at about 4 mm per line. MQTT adds the receiver's `MESSAGE` heading
+The paper estimate includes the body lines, one timestamp line and one feed
+line, at about 4 mm per line. MQTT adds the receiver's `MESSAGE` heading
 and one blank line. The receiver adds the sending board’s owner name, or
 `MESSAGE from remote [unidentified]` when the name is absent or blank. MQTT previews mark the paper figure as a minimum
 because that sender name may wrap. For the underlying rules, see the

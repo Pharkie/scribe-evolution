@@ -157,9 +157,9 @@ test("layout wraps at the last space or the column limit and preserves explicit 
   assert.deepEqual(result.lines, ["x".repeat(30) + "  ", "end", "", "y".repeat(32), "y"]);
   assert.equal(result.altered, false);
   assert.equal(result.estimatedHeaderLines, 1);
-  assert.equal(result.feedLines, 2);
-  assert.equal(result.estimatedTotalLines, 8);
-  assert.equal(result.estimatedPaperMm, 32);
+  assert.equal(result.feedLines, 1);
+  assert.equal(result.estimatedTotalLines, 7);
+  assert.equal(result.estimatedPaperMm, 28);
   assert.equal(result.paperEstimateIsMinimum, false);
   assert.deepEqual(previewLayout("z".repeat(32) + " next").lines, ["z".repeat(32), "next"]);
   assert.deepEqual(previewLayout("z".repeat(32) + "  ").lines, ["z".repeat(32)]);
@@ -169,13 +169,13 @@ test("layout wraps at the last space or the column limit and preserves explicit 
 test("MQTT paper estimate includes heading, separator and sender wrapping when known", () => {
   const minimum = previewLayout("Message", { route: "mqtt" });
   assert.equal(minimum.estimatedHeaderLines, 3);
-  assert.equal(minimum.estimatedTotalLines, 6);
-  assert.equal(minimum.estimatedPaperMm, 24);
+  assert.equal(minimum.estimatedTotalLines, 5);
+  assert.equal(minimum.estimatedPaperMm, 20);
   assert.equal(minimum.paperEstimateIsMinimum, true);
 
   const known = previewLayout("Message", { route: "mqtt", sender: "x".repeat(33) });
   assert.equal(known.estimatedHeaderLines, 5);
-  assert.equal(known.estimatedTotalLines, 8);
+  assert.equal(known.estimatedTotalLines, 7);
   assert.equal(known.paperEstimateIsMinimum, false);
 });
 
