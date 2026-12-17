@@ -86,6 +86,8 @@ struct {
     bool prepareBody(const String &text,String &body){body=text;return text!="invalid";}
     bool beginPaired(){on=true;power++;return true;}
     bool openExchange(){return on;}
+    int diagnostics=0;
+    PaperState readStatus4(){assert(on); ++diagnostics; return PaperState::IN;}
     PaperState readPaper(){
         assert(on);
         ++asks;
@@ -141,6 +143,9 @@ int main(int argc,char**argv){
         assert(requestPaperCheck() && !requestPaperCheck());
         pairedStep();
         assert(asks==4 && !slips && !paperCheckRunning());
+        assert(requestStatus4() && !requestStatus4() && !requestPaperCheck());
+        pairedStep();
+        assert(printerManager.diagnostics==1 && asks==4 && !slips && !paperCheckRunning());
         assert(!enqueuePrint(String(maxSlipBytes+1,'x'),PrintSource::MQTT,7));
         assert(enqueuePrint("invalid",PrintSource::WEB,7));
         pairedStep();
@@ -150,6 +155,7 @@ int main(int argc,char**argv){
             assert(enqueuePrint(text,PrintSource::MQTT,7));
         pairedStep();
         assert(asks==5 && !slips && printQueuePaused() && printQueueWaiting()==5);
+        assert(!requestStatus4() && printerManager.diagnostics==1);
         assert(pairedStep()==5000);
         assert(enqueuePrint("six",PrintSource::AP_DETAILS,7));
         assert(enqueuePrint("seven",PrintSource::CONTENT,7));

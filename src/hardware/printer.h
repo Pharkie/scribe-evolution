@@ -47,6 +47,9 @@ private:
     bool beginPaired();
     bool openExchange();
     PaperState readPaper();
+#ifndef RELEASE_BUILD
+    PaperState readStatus4();
+#endif
     bool endExchange(PaperState result, bool attempted);
     void initialize();
     PaperState queryStatus();
