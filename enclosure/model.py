@@ -347,6 +347,8 @@ def main():
               # the model faces +y (params.py HEAD_BOX), Plynth's Front looks from -y:
               # turn it so the view cube's Front shows the paper slot (scb-dch)
               "rotate_z": 180,
+              # A closer view of the paper slot with the full base in frame (scb-cem).
+              "home": {"view": [0.65, -1.2, 0.95], "zoom": 1.14},
               # *** TEST PRINTS ARE A KIND (Adam, 10 Dec 2026), as on SofaPanel: one
               # eye at the top of Plynth's Browser hides or shows them all, and they
               # start hidden so the page opens on the model. Every test print's
