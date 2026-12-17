@@ -20,10 +20,10 @@ with tempfile.TemporaryDirectory() as temp:
     assert key("pio run -edev --environment=prod -t uploadfs") == "pio dev+objects,prod+clean uploadfs"
     assert key("pio run -e dev -tupload -t monitor --upload-port private") == "pio dev+objects upload"
 
-    heavy = root / ".claude/bin/heavy"
-    heavy.parent.mkdir(parents=True)
-    heavy.write_text('#!/bin/sh\n[ "$1 $2" = "scribe build" ] || exit 1\necho "$HEAVY_KEY"\n')
-    heavy.chmod(0o755)
+    queue = root / ".claude/bin/queue"
+    queue.parent.mkdir(parents=True)
+    queue.write_text('#!/bin/sh\n[ "$1 $2" = "scribe build" ] || exit 1\necho "$HEAVY_KEY"\n')
+    queue.chmod(0o755)
     def model(*args, override=""):
         env = dict(os.environ, HOME=temp, SCRIBE_CACHE=temp, HEAVY_RUN="", HEAVY_KEY=override)
         return subprocess.check_output([repo / "enclosure/py", "enclosure/model.py", *args],

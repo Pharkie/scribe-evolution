@@ -38,7 +38,7 @@ parameter edit in a fresh process and run all checks before merging.
 ## Queue history for Codex
 
 For a check piped to an interpreter, set a stable descriptive key, e.g.
-`HEAVY_WORK=scb-3vuv HEAVY_KEY="verify paired UART" ~/.claude/bin/heavy scribe verify python3 -`.
+`HEAVY_WORK=scb-3vuv HEAVY_KEY="verify paired UART" ~/.claude/bin/queue scribe verify python3 -`.
 Reuse the key for that same check. Give different checks distinct keys.
 Prefer a named script when available. Run PlatformIO and `enclosure/py`
 directly as described in CLAUDE.md so they can describe their own workload.

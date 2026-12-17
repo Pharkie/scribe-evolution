@@ -19,7 +19,7 @@ pio run -e s3-pcb-dev -t upload && pio run -e s3-pcb-dev -t uploadfs
 ```
 
 `enclosure/py` (every enclosure build) and every `pio run` (`-t upload` and
-`-t uploadfs` too) queue themselves through `~/.claude/bin/heavy scribe build`,
+`-t uploadfs` too) queue themselves through `~/.claude/bin/queue scribe build`,
 waiting their turn, when run bare: don't wrap them. For pio,
 `scripts/pio/queue.py` holds one place for the whole command, however many
 envs. A wrapped call is fine: the inner one sees `HEAVY_RUN` and takes no
