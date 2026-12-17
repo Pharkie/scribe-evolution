@@ -31,6 +31,7 @@ struct Preferences {
     void end(){}
 };
 constexpr unsigned printerPowerGuardMs=3000, maxSlipBytes=1208;
+constexpr uint32_t printerPaperCheckIntervalMs=5000, printerPaperCheckMaxBackoffMs=30000;
 void xTaskNotifyGive(void*){}
 void ulTaskNotifyTake(int,unsigned){}
 #define pdMS_TO_TICKS(t) (t)
@@ -124,19 +125,31 @@ int main(int argc,char**argv){
         assert(startPrinterTask() && !power && !asks && !requestPaperCheck());
         assert(PrinterSession::beginPaired());
         phase.store(Phase::Available);
-        assert(pairedStep()==uint32_t(portMAX_DELAY));
+        assert(pairedStep()==0);
+        assert(asks==1 && !slips && printerManager.paperState()==PaperState::IN);
+        scenario="empty";
+        assert(pairedStep()==5000);
+        now+=4999;
+        assert(pairedStep()==1 && asks==1);
+        now++;
+        pairedStep();
+        assert(asks==2 && !slips && printQueuePaused() && !printQueueWaiting());
+        scenario="loaded";
+        now+=5000;
+        pairedStep();
+        assert(asks==3 && !slips && !printQueuePaused());
         assert(requestPaperCheck() && !requestPaperCheck());
         pairedStep();
-        assert(asks==1 && !slips && !paperCheckRunning());
+        assert(asks==4 && !slips && !paperCheckRunning());
         assert(!enqueuePrint(String(maxSlipBytes+1,'x'),PrintSource::MQTT,7));
         assert(enqueuePrint("invalid",PrintSource::WEB,7));
         pairedStep();
-        assert(!printQueueWaiting() && asks==1 && !slips && !printerBlockReason());
+        assert(!printQueueWaiting() && asks==4 && !slips && !printerBlockReason());
         scenario="empty";
         for(auto text:{"news","joke","news2","message","joke2"})
             assert(enqueuePrint(text,PrintSource::MQTT,7));
         pairedStep();
-        assert(asks==2 && !slips && printQueuePaused() && printQueueWaiting()==5);
+        assert(asks==5 && !slips && printQueuePaused() && printQueueWaiting()==5);
         assert(pairedStep()==5000);
         assert(enqueuePrint("six",PrintSource::AP_DETAILS,7));
         assert(enqueuePrint("seven",PrintSource::CONTENT,7));
@@ -158,20 +171,28 @@ int main(int argc,char**argv){
             now++;
         }
         assert((sent==std::vector<std::string>{"news","joke","news2","message","joke2","six","seven","eight"}));
-        assert(!printQueueWaiting() && asks==11);
+        assert(!printQueueWaiting() && asks==14);
         assert(enqueuePrint("silent",PrintSource::WEB,7));
         scenario="error";
         pairedStep();
-        now+=60000;
-        assert(printQueueWaiting()==1 && printQueuePaused() && pairedStep()==uint32_t(portMAX_DELAY));
-        assert(slips==8 && asks==12);
-        assert(requestPaperCheck());
+        assert(printQueueWaiting()==1 && printQueuePaused() && asks==15);
+        for(auto wait:{5000,10000,20000,30000}) {
+            assert(pairedStep()==unsigned(wait));
+            now+=wait;
+            pairedStep();
+            assert(printQueueWaiting()==1 && printQueuePaused() && slips==8);
+        }
+        assert(asks==19 && pairedStep()==30000);
         scenario="loaded";
+        now+=30000;
         pairedStep();
+        assert(asks==20 && slips==8 && !printQueuePaused());
         scenario="write";
         pairedStep();
         assert(slips==9 && tracked==PrintHistory::Failed && !printerManager.on);
         assert(!requestPaperCheck() && !enqueuePrint("retry",PrintSource::WEB,7));
+        now+=60000;
+        assert(pairedStep()==uint32_t(portMAX_DELAY) && asks==21 && slips==9);
         return 0;
     }
     confirmPrinterJob("CONFIRM 12345679");

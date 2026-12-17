@@ -267,9 +267,9 @@ public:
     }
 };
 
-// A paper-out reply holds the untouched head. Only an actual paper-out
-// schedules a later check. A silent or ambiguous UART needs a deliberate
-// check. Never replay a slip once transmission may have begun.
+// Idle and paused queues probe without sending print data. Repeated bad
+// replies back off. Only a fresh, valid reply can release a waiting slip.
+static uint32_t paperCheckDelayMs = 0;
 static uint32_t lastSend = 0;
 static bool spacing = false;
 static uint32_t pairedStep()
@@ -284,15 +284,14 @@ static uint32_t pairedStep()
             spacing = false;
         }
         if (!checking.load()) {
-            if (!depth.load()) return portMAX_DELAY;
-            if (paused.load()) {
-                if (printerManager.paperState() != PaperState::OUT) return portMAX_DELAY;
-                uint32_t elapsed = millis() - checkedAt.load();
-                if (elapsed < 5000) return pdMS_TO_TICKS(5000 - elapsed);
-                checking.store(true);
-            } else {
+            if (depth.load() && !paused.load()) {
                 job = pairedJobs[head];
                 inFlight = true;
+            } else {
+                const uint32_t elapsed = millis() - checkedAt.load();
+                if (elapsed < paperCheckDelayMs)
+                    return pdMS_TO_TICKS(paperCheckDelayMs - elapsed);
+                checking.store(true);
             }
         }
     }
@@ -310,7 +309,16 @@ static uint32_t pairedStep()
         inFlight = false;
         return 0;
     }
+    const bool previousCheckFailed = printerManager.paperState() == PaperState::ERROR;
     const PaperState result = PrinterSession::exchange(job, body, attempted);
+    if (result == PaperState::ERROR && previousCheckFailed) {
+        const uint32_t doubled = 2 * paperCheckDelayMs;
+        paperCheckDelayMs = doubled < printerPaperCheckMaxBackoffMs
+                         ? doubled : printerPaperCheckMaxBackoffMs;
+    } else {
+        paperCheckDelayMs = printerPaperCheckIntervalMs;
+    }
+    // Never replay a slip once transmission may have begun.
     const bool fatal = result == PaperState::ERROR &&
                        (attempted || !printerManager.canCheckAgain());
     {
