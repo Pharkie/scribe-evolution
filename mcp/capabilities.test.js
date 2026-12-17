@@ -112,6 +112,35 @@ test("cached status distinguishes detected paper, unknown and check failure", as
   }
 });
 
+test("status explains each local fault and discards unknown fault codes from peers", async () => {
+  const { board, call } = setup();
+  board.printer = { paper: "error", paperOutSinceMs: null, leftOff: false, paused: true, waiting: 4 };
+  for (const [printerFault, description] of [
+    ["temperatureOrVoltage", "Printer temperature or voltage warning."],
+    ["unrecoverable", "Printer fault."],
+    ["cutter", "Printer cutter fault."],
+    ["statusUnavailable", "Printer status unavailable."]
+  ]) {
+    board.printer.printerFault = printerFault;
+    const { local } = await call("get_status");
+    assert.equal(local.printerFault, printerFault);
+    assert.equal(local.paused, true);
+    assert.equal(local.waiting, 4);
+    assert(local.paperMessage.startsWith(description));
+    assert.match(local.paperMessage, /rechecks automatically/);
+  }
+
+  Object.assign(board.printers.discoveredPrinters[1], { paper: "error", printerFault: "cutter" });
+  let { online } = await call("get_status");
+  assert.equal(online[0].printerFault, "cutter");
+  assert.match(online[0].paperMessage, /Printer cutter fault/);
+
+  board.printers.discoveredPrinters[1].printerFault = "unknownPeerCode";
+  ({ online } = await call("get_status"));
+  assert.equal(online[0].printerFault, undefined);
+  assert.equal(online[0].paperMessage, "Printer check failed.");
+});
+
 test("layout uses firmware substitutions and collapses only consecutive unmapped characters", () => {
   const message = "  “Café” £5 ☕️❤ 🦄🛸 \t\x01OK";
   const cleanedText = '  "Cafe" GBP5 coffee<3   \t OK';

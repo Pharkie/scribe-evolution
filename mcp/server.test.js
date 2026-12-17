@@ -93,6 +93,26 @@ test("default discovery and preview have no write tool or private config", async
   assert.deepEqual(board.posts, []);
 });
 
+test("local and remote previews report known faults and remain read-only", async t => {
+  const { call, board } = await setup(t);
+  board.printer = { paper: "error", printerFault: "temperatureOrVoltage",
+    paperOutSinceMs: null, leftOff: false, paused: true, waiting: 2 };
+  board.online = [{ ...friend, paper: "error", printerFault: "cutter" }];
+  let preview = (await call("preview_print", local)).structuredContent;
+  assert.equal(preview.printerFault, "temperatureOrVoltage");
+  assert.match(preview.paperMessage, /rechecks automatically/);
+  preview = (await call("preview_print", remote)).structuredContent;
+  assert.equal(preview.printerFault, "cutter");
+  assert.match(preview.paperMessage, /Printer cutter fault/);
+  const discovered = (await call("list_printers", {})).structuredContent;
+  assert.equal(discovered.online[0].printerFault, "cutter");
+  board.online[0].printerFault = "unknownPeerCode";
+  preview = (await call("preview_print", remote)).structuredContent;
+  assert.equal(preview.printerFault, undefined);
+  assert.equal(preview.paperMessage, "Printer check failed.");
+  assert.deepEqual(board.posts, []);
+});
+
 test("exact local and MQTT text, one queue entry per preview", async t => {
   const { call, prepare, board } = await setup(t);
   const slip = await prepare(local);

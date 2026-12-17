@@ -91,6 +91,7 @@ void publishPrinterStatus()
     doc["lastPowerOn"] = getDeviceBootTime();
     doc["timezone"] = getRuntimeConfig().timezone; // The zone the owner set, not the build default
     doc["paper"] = PrinterManager::paperStateName(printerManager.paperState());
+    doc["printerFault"] = printerFaultName();
     // Why this printer last restarted, as /api/diagnostics names them;
     // receivers read only the fields they know and ignore these
     doc["resetReason"] = getResetReasonName();
@@ -160,6 +161,7 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
                 printer.lastPowerOn = boundedField(doc["lastPowerOn"], printer.lastPowerOn);
                 printer.timezone = boundedField(doc["timezone"], printer.timezone);
                 printer.paper = boundedField(doc["paper"], "");
+                printer.printerFault = boundedField(doc["printerFault"], "");
             }
             printer.lastSeen = now;
             return;
@@ -203,6 +205,7 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     newPrinter.lastPowerOn = boundedField(doc["lastPowerOn"], "");
     newPrinter.timezone = boundedField(doc["timezone"], "");
     newPrinter.paper = boundedField(doc["paper"], "");
+    newPrinter.printerFault = boundedField(doc["printerFault"], "");
     newPrinter.lastSeen = now;
     discoveredPrinters.push_back(newPrinter);
 
@@ -246,8 +249,11 @@ void handlePrinterDiscovery()
     PaperState paper = printerManager.paperState();
     static bool lastBlocked = true;
     const bool blocked = printerBlockReason() != nullptr;
-    if (paper != lastPaper || blocked != lastBlocked)
+    static const char *lastFault = nullptr;
+    const char *fault = printerFaultName(); // Stable string literals or nullptr.
+    if (paper != lastPaper || blocked != lastBlocked || fault != lastFault)
     {
+        lastFault = fault;
         lastPaper = paper;
         lastBlocked = blocked;
         if (MQTTManager::instance().isConnected())

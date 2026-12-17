@@ -420,6 +420,7 @@ String getDiscoveredPrintersJson()
                 printerObj["timezone"] = printer.timezone;
             }
             // "in", "out", "error" or "unknown" ("lidOpen" from older firmware); null from a printer too old to send it
+            if (printer.printerFault.length()) printerObj["printerFault"] = printer.printerFault;
             if (printer.paper.length() > 0)
             {
                 printerObj["paper"] = printer.paper;

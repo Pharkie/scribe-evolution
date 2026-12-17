@@ -19,6 +19,7 @@ struct DiscoveredPrinter
     String status;
     String lastPowerOn;
     String timezone;
+    String printerFault; // Optional peer-reported hold reason
     String paper; // "in", "out", "error", "unknown" ("lidOpen" from older firmware); empty when its status has no paper field
     unsigned long lastSeen;
 };
