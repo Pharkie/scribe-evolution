@@ -115,3 +115,18 @@ a cancelled write, “The previous image is still running. Leave PCB USB-C
 connected. Tell me when DC is unplugged so I can resume the approved flash.”
 If work is running, give the next check you will perform. If blocked, name
 the unresolved condition and the smallest decision that would change it.
+
+## Raw status on the paired ESP32
+
+Use PCB USB-C for diagnostics. Leave PRINTER DATA connected. The development
+application accepts `STATUS4` followed by a newline at 115200 baud with an
+empty, idle queue. The printer task sends DLE EOT 1, 2, 3 and 4 over UART
+at 9600 baud, in order, without sending a slip. Each line reports TX and RX
+in hexadecimal. The elapsed time to the first byte is in milliseconds.
+A missing, late or multiple reply stops the sequence. A busy refusal sends
+nothing. The release build has no such command.
+
+Interpret the four bytes separately using Cashino pp. 41–43. Bit 6 in
+reply 3 flags temperature or voltage. A clear bit only describes that
+instant. The fourth reply supplies the normal paper reading. This manual
+diagnostic does not add queries to printing or change the print policy.
