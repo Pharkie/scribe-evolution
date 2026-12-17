@@ -63,7 +63,7 @@
             class="text-2xl sm:text-3xl lg:text-4xl page-title flex items-center space-x-1 sm:space-x-2 whitespace-nowrap"
           >
             <svg
-              class="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8"
+              class="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 title-icon"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -153,7 +153,7 @@
                       Enable MQTT
                     </h3>
                     <p
-                      class="text-sm text-gray-600 dark:text-gray-400 text-balance"
+                      class="text-base text-gray-600 dark:text-gray-400 text-balance"
                     >
                       Enable remote printing and device discovery
                     </p>
@@ -195,7 +195,7 @@
                     class="text-xs text-red-600 dark:text-red-400"
                     x-text="validation.errors['mqtt.server']"
                   ></p>
-                  <p class="text-xs text-gray-500 dark:text-gray-400">
+                  <p class="text-sm text-gray-500 dark:text-gray-400">
                     The port must be the broker's TLS port (8883 on HiveMQ
                     Cloud); plain 1883 no longer works.
                   </p>
@@ -386,7 +386,7 @@
             <button
               type="button"
               @click="cancelConfiguration"
-              class="sm:flex-initial sm:w-32 text-gray-700 dark:text-gray-300 py-3 px-4 rounded-xl font-medium transition-all duration-200 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-600 cursor-pointer"
+              class="btn-soft sm:flex-initial sm:w-32 py-3 px-4"
             >
               Cancel
             </button>

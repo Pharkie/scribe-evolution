@@ -57,7 +57,7 @@
             class="text-2xl sm:text-3xl lg:text-4xl page-title flex items-center space-x-1 sm:space-x-2 whitespace-nowrap"
           >
             <svg
-              class="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8"
+              class="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 title-icon"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -103,7 +103,7 @@
             <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
             <button
               @click="window.location.reload()"
-              class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200 cursor-pointer"
+              class="btn-main px-6 py-2 cursor-pointer"
             >
               Retry
             </button>
@@ -140,7 +140,7 @@
                       class="font-mono"
                       x-text="`GPIO ${config.leds.pin}`"
                     ></span>
-                    <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                    <div class="text-sm text-gray-500 dark:text-gray-400 mt-1">
                       Fixed on this board
                     </div>
                   </div>
@@ -162,7 +162,7 @@
                     placeholder="Number of LEDs"
                     x-model.number="config.leds.count"
                   />
-                  <p class="text-xs text-gray-500 dark:text-gray-400">
+                  <p class="text-sm text-gray-500 dark:text-gray-400">
                     A new count takes effect after Scribe Evolution restarts.
                   </p>
                 </div>
@@ -191,7 +191,7 @@
                   class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-pink-500 [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-pink-600 [&::-webkit-slider-thumb]:shadow-sm hover:[&::-webkit-slider-thumb]:bg-pink-600 focus:[&::-webkit-slider-thumb]:ring-2 focus:[&::-webkit-slider-thumb]:ring-pink-500 focus:[&::-webkit-slider-thumb]:ring-offset-1 focus:outline-none"
                   x-model.number="config.leds.brightness"
                 />
-                <p class="text-xs text-gray-500 dark:text-gray-400">
+                <p class="text-sm text-gray-500 dark:text-gray-400">
                   Lower values save power and reduce heat
                 </p>
               </div>
@@ -200,11 +200,11 @@
                 <div class="flex items-center justify-between gap-2">
                   <h3 id="regions-title" class="text-lg font-semibold text-gray-800 dark:text-gray-100">LED regions</h3>
                   <button type="button" @click="loadMap('auto')" :disabled="automatic || countChanged"
-                    class="text-sm font-medium text-pink-600 dark:text-pink-400 disabled:opacity-50 cursor-pointer">Reset to estimate</button>
+                    class="btn-soft text-sm px-3 py-1">Reset to estimate</button>
                 </div>
                 <p x-show="countChanged" class="text-sm text-amber-700 dark:text-amber-300">Changing the count resets the ranges to estimates. Save and restart before calibrating.</p>
                 <div x-show="!countChanged" class="space-y-3">
-                  <p class="text-sm text-gray-600 dark:text-gray-300">
+                  <p class="text-base text-gray-600 dark:text-gray-300">
                     <span x-text="automatic ? 'Estimated ranges.' : 'Custom ranges.'"></span>
                     Follow the strip from LED 0. Set the last LED in each section to move the start of the next one. Swap button names if the wiring order differs.
                   </p>
@@ -239,7 +239,7 @@
                         :aria-label="'Test '+labels[part.id][0]" class="rounded-lg py-2 text-pink-700 dark:text-pink-300 bg-pink-50 dark:bg-pink-950 font-medium disabled:opacity-40 cursor-pointer">Test</button>
                     </div>
                   </template>
-                  <p class="text-xs text-gray-500 dark:text-gray-400">Test pulses the selected range once using your edits. It won’t run a button action or save changes.</p>
+                  <p class="text-sm text-gray-500 dark:text-gray-400">Test pulses the selected range once using your edits. It won’t run a button action or save changes.</p>
                   <p x-show="config.leds.count < 6" class="text-sm">Custom ranges need at least six LEDs.</p>
                   <p x-show="config.leds.activeCount !== config.leds.count" class="text-sm text-amber-700 dark:text-amber-300">Restart the board to activate the saved strip length before testing.</p>
                   <h3 class="font-medium">Preview live feedback</h3>
@@ -307,7 +307,7 @@
                 <button
                   type="button"
                   @click="cancelConfiguration()"
-                  class="sm:flex-initial sm:w-32 text-gray-700 dark:text-gray-300 py-3 px-4 rounded-xl font-medium transition-all duration-200 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-600 cursor-pointer"
+                  class="btn-soft sm:flex-initial sm:w-32 py-3 px-4"
                 >
                   Cancel
                 </button>
@@ -323,7 +323,7 @@
               >
                 Effects Playground
               </h2>
-              <p class="text-sm text-gray-600 dark:text-gray-400 mb-6">
+              <p class="text-base text-gray-600 dark:text-gray-400 mb-6">
                 Try out different LED strip effects and parameters here.
                 Settings are not saved.
               </p>
@@ -339,7 +339,7 @@
                       <option :value="part.id" :disabled="part.last < first(i)" x-text="labels[part.id][0]"></option>
                     </template>
                   </select>
-                  <p class="text-xs text-gray-500 dark:text-gray-400">Effects use the ranges above, including unsaved edits.</p>
+                  <p class="text-sm text-gray-500 dark:text-gray-400">Effects use the ranges above, including unsaved edits.</p>
                 </div>
                 <div class="space-y-2">
                   <label
@@ -386,7 +386,7 @@
                       class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-pink-500 [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-pink-600 [&::-webkit-slider-thumb]:shadow-sm hover:[&::-webkit-slider-thumb]:bg-pink-600 focus:[&::-webkit-slider-thumb]:ring-2 focus:[&::-webkit-slider-thumb]:ring-pink-500 focus:[&::-webkit-slider-thumb]:ring-offset-1 focus:outline-none"
                       x-model.number="speed"
                     />
-                    <div class="text-xs text-gray-500 dark:text-gray-400">
+                    <div class="text-sm text-gray-500 dark:text-gray-400">
                       1 = slowest, 100 = fastest
                     </div>
                   </div>
@@ -586,12 +586,12 @@
                   @click="turnOffLeds()"
                   :class="stopPressed
                   ? (stopStatus === 'error'
-                      ? 'bg-red-600 text-white border border-red-600'
-                      : 'bg-gray-600 text-white border border-gray-600')
+                      ? 'bg-red-600 text-white border-red-600'
+                      : 'bg-gray-600 text-white border-gray-600')
                   : (stopFading
-                      ? 'transition-colors duration-[2000ms] text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600'
-                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-600')"
-                  class="sm:flex-initial sm:w-32 py-3 px-4 rounded-xl font-medium cursor-pointer"
+                      ? 'transition-colors duration-[2000ms]'
+                      : '')"
+                  class="btn-soft sm:flex-initial sm:w-32 py-3 px-4"
                 >
                   <span x-text="stopButtonLabel"></span>
                 </button>
@@ -600,12 +600,12 @@
                   @click="powerCycleLeds()"
                   :class="powerCyclePressed
                   ? (powerCycleStatus === 'error'
-                      ? 'bg-red-600 text-white border border-red-600'
-                      : 'bg-gray-600 text-white border border-gray-600')
+                      ? 'bg-red-600 text-white border-red-600'
+                      : 'bg-gray-600 text-white border-gray-600')
                   : (powerCycleFading
-                      ? 'transition-colors duration-[2000ms] text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600'
-                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-600')"
-                  class="sm:flex-initial sm:w-44 py-3 px-4 rounded-xl font-medium cursor-pointer"
+                      ? 'transition-colors duration-[2000ms]'
+                      : '')"
+                  class="btn-soft sm:flex-initial sm:w-44 py-3 px-4"
                 >
                   <span x-text="powerCycleButtonLabel"></span>
                 </button>

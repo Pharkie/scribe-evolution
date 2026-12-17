@@ -63,7 +63,7 @@
             class="text-2xl sm:text-3xl lg:text-4xl page-title flex items-center space-x-1 sm:space-x-2 whitespace-nowrap"
           >
             <svg
-              class="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8"
+              class="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 title-icon"
               fill="none"
               viewBox="0 0 24 24"
               stroke-width="1.5"
@@ -173,14 +173,14 @@
                   <div class="space-y-0">
                     <!-- Tab buttons with stronger visual connection -->
                     <div
-                      class="flex border-b border-gray-200 dark:border-gray-600"
+                      class="flex gap-2 pb-2 border-b border-gray-200 dark:border-gray-600"
                     >
                       <button
                         type="button"
                         @click="wifiScan.mode = 'scan'"
                         :class="{
-                                            'px-6 py-3 text-sm font-medium transition-all duration-200 border-b-2 focus:outline-none focus:ring-0 focus:ring-transparent cursor-pointer': true,
-                                            'text-green-700 dark:text-green-400 border-green-500 dark:border-green-400 bg-white dark:bg-gray-800': wifiScan.mode === 'scan',
+                                            'px-6 py-3 text-sm font-medium transition-all duration-200 border-b-2 rounded-xl focus:outline-none focus:ring-0 focus:ring-transparent cursor-pointer': true,
+                                            'btn-soft border-(--accent)': wifiScan.mode === 'scan',
                                             'text-gray-500 dark:text-gray-400 border-transparent bg-transparent hover:text-gray-700 dark:hover:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500': wifiScan.mode !== 'scan'
                                         }"
                       >
@@ -190,8 +190,8 @@
                         type="button"
                         @click="wifiScan.mode = 'manual'"
                         :class="{
-                                            'px-6 py-3 text-sm font-medium transition-all duration-200 border-b-2 focus:outline-none focus:ring-0 focus:ring-transparent cursor-pointer': true,
-                                            'text-green-700 dark:text-green-400 border-green-500 dark:border-green-400 bg-white dark:bg-gray-800': wifiScan.mode === 'manual',
+                                            'px-6 py-3 text-sm font-medium transition-all duration-200 border-b-2 rounded-xl focus:outline-none focus:ring-0 focus:ring-transparent cursor-pointer': true,
+                                            'btn-soft border-(--accent)': wifiScan.mode === 'manual',
                                             'text-gray-500 dark:text-gray-400 border-transparent bg-transparent hover:text-gray-700 dark:hover:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500': wifiScan.mode !== 'manual'
                                         }"
                       >
@@ -504,10 +504,10 @@
                 <!-- AP Mode Status -->
                 <div
                   x-show="config.device.wifi.status.apStaMode"
-                  class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg p-4"
+                  class="bg-(--accent)/10 border border-(--accent)/40 rounded-lg p-4"
                 >
                   <div class="text-sm space-y-2">
-                    <div class="text-blue-800 dark:text-blue-300 font-medium">
+                    <div class="text-(--accent) font-medium">
                       Device is in setup mode - connect to WiFi network below
                     </div>
                     <div>
@@ -723,7 +723,7 @@
                 <button
                   type="button"
                   @click="cancelConfiguration"
-                  class="sm:flex-initial sm:w-32 text-gray-700 dark:text-gray-300 py-3 px-4 rounded-xl font-medium transition-all duration-200 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-600 cursor-pointer"
+                  class="btn-soft sm:flex-initial sm:w-32 py-3 px-4"
                 >
                   Cancel
                 </button>
@@ -758,17 +758,17 @@
               </li>
               <li class="flex items-start gap-4">
                 <span
-                  class="text-sm mt-1 w-6 h-6 flex items-center justify-center rounded-full bg-blue-600 text-white font-semibold shadow select-none"
+                  class="text-sm mt-1 w-6 h-6 flex items-center justify-center rounded-full bg-(--accent) text-white font-semibold shadow select-none"
                   >2</span
                 >
                 <div class="flex-1">
                   <div
-                    class="text-xs uppercase tracking-wider text-blue-300/80 mb-2 font-medium"
+                    class="text-xs uppercase tracking-wider text-gray-300 mb-2 font-medium"
                   >
                     Visit
                   </div>
                   <div
-                    class="bg-gradient-to-r from-blue-600/30 to-green-600/30 border border-blue-500/40 rounded-xl px-4 py-4 shadow-inner"
+                    class="bg-(--accent)/25 border border-(--accent)/50 rounded-xl px-4 py-4 shadow-inner"
                   >
                     <div
                       class="text-lg md:text-xl font-semibold text-white break-all font-mono"
@@ -781,7 +781,7 @@
             </ol>
             <div class="mt-8 text-center text-sm text-gray-400">
               Scribe Evolution is restarting.
-              <div class="mt-4 text-xs text-gray-500 leading-relaxed">
+              <div class="mt-4 text-sm text-gray-500 leading-relaxed">
                 This page will not reconnect automatically. After Scribe
                 Evolution joins your network, visit the address above and close
                 this tab.

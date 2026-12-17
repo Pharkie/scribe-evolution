@@ -63,7 +63,7 @@
             class="text-2xl sm:text-3xl lg:text-4xl page-title flex items-center space-x-1 sm:space-x-2 whitespace-nowrap"
           >
             <svg
-              class="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8"
+              class="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 title-icon"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -114,7 +114,7 @@
             </p>
             <button
               @click="window.location.reload()"
-              class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200 cursor-pointer"
+              class="btn-main px-6 py-2 cursor-pointer"
             >
               Retry
             </button>
@@ -166,7 +166,7 @@
                   ></p>
                   <p
                     x-show="!validation.errors['device.owner']"
-                    class="text-xs text-gray-500 dark:text-gray-400 mt-2 text-pretty"
+                    class="text-sm text-gray-500 dark:text-gray-400 mt-2 text-pretty"
                   >
                     Letters, digits and hyphens only, 1 to 32 characters: the
                     name becomes part of the MQTT topic. If you change the
@@ -252,7 +252,7 @@
                         class="w-full text-left px-4 py-3 focus:outline-none transition-colors duration-150"
                         :class="{
                                                 'border-b border-gray-100 dark:border-gray-700': filteredTimezones.length > 1 && index < Math.min(filteredTimezones.length, 5) - 1,
-                                                'bg-blue-100 dark:bg-blue-900/50': focusedIndex === index
+                                                'bg-[color-mix(in_oklab,var(--accent)_14%,var(--card))]': focusedIndex === index
                                             }"
                         @click="selectTimezone(timezone)"
                         @mouseenter="focusedIndex = index; $el.focus()"
@@ -316,7 +316,7 @@
                   <!-- Help Text -->
                   <p
                     x-show="!validation.errors['device.timezone'] && !timezonePicker.error"
-                    class="text-xs text-gray-500 dark:text-gray-400 mt-2"
+                    class="text-sm text-gray-500 dark:text-gray-400 mt-2"
                   >
                     Search by city, country, or timezone name
                   </p>
@@ -335,7 +335,7 @@
               </h2>
               <p
                 x-show="config.pinsFixed"
-                class="text-sm text-gray-600 dark:text-gray-400 mb-4"
+                class="text-base text-gray-600 dark:text-gray-400 mb-4"
               >
                 Every pin is wired on the board, so these cannot be changed.
               </p>
@@ -405,7 +405,7 @@
               <button
                 type="button"
                 @click="cancelConfiguration"
-                class="sm:flex-initial sm:w-32 text-gray-700 dark:text-gray-300 py-3 px-4 rounded-xl font-medium transition-all duration-200 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-600 cursor-pointer"
+                class="btn-soft sm:flex-initial sm:w-32 py-3 px-4"
               >
                 Cancel
               </button>

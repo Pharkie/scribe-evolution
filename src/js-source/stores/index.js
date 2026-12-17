@@ -74,6 +74,10 @@ export function createIndexStore() {
     selectedPrinter: "local-direct",
     submitting: false,
     buttonTextOverride: null,
+    // True for two seconds after a print went out: the Scribe button shows
+    // the logo's sparkles in the colour of what was sent
+    sentFlash: false,
+    sentTimer: null,
 
     // Printer state
     // Other printers on the MQTT broker, from GET /api/printers: the
@@ -214,7 +218,13 @@ export function createIndexStore() {
     notePrintSent() {
       if (this.selectedPrinter === "local-direct" && this.printsHeld) {
         this.printWaiting = true;
+        return;
       }
+      this.sentFlash = true;
+      clearTimeout(this.sentTimer);
+      this.sentTimer = setTimeout(() => {
+        this.sentFlash = false;
+      }, 2000);
     },
 
     // Initialize store

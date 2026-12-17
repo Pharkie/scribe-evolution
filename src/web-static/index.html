@@ -56,7 +56,7 @@
           <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
           <button
             @click="window.location.reload()"
-            class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200"
+            class="btn-main px-6 py-2 cursor-pointer"
           >
             Retry
           </button>
@@ -293,17 +293,18 @@
                     type="submit"
                     id="main-submit-btn"
                     :disabled="!canSubmit"
+                    :class="{ 'is-sent': sentFlash }"
                     class="btn-main group w-full px-6 py-4 text-xl cursor-pointer disabled:cursor-not-allowed"
                   >
                     <span
                       x-show="!submitting && !buttonTextOverride"
                       class="flex items-center justify-center"
                     >
-                      <img
-                        src="/images/scribe_magic.svg"
-                        alt="Magic Scribe"
-                        class="w-[18px] h-[18px] mr-2 brightness-0 invert dark:invert-0 group-disabled:invert-0 dark:group-disabled:invert"
-                      />
+                      <span
+                        role="img"
+                        aria-label="Magic Scribe"
+                        class="sparkles mr-2"
+                      ></span>
                       <span x-text="submitLabel"></span>
                     </span>
                     <span

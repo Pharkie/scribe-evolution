@@ -63,7 +63,7 @@
             class="text-3xl sm:text-4xl page-title flex items-center space-x-1 sm:space-x-2"
           >
             <svg
-              class="w-7 h-7 sm:w-8 sm:h-8"
+              class="w-7 h-7 sm:w-8 sm:h-8 title-icon"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -117,7 +117,7 @@
             <p class="text-red-600 dark:text-red-300 mb-4" x-text="error"></p>
             <button
               @click="window.location.reload()"
-              class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-700 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors duration-200 cursor-pointer"
+              class="btn-main px-6 py-2 cursor-pointer"
             >
               Retry
             </button>
@@ -138,14 +138,14 @@
             <!-- Device Settings -->
             <a
               href="/settings/device.html"
-              class="block transition-all duration-300 group"
-              :class="deviceSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-blue-50 dark:hover:bg-gray-700 p-6'"
+              class="block transition-all duration-300 group page-device"
+              :class="deviceSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-(--page) p-6'"
             >
               <div class="flex items-center space-x-4">
-                <div class="flex-shrink-0 relative">
+                <div class="flex-shrink-0 relative w-12 h-12">
                   <!-- Success checkmark icon -->
                   <svg
-                    class="w-8 h-8 text-white absolute inset-0 transition-all duration-300"
+                    class="w-12 h-12 p-3 text-white absolute inset-0 transition-all duration-300"
                     :class="deviceSaved ? 'opacity-100 scale-100' : 'opacity-0 scale-95'"
                     fill="none"
                     stroke="currentColor"
@@ -164,7 +164,7 @@
                   >
                     <!-- Default CPU icon -->
                     <svg
-                      class="w-8 h-8 text-blue-600 dark:text-blue-400"
+                      class="icon-tile"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -181,7 +181,7 @@
                 <div>
                   <h2
                     class="text-lg font-semibold transition-colors duration-300"
-                    :class="deviceSaved ? 'text-white' : 'text-blue-600 dark:text-blue-400 group-hover:text-blue-700 dark:group-hover:text-blue-300'"
+                    :class="deviceSaved ? 'text-white' : 'text-(--accent)'"
                     x-text="deviceSaved ? 'Device settings saved' : 'Device'"
                   ></h2>
                   <p
@@ -197,14 +197,14 @@
             <!-- WiFi Settings -->
             <a
               href="/settings/wifi.html"
-              class="block transition-all duration-300 group"
-              :class="wifiSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-green-50 dark:hover:bg-gray-700 p-6'"
+              class="block transition-all duration-300 group page-wifi"
+              :class="wifiSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-(--page) p-6'"
             >
               <div class="flex items-center space-x-4">
-                <div class="flex-shrink-0 relative">
+                <div class="flex-shrink-0 relative w-12 h-12">
                   <!-- Success checkmark icon -->
                   <svg
-                    class="w-8 h-8 text-white absolute inset-0 transition-all duration-300"
+                    class="w-12 h-12 p-3 text-white absolute inset-0 transition-all duration-300"
                     :class="wifiSaved ? 'opacity-100 scale-100' : 'opacity-0 scale-95'"
                     fill="none"
                     stroke="currentColor"
@@ -223,7 +223,7 @@
                   >
                     <!-- WiFi icon -->
                     <svg
-                      class="w-8 h-8 text-green-700 dark:text-green-400"
+                      class="icon-tile"
                       xmlns="http://www.w3.org/2000/svg"
                       fill="none"
                       viewBox="0 0 24 24"
@@ -241,7 +241,7 @@
                 <div>
                   <h2
                     class="text-lg font-semibold transition-colors duration-300"
-                    :class="wifiSaved ? 'text-white' : 'text-green-700 dark:text-green-400 group-hover:text-green-700 dark:group-hover:text-green-300'"
+                    :class="wifiSaved ? 'text-white' : 'text-(--accent)'"
                     x-text="wifiSaved ? 'WiFi settings saved' : 'WiFi'"
                   ></h2>
                   <p
@@ -257,14 +257,14 @@
             <!-- MQTT Settings -->
             <a
               href="/settings/mqtt.html"
-              class="block transition-all duration-300 group"
-              :class="mqttSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-yellow-50 dark:hover:bg-gray-700 p-6'"
+              class="block transition-all duration-300 group page-mqtt"
+              :class="mqttSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-(--page) p-6'"
             >
               <div class="flex items-center space-x-4">
-                <div class="flex-shrink-0 relative">
+                <div class="flex-shrink-0 relative w-12 h-12">
                   <!-- Success checkmark icon -->
                   <svg
-                    class="w-8 h-8 text-white absolute inset-0 transition-all duration-300"
+                    class="w-12 h-12 p-3 text-white absolute inset-0 transition-all duration-300"
                     :class="mqttSaved ? 'opacity-100 scale-100' : 'opacity-0 scale-95'"
                     fill="none"
                     stroke="currentColor"
@@ -283,7 +283,7 @@
                   >
                     <!-- MQTT megaphone icon -->
                     <svg
-                      class="w-8 h-8 text-yellow-800 dark:text-yellow-400"
+                      class="icon-tile"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -300,7 +300,7 @@
                 <div>
                   <h2
                     class="text-lg font-semibold transition-colors duration-300"
-                    :class="mqttSaved ? 'text-white' : 'text-yellow-800 dark:text-yellow-400 group-hover:text-yellow-700 dark:group-hover:text-yellow-300'"
+                    :class="mqttSaved ? 'text-white' : 'text-(--accent)'"
                     x-text="mqttSaved ? 'MQTT settings saved' : 'MQTT'"
                   ></h2>
                   <p
@@ -316,14 +316,14 @@
             <!-- Buttons Settings -->
             <a
               href="/settings/buttons.html"
-              class="block transition-all duration-300 group"
-              :class="buttonsSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-cyan-50 dark:hover:bg-gray-700 p-6'"
+              class="block transition-all duration-300 group page-buttons"
+              :class="buttonsSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-(--page) p-6'"
             >
               <div class="flex items-center space-x-4">
-                <div class="flex-shrink-0 relative">
+                <div class="flex-shrink-0 relative w-12 h-12">
                   <!-- Success checkmark icon -->
                   <svg
-                    class="w-8 h-8 text-white absolute inset-0 transition-all duration-300"
+                    class="w-12 h-12 p-3 text-white absolute inset-0 transition-all duration-300"
                     :class="buttonsSaved ? 'opacity-100 scale-100' : 'opacity-0 scale-95'"
                     fill="none"
                     stroke="currentColor"
@@ -342,7 +342,7 @@
                   >
                     <!-- Default button icon -->
                     <svg
-                      class="w-8 h-8 text-cyan-700 dark:text-cyan-400"
+                      class="icon-tile"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -359,7 +359,7 @@
                 <div>
                   <h2
                     class="text-lg font-semibold transition-colors duration-300"
-                    :class="buttonsSaved ? 'text-white' : 'text-cyan-700 dark:text-cyan-400 group-hover:text-cyan-700 dark:group-hover:text-cyan-300'"
+                    :class="buttonsSaved ? 'text-white' : 'text-(--accent)'"
                     x-text="buttonsSaved ? 'Button settings saved' : 'Buttons'"
                   ></h2>
                   <p
@@ -375,14 +375,14 @@
             <!-- LED Settings -->
             <a
               href="/settings/leds.html"
-              class="block transition-all duration-300 group"
-              :class="ledsSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-pink-50 dark:hover:bg-gray-700 p-6'"
+              class="block transition-all duration-300 group page-leds"
+              :class="ledsSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-(--page) p-6'"
             >
               <div class="flex items-center space-x-4">
-                <div class="flex-shrink-0 relative">
+                <div class="flex-shrink-0 relative w-12 h-12">
                   <!-- Success checkmark icon -->
                   <svg
-                    class="w-8 h-8 text-white absolute inset-0 transition-all duration-300"
+                    class="w-12 h-12 p-3 text-white absolute inset-0 transition-all duration-300"
                     :class="ledsSaved ? 'opacity-100 scale-100' : 'opacity-0 scale-95'"
                     fill="none"
                     stroke="currentColor"
@@ -401,7 +401,7 @@
                   >
                     <!-- LED lightbulb icon -->
                     <svg
-                      class="w-8 h-8 text-pink-600 dark:text-pink-400"
+                      class="icon-tile"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -418,7 +418,7 @@
                 <div>
                   <h2
                     class="text-lg font-semibold transition-colors duration-300"
-                    :class="ledsSaved ? 'text-white' : 'text-pink-600 dark:text-pink-400 group-hover:text-pink-700 dark:group-hover:text-pink-300'"
+                    :class="ledsSaved ? 'text-white' : 'text-(--accent)'"
                     x-text="ledsSaved ? 'LED settings saved' : 'LEDs'"
                   ></h2>
                   <p
@@ -434,14 +434,14 @@
             <!-- Memos Settings -->
             <a
               href="/settings/memos.html"
-              class="block transition-all duration-300 group"
-              :class="memosSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-orange-50 dark:hover:bg-gray-700 p-6'"
+              class="block transition-all duration-300 group page-memos"
+              :class="memosSaved ? 'card bg-green-600 hover:bg-green-500 p-6' : 'card hover:bg-(--page) p-6'"
             >
               <div class="flex items-center space-x-4">
-                <div class="flex-shrink-0 relative">
+                <div class="flex-shrink-0 relative w-12 h-12">
                   <!-- Success checkmark icon -->
                   <svg
-                    class="w-8 h-8 text-white absolute inset-0 transition-all duration-300"
+                    class="w-12 h-12 p-3 text-white absolute inset-0 transition-all duration-300"
                     :class="memosSaved ? 'opacity-100 scale-100' : 'opacity-0 scale-95'"
                     fill="none"
                     stroke="currentColor"
@@ -460,7 +460,7 @@
                   >
                     <!-- Memo/pencil icon -->
                     <svg
-                      class="w-8 h-8 text-orange-700 dark:text-orange-400"
+                      class="icon-tile"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -477,7 +477,7 @@
                 <div>
                   <h2
                     class="text-lg font-semibold transition-colors duration-300"
-                    :class="memosSaved ? 'text-white' : 'text-orange-700 dark:text-orange-400 group-hover:text-orange-700 dark:group-hover:text-orange-300'"
+                    :class="memosSaved ? 'text-white' : 'text-(--accent)'"
                     x-text="memosSaved ? 'Memo settings saved' : 'Memos'"
                   ></h2>
                   <p
@@ -492,11 +492,11 @@
 
             <a
               href="/settings/automations.html"
-              class="block card hover:bg-purple-50 dark:hover:bg-gray-700 p-6 transition-all duration-300 group"
+              class="block card hover:bg-(--page) p-6 transition-all duration-300 group page-automations"
             >
               <div class="flex items-center gap-4">
                 <svg
-                  class="w-8 h-8 shrink-0 text-purple-600 dark:text-purple-400"
+                  class="icon-tile"
                   aria-hidden="true"
                   fill="none"
                   stroke="currentColor"
@@ -506,10 +506,10 @@
                   <path stroke-linecap="round" stroke-linejoin="round" d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z" />
                 </svg>
                 <div>
-                  <h2 class="text-lg font-semibold text-purple-600 dark:text-purple-400 group-hover:text-purple-700 dark:group-hover:text-purple-300">
+                  <h2 class="text-lg font-semibold text-(--accent)">
                     Automations
                   </h2>
-                  <p class="text-sm text-gray-600 dark:text-gray-400">
+                  <p class="text-base text-gray-600 dark:text-gray-400">
                     Print from Apple Shortcuts or a local scheduler
                   </p>
                 </div>
@@ -528,27 +528,27 @@
               <button
                 type="button"
                 disabled
-                class="btn-soft text-gray-600 dark:text-gray-400 py-2 px-4 cursor-not-allowed"
+                class="btn-soft py-2 px-4"
               >
                 Restart Device
               </button>
               <button
                 type="button"
                 disabled
-                class="btn-soft text-gray-600 dark:text-gray-400 py-2 px-4 cursor-not-allowed"
+                class="btn-soft py-2 px-4"
               >
                 Factory Reset
               </button>
               <button
                 type="button"
                 disabled
-                class="btn-soft text-gray-600 dark:text-gray-400 py-2 px-4 cursor-not-allowed"
+                class="btn-soft py-2 px-4"
               >
                 Clear NVS Storage
               </button>
             </div>
             <p
-              class="text-xs text-gray-500 dark:text-gray-400 mt-3 text-center"
+              class="text-sm text-gray-500 dark:text-gray-400 mt-3 text-center"
             >
               System actions coming soon
             </p>
