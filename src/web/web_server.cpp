@@ -391,7 +391,13 @@ void setupStaticAssets()
     server.serveStatic("/fonts/nunito-variable.woff2", LittleFS, "/fonts/nunito-variable.woff2")
         .setCacheControl("max-age=31536000");
 
-    // All other static files (including favicons with better 1-year caching)
+    // Only generated, content-addressed scripts and styles live here.
+    // HTML stays fresh so a filesystem update selects the new URLs.
+    server.serveStatic("/assets/", LittleFS, "/assets/")
+        .setCacheControl("public, max-age=31536000, immutable")
+        .setFilter(isAllowedHost);
+
+    // Keep unversioned files out of the browser cache.
     setupStaticFileServing(false);
 }
 

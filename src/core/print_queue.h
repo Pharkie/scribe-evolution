@@ -47,7 +47,7 @@ uint32_t paperCheckedAtMs();
 
 // Passive indication only. Sending describes UART activity only.
 // Reading this never talks to the printer.
-enum class PrintActivity : uint8_t { Idle, Sending, Printing, Failed };
+enum class PrintActivity : uint8_t { Idle, Sending, Printing, Failed, WaitingForReply };
 PrintActivity printActivity();
 
 #endif // PRINT_QUEUE_H

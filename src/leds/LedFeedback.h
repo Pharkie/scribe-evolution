@@ -6,7 +6,12 @@ namespace LedFeedback
 {
 using LedRegions::Map;
 using LedRegions::Region;
-enum class State : uint8_t { Idle, Printing, Paper, Fault };
+enum class State : uint8_t { Idle, Printing, Paper, Fault, Waiting };
+
+inline bool welcomeOnRecovery(State previous, State current)
+{
+    return previous == State::Waiting && (current == State::Idle || current == State::Printing);
+}
 
 struct Animation
 {
@@ -81,7 +86,8 @@ struct Animation
         {
             const bool paper = state == State::Paper;
             const int v = pulse(now - since, paper ? 2000 : 1350);
-            const Pixel colour = paper ? Pixel(v, v * 2 / 5, 0) : Pixel(0, v, 0);
+            const Pixel colour = state == State::Waiting ? Pixel(0, v / 8, v / 3)
+                                 : paper ? Pixel(v, v * 2 / 5, 0) : Pixel(0, v, 0);
             for (int i = 0; i < head.count; ++i) frame[head.first + i] = colour;
         }
         if (travelling < 0) return;

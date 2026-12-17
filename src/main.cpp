@@ -225,10 +225,10 @@ void setup()
 // the boot LED effect begins
 void postSetup()
 {
-  // Trigger boot LED chase effect (1 cycle); the strip is not started in safe mode
-  if (!isSafeMode())
+  // A normal cold boot welcomes once. Safe mode leaves the strip unpowered.
+  if (!isSafeMode() && !printerLeftOff())
   {
-    ledEffects().startEffectCycles("chase_single", 1);
+    ledEffects().startEffectCycles("rainbow", 1);
   }
 }
 
@@ -318,9 +318,11 @@ static void pollBenchCommands()
 static LedFeedback::State stripState()
 {
   using LedFeedback::State;
-  const auto activity = printActivity();
   const auto paper = printerManager.paperState();
-  if (printerLeftOff() || paper == PaperState::ERROR || activity == PrintActivity::Failed)
+  const auto activity = printActivity();
+  if (printerLeftOff()) return State::Fault;
+  if (activity == PrintActivity::WaitingForReply) return State::Waiting;
+  if (paper == PaperState::ERROR || activity == PrintActivity::Failed)
     return State::Fault;
   if (paper == PaperState::OUT) return State::Paper;
   return activity == PrintActivity::Idle ? State::Idle : State::Printing;
@@ -356,7 +358,17 @@ void loop()
   checkHardwareButtons();
 
   // Update LED effects
-  if (!isSafeMode()) ledOutputTick(stripState());
+  if (!isSafeMode())
+  {
+    // With USB keeping the MCU alive there is no rocker edge to observe.
+    // Welcome once on recovery, without interrupting a running user effect.
+    static LedFeedback::State previous = LedFeedback::State::Idle;
+    const auto state = stripState();
+    if (LedFeedback::welcomeOnRecovery(previous, state) && !ledEffects().isEffectRunning())
+      ledEffects().startEffectCycles("rainbow", 1);
+    previous = state;
+    ledOutputTick(state);
+  }
   ledEffects().update();
   if (!isSafeMode()) pollBenchCommands();
 

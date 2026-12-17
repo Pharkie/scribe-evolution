@@ -4,6 +4,12 @@ Scribe Evolution can drive a WS2812B (NeoPixel) LED strip. The LEDs play an
 effect when the printer starts, when you press a button, and whenever you test
 one from the web interface. The strip is optional.
 
+A normal boot plays one rainbow across the strip. With USB keeping the
+board running, the rocker does not restart the software. A silent status
+check shows blue until the next valid reply. A return to ready plays one
+rainbow unless another effect is already running. A silent connection can
+also mean a disconnected printer. Jobs stay held until both checks pass.
+
 ## Live feedback
 
 Press A (hot pink), B (turquoise), C (violet) or D (soft peach). The key
@@ -13,6 +19,7 @@ takes over the trail. The assigned button action still runs as configured.
 
 | Signal | Meaning |
 | --- | --- |
+| Soft blue head pulse | Waiting for a printer reply. The PCB indicator is solid blue. |
 | Green head pulse | Sending a slip or awaiting completion. Available as a preview during commissioning. |
 | Amber head pulse | Reported paper out, which can also mean an open lid. Cancels the trail. |
 | Slow red pulse across the strip | Reported printer error, printer left off by the startup guard, or a failed send. Overrides other effects. |
@@ -42,7 +49,7 @@ The pin, count and brightness are saved and survive a restart.
 
 | Effect | What it does |
 | --- | --- |
-| `chase_single` | One dot runs along the strip (also the start-up effect) |
+| `chase_single` | One dot runs along the strip |
 | `chase_multi` | Three coloured dots chase each other |
 | `rainbow` | A rainbow wave moves along the strip |
 | `pulse` | The whole strip fades in and out |

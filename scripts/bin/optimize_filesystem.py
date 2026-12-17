@@ -1,6 +1,9 @@
 """PlatformIO filesystem optimization script."""
 
 import os
+import hashlib
+import re
+from pathlib import Path
 import gzip
 import glob
 import shutil
@@ -24,6 +27,33 @@ readme_assets = [
 ]
 
 keep_uncompressed = set(ap_essentials + readme_assets)
+
+
+def version_web_assets(root):
+    """Give each stylesheet and script a content URL. Keep AP paths unchanged."""
+    assets = root / "assets"
+    assets.mkdir(exist_ok=True)
+    paths = {}
+
+    def version(match):
+        path = match.group(2)
+        if path not in paths:
+            source = root / path
+            digest = hashlib.sha256(source.read_bytes()).hexdigest()[:20]
+            target = assets / (digest + source.suffix)
+            shutil.copyfile(source, target)
+            paths[path] = target.relative_to(root).as_posix()
+        return match.group(1) + paths[path] + '"'
+
+    for page in root.rglob("*.html"):
+        if page == root / "setup.html":
+            continue
+        html = page.read_text(encoding="utf-8")
+        html = re.sub(r'((?:src|href)="/)((?:js|css)/[\w.-]+\.(?:js|css))"', version, html)
+        page.write_text(html, encoding="utf-8")
+    for path in paths:
+        if path not in keep_uncompressed:
+            (root / path).unlink()
 
 
 def build_optimized_filesystem(source, target, pio_env):
@@ -65,6 +95,7 @@ def build_optimized_filesystem(source, target, pio_env):
                     shutil.rmtree(dst_path)
                 shutil.copytree(src_path, dst_path)
 
+    version_web_assets(Path(data_dir))
     print("✓ Static assets copied")
 
     # Now optimize the live directory: compress files and clean up

@@ -17,8 +17,8 @@
       crossorigin
     />
     <link rel="stylesheet" href="/css/app.css" />
-    <script src="/js/app-common.js"></script>
-    <script src="/js/page-settings-automations.js"></script>
+    <script defer src="/js/app-common.js"></script>
+    <script defer src="/js/page-settings-automations.js"></script>
     <script src="/js/alpine.js" defer></script>
   </head>
 
@@ -37,26 +37,47 @@
         <h1 class="text-[1.75rem] leading-tight sm:text-4xl lg:text-[2.5rem] page-title">Automations</h1>
       </header>
 
-      <section aria-labelledby="codex-heading" class="card p-5 sm:p-8" x-data>
-        <h2 id="codex-heading" class="card-title">Connect Codex with MCP</h2>
+      <section aria-labelledby="mcp-heading" class="card p-5 sm:p-8" x-data>
+        <h2 id="mcp-heading" class="card-title">Connect an AI assistant with MCP</h2>
         <p class="mt-2 max-w-prose">
-          Use the local MCP server to let Codex find this printer, read its status and preview slips.
-          You need the Scribe Evolution repository, Node.js 22.7 or later and the Codex CLI.
-          From the repository root, run these commands.
+          Check this printer’s status and preview slips from your assistant.
+          New profiles start read-only. Existing profiles keep their permissions.
         </p>
-        <label for="codex-setup-command" class="block mt-4 mb-2 font-semibold">Setup commands</label>
-        <textarea id="codex-setup-command" readonly rows="4" spellcheck="false"
-          :value="$store.automations.codexSetup"
-          @focus="$event.target.select()"
-          class="field block w-full px-3 py-2.5 font-mono text-sm [field-sizing:content]"></textarea>
-        <p class="mt-3 max-w-prose">
-          Start a new Codex session and ask “Find my Scribe Evolution and preview a shopping list without printing.”
-          The initial profile is read-only.
-        </p>
-        <p class="mt-3 max-w-prose">
-          To allow local printing, run <code class="wrap-anywhere">node mcp/setup.js allow local</code> and start a new Codex session.
-          Ask Codex to preview your text first.
-        </p>
+        <fieldset class="mt-4">
+          <legend class="font-semibold mb-2">Choose your app</legend>
+          <div class="flex flex-wrap gap-2">
+            <template x-for="(app, key) in $store.automations.clients" :key="key">
+              <button type="button" class="pill px-3 py-2 text-sm cursor-pointer"
+                :aria-pressed="$store.automations.client === key"
+                :class="$store.automations.client === key ? 'bg-(--accent) text-(--card)' : ''"
+                @click="$store.automations.client = key" x-text="app.name"></button>
+            </template>
+          </div>
+        </fieldset>
+        <template x-if="$store.automations.client">
+          <div class="mt-4 min-w-0">
+            <p class="max-w-prose">
+              Install Node.js 22.7 or later and your chosen app.
+              Run these commands in Bash or Zsh from the
+              <a href="https://github.com/Pharkie/scribe-evolution" class="underline">Scribe Evolution repository</a>
+              on a computer that can reach this printer. Keep the folder in place.
+            </p>
+            <label for="agent-setup" class="block mt-4 mb-2 font-semibold"
+              x-text="$store.automations.clients[$store.automations.client].name + ' setup'"></label>
+            <textarea id="agent-setup" readonly rows="7" spellcheck="false"
+              :value="$store.automations.setup" @focus="$event.target.select()"
+              class="field block w-full px-3 py-2.5 font-mono text-sm [field-sizing:content]"></textarea>
+            <p class="mt-3 max-w-prose" x-text="$store.automations.clients[$store.automations.client].next"></p>
+            <p class="mt-3 max-w-prose">Try asking “Check my Scribe Evolution and preview a shopping list with milk and bread. Don’t print it.”</p>
+            <details class="mt-4">
+              <summary class="cursor-pointer font-semibold">Allow local printing</summary>
+              <p class="my-2 max-w-prose">Run this only if you want this profile to print. Restart your assistant afterwards and ask for a preview first.</p>
+              <textarea aria-label="Allow local printing command" readonly rows="3" spellcheck="false"
+                :value="$store.automations.allowLocal" @focus="$event.target.select()"
+                class="field block w-full px-3 py-2.5 font-mono text-sm [field-sizing:content]"></textarea>
+            </details>
+          </div>
+        </template>
         <p class="mt-3 max-w-prose">
           For messages sent to an MQTT contact, the receiving slip shows the timestamp, then
           <code>MESSAGE from Andy</code> if the sending printer’s owner is Andy, then the text,
