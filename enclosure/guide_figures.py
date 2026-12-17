@@ -230,5 +230,5 @@ def generate(folder):
     info = dict(views=scenes(folder), board=board(folder), stem=stem(folder),
                 caps=top(folder, "caps", [mesh(c, SHELL) for c in m.caps()], keys, 720),
                 keys=m.KEY_PLUG, plugs={k: v[:2] for k, v in m.PLUGS.items()},
-                mouth=m.JAW_MOUTH, diameter=m.P.WIRE_OD, colours=COLOURS)
+                cuts={k: v[0] for k, v in m.lead_cut_list().items()}, mouth=m.JAW_MOUTH, diameter=m.P.WIRE_OD, colours=COLOURS)
     (folder / "figures.json").write_text(json.dumps(info, indent=2))

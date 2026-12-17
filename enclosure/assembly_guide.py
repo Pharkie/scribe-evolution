@@ -167,7 +167,7 @@ class Guide:
         for i, (title, copy) in enumerate([
             ("Base hardware", "Six self-adhesive feet (10 x 3.1 mm), four plate-mount stabiliser pairs with wires and four two-wire JST-XH switch leads."),
             ("Lighting", "5 x 2.6 mm strip, 160 LEDs/m. Prepare a base run and a continuous stem and head run with a three-wire link and JST-XH input."),
-            ("Harnesses", "Label both ends. Use two-pin XH pairs for the rocker and printer power, an inline XH rocker joint and the five-pin PH data lead."),
+            ("Harnesses", f"Label both ends: XH pairs for the rocker and printer power, an inline XH rocker joint, the five-pin PH data lead. Cut each to its whole length, slack included: J8 {self.d['cuts']['J8']} mm, J9 {self.d['cuts']['J9']}, J2 {self.d['cuts']['J2']}, LED link {self.d['cuts']['LED link']}; the rocker's own wires {self.d['cuts']['rocker wires']}."),
             ("At the bench", "PH1 screwdriver with at least 45 mm of shaft, solder kit, heat-shrink, meter, blunt tool and thermal paper (57.5 ± 0.5 mm wide, up to 30 mm across).")]):
             y = 524+55*i
             self.text(30, y, title, 11, True, BLUE)
@@ -231,7 +231,7 @@ class Guide:
     def head(self):
         self.start("Fit the head and lighting", "Set the rear lid A1 aside. Work through the open back of A2 before the printer occupies the centre.")
         self.rows(94, [
-            ("button","Prepare the rocker", "Solder two wires, cut to the length in the lead list, from the inline two-pin XH header to the rocker tabs. Heat-shrink each joint separately. Pass the header up through the opening behind the socket and leave the rocker hanging below it. It is clipped in at the last step of this page."),
+            ("button","Prepare the rocker", f"Solder two wires, {self.d['cuts']['rocker wires']} mm long (see Harnesses on page 1), from the inline two-pin XH header to the rocker tabs. Heat-shrink each joint separately. Pass the header up through the opening behind the socket and leave the rocker hanging below it. It is clipped in at the last step of this page."),
             ("join","Press G2 onto G1", "Support the base. Feed the loose strip and three leads up through socket G2 into the open back. Align the key on the stem top G1 with the slot in G2. Press along the tilt until it clicks. Check that nothing is trapped at the joint."),
             ("loop","Seat the head strip", "Rear view, shell shown see-through. Twist the riser a quarter turn, then bend it down to the right. Slide the leg between the fins to the stop, bend under the outer fin. Seat the strip up the right wall, across the top and down the left to the floor. Keep lenses out. Use a blunt tool beside the ribs."),
             ("harness","Join the rocker lead", "Bring J2 between the sleeve and the rocker. Check both labels before mating the inline plug. Loop the tails above the tabs. Park the joint above the lower right lid rib, clear of the screw paths. Keep J8 and J9 separate. The rocker still hangs below the head."),
