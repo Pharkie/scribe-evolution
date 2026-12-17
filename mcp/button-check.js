@@ -67,6 +67,18 @@ export async function checkButton({ url, printerId, button, press, timeoutMs },
     return data;
   }
 
+  function matchingEvents(previous, current, baseline) {
+    const fresh = current.events.filter(event => event.sequence > previous.sequence);
+    if (fresh.length !== current.sequence - previous.sequence ||
+        fresh.some((event, index) => event.sequence !== previous.sequence + index + 1))
+      throw Error("Button event history has a gap or repeated sequence. Start the check again.");
+    const matching = fresh.filter(event => event.uptimeMs >= baseline.uptimeMs &&
+      event.uptimeMs <= current.uptimeMs && event.button === button && event.press === press);
+    if (matching.length > 1)
+      throw Error("More than one matching button event was recorded. Check the gesture and try again.");
+    return matching;
+  }
+
   try {
     address = await resolveAddress(origin);
     await verifyBinding();
@@ -77,12 +89,13 @@ export async function checkButton({ url, printerId, button, press, timeoutMs },
       await sleep(pollMs, undefined, { signal: deadline });
       const current = await readEvents(previous);
       // Firmware samples uptime after copying the event history.
-      const event = current.events.find(event => event.sequence > previous.sequence &&
-        event.sequence <= current.sequence && event.uptimeMs >= baseline.uptimeMs &&
-        event.uptimeMs <= current.uptimeMs && event.button === button && event.press === press);
+      const [event] = matchingEvents(previous, current, baseline);
       if (event) {
         await verifyBinding();
-        await readEvents(current);
+        const confirmed = await readEvents(current);
+        const [repeat] = matchingEvents(current, confirmed, baseline);
+        if (repeat)
+          throw Error("More than one matching button event was recorded. Check the gesture and try again.");
         deadline.throwIfAborted();
         slips.push(exampleSlip);
         return { event, slips };
