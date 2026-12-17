@@ -4,15 +4,19 @@
 
 #include <Arduino.h>
 
-// Commissioning: no backlog. One pending slip, bound to a local confirmation.
-// Fault, timeout or completed session closes admission until the next boot.
+// At most eight RAM-resident slips, including a slip being sent.
+constexpr unsigned pairedQueueDepth = 8;
+bool printQueuePaused();
+struct WaitingSlip { String text; const char *source; };
+int snapshotPrintQueue(WaitingSlip (&jobs)[pairedQueueDepth]);
 const char *printerBlockReason();
 void confirmPrinterJob(const char *line);
 
 // Where a job came from, for the log lines
 enum class PrintSource : uint8_t
 {
-    WEB,     // /api/print-local, /api/print-ap-details
+    WEB,     // /api/print-local
+    AP_DETAILS, // Private credentials, never expose in queue snapshots
     CONTENT, // queueContentForPrinting (generated content)
     BUTTON,  // a hardware button printing locally
     MQTT     // inbound MQTT
@@ -26,13 +30,19 @@ bool printQueueBegin();
 bool startPrinterTask();
 
 // Queues text to print under the current date and time. Never blocks.
-// Returns false (and logs why) if the queue is full or was never created.
+// Returns false if unavailable, full or the message cannot be admitted.
 bool enqueuePrint(const String &text, PrintSource source, int trackingSlot = 0);
 
 unsigned printQueueWaiting();
 
-// Passive indication only. Printing includes waiting for verified completion
-// after transmission. Reading this never talks to the printer.
+// GET never triggers a check. Each print has its own preflight.
+bool requestPaperCheck();
+bool paperCheckAvailable();
+bool paperCheckRunning();
+uint32_t paperCheckedAtMs();
+
+// Passive indication only. Sending describes UART activity only.
+// Reading this never talks to the printer.
 enum class PrintActivity : uint8_t { Idle, Sending, Printing, Failed };
 PrintActivity printActivity();
 

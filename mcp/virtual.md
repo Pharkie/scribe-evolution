@@ -58,7 +58,8 @@ and close the test session when finished.
 
 ## What this covers
 
-The simulator supports discovery, paper-in status, local and named MQTT
+The simulator supports discovery, paper-in status, manual paper checks, local
+and named MQTT
 message capture, 16 tracked receipts, the MCP settings subset and the
 latest 16 button events. Transport results complete immediately. Non-event
 button actions are stored but do not run. It does not emulate printer

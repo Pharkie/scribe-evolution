@@ -24,6 +24,15 @@ struct Profile
 };
 constexpr Profile revA{false, false, -1, 0};
 
+// Observed on the paired unit. Neither value independently identifies
+// lid position. An unexpected byte never qualifies as paper present.
+inline PaperState paperReply(int byte)
+{
+    if (byte == 0x12) return PaperState::IN;
+    if (byte == 0x72) return PaperState::OUT;
+    return PaperState::ERROR;
+}
+
 // Cashino pp. 40–43. Accept only the exact idle bytes seen on this
 // revision. A reply has no sequence number. Abort on the first ambiguity.
 inline PaperState decode(int n, int byte)

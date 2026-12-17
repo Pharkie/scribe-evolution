@@ -39,6 +39,8 @@ node mcp/setup.js history
 | Grant | What it enables |
 | --- | --- |
 | local | Print a preview on this board |
+| paper-check | Run a local paper sensor check with confirmation that waiting jobs may resume |
+| queue | Read the private contents of waiting slips on a trusted-LAN board |
 | mqtt | Send a preview to a saved contact |
 | events | Read gestures configured as agent events |
 | buttons | Read settings and change eligible local button bindings |

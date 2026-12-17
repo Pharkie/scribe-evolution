@@ -16,6 +16,8 @@ void handleDiagnostics(AsyncWebServerRequest *request);
 // GET /api/printer: {"paper": "in"|"out"|"error"|"unknown",
 // "paperOutSinceMs": ms since boot | null, "waiting": jobs in the queue, held ones included}. Polled by the home page
 // every paperPollIntervalMs; reads atomics only.
+void handlePrintQueue(AsyncWebServerRequest *request);
+void handlePrinterCheck(AsyncWebServerRequest *request);
 void handlePrinterGet(AsyncWebServerRequest *request);
 
 // POST /api/print-mqtt {topic, header, body}: publish to another printer

@@ -12,19 +12,94 @@ export async function loadConfiguration() {
   return response.json();
 }
 
-/**
- * Print content locally via API: 200 with an empty body on success
- * @param {string} content - Content to print
- * @throws {Error} with the device's message when the print is refused
- */
-export async function printLocalContent(content) {
-  const response = await apiFetch("/api/print-local", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: content }),
-  });
+const printReceiptPollIntervalMs = 500;
+const printReceiptTimeoutMs = 12000;
+function unknownPrintOutcome(requestId) {
+  return new Error(`Print status unknown. The slip may still print. Receipt ID ${requestId}.`);
+}
+
+function newPrintRequestId() {
+  // getRandomValues is available on the device's HTTP origin.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join("-");
+}
+
+async function postLocalPrint(payload, signal) {
+  let response;
+  try {
+    response = await apiFetch("/api/print-local", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal,
+    });
+  } catch (error) {
+    if (payload.requestId) throw unknownPrintOutcome(payload.requestId);
+    throw error;
+  }
   if (!response.ok) {
     throw new Error(await errorMessage(response));
+  }
+}
+
+async function fetchPrintReceipt(requestId, signal) {
+  try {
+    const response = await apiFetch("/api/print-status?id=" + requestId, {
+      cache: "no-store",
+      signal,
+    });
+    if (response.ok) return await response.json();
+  } catch (error) {
+    console.error("Failed to read the print receipt:", error);
+  }
+  throw unknownPrintOutcome(requestId);
+}
+
+async function waitForPrintReceipt(requestId, signal) {
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, printReceiptPollIntervalMs));
+    const receipt = await fetchPrintReceipt(requestId, signal);
+    if (receipt.state === "sent") return;
+    if (receipt.state === "failed") {
+      const reason = receipt.error || "The printer could not send the slip.";
+      throw new Error(`${reason} Check the printer before sending a new slip.`);
+    }
+    if (receipt.state !== "queued") throw unknownPrintOutcome(requestId);
+  }
+}
+
+/**
+ * Print locally. A tracked send waits for the device to report it sent.
+ * @param {string} content - Content to print
+ * @param {boolean} tracked - Whether to wait for a print receipt
+ * @param {Function} [onAccepted] - Called once the printer accepts the request
+ * @throws {Error} if the device refuses the print or the receipt is unavailable
+ */
+export async function printLocalContent(content, tracked, onAccepted) {
+  if (!tracked) {
+    await postLocalPrint({ message: content });
+    onAccepted?.();
+    return;
+  }
+
+  const requestId = newPrintRequestId();
+  const request = new AbortController();
+  const timeout = setTimeout(() => request.abort(), printReceiptTimeoutMs);
+  try {
+    await postLocalPrint({ message: content, requestId }, request.signal);
+    onAccepted?.();
+    await waitForPrintReceipt(requestId, request.signal);
+  } finally {
+    clearTimeout(timeout);
   }
 }
 

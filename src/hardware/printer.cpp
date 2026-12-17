@@ -6,11 +6,12 @@
 #include <core/system_health.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
+#include <driver/uart.h>
 #include <atomic>
 
 PrinterManager printerManager;
 
-// The UART and the mutex are created in initialize()
+// Only the selected printer task creates the UART and mutex.
 PrinterManager::PrinterManager()
     : mutex(nullptr), ready(false), powerOnMs(0), uart(nullptr), paper((uint32_t)PaperState::UNKNOWN)
 {
@@ -42,6 +43,57 @@ void PrinterManager::powerOffInternal()
     if (uart) uart->end();
     pinMode(BOARD_PRINTER_TX_PIN, INPUT);
     pinMode(BOARD_PRINTER_RX_PIN, INPUT);
+}
+
+// The paired printer follows the rocker. Idle means power enabled with
+// TX/RX released. Only a check or pending work triggers a query.
+bool PrinterManager::beginPaired()
+{
+    if (isSafeMode() || printerLeftOff()) return false;
+    mutex = xSemaphoreCreateMutex();
+    if (!mutex) return false;
+    uart = new HardwareSerial(1);
+    esp_timer_create_args_t args{};
+    args.name = "a4l-exchange";
+    args.arg = this;
+    args.callback = [](void *arg) {
+        static_cast<PrinterManager *>(arg)->expired.store(true);
+        digitalWrite(BOARD_EFUSE_PRINTER_PIN, LOW);
+    };
+    if (esp_timer_create(&args, &exchangeTimer) != ESP_OK || !markPrinterPowerOn()) return false;
+    powerOnMs.store(millis());
+    digitalWrite(BOARD_EFUSE_PRINTER_PIN, HIGH);
+    return true;
+}
+
+bool PrinterManager::openExchange()
+{
+    // This watchdog covers a stalled UART operation, never physical
+    // completion. Never re-enable the rail after expiry or a UART fault.
+    if (expired.load() || !exchangeTimer ||
+        esp_timer_start_once(exchangeTimer, 5000000) != ESP_OK) return false;
+    uart->begin(9600, SERIAL_8N1, BOARD_PRINTER_RX_PIN, BOARD_PRINTER_TX_PIN);
+    delay(10);
+    if (uart->baudRate() != 9600 || expired.load()) return false;
+    ready.store(true);
+    return true;
+}
+
+bool PrinterManager::endExchange(PaperState result, bool attempted)
+{
+    ready.store(false);
+    if (result == PaperState::ERROR && attempted) powerOffInternal();
+    else {
+        uart->end();
+        pinMode(BOARD_PRINTER_TX_PIN, INPUT);
+        pinMode(BOARD_PRINTER_RX_PIN, INPUT);
+    }
+    if (!exchangeTimer || esp_timer_stop(exchangeTimer) != ESP_OK || expired.load()) {
+        expired.store(true);
+        digitalWrite(BOARD_EFUSE_PRINTER_PIN, LOW);
+        return false;
+    }
+    return true;
 }
 
 void PrinterManager::initialize()
@@ -175,6 +227,27 @@ static int askRealTimeStatus(HardwareSerial *uart, uint8_t n)
     return -1;
 }
 
+PaperState PrinterManager::readPaper()
+{
+    if (!isReady() || uart->available()) return PaperState::ERROR;
+    const uint8_t query[] = {0x10, 0x04, 0x04};
+    if (uart_tx_chars(UART_NUM_1, reinterpret_cast<const char *>(query), sizeof(query)) != sizeof(query) ||
+        uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(100)) != ESP_OK) return PaperState::ERROR;
+    const uint32_t start = millis();
+    int value = -1;
+    while (millis() - start < printerStatusReplyMs) {
+        if (!isReady()) return PaperState::ERROR;
+        if (uart->available()) {
+            if (value != -1 || millis() - start >= 150) return PaperState::ERROR;
+            value = uart->read();
+            if (value < 0) return PaperState::ERROR;
+        }
+        delay(1);
+    }
+    if (!isReady() || uart->available()) return PaperState::ERROR;
+    return PrinterSafety::paperReply(value);
+}
+
 PaperState PrinterManager::queryStatus()
 {
     ManagerLock lock(mutex, "PRINTER", 5000);
@@ -189,6 +262,20 @@ PaperState PrinterManager::queryStatus()
 void PrinterManager::writeByte(uint8_t value)
 {
     if (failedWrite) return;
+    // HardwareSerial::write reports success even when the driver fails.
+    // TX buffering is disabled. Wait only for space in the hardware FIFO.
+    if (exchangeTimer) {
+        const uint32_t start = millis();
+        while (isReady() && !uart->available() && millis() - start < 100) {
+            int written = uart_tx_chars(UART_NUM_1, reinterpret_cast<const char *>(&value), 1);
+            if (written == 1) return;
+            if (written < 0) break;
+            delay(1);
+        }
+        failedWrite = true;
+        powerOffInternal();
+        return;
+    }
     if (!isReady() || uart->available() || uart->write(value) != 1)
     {
         failedWrite = true;
@@ -316,6 +403,22 @@ int PrinterManager::printWrappedInternal(const String& text)
 
 // Public methods: each takes the mutex through ManagerLock
 
+bool PrinterManager::prepareBody(const String &text, String &body)
+{
+    body = cleanString(text);
+    body.replace("\r", "");
+    body.replace("\t", " ");
+    if (body.isEmpty() || body.length() > maxSlipBytes) return false;
+    unsigned feeds = 0;
+    for (size_t i = 0; i < body.length(); ++i) {
+        const unsigned char c = body[i];
+        if (c == '\n') {
+            if (++feeds > 32) return false;
+        } else if (c < 32 || c > 126) return false;
+    }
+    return true;
+}
+
 int PrinterManager::printWithHeader(const String& headerText, const String& bodyText)
 {
     // Acquire printer mutex using RAII lock
@@ -330,13 +433,15 @@ int PrinterManager::printWithHeader(const String& headerText, const String& body
 
     // Clean both header and body text before printing
     String cleanHeaderText = cleanString(headerText);
-    String cleanBodyText = cleanString(bodyText);
+    // Paired jobs were already normalized before opening the UART.
+    String cleanBodyText = exchangeTimer ? bodyText : cleanString(bodyText);
+    if (exchangeTimer && cleanBodyText.length() != bodyText.length()) return 0;
 
     // Feed watchdog before starting thermal printing
     esp_task_wdt_reset();
 
     if (!isReady() || paperState() != PaperState::IN ||
-        digitalRead(BOARD_PRINTER_DTR_PIN) != PrinterSafety::revA.readyLevel) return 0;
+        (!exchangeTimer && digitalRead(BOARD_PRINTER_DTR_PIN) != PrinterSafety::revA.readyLevel)) return 0;
     markDtrTrace("tx_start");
     configureInternal();
 
@@ -357,7 +462,10 @@ int PrinterManager::printWithHeader(const String& headerText, const String& body
     // Every byte has left the UART (9600 baud: about 1 ms a byte); the
     // printer may still be printing them
     if (failedWrite || !isReady()) return 0;
-    uart->flush(true);
+    if (exchangeTimer) {
+        // At 9600 baud, 128 remaining FIFO bytes take about 134 ms.
+        if (uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(300)) != ESP_OK) return 0;
+    } else uart->flush(true);
     markDtrTrace("tx_end");
     if (uart->available() || !isReady()) return 0;
 

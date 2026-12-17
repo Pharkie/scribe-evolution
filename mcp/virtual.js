@@ -31,7 +31,7 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
   const receipts = new Map();
   const events = [];
   const device = { printerId, printerName: "desk", firmwareVersion: "virtual",
-    printTracking: true, memoRevisionChecks: true, maxCharacters: 1000 };
+    printTracking: true, memoRevisionChecks: true, maxCharacters: 1000, paperCheck: true, printQueue: true };
   const buttons = {};
   for (let i = 1; i <= 4; i++) {
     buttons["button" + i] = {
@@ -41,12 +41,13 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
   }
   const memos = { memo1: "Example memo", memo2: "", memo3: "", memo4: "" };
   const config = { device, buttons, mqtt: { enabled: true, connected: true }, leds: { brightness: 64 } };
-  let bootId, start, sequence;
+  let bootId, start, sequence, paperCheckedAtMs;
   const uptime = () => Math.floor(performance.now() - start);
   function reboot() {
     start = performance.now();
     bootId = token();
     sequence = 0;
+    paperCheckedAtMs = null;
     events.length = 0;
     receipts.clear();
     device.settingsRevision = token();
@@ -84,7 +85,9 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
           }
           case "/api/config": return json(config);
           case "/api/printers": return json({ ourPrinterId: printerId, count: 1, discoveredPrinters: [remote] });
-          case "/api/printer": return json({ paper: "in", paperOutSinceMs: null, leftOff: false, waiting: 0 });
+          case "/api/printer/queue": return json({ jobs: [] });
+          case "/api/printer": return json({ paper: "in", paperOutSinceMs: null, leftOff: false, waiting: 0,
+            printBlockedReason: null, checking: false, paperCheckedAtMs });
           case "/api/events": return json({ printerId, bootId, sequence, uptimeMs: uptime(), events });
           case "/api/print-status": {
             const id = searchParams.get("id");
@@ -105,6 +108,11 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
       }
       const raw = Buffer.concat(chunks).toString("utf8");
       const body = JSON.parse(raw);
+      if (pathname === "/api/printer/check") {
+        z.strictObject({}).parse(body);
+        paperCheckedAtMs = uptime();
+        return res.end();
+      }
       if (pathname === "/api/memos") {
         const patch = z.record(z.string().regex(/^(?:memo[1-4]|ifSettingsRevision)$/),
           z.string().refine(s => Buffer.byteLength(s) <= 500)).parse(body);

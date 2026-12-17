@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-export const permissions = ["local", "mqtt", "settings", "buttons", "events", "content", "leds", "memos"];
+export const permissions = ["local", "mqtt", "settings", "buttons", "events", "content", "leds", "memos", "paper-check", "queue"];
 export const defaultPath = resolve(process.env.SCRIBE_PROFILE || join(homedir(),
   process.platform === "darwin" ? "Library/Application Support" : ".config", "Scribe Evolution", "profile.json"));
 const name = z.string().trim().min(1).max(80).regex(/^[^\p{C}]+$/u);

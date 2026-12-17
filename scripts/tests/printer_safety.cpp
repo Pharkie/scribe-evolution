@@ -7,6 +7,9 @@ using Result = Completion::Result;
 int main()
 {
     static_assert(!revA.verified(), "RevA requires review before live use");
+    for (int value = -1; value <= 256; ++value)
+        assert(paperReply(value) == (value == 0x12 ? PaperState::IN :
+                                      value == 0x72 ? PaperState::OUT : PaperState::ERROR));
     for (int n = 1; n <= 4; n++)
     {
         for (int b = -1; b <= 256; b++)

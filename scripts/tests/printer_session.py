@@ -23,6 +23,21 @@ stubs = r"""
 #define LOG_ERROR(...)
 #define LOG_WARNING(...)
 #define BOARD_PRINTER_DTR_PIN 1
+bool pairedSetting=false;
+const char *NVS_BENCH_NAMESPACE="scribe-bench", *NVS_BENCH_STARTUP="auto";
+struct Preferences {
+    bool begin(const char*,bool readOnly){assert(readOnly); return true;}
+    bool getBool(const char*,bool fallback){assert(!fallback); return pairedSetting;}
+    void end(){}
+};
+constexpr unsigned printerPowerGuardMs=3000, maxSlipBytes=1208;
+void xTaskNotifyGive(void*){}
+void ulTaskNotifyTake(int,unsigned){}
+#define pdMS_TO_TICKS(t) (t)
+#include <memory>
+#include <mutex>
+#include <vector>
+std::vector<std::string> sent;
 constexpr unsigned printerApprovalMs=30000, printerSettleMs=2000, printQueueDepth=1;
 constexpr int pdTRUE=1, pdPASS=1, ESP_OK=0, portMAX_DELAY=-1;
 constexpr int printerTaskStackBytes=1, printerTaskPriority=1;
@@ -67,6 +82,18 @@ struct {
     std::atomic<uint32_t> paper{0};
     Uart *uart=&mock;
     bool on=false;
+    bool prepareBody(const String &text,String &body){body=text;return text!="invalid";}
+    bool beginPaired(){on=true;power++;return true;}
+    bool openExchange(){return on;}
+    PaperState readPaper(){
+        assert(on);
+        ++asks;
+        now+=200;
+        return PrinterSafety::paperReply(scenario=="empty" ? 0x72 : scenario=="error" ? -1 : 0x12);
+    }
+    bool endExchange(PaperState state,bool attempted){if(attempted && state==PaperState::ERROR) on=false;return on;}
+    bool canCheckAgain(){return on;}
+    PaperState paperState(){return PaperState(paper.load()&3u);}
     void initialize(){on=true;power++;}
     bool isReady(){return on;}
     unsigned long getPowerOnMs(){return 0;}
@@ -81,7 +108,7 @@ struct {
             return 0x12;
         });
     }
-    int printWithHeader(String,String){assert(on && asks==4);++slips;return scenario=="write"?0:1;}
+    int printWithHeader(String,String body){sent.push_back(body);assert(on && (pairedSetting || asks==4));++slips;return scenario=="write"?0:1;}
     void powerOffInternal(){on=false;}
 } printerManager;
 """
@@ -89,7 +116,64 @@ main = r"""
 int main(int argc,char**argv){
     assert(argc==2);
     scenario=argv[1];
+    pairedSetting=scenario.rfind("paired",0)==0;
+    if(scenario=="paired-safe")scenario="safe";
+    if(scenario=="paired-restart")scenario="restart";
     assert(printQueueBegin());
+    if(pairedSetting && !isSafeMode() && !printerLeftOff() && !PrinterSafety::revA.verified()){
+        assert(startPrinterTask() && !power && !asks && !requestPaperCheck());
+        assert(PrinterSession::beginPaired());
+        phase.store(Phase::Available);
+        assert(pairedStep()==uint32_t(portMAX_DELAY));
+        assert(requestPaperCheck() && !requestPaperCheck());
+        pairedStep();
+        assert(asks==1 && !slips && !paperCheckRunning());
+        assert(!enqueuePrint(String(maxSlipBytes+1,'x'),PrintSource::MQTT,7));
+        assert(enqueuePrint("invalid",PrintSource::WEB,7));
+        pairedStep();
+        assert(!printQueueWaiting() && asks==1 && !slips && !printerBlockReason());
+        scenario="empty";
+        for(auto text:{"news","joke","news2","message","joke2"})
+            assert(enqueuePrint(text,PrintSource::MQTT,7));
+        pairedStep();
+        assert(asks==2 && !slips && printQueuePaused() && printQueueWaiting()==5);
+        assert(pairedStep()==5000);
+        assert(enqueuePrint("six",PrintSource::AP_DETAILS,7));
+        assert(enqueuePrint("seven",PrintSource::CONTENT,7));
+        assert(enqueuePrint("eight",PrintSource::BUTTON,7));
+        assert(!enqueuePrint("full",PrintSource::WEB,7));
+        WaitingSlip list[pairedQueueDepth];
+        assert(snapshotPrintQueue(list)==8 && list[0].text=="news" && list[4].text=="joke2");
+        assert(list[5].text=="Private Wi-Fi setup slip");
+        now+=5000;
+        scenario="loaded";
+        pairedStep();
+        assert(!printQueuePaused() && !slips);
+        for(int i=1;i<=8;i++){
+            pairedStep();
+            assert(slips==i && tracked==PrintHistory::Sent);
+            assert(pairedStep()==1000);
+            now+=999;
+            assert(pairedStep()==1);
+            now++;
+        }
+        assert((sent==std::vector<std::string>{"news","joke","news2","message","joke2","six","seven","eight"}));
+        assert(!printQueueWaiting() && asks==11);
+        assert(enqueuePrint("silent",PrintSource::WEB,7));
+        scenario="error";
+        pairedStep();
+        now+=60000;
+        assert(printQueueWaiting()==1 && printQueuePaused() && pairedStep()==uint32_t(portMAX_DELAY));
+        assert(slips==8 && asks==12);
+        assert(requestPaperCheck());
+        scenario="loaded";
+        pairedStep();
+        scenario="write";
+        pairedStep();
+        assert(slips==9 && tracked==PrintHistory::Failed && !printerManager.on);
+        assert(!requestPaperCheck() && !enqueuePrint("retry",PrintSource::WEB,7));
+        return 0;
+    }
     confirmPrinterJob("CONFIRM 12345679");
     assert(!approved.load());
     if(!PrinterSafety::revA.verified() || isSafeMode() || printerLeftOff()){
@@ -129,4 +213,7 @@ with TemporaryDirectory() as directory:
                        check=True, text=True)
         for case in "safe restart expired out hot partial corrupt write stuck extra ok".split():
             subprocess.run([binary, case], check=True, timeout=3)
+        if not simulate:
+            for case in ("paired","paired-safe","paired-restart"):
+                subprocess.run([binary, case], check=True, timeout=3)
         print("Session tests passed", "simulated profile" if simulate else "locked board")
