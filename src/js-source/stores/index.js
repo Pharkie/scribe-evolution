@@ -20,10 +20,7 @@ const paperCheckPollIntervalMs = 500;
 const paperCheckTimeoutMs = 12000;
 
 const paperStatus = {
-  in: {
-    title: "Paper detected",
-    detail: "Make sure the lid is closed before printing.",
-  },
+  in: { title: "Paper detected" },
   out: {
     title: "Paper out or lid open",
     detail: "Check the paper roll and close the lid.",
@@ -174,7 +171,8 @@ export function createIndexStore() {
       return (
         this.message.trim().length > 0 &&
         this.charCount <= this.maxChars &&
-        !this.isLoading &&
+        !this.submitting &&
+        !this.localTrackedPrintBusy &&
         !this.localPrinterLeftOff &&
         !this.selectedPrinterGone
       );
@@ -209,18 +207,29 @@ export function createIndexStore() {
       return paperStatus[this.printerState.paper];
     },
 
-    get localSupervisedPrint() {
-      return this.selectedPrinter === "local-direct" && this.printerState?.supervised === true;
+    get localTrackedPrint() {
+      return this.selectedPrinter === "local-direct" && this.paperCheckAvailable;
     },
 
-    get localPaperDetail() {
-      if (this.localSupervisedPrint && this.printerState.paper === "in") return null;
-      return this.localPaperStatus.detail;
+    get localTrackedPrintBusy() {
+      return this.localTrackedPrint && (
+        this.submitting || this.printing || this.activeQuickAction !== null
+      );
     },
 
     get localPaperProblem() {
       const paper = this.printerState?.paper;
       return paper === "out" || paper === "error";
+    },
+
+    get localWaitingText() {
+      const waiting = this.printerState?.waiting;
+      if (waiting > 0) return waiting === 1 ? "1 print waiting." : `${waiting} prints waiting.`;
+      return null;
+    },
+
+    get resumesPrintQueue() {
+      return this.printerState?.paused === true && this.printerState.waiting > 0;
     },
 
     get paperCheckAvailable() {
@@ -322,6 +331,15 @@ export function createIndexStore() {
       this.selectedPrinter = value;
     },
 
+    async sendLocalPrint(content, tracked) {
+      try {
+        await printLocalContent(content, tracked);
+      } catch (error) {
+        if (tracked) void this.refreshPrinterState();
+        throw error;
+      }
+    },
+
     // Submit form
     async handleSubmit(event) {
       if (event) event.preventDefault();
@@ -329,7 +347,7 @@ export function createIndexStore() {
       if (!this.canSubmit) return;
 
       const target = this.selectedPrinter;
-      const supervised = this.localSupervisedPrint;
+      const tracked = this.localTrackedPrint;
       this.submitting = true;
       this.actionError = null;
 
@@ -351,7 +369,7 @@ export function createIndexStore() {
           // For local printing, combine header + body into formatted string
           const formattedContent =
             contentResult.header + "\n\n" + contentResult.body;
-          await printLocalContent(formattedContent, supervised);
+          await this.sendLocalPrint(formattedContent, tracked);
         } else {
           // For MQTT printing, use structured data
           await printMQTT(
@@ -377,7 +395,7 @@ export function createIndexStore() {
     // Quick actions
     async sendQuickAction(action) {
       // Prevent double-clicking while any action is in progress
-      if (this.activeQuickAction) {
+      if (this.activeQuickAction || this.localTrackedPrintBusy) {
         return;
       }
       if (this.selectedPrinterGone) {
@@ -386,7 +404,7 @@ export function createIndexStore() {
       }
 
       const target = this.selectedPrinter;
-      const supervised = this.localSupervisedPrint;
+      const tracked = this.localTrackedPrint;
       this.actionError = null;
       try {
         // Set active action - Alpine.js will reactively update the UI
@@ -407,7 +425,7 @@ export function createIndexStore() {
           const formattedContent = result.body
             ? result.header + "\n\n" + result.body
             : result.header;
-          await printLocalContent(formattedContent, supervised);
+          await this.sendLocalPrint(formattedContent, tracked);
         } else {
           // For MQTT printing, use structured data (POKE's body is "")
           await printMQTT(result.header, result.body, target);
@@ -930,7 +948,7 @@ export function createIndexStore() {
     },
 
     async printMemo(memoId) {
-      if (this.printing) return;
+      if (this.printing || this.localTrackedPrintBusy) return;
       this.memoError = null;
       if (this.selectedPrinterGone) {
         this.memoError = this.gonePrinterText;
@@ -938,7 +956,7 @@ export function createIndexStore() {
       }
 
       const target = this.selectedPrinter;
-      const supervised = this.localSupervisedPrint;
+      const tracked = this.localTrackedPrint;
       try {
         this.printing = true;
 
@@ -958,13 +976,12 @@ export function createIndexStore() {
         if (target === "local-direct") {
           // Format as string for local printing
           const formattedContent = memoData.header + "\n\n" + memoData.body;
-          await printLocalContent(formattedContent, supervised);
+          await this.sendLocalPrint(formattedContent, tracked);
         } else {
           // Send structured data for MQTT printing
           await printMQTT(memoData.header, memoData.body, target);
         }
 
-        // HTTP 200 status indicates success - no need to check response body
         this.notePrintSent();
         // Set active action to show "Sent" on the memo button
         this.activeQuickAction = "memo";
@@ -1013,22 +1030,26 @@ export function createIndexStore() {
     },
 
     // GET reads cached status. Only the explicit check requests a new reading.
-    async pollPaper() {
-      if (!this.paperCheckPending) {
-        const request = new AbortController();
-        paperPollRequest = request;
-        try {
-          const state = await fetchPrinterState(request.signal);
-          if (!request.signal.aborted) this.printerState = state;
-        } catch (error) {
-          if (!request.signal.aborted) {
-            console.error("Failed to load the paper state:", error);
-            this.printerState = null;
-          }
-        } finally {
-          paperPollRequest = null;
+    async refreshPrinterState() {
+      if (this.paperCheckPending) return;
+      paperPollRequest?.abort();
+      const request = new AbortController();
+      paperPollRequest = request;
+      try {
+        const state = await fetchPrinterState(request.signal);
+        if (!request.signal.aborted) this.printerState = state;
+      } catch (error) {
+        if (!request.signal.aborted) {
+          console.error("Failed to load the paper state:", error);
+          this.printerState = null;
         }
+      } finally {
+        if (paperPollRequest === request) paperPollRequest = null;
       }
+    },
+
+    async pollPaper() {
+      await this.refreshPrinterState();
       setTimeout(() => this.pollPaper(), paperPollIntervalMs);
     },
 
@@ -1039,6 +1060,7 @@ export function createIndexStore() {
         this.paperCheckBusy
       ) return;
 
+      const payload = this.resumesPrintQueue ? { resume: true } : {};
       this.paperCheckPending = true;
       this.paperCheckError = null;
       paperPollRequest?.abort();
@@ -1049,7 +1071,7 @@ export function createIndexStore() {
         const response = await apiFetch("/api/printer/check", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: "{}",
+          body: JSON.stringify(payload),
           signal: request.signal,
         });
         if (!response.ok) throw new Error(await errorMessage(response));

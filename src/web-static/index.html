@@ -234,7 +234,7 @@
                   </template>
 
                   <!-- Local print safety gate (GET /api/printer) -->
-                  <template x-if="localPrinterLeftOff">
+                  <template x-if="localPrinterLeftOff && !localPaperProblem">
                     <div
                       class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 text-red-800 dark:text-red-200"
                       role="status"
@@ -250,7 +250,7 @@
                           <template x-if="localPaperStatus">
                             <div :class="localPaperProblem ? 'text-red-800 dark:text-red-200' : 'text-gray-800 dark:text-gray-100'">
                               <p class="font-semibold" x-text="localPaperStatus.title"></p>
-                              <p class="text-sm" x-show="localPaperDetail" x-text="localPaperDetail"></p>
+                              <p class="text-sm" x-show="localPaperStatus.detail" x-text="localPaperStatus.detail"></p>
                             </div>
                           </template>
                         </div>
@@ -260,15 +260,17 @@
                           @click="checkPaper()"
                           :disabled="paperCheckBusy"
                           class="btn-soft px-4 py-2 text-sm"
-                          x-text="paperCheckBusy ? 'Checking paper…' : 'Check paper'"
+                          x-text="paperCheckBusy ? 'Checking paper…' : (resumesPrintQueue ? 'Check paper and resume' : 'Check paper')"
                         ></button>
                       </div>
-                      <p
-                        x-show="localSupervisedPrint"
-                        class="mt-2 text-sm text-gray-700 dark:text-gray-200"
-                      >
-                        Close the lid and wait for the previous slip to finish before sending.
-                      </p>
+                      <template x-if="localWaitingText">
+                        <div class="mt-2 text-sm text-gray-700 dark:text-gray-200" role="status">
+                          <p x-text="localWaitingText"></p>
+                          <p x-show="resumesPrintQueue && printerState.paper === 'out'">
+                            After reloading, select Check paper and resume.
+                          </p>
+                        </div>
+                      </template>
                       <p
                         aria-live="polite"
                         x-show="paperCheckError"
@@ -347,7 +349,7 @@
                         @click="sendQuickAction('riddle')"
                         class="action-tile action-riddle"
                         :class="{ 'is-busy': activeQuickAction === 'riddle' }"
-                        :disabled="activeQuickAction !== null"
+                        :disabled="activeQuickAction !== null || localTrackedPrintBusy"
                         data-action="riddle"
                       >
                         <svg
@@ -373,7 +375,7 @@
                         @click="sendQuickAction('joke')"
                         class="action-tile action-joke"
                         :class="{ 'is-busy': activeQuickAction === 'joke' }"
-                        :disabled="activeQuickAction !== null"
+                        :disabled="activeQuickAction !== null || localTrackedPrintBusy"
                         data-action="joke"
                       >
                         <svg
@@ -399,7 +401,7 @@
                         @click="sendQuickAction('quote')"
                         class="action-tile action-quote"
                         :class="{ 'is-busy': activeQuickAction === 'quote' }"
-                        :disabled="activeQuickAction !== null"
+                        :disabled="activeQuickAction !== null || localTrackedPrintBusy"
                         data-action="quote"
                       >
                         <svg
@@ -425,7 +427,7 @@
                         @click="showMemoModal()"
                         class="action-tile action-memo"
                         :class="{ 'is-busy': activeQuickAction === 'memo' }"
-                        :disabled="activeQuickAction !== null"
+                        :disabled="activeQuickAction !== null || localTrackedPrintBusy"
                         data-action="memo"
                       >
                         <svg
@@ -451,7 +453,7 @@
                         @click="sendQuickAction('quiz')"
                         class="action-tile action-quiz"
                         :class="{ 'is-busy': activeQuickAction === 'quiz' }"
-                        :disabled="activeQuickAction !== null"
+                        :disabled="activeQuickAction !== null || localTrackedPrintBusy"
                         data-action="quiz"
                       >
                         <span
@@ -468,7 +470,7 @@
                         @click="sendQuickAction('news')"
                         class="action-tile action-news"
                         :class="{ 'is-busy': activeQuickAction === 'news' }"
-                        :disabled="activeQuickAction !== null"
+                        :disabled="activeQuickAction !== null || localTrackedPrintBusy"
                         data-action="news"
                       >
                         <svg
@@ -494,7 +496,7 @@
                         @click="sendQuickAction('poke')"
                         class="action-tile action-poke"
                         :class="{ 'is-busy': activeQuickAction === 'poke' }"
-                        :disabled="activeQuickAction !== null"
+                        :disabled="activeQuickAction !== null || localTrackedPrintBusy"
                         data-action="poke"
                       >
                         <svg
@@ -836,7 +838,7 @@
                   <button
                     @click="printMemo(memo.id)"
                     class="w-full p-3 text-left bg-pink-50 dark:bg-pink-900/20 hover:bg-pink-100 dark:hover:bg-pink-900/40 rounded-lg border border-pink-200 dark:border-pink-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    :disabled="printing || memo.content === ''"
+                    :disabled="printing || localTrackedPrintBusy || memo.content === ''"
                   >
                     <div class="flex items-center justify-between">
                       <span
