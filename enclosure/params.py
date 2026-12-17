@@ -256,6 +256,9 @@ POCKET_STAB_MARGIN = 0.2          # [decision, stage 20, scb-ps2: 0.1-0.3] added
                                   # bigger still keeps Adam's 0.3. The switch's pocket has none: its
                                   # housing is measured, so its 0.3 is the floor itself, and its
                                   # mouth is 1.01 from the cap's inner edge (CAP_INNER_WALL 0.9)
+CAP_POCKET_WALL = 0.85            # [decision, two lines, scb-o7ny] the wall left between the switch pocket and a
+                                  # stabiliser pocket where their mouths meet: whole on the bed, not a V
+                                  # whose edge starts in mid-air
 POCKET_TOP_CLEAR = 0.3            # [decision, 0.25-0.5] pocket's ceiling above the housing
                                   # with the cap down on the rim (the hard stop, so this
                                   # gap is fixed); was 0.5, lowered to keep CAP_ROOF over
