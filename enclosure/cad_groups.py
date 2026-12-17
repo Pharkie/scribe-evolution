@@ -28,6 +28,7 @@ from cad_plate import (
     plate, plate_hook_at, plate_hook_sizes, plate_margins, snap_strain, stem_hook_span, stop_ribs,
 )
 from cad_stem import foot_wall, stem, stem_top_gap
+from cad_stem_halves import seam_checks
 from cad_switches import bk_moving, switch_dummies
 from cad_wiring import LEAD_ROUTES
 
@@ -406,6 +407,7 @@ def check_groups(fast=False):
     yield check_base_snap
     yield check_plate_hook
     yield check_stem_joint
+    yield seam_checks
     yield check_leads
     yield check_fast_arrows if fast else check_arrows
     if not fast:
