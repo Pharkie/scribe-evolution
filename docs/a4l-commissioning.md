@@ -1,25 +1,89 @@
-# A4L commissioning record
+# RevA CSN-A4L commissioning record
 
-13 December 2026 · RevA · scb-kc0y
+## Local printing on the tested pairing
 
-## Supervised CSN-A4L test on 17 December 2026
+On 17 December 2026 the owner approved local printing, including unattended
+jobs, on the RevA board and CSN-A4L tested together with the supplied leads
+(scb-3vuv). This replaces the earlier blanket lock for this pairing only.
+Keep the other units disconnected. Check which image is installed before
+applying power. Older images may print at startup, locked images refuse
+local jobs and the standalone bench diagnostic has no web interface.
 
-For this unit the owner reports 3.3 V signalling and prior PCB designer
-bench testing and accepts the residual risk of a supervised J8 test.
-The [hardware notes](hardware.md) record the limits of that evidence.
-The standalone self-test passed. Direct USB returned 12, 72, 12 (hex)
-with paper loaded, removed and restored. One USB slip printed successfully.
-The owner also confirmed a single line printed through J8 from the ESP32
-at 9600 baud. The diagnostic reported its enable low after the four-second
-window. UART replies, DTR and motion remain unverified. The normal application
-lock stays in place. The earlier replacement-batch hold below still applies
-to other units.
+1. **Prepare the printer.** Load paper, check that the tail runs freely
+   and latch the lid. The sensor can detect paper with the lid slightly
+   open. It cannot confirm that the mechanism is ready.
+2. **Submit a job.** Local web, MCP and automated clients can use
+   `POST /api/print-local` without a supervision flag, USB challenge or
+   button press. The eight-slot queue lives in RAM and accepts jobs while
+   paper is out, up to its limit. Jobs run automatically in arrival order.
+   If MQTT is already enabled, the printer also accepts fresh messages.
+   It drops print packets flagged as retained or duplicate.
+3. **Expect printing to resume when you reload.** While unsent jobs are
+   waiting solely because the printer returned `0x72`, the app checks
+   every five seconds. A positive paper reading releases the queue one
+   job at a time. **Check paper** (`POST /api/printer/check`) can also
+   resume jobs. To inspect cached state without requesting a check, use
+   `GET /api/printer`.
+4. **If the printer does not reply before printing,** unsent jobs stay
+   pending. Investigate the cause and select **Check paper** when ready.
+   There is no automatic retry after a communication failure.
+5. **Interpret the result.** Acceptance means the app queued the request.
+   A sent result means the bytes left the controller. Neither confirms
+   physical output. Never replay a missing or uncertain job automatically.
+   If a slip is missing, investigate before sending another. Disconnect
+   power if the printer stalls, heats unexpectedly or resets.
 
-## Original hold for unverified units
+The opt-in is the board's saved `scribe-bench/auto` startup preference.
+It belongs to the board and cannot identify a replacement mechanism.
+With the preference on and the boot guards clear, the printer can receive
+power as soon as DC is available through the rocker. The enable signal
+cannot measure the output voltage. Powering up sends no slip or query.
+Safe mode and the restart guard take precedence over the preference.
 
-**Keep replacement printers disconnected from the board.** Older images
-may print on startup. The [incident review](a4l-review.md) covers the two
-failures. Neither the cause nor a reliable end-of-print signal is known.
+The app sends one `10 04 04` per paper check and makes a fresh check
+before every job. Only an exact `0x12` permits print data. An exact
+`0x72` indicates paper unavailable. Reject stale, extra, late or unexpected
+bytes. Never retry a job whose transmission has started. No ESC 7 heat
+settings, idle or post-slip polling, paper-back slip or remote power cycle.
+
+Allow at least one second from the last UART byte of the previous slip
+before the next job's fresh check. This minimum gap is a pacing choice.
+Unattended use carries residual risk. Neither paper sensing nor the
+transmission watchdog detects every jam or protects against overheating.
+Physical completion is unknown.
+
+## Bench evidence from 17 December 2026
+
+The owner reported 3.3 V signalling and earlier testing by the PCB designer.
+Individual TX and DTR voltage readings remain unavailable. See the
+[hardware notes](hardware.md) for the scope of this decision.
+
+The standalone self-test printed. Direct printer USB returned `12`, `72`,
+`12` with paper loaded, removed and restored, and a USB slip printed.
+The owner then saw a plain-text line printed from the ESP32 over PRINTER
+DATA (J8) at 9600 baud, 8N1. The timed diagnostic reported its enable low
+after its four-second window. The status comparison below used continuous
+power and separate manual J8 requests. All bytes are hexadecimal.
+
+| Physical condition | DLE EOT 4 (`10 04 04`) | DLE EOT 2 (`10 04 02`) |
+| --- | --- | --- |
+| Paper loaded, lid closed | 12 | 12 |
+| Paper loaded, lid fully open | 72 | 72 |
+| Paper absent, lid closed | 72 | 72 |
+| Paper absent, lid open | 72 | 72 |
+| Paper loaded, lid slightly open | 12 | 12 |
+
+Both requests returned in 11 ms in these comparisons. With power unchanged
+the reading recovered to `12` after reloading. The cover bit stayed clear
+even with the lid open. The readings track paper coverage at the sensor.
+Report lid position as unknown. Neither request establishes readiness,
+end of motion or a safe interval between jobs.
+
+## Other units and unverified pairings
+
+Keep both leads disconnected until the pairing has been reviewed. The
+[incident review](a4l-review.md) covers the two failures on 8 December.
+The cause of the heating remains unresolved.
 
 ## Replacement batch received 16 December 2026
 
@@ -45,13 +109,13 @@ These are separate numbering systems. The table does not establish the
 physical socket orientation or how the supplied cables connect them. The
 discrepancy does not explain the earlier failures.
 
-### Controller check and bench handover
+### Earlier controller check and checks for a new pairing
 
 On 16 December 2026 with USB-C to the PCB only, no DC input and both
 printer sockets empty, the live controller reported `leftOff=true`,
 `waiting=0`, `paper=unknown` and "Local printing locked pending A4L hardware
 verification". No printer was powered or queried. This confirms software
-state only. Keep the other units out of the test.
+state in the locked image only. For a new pairing, follow these steps.
 
 1. **No power, harnesses loose at both ends.** Photograph the keyed faces.
    Record continuity for every conductor, unused contacts and any shorts.
@@ -66,18 +130,7 @@ state only. Keep the other units out of the test.
    exact TX and DTR levels with appropriate instruments. Capture normal
    behaviour as below. Stop before coupling it to the PCB for review.
 
-Record evidence in scb-5l81. Keep scb-b1qf blocked pending clearance.
-
-## Current builds
-
-Both builds keep the printer eFuse disabled. The app leaves the data pins
-as inputs. This cannot guarantee pin behaviour before the application
-starts. No startup or setup slip, background queries, paper-back message,
-remote power cycle or queued recovery. The USB setup banner remains
-available. The home page and `GET /api/printer` show why local admission is
-closed. Local submissions fail with 503, remote power cycling with 409.
-The local printer advertises offline over MQTT. Sending to other printers,
-button events, content generation and LED previews remain available.
+### RevA power and data references
 
 The owner and electrical engineer have verified the intended nominal 9 V
 supply for the 5–9 V TTL model. No voltage change is proposed. In the RevA
@@ -85,9 +138,14 @@ supply for the 5–9 V TTL model. No voltage change is proposed. In the RevA
 share GPIO15. The UART data lines are also on TP15 (board TX) and TP14
 (board RX). Confirm against the actual assembly. Never assume a unit
 marked TTL has 3.3 V compatible outputs. The [prior QR204](hardware.md)
-had RS232 levels. Check both TX and DTR before any board connection.
+had RS232 levels. Check both TX and DTR before connecting a new unit.
 
-## What to measure
+## Separate research on DTR and queue timing
+
+The paired firmware does not use DTR to decide when a slip has finished.
+The following measurements belong to the deferred scb-b1qf investigation
+into whether DTR could ever confirm actual motion. No such measurement
+establishes the current one-second minimum gap.
 
 [Cashino, pp. 7–8 and 40–43](https://empere.in/wp-content/uploads/2023/02/CSN-A4L-User-Manual.pdf#page=8)
 identifies DTR and the status commands. It offers no guarantee that a
@@ -133,10 +191,9 @@ Save one capture per file, excluding unrelated logs and the setup banner.
 
 Each record is `DTR,microseconds,level,event` from capture start. The first
 and last events are `start` and `end`, followed by `DTRTRACE complete`.
-Use `edge` for transitions. The locked board cannot produce a real TX
-marker. An external capture can include `tx_start` and `tx_end` at the
-first and last bytes. The guarded driver also marks them around transmission
-when enabled in a future validated build. Software flush timing is approximate.
+Use `edge` for transitions. An external capture can include `tx_start`
+and `tx_end` at the first and last bytes. Treat software flush timing
+as approximate.
 
 Run `python3 scripts/dtr_report.py capture.log --paper-stop-us 300000`
 with the observed stop time relative to the same origin. Omit that option
@@ -144,21 +201,13 @@ if there is no synchronised observation. A negative value in
 `ms_from_paper_stop` means the event preceded the physical stop. Reject
 overflow, lost edges and partial logs. The report never enables printing.
 
-## Offline policy and release criteria
+## Offline checks
 
-The dormant commissioning path in `src/core/print_queue.cpp` admits one
-job per boot, expires its job-specific local USB approval after 30 seconds
-and rejects all followers. The first invalid response ends preflight.
-No print-time polling, retry or automatic fault recovery. A software
-power deadline supplements independent protection. Its value and the
-ready level are deliberately unset in `src/hardware/PrinterSafety.h`.
-No USB, HTTP, MQTT or settings override can unlock the current builds.
-
-The simulator requires busy after the UART drains followed by 500 ms
-of stable ready. A stuck line times out. That interval is a candidate
-for future queue pacing only. It does not unlock a second job. Review
-all measurements and the independent cutoff before implementing normal
-queue operation. Do not use a real printer as a fault injector.
+The earlier locked design (scb-kc0y) simulated one job per boot, a
+30-second USB approval window and a candidate DTR rule of busy after
+transmission followed by 500 ms of stable ready. These were simulation
+conditions. No measured completion signal or independent cutoff has
+been established. Keep fault injection in simulation.
 
 Run from the repository root without hardware.
 
@@ -170,6 +219,5 @@ python3 scripts/tests/dtr_report.py
 npm --prefix mcp test
 ```
 
-The host tests replace the hardware profile only inside a temporary
-simulation. They do not prove physical timing, heat protection, DTR
-semantics or the electrical state of a connected board.
+Host tests cannot prove physical timing, heat protection, DTR semantics
+or the electrical state of a connected board.

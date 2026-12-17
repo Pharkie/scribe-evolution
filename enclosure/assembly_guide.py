@@ -173,7 +173,7 @@ class Guide:
             self.text(30, y, title, 11, True, BLUE)
             self.wrap(141, y, copy, 424, y+39, 10.5)
         self.text(30, 751, "BEFORE YOU START", 10, True, DARK["J2"])
-        self.wrap(30, 769, "Use prepared leads with verified pinouts. Leave the A4L electrically disconnected even after fitting it. The printer safety checks are still open.", 535, 791, 10.5)
+        self.wrap(30, 769, "Use prepared leads with verified pinouts. Keep the A4L disconnected throughout assembly. Check the commissioning record for your board and printer before connecting either lead.", 535, 791, 10.5)
         self.end("Orange highlights the printed parts being fitted. Blue arrows show which way to move them.")
 
     def base(self):
@@ -257,7 +257,7 @@ class Guide:
         self.text(153, 710, "FRONT   /   READY FOR INSPECTION", 9, True, MUTE, True)
         self.line(30, 728, 565, 728)
         self.text(30, 750, "STOP BEFORE POWER-UP", 11, True, DARK["J2"])
-        self.wrap(30, 769, "Mechanical assembly is complete. Keep the A4L disconnected. Local printing is disabled in the current firmware. Older builds may print at startup. Follow the commissioning record before any powered test.", 535, 791, 10.5)
+        self.wrap(30, 769, "Check the installed firmware and the commissioning record before power-up. Older builds may print at startup. Keep unverified printers disconnected. Only the tested pairing is approved for unattended local jobs.", 535, 791, 10.5)
         self.end("Commissioning record    /    docs/a4l-commissioning.md                           Wiring reference    /    docs/hardware.md")
         self.c.save()
 

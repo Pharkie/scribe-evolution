@@ -56,9 +56,9 @@ connection. A TTL label alone can also describe 5 V signals.
 
 For the CSN-A4L under test on 17 December, the owner reports 3.3 V signalling
 and prior bench testing by the PCB designer. The owner accepted the remaining
-uncertainty for a supervised test with the supplied lead. No individual TXD
-or DTR readings were recorded for this unit. This decision applies only to
-this pairing. See the [commissioning record](a4l-commissioning.md).
+uncertainty for local printing, including unattended jobs. No individual
+TXD or DTR voltage readings were recorded for this unit. This decision applies
+only to this pairing. See the [commissioning record](a4l-commissioning.md).
 
 **Separate QR204 incident.** In Dec 2026 a printer sold, boxed and labelled "TTL" (a QR204)
 measured −6 V on TX and +6 V on DTR. With its data cable on the board, the
@@ -97,9 +97,16 @@ the barrel input voltage.
 ## CSN-A4L Printer
 
 > [!WARNING]
-> Keep replacement A4Ls disconnected pending [commissioning](a4l-commissioning.md).
-> Older firmware may print automatically on boot. Both current source
-> builds hold the rail off. Verify the actual image before bench work.
+> Keep unverified units disconnected. Check the [commissioning record](a4l-commissioning.md)
+> and installed firmware first. Older images can print at startup. On the
+> tested pairing, saved startup power can enable the printer when the rocker
+> supplies DC. The setting stays on the board if you swap printers.
+
+One plain-text slip printed from the ESP32 through PRINTER DATA (J8) at
+9600 baud on 17 December 2026. This pairing accepts unattended local jobs.
+Check the roll and latch the lid when loading paper. The sensor can detect
+paper with the lid slightly open. Neither a paper reading nor a successful
+transmission proves the slip printed or rules out a jam or overheating.
 
 ### Printer manual
 
@@ -182,30 +189,32 @@ head heated without the paper moving, burnt the paper, and was destroyed.
 About 10 s later the second printer reported a temperature or voltage fault.
 That status bit does not distinguish the two causes.
 
-Nobody knows which part broke the printer: status questions while it was
-printing, prints sent back to back straight after a new roll, or the heat
-command Scribe Evolution sent before every print, which the printer's
-manual does not list. The [offline review](a4l-review.md) records the
-earlier mitigation and its weaknesses. The current build disables
-automatic printing, recovery, power cycling and polling.
+The cause remains unresolved. Suspected contributors include status requests
+during printing, closely spaced jobs after reloading and the undocumented
+ESC 7 heat command. The [offline review](a4l-review.md) records earlier
+mitigations. The paired firmware checks paper before each job and omits
+ESC 7, startup slips, paper-back messages, retries, remote power cycling and
+idle polling.
 
-How to tell a burnt-out head: the printer feeds paper but prints blank,
-its own self-test included (hold the front button while switching it on),
-even on a bench 5 V supply, with the coated side of the paper facing the
-head and the head clean. The head may also get hot by itself. Bin it: no
-command repairs it.
+The failed heads fed blank paper even on their own self-tests, with the
+coated side facing a clean head and a 5 V bench supply. A damaged head
+can heat up by itself. Keep suspect units disconnected.
 
-- If a print doesn't come out, open the lid and check the paper before you
-  print anything else.
-- After loading a roll, check the paper runs freely out of the slot before
-  you close the lid.
-- An open lid shows as out of paper: the printer never reports its cover.
+- If paper stalls, the head heats unexpectedly or a slip fails to appear,
+  switch off and disconnect power. Investigate before any further attempt.
+- **Reloading can restart printing.** While jobs wait for paper after a
+  `0x72` reading, the printer checks every five seconds. Guide the paper
+  freely through the slot and latch the lid. If the printer failed to
+  reply before printing, use **Check paper** after investigating the cause.
+- A fully open lid and an empty roll both gave `0x72`. A slightly open lid
+  with paper covering the sensor gave `0x12`. Neither reading identifies
+  lid position.
 
 ### Power Issues
 
 **Printer not powering on:**
 
-- Check the commissioning hold before diagnosing a power fault
+- Check the installed image, saved startup preference and boot guard
 - Verify power connector wiring
 - Test power supply voltage under load
 

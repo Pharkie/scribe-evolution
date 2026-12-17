@@ -1,6 +1,6 @@
 # CSN-A4L review, 13 December 2026
 
-**Keep replacements disconnected.** The changes after the [8 December
+This historical review led to a hold on replacements. The changes after the [8 December
 incidents](hardware.md#two-printers-burnt-out-on-8-december-2026) reduce
 exposure. The cause is unresolved. No printer was used for this review.
 
@@ -37,11 +37,15 @@ or mechanics. The results describe hazards, not acceptance criteria.
 | Temperature/voltage bit while ready | First report still leaves ready, second holds |
 | Two all-zero replies after that fault | Invalid fixed bits accepted as ready |
 
-## Current status
+## Decision on 17 December 2026
 
-See the [commissioning record](a4l-commissioning.md) for the replacement
-policy and remaining tests. Adam and the electrical engineer confirmed the
-nominal 9 V RevA rail. No voltage change is proposed.
+The owner approved local printing, including unattended jobs, on one
+tested RevA pairing. Its J8 slip printed at 9600 baud. Its sensor can report paper
+coverage, including with the lid slightly open. These observations do
+not explain the earlier failures or establish a completion signal.
+The [commissioning record](a4l-commissioning.md) describes that pairing,
+the checks before each print and the hold on unverified units. The owner
+and electrical engineer confirmed the nominal 9 V RevA design.
 
 The LED indications use cached state and estimates only. They provide
 no thermal protection. An agent or web preview only changes LEDs.

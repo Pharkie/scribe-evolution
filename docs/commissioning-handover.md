@@ -5,9 +5,39 @@ and the active Beads issue before planning work. Keep one hardware operator.
 Record current facts in that issue, including changes after the handover.
 A newer request can change the priority or scope.
 
-The 17 December 2026 commissioning record describes the first ESP32 print.
-After that print, the loaded printer returned `0x12` over PRINTER DATA
-(J8), matching the direct USB result. See scb-3vuv for later tests.
+## Resume the tested RevA pairing
+
+On 17 December 2026 the owner saw a standalone self-test, a direct USB slip
+and an ESP32 plain-text line over PRINTER DATA (J8) at 9600 baud. J8 paper
+readings recovered from `0x72` to `0x12` without a reset. DLE EOT 2 and 4
+both returned `0x12` even with the lid slightly open. Report paper coverage
+and leave lid position unknown. See scb-3vuv for the latest live state.
+
+The owner approved local jobs, including unattended web and MCP use, on
+this pairing. There is no supervision flag, USB challenge or PCB button
+confirmation for a normal local job. Check the image first. The standalone
+diagnostic, earlier locked app and paired app have different capabilities.
+The saved `scribe-bench/auto` flag can enable power on reboot. It cannot
+identify the printer on the other end of the lead.
+
+**Reloading can resume printing automatically.** The eight-slot RAM
+queue accepts jobs while paper is out. When unsent jobs are held solely
+by `0x72`, the app checks every five seconds. A fresh `0x12` lets the
+queue resume in order. No reply before printing leaves unsent jobs
+pending until an explicit **Check paper**. Do not retry a UART failure
+automatically.
+
+Read cached state with `GET /api/printer`. A manual `POST /api/printer/check`
+can release jobs. Wait for `checking` to clear and `paperCheckedAtMs` to
+advance before reporting a fresh result. There is no idle polling.
+
+Allow at least one second from the previous slip's final UART byte before
+the next job's fresh paper check. Never replay a job once transmission
+starts. A fatal fault fails the remaining jobs. Reject retained or
+duplicate MQTT print packets when MQTT is enabled. Record transmission and observed paper output separately. Cut
+power for a stall, abnormal heat or reset. The DTR study concerns physical
+completion and does not gate local use on this pairing. Other units remain
+outside this approval.
 
 ## Before proposing another step
 
@@ -50,7 +80,7 @@ changes the plan, explain why before asking the owner to abandon a step.
 | Power and output | Saved setting, trigger, duration, current enable, command actually sent, physical observation. An enable pin cannot measure output voltage. |
 | Next action | Who acts, what to do, expected observation, stop condition, and any active queue ID or recovery step |
 
-## Check the image and follow through
+## Check the standalone bench image and follow through
 
 Use existing runtime options where they meet the goal. Group missing
 capabilities into one reviewed build. Keep queued inputs stable and follow
