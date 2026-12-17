@@ -37,6 +37,9 @@ unsigned printQueueWaiting();
 
 // GET never triggers a check. Each print has its own preflight.
 bool requestPaperCheck();
+#ifndef RELEASE_BUILD
+bool requestStatus4();
+#endif
 bool paperCheckAvailable();
 bool paperCheckRunning();
 uint32_t paperCheckedAtMs();

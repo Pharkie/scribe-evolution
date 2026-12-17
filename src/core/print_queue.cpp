@@ -146,6 +146,20 @@ bool printQueueBegin()
     return true;
 }
 
+#ifndef RELEASE_BUILD
+static std::atomic<bool> status4{false};
+
+bool requestStatus4()
+{
+    std::lock_guard<std::mutex> guard(queueLock);
+    if (!paperCheckAvailable() || checking.load() || inFlight || depth.load()) return false;
+    status4.store(true);
+    checking.store(true);
+    xTaskNotifyGive(printerTask);
+    return true;
+}
+#endif
+
 bool requestPaperCheck()
 {
     std::lock_guard<std::mutex> guard(queueLock);
@@ -207,7 +221,12 @@ public:
         const bool watched = esp_task_wdt_add(NULL) == ESP_OK;
         PaperState result = PaperState::ERROR;
         if (watched && !isSafeMode() && !printerLeftOff() && p.openExchange()) {
-            result = p.readPaper();
+#ifndef RELEASE_BUILD
+            if (!job && status4.exchange(false))
+                result = p.readStatus4();
+            else
+#endif
+                result = p.readPaper();
             if (result == PaperState::IN && job) {
                 p.paper.store(uint32_t(result));
                 activity.store(PrintActivity::Sending);
@@ -216,6 +235,9 @@ public:
             }
         }
         if (!p.endExchange(result, attempted)) result = PaperState::ERROR;
+#ifndef RELEASE_BUILD
+        if (status4.exchange(false)) Serial.printf("STATUS4 UART unavailable\n");
+#endif
         const uint32_t now = millis();
         if (p.paperState() != result)
             p.paper.store((now & ~3u) | uint32_t(result));
