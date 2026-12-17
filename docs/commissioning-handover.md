@@ -5,6 +5,10 @@ and the active Beads issue before planning work. Keep one hardware operator.
 Record current facts in that issue, including changes after the handover.
 A newer request can change the priority or scope.
 
+The 17 December 2026 commissioning record describes the first ESP32 print.
+After that print, the loaded printer returned `0x12` over PRINTER DATA
+(J8), matching the direct USB result. See scb-3vuv for later tests.
+
 ## Before proposing another step
 
 - Name the result the owner wants to see. A power indicator, paper from
@@ -15,7 +19,11 @@ A newer request can change the priority or scope.
   condition. If a safety condition conflicts with the proposed setup, cite
   it once, say what remains unknown and which action it affects. Resolve
   the conflict before that action. Continue independent offline work.
-  Repeating a declined method or quietly dropping the condition helps nobody.
+- Once the owner resolves a conflict with project guidance for a specific
+  test, record the scope, evidence and remaining uncertainty in the issue.
+  Proceed within that scope. Reopen the decision only if relevant facts
+  change. Technical prerequisites and non-waivable safety requirements
+  still apply.
 - Reuse explicit permission within its scope until withdrawn. A flash
   approval does not grant permission to energise a printer, change its
   startup behaviour, send data or run unattended. Check side effects of
