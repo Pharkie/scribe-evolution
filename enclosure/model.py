@@ -342,11 +342,13 @@ def main():
         for k, v in deviations().items():
             print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")
     viewer = {"title": "Scribe Evolution enclosure", "floor_z": -(P.FOOT[1] - P.FOOT_RECESS),   # on its feet
-              "hidden": ["References/Ref stem (Urban Circles)", "Assembly aids/Screwdriver PH1 at the right screw"],
-              "frame": "Base shell", "storage_prefix": "scribe-enclosure",
+              "hidden": ["Ref stem (Urban Circles)", "Screwdriver PH1 at the right screw"],
+              "storage_prefix": "scribe-enclosure",
               # the model faces +y (params.py HEAD_BOX), Plynth's Front looks from -y:
               # turn it so the view cube's Front shows the paper slot (scb-dch)
               "rotate_z": 180,
+              # A closer view of the paper slot with the full base in frame (scb-cem).
+              "home": {"view": [0.65, -1.2, 0.95]},
               # *** TEST PRINTS ARE A KIND (Adam, 10 Dec 2026), as on SofaPanel: one
               # eye at the top of Plynth's Browser hides or shows them all, and they
               # start hidden so the page opens on the model. Every test print's

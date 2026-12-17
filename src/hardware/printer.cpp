@@ -230,7 +230,7 @@ static int askRealTimeStatus(HardwareSerial *uart, uint8_t n)
 #ifndef RELEASE_BUILD
 // USB only. No user-provided UART bytes, no print and no retry. Keep each
 // reply separate and expose malformed replies instead of guessing a status.
-PaperState PrinterManager::readStatus4()
+PaperState PrinterManager::readStatus4(PrinterSafety::Fault &fault)
 {
     for (uint8_t n = 1; n <= 4; ++n) {
         if (!isReady() || uart->available()) {
@@ -261,31 +261,35 @@ PaperState PrinterManager::readStatus4()
         Serial.printf("STATUS4 TX 10 04 %02X RX%s first_ms=%u%s\n", unsigned(n),
                       count ? hex : " none", firstMs, count == sizeof(rx) ? " capture full" : "");
         if (!isReady() || count != 1 || firstMs >= 150 || uart->available()) return PaperState::ERROR;
+        if (n == 3) {
+            fault = PrinterSafety::errorReply(rx[0], fault);
+            if (fault != PrinterSafety::Fault::None) return PaperState::ERROR;
+        }
         if (n == 4) return PrinterSafety::paperReply(rx[0]);
     }
     return PaperState::ERROR;
 }
 #endif
 
-PaperState PrinterManager::readPaper()
+int PrinterManager::readStatusByte(uint8_t n)
 {
-    if (!isReady() || uart->available()) return PaperState::ERROR;
-    const uint8_t query[] = {0x10, 0x04, 0x04};
+    if (!isReady() || uart->available()) return -1;
+    const uint8_t query[] = {0x10, 0x04, n};
     if (uart_tx_chars(UART_NUM_1, reinterpret_cast<const char *>(query), sizeof(query)) != sizeof(query) ||
-        uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(100)) != ESP_OK) return PaperState::ERROR;
+        uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(100)) != ESP_OK) return -1;
     const uint32_t start = millis();
     int value = -1;
     while (millis() - start < printerStatusReplyMs) {
-        if (!isReady()) return PaperState::ERROR;
+        if (!isReady()) return -1;
         if (uart->available()) {
-            if (value != -1 || millis() - start >= 150) return PaperState::ERROR;
+            if (value != -1 || millis() - start >= 150) return -1;
             value = uart->read();
-            if (value < 0) return PaperState::ERROR;
+            if (value < 0) return -1;
         }
         delay(1);
     }
-    if (!isReady() || uart->available()) return PaperState::ERROR;
-    return PrinterSafety::paperReply(value);
+    if (!isReady() || uart->available()) return -1;
+    return value;
 }
 
 PaperState PrinterManager::queryStatus()

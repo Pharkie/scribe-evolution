@@ -26,6 +26,16 @@ int main()
             if (!stopped) assert(calls == 4);
         }
     }
+    for (int b = -1; b <= 256; ++b) {
+        assert((errorReply(b) == Fault::None) == (b == 0x12));
+        assert((errorReply(b, Fault::TemperatureOrVoltage) == Fault::None) == (b == 0x12));
+    }
+    assert(errorReply(0x52) == Fault::TemperatureOrVoltage);
+    assert(errorReply(0x72) == Fault::TemperatureOrVoltage);
+    assert(errorReply(0x32) == Fault::Unrecoverable);
+    assert(errorReply(0x1a) == Fault::Cutter);
+    assert(errorReply(0x16) == Fault::StatusUnavailable);
+    assert(errorReply(-1, Fault::TemperatureOrVoltage) == Fault::TemperatureOrVoltage);
     assert(decode(3,0x52)==PaperState::ERROR);
     assert(decode(4,0x72)==PaperState::OUT);
     assert(decode(2,0x16)==PaperState::OUT);

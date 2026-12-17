@@ -54,11 +54,18 @@ export function previewLayout(message, { route = "local", sender } = {}) {
   const lines = wrap(cleanedText);
   // Jobs carry a one-line timestamp. MQTT receivers prepend their own message
   // heading to the body, with a blank line between it and the text.
-  const mqttHeading = route === "mqtt" ? wrap(cleanString(sender ? "MESSAGE from " + sender : "MESSAGE")).length + 1 : 0;
+  // Unknown to this client differs from an explicitly empty owner setting.
+  const fallback = "MESSAGE from remote [unidentified]";
+  const owner = cleanString(sender ?? "").replace(/[\r\n\t]/g, " ").trim();
+  const heading = sender === undefined ? undefined : owner ? "MESSAGE from " + owner : fallback;
+  const mqttHeading = route === "mqtt" ? wrap(heading ?? "MESSAGE from A").length + 1 : 0;
   const estimatedHeaderLines = 1 + mqttHeading;
   const estimatedTotalLines = lines.length + estimatedHeaderLines + feedLines;
   return {
     columns, cleanedText, lines,
+    ...(route === "mqtt" ? (heading === undefined
+      ? { remoteHeading: "MESSAGE from <owner>", unnamedRemoteHeading: fallback }
+      : { remoteHeading: heading }) : {}),
     altered: cleanedText !== message,
     cleanedBytes: Buffer.byteLength(cleanedText),
     estimatedHeaderLines, feedLines, estimatedTotalLines,
@@ -83,6 +90,16 @@ const deviceSchema = z.object({
 const mqttSchema = z.object({ enabled: z.boolean(), connected: z.boolean() });
 const configSchema = z.object({ device: deviceSchema, mqtt: mqttSchema.optional() });
 export const paperState = z.enum(["in", "out", "error", "unknown", "lidOpen"]);
+const faultMessages = {
+  temperatureOrVoltage: "Printer temperature or voltage warning.",
+  unrecoverable: "Printer fault.",
+  cutter: "Printer cutter fault.",
+  statusUnavailable: "Printer status unavailable."
+};
+
+export const printerFault = z.enum(Object.keys(faultMessages)).nullable().optional();
+export const remotePrinterFault = printerFault.catch(undefined);
+
 const paperMessages = {
   in: "Paper detected. Lid closure is unconfirmed.",
   out: "Paper out or lid open. Check the paper roll and close the lid.",
@@ -92,7 +109,9 @@ const paperMessages = {
   null: "Paper status unavailable."
 };
 
-export function paperMessage(paper) {
+export function paperMessage(paper, fault) {
+  if (paper === "error" && Object.hasOwn(faultMessages, fault))
+    return faultMessages[fault] + " Waiting jobs are paused. The board rechecks automatically. Leave existing jobs in the queue.";
   return paperMessages[paper];
 }
 
@@ -103,6 +122,7 @@ const checkFields = {
 };
 const printerState = z.object({
   paper: paperState,
+  printerFault,
   paperOutSinceMs: milliseconds,
   leftOff: z.boolean(),
   waiting: z.number().int().nonnegative(),
@@ -117,7 +137,7 @@ const printerList = z.object({
   ourPrinterId: z.string().min(1),
   discoveredPrinters: z.array(z.object({
     printerId: z.string().min(1), name: z.string().min(1), paper: paperState.nullable(),
-    status: z.literal("online")
+    status: z.literal("online"), printerFault: remotePrinterFault
   }))
 });
 
@@ -165,10 +185,10 @@ export function registerCapabilities(tool, api, grants, Refusal, toolNames) {
       const discovered = printerList.parse(rawDiscovered);
       const printer = printerView(device, discovered, Refusal);
       return {
-        local: { ...printer, ...status, paperMessage: paperMessage(status.paper) },
+        local: { ...printer, ...status, paperMessage: paperMessage(status.paper, status.printerFault) },
         mqtt: mqtt ?? null,
         online: discovered.discoveredPrinters.filter(remote => remote.printerId !== printer.printerId)
-          .map(remote => ({ ...remote, paperMessage: paperMessage(remote.paper) }))
+          .map(remote => ({ ...remote, paperMessage: paperMessage(remote.paper, remote.printerFault) }))
       };
     });
 
@@ -188,7 +208,7 @@ export function registerCapabilities(tool, api, grants, Refusal, toolNames) {
             await sleep(500, undefined, { signal });
             status = checkedPrinterState.parse(await api("printer", undefined, signal));
           }
-          return { ...status, paperMessage: paperMessage(status.paper) };
+          return { ...status, paperMessage: paperMessage(status.paper, status.printerFault) };
         } catch (error) {
           if (signal.aborted) throw new Refusal("The paper check result timed out. Read cached status for the current state.");
           throw error;

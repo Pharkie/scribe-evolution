@@ -112,6 +112,35 @@ test("cached status distinguishes detected paper, unknown and check failure", as
   }
 });
 
+test("status explains each local fault and discards unknown fault codes from peers", async () => {
+  const { board, call } = setup();
+  board.printer = { paper: "error", paperOutSinceMs: null, leftOff: false, paused: true, waiting: 4 };
+  for (const [printerFault, description] of [
+    ["temperatureOrVoltage", "Printer temperature or voltage warning."],
+    ["unrecoverable", "Printer fault."],
+    ["cutter", "Printer cutter fault."],
+    ["statusUnavailable", "Printer status unavailable."]
+  ]) {
+    board.printer.printerFault = printerFault;
+    const { local } = await call("get_status");
+    assert.equal(local.printerFault, printerFault);
+    assert.equal(local.paused, true);
+    assert.equal(local.waiting, 4);
+    assert(local.paperMessage.startsWith(description));
+    assert.match(local.paperMessage, /rechecks automatically/);
+  }
+
+  Object.assign(board.printers.discoveredPrinters[1], { paper: "error", printerFault: "cutter" });
+  let { online } = await call("get_status");
+  assert.equal(online[0].printerFault, "cutter");
+  assert.match(online[0].paperMessage, /Printer cutter fault/);
+
+  board.printers.discoveredPrinters[1].printerFault = "unknownPeerCode";
+  ({ online } = await call("get_status"));
+  assert.equal(online[0].printerFault, undefined);
+  assert.equal(online[0].paperMessage, "Printer check failed.");
+});
+
 test("layout uses firmware substitutions and collapses only consecutive unmapped characters", () => {
   const message = "  “Café” £5 ☕️❤ 🦄🛸 \t\x01OK";
   const cleanedText = '  "Cafe" GBP5 coffee<3   \t OK';
@@ -148,4 +177,16 @@ test("MQTT paper estimate includes heading, separator and sender wrapping when k
   assert.equal(known.estimatedHeaderLines, 5);
   assert.equal(known.estimatedTotalLines, 8);
   assert.equal(known.paperEstimateIsMinimum, false);
+});
+
+test("remote attribution survives a blank or unprintable owner", () => {
+  const fallback = "MESSAGE from remote [unidentified]";
+  for (const sender of ["", "  ", "\r\n\t", "\u200b"]) {
+    const layout = previewLayout("Thanks!", { route: "mqtt", sender });
+    assert.equal(layout.remoteHeading, fallback);
+    assert.equal(layout.estimatedHeaderLines, 4);
+  }
+  assert.equal(previewLayout("Thanks!", { route: "mqtt" }).unnamedRemoteHeading, fallback);
+  assert.equal(previewLayout("Thanks!", { route: "mqtt", sender: " Andy\n" }).remoteHeading, "MESSAGE from Andy");
+  assert.equal(previewLayout("Thanks!").remoteHeading, undefined);
 });

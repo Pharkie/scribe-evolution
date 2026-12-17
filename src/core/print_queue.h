@@ -7,6 +7,7 @@
 // At most eight RAM-resident slips, including a slip being sent.
 constexpr unsigned pairedQueueDepth = 8;
 bool printQueuePaused();
+const char *printerFaultName();
 struct WaitingSlip { String text; const char *source; };
 int snapshotPrintQueue(WaitingSlip (&jobs)[pairedQueueDepth]);
 const char *printerBlockReason();
