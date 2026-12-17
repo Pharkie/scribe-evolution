@@ -209,7 +209,14 @@ def stem_halves():
     back = (s & back_sp) + (mitred(back_add, z_lo) & filled) + seam_jaws(filled)
     # the socket's key slot comes within 0.7 of the seam: open it to the seam (the front half's face closes it)
     r = P.SPIGOT_R + P.FIT
-    back -= seam_box(r - 1.0, r + 1.6, 2.0, ys, z_lo, PLATE_TOP + P.STEM_SPIGOT_L + 0.5 - 0.01)
+    z_slot = PLATE_TOP + P.STEM_SPIGOT_L + 0.5 - 0.01
+    back -= seam_box(r - 1.0, r + 1.6, 2.0, ys, z_lo, z_slot)
+    # H2 prints alone, so the slot's flat ceiling (held on its back wall and far end only) would be a
+    # cantilever (scb-7bfa): its underside leans 45 degrees from the back wall's foot (x 12.5, the slot's outer
+    # face) towards the socket, rising to 1.8 over z_slot at x 10.7, so each layer is held by the one under it.
+    # The slot only grows taller: the key's 0.5 over it stays.
+    x_out = r + 0.6 + (1.2 + P.FIT + 0.4) / 2
+    back -= seam_xz(1, [(x_out, z_slot - 0.01), (x_out - 1.8, z_slot - 0.01), (x_out - 1.8, z_slot + 1.8)], -2.2, ys)
     return [named(front, "Stem front half (H1)", "white"), named(back, "Stem back half (H2)", "white")]
 
 
