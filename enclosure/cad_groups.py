@@ -68,6 +68,35 @@ def stack_checks():
     return fails, notes
 
 
+def board_export_checks():
+    """Gate the analytic PCB and pin reliefs against the current STEP export."""
+    fails = []
+    board = PCB["board"]
+    for name, actual, expected in (
+        ("left", board["x"][0], -P.PCB_R), ("right", board["x"][1], P.PCB_R),
+        ("front", board["y"][0], -P.PCB_R), ("flat", board["y"][1], P.PCB_FLAT),
+        ("thickness", board["t"], P.PCB_T),
+    ):
+        if abs(actual - expected) > 0.05 + 1e-9:
+            fails.append(f"board {name}: STEP {actual:g}, model {expected:g} (tolerance 0.05)")
+    for part in PCB["parts"]:
+        if part["under"] >= 0:
+            continue
+        ref = part["ref"]
+        if -part["under"] > P.PCB_UNDER_MAX:
+            fails.append(f"{ref}: pins reach {-part['under']:g} below PCB (limit {P.PCB_UNDER_MAX:g})")
+        if ref not in P.PCB_PIN_FIELDS or "pin_box" not in part:
+            fails.append(f"{ref}: missing PCB_PIN_FIELDS entry or exported pin_box")
+            continue
+        x0, y0, x1, y1, r = P.PCB_PIN_FIELDS[ref]
+        left, bottom, right, top = part["pin_box"]
+        # pin_field rounds the rectangle of pad centres by the pad radius.
+        dx, dy = max(0, x0 - left, right - x1), max(0, y0 - bottom, top - y1)
+        if math.hypot(dx, dy) > r + 1e-6:
+            fails.append(f"{ref}: STEP pin bounds {part['pin_box']} exceed PCB_PIN_FIELDS")
+    return fails, ["board: checked RevA outline, thickness, pin depths and pin bounds against STEP export"]
+
+
 def board_pin_checks():
     fails, notes = [], []
     # the board's pins clear the lid by PIN_CLEAR, under every connector (stage
@@ -207,14 +236,14 @@ def stem_clearance_checks():
     notes.append(f"caps at rest to the stem: {cs0:.2f} at the least")
     if cs0 < P.CAP_CLEAR - 1e-6:
         fails.append(f"a cap at rest comes {cs0:.2f} from the stem (need {P.CAP_CLEAR})")
-    # the bore is open end to end, in the print file's mesh and the viewer's
-    # (scb-j1e: seen to fail on the stage 11 stem, a half moon and a triangle)
-    for pf, what in ((True, "print file"), (False, "viewer")):
-        n, blocked = bore_blocked(st, pf)
-        notes.append(f"the stem's bore, {what}'s mesh: {n - len(blocked)} of {n} rays pass "
-                     f"(r {P.CABLE_BORE / 2 - 0.3:.1f}, bent {P.HEAD_TILT / 2:g} degrees at each side of the mitre)")
-        for p0, hit in blocked[:3]:
-            fails.append(f"the stem's bore is closed in the {what}'s mesh: a ray from {p0} meets a triangle at {hit}")
+    # Check each manufactured half, including the jaws, in both meshes.
+    for index, half in enumerate(stem(split=True), 1):
+        for pf, what in ((True, "print"), (False, "viewer")):
+            n, blocked = bore_blocked(half, pf, lanes=True)
+            name = f"stem_h{index} {what} mesh"
+            notes.append(f"{name}: {n - len(blocked)} of {n} wire and LED lane rays pass")
+            for p0, hit in blocked[:3]:
+                fails.append(f"{name}: bore ray from {p0} meets a triangle at {hit}")
     return fails, notes
 
 
@@ -363,6 +392,7 @@ def drop_checks():
 def check_groups(fast=False):
     """Each callable names its inputs, including the builders of its shapes."""
     yield stack_checks
+    yield board_export_checks
     yield board_pin_checks
     yield board_hold_checks
     yield cap_pocket_checks

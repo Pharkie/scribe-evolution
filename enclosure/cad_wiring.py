@@ -140,6 +140,16 @@ def rocker_leads():
     return tube(rocker_leads_points(), bundle_d(P.ROCKER_LEADS))
 
 
+def bore_wire_centres():
+    """Nine conductor axes in the straight and mitred bore sections."""
+    dx, dy = LEAD_AT["data"]
+    data = [(dx + 1.0 * math.cos(math.radians(90 + 72 * k)), dy + 1.0 * math.sin(math.radians(90 + 72 * k)))
+            for k in range(5)]
+    power = [(LEAD_AT["power"][0], LEAD_AT["power"][1] + o) for o in (0.6, -0.6)]
+    rocker = [(LEAD_AT["rocker"][0], LEAD_AT["rocker"][1] + o) for o in (0.6, -0.6)]
+    return data, power, rocker
+
+
 def bore_leads():
     """The leads at rest up the stem's bore (stage 18; stage 25b: in the back
     half beside the seam's ribs), each WIRE_OD round, from the plate's spigot
@@ -152,11 +162,7 @@ def bore_leads():
     # stage 18 (scb-da8): they come up through the plate (J8's and J2's over
     # J4's and J5's plugs, J9's in front of them) and draw to these by
     # BORE_REST_Z, behind the strip's foot, and so up to the tilt plane
-    dx, dy = LEAD_AT["data"]
-    data = [(dx + 1.0 * math.cos(math.radians(90 + 72 * k)), dy + 1.0 * math.sin(math.radians(90 + 72 * k)))
-            for k in range(5)]
-    power = [(LEAD_AT["power"][0], LEAD_AT["power"][1] + o) for o in (0.6, -0.6)]
-    rocker = [(LEAD_AT["rocker"][0], LEAD_AT["rocker"][1] + o) for o in (0.6, -0.6)]
+    data, power, rocker = bore_wire_centres()
     z0 = BORE_REST_Z
     z_end = HEAD_Z0 + 2.0
 

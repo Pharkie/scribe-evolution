@@ -6,8 +6,10 @@ from unittest.mock import patch
 
 import build123d as cad
 import cad_cache
+import cad_checks
 import cad_common
 import cad_exports
+import cad_groups
 import cad_pcb
 import model as m
 
@@ -100,6 +102,39 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(tuple(markers["A"][1]), (7, 8, 9))
         build(False)
         self.assertEqual(calls, [True, False])
+
+    def test_board_export(self):
+        self.assertEqual(cad_groups.board_export_checks()[0], [])
+        with patch.object(m.P, "PCB_FLAT", m.P.PCB_FLAT + .06):
+            self.assertIn("flat", cad_groups.board_export_checks()[0][0])
+        part = next(p for p in m.PCB["parts"] if p["under"] < 0)
+        with patch.dict(part, under=-m.P.PCB_UNDER_MAX - .01, pin_box=[-80, -80, 80, 80]):
+            self.assertEqual(len(cad_groups.board_export_checks()[0]), 2)
+        with patch.dict(m.P.PCB_PIN_FIELDS, clear=True):
+            self.assertTrue(cad_groups.board_export_checks()[0])
+
+    def test_antenna_distance_ignores_height(self):
+        x0, y0, x1, y1 = cad_checks.antenna_box()
+        for z in (-10, 0, 10):
+            fill = cad.Pos(x1 + 15, (y0 + y1) / 2, z) * cad.Box(1, 1, 1)
+            self.assertAlmostEqual(cad_checks.antenna_plan_gap(fill), 14.5)
+
+    def test_missing_hook(self):
+        # Remove just one of four hooks from the finished lid. The remaining
+        # three still produce 75% of the intended total contact.
+        hooks = m.lid_hooks()
+        missing = hooks.solids()[0]
+        fails = []
+        cad_checks.fastener_contacts(fails, "lid hook", hooks, hooks - missing,
+                                     hooks, 4, (0, 1000), cad.Pos(0, 0, 0), 0)
+        self.assertEqual(len(fails), 1)
+        self.assertIn("missing", fails[0])
+
+    def test_bore_obstruction(self):
+        from cad_wiring import bore_wire_centres
+        x, y = bore_wire_centres()[0][0]
+        fault = cad.Pos(x, y, 80) * cad.Box(.2, .2, .2)
+        self.assertTrue(m.bore_blocked(fault, True, lanes=True)[1])
 
     def test_only_head(self):
         with patch.object(cad_exports, "base", side_effect=AssertionError), \
