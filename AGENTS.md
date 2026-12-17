@@ -13,6 +13,13 @@ starting work and keep Claude's checkout and in-progress changes intact.
 - If the session cannot switch models or speed, flag the recommended
   setting to the user. Never claim a switch without confirmation.
 
+## Printer commissioning
+
+Follow the [bench handover guide](docs/commissioning-handover.md) before
+requesting wiring changes or flashing a diagnostic. Match the image to
+the requested result, carry forward approvals and confirmed connections,
+and give the next action after each check or interruption.
+
 ## Opening Bambu Studio
 
 When asked to open a print project, verify the intended Bambu project

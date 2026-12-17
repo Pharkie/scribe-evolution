@@ -20,6 +20,10 @@ jobs:
       - run: npm test --prefix mcp
       - run: node mcp/demo.js
       - run: c++ -std=c++11 -Wall -Wextra -Werror scripts/tests/print_history.cpp -o /tmp/print-history && /tmp/print-history
+      - name: Check bench image selection and simulate the rail diagnostic
+        run: |
+          python3 scripts/tests/bench_image.py
+          python3 scripts/tests/rail_bench.py
       - name: Check HTTP access modes
         run: |
           for mode in DEFAULT SCRIBE_HTTP_READ_ONLY SCRIBE_HTTP_LOCAL_PRINT; do
