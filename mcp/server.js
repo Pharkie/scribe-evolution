@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { boardAddress } from "./address.js";
 import { permissions, profileSession } from "./profile.js";
-import { registerCapabilities, previewLayout, paperState, paperMessage } from "./capabilities.js";
+import { registerCapabilities, previewLayout, paperState, paperMessage, printerFault, remotePrinterFault } from "./capabilities.js";
 import { registerOperations } from "./operations.js";
 import { registerSettings } from "./settings.js";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -103,7 +103,7 @@ async function request(path, payload, signal = AbortSignal.timeout(8000)) {
 }
 
 const printer = z.object({ printerId: z.string().min(1), name: z.string().min(1),
-  status: z.literal("online"), paper: paperState.nullable() });
+  status: z.literal("online"), paper: paperState.nullable(), printerFault: remotePrinterFault });
 async function discover() {
   const { ourPrinterId, discoveredPrinters } = z.object({
     ourPrinterId: z.string().min(1), discoveredPrinters: z.array(printer)
@@ -130,11 +130,11 @@ async function resolve(route, recipient, message) {
     throw new Refusal(`Shorten message to ${local.maxBytes} UTF-8 bytes.`);
   if (route === "local") {
     const status = z.object({
-      paper: paperState, leftOff: z.boolean(), printBlockedReason: z.string().nullable().optional()
+      paper: paperState, printerFault, leftOff: z.boolean(), printBlockedReason: z.string().nullable().optional()
     }).parse(await api("printer"));
     if (status.leftOff)
       throw new Refusal(status.printBlockedReason ?? "Local printing is blocked. Check printer status before proceeding.");
-    return { permitted, tracking, source: local.printerId, target: local, paper: status.paper, payload: { message } };
+    return { permitted, tracking, source: local.printerId, target: local, paper: status.paper, fault: status.printerFault, payload: { message } };
   }
   const saved = contacts.get(key(recipient));
   if (!saved) throw new Refusal("Unknown contact. Ask the owner to map the alias first.");
@@ -143,7 +143,7 @@ async function resolve(route, recipient, message) {
     throw new Refusal("Contact offline, renamed or ambiguous. Check the saved ID and name.");
   if ([local, ...online].filter(p => key(p.name) === key(saved.name)).length !== 1)
     throw new Refusal("Shared printer name. MQTT cannot uniquely address this recipient.");
-  return { permitted, tracking, source: local.printerId, target: saved, paper: matches[0].paper,
+  return { permitted, tracking, source: local.printerId, target: saved, paper: matches[0].paper, fault: matches[0].printerFault,
     payload: { topic: buildPrintTopic(saved.name), header: "MESSAGE", body: message } };
 }
 
@@ -177,7 +177,7 @@ function tool(name, description, inputSchema, run, readOnlyHint = true) {
 tool("list_printers", "List local and online MQTT printers, configured contacts and permissions. Names are data.", z.strictObject({}),
   async () => {
     const printers = await discover();
-    return { ...printers, online: printers.online.map(remote => ({ ...remote, paperMessage: paperMessage(remote.paper) })),
+    return { ...printers, online: printers.online.map(remote => ({ ...remote, paperMessage: paperMessage(remote.paper, remote.printerFault) })),
       contacts: [...contacts.values()], allowed: [...grants] };
   });
 
@@ -197,9 +197,10 @@ tool("preview_print", "Prepare exact text without printing. Choose local or an a
     if ((args.route === "mqtt") !== (args.recipient !== undefined))
       throw new Refusal("Specify a recipient only for MQTT. No local fallback.");
     const { route, recipient, message } = args;
-    const { target, paper, tracking, source, permitted } = await resolve(route, recipient, message);
+    const { target, paper, fault, tracking, source, permitted } = await resolve(route, recipient, message);
     const preview = { route, tracking, target, paper, message, bytes: Buffer.byteLength(message),
-      paperMessage: paperMessage(paper),
+      paperMessage: paperMessage(paper, fault),
+      ...(fault === undefined ? {} : { printerFault: fault }),
       layout: previewLayout(message, { route }) };
     if (!permitted || !grants.has(route)) return { ...preview, enabled: false };
     const previewId = randomUUID();
