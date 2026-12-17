@@ -89,7 +89,7 @@ def box_of(shape, rot):
 
 def main():
     import numpy as np
-    from build123d import Compound, import_step
+    from build123d import Box, Compound, Pos, import_step
     from scipy.optimize import linear_sum_assignment
     s = import_step(str(STEP))
     fps = [f for f in footprints() if not f[1].startswith(SKIP)]
@@ -122,6 +122,7 @@ def main():
             dy = max(b.min.Y + CY - y, 0, y - (b.max.Y + CY))
             cost[i, j] = math.hypot(dx, dy) * 10 + math.hypot(x - (b.center().X - CX), y - (b.center().Y + CY)) * 0.1
     rows, cols = linear_sum_assignment(cost)
+    below = Pos(CX, -CY, -10) * Box(120, 120, 20)
     parts = []
     for i, j in zip(rows, cols):
         ref, fp, x, y, rot = fps[i]
@@ -136,6 +137,12 @@ def main():
              "under": round(min(0.0, sh.bounding_box().min.Z), 3),
              "src": ("Dutchman: KiCad stand-in or standard body for this package" if ref in STAND_IN
                      else "Dutchman: the designer's model") + f" ({label.removeprefix('revA_')})"}
+        if p["under"] < 0:
+            # The body box spans the housing above the PCB. Only metal below
+            # the underside must fit the pad field used for the lid relief.
+            pins = (sh & below).bounding_box()
+            p["pin_box"] = [round(v, 3) for v in (pins.min.X - CX, pins.min.Y + CY,
+                                                   pins.max.X - CX, pins.max.Y + CY)]
         # for the look (model.py's ref_pcb_look): where the body is among the STEP's components
         # (its leads follow it), and its colour, which the STEP keeps per solid
         p["look"] = {"nodes": [n.index for n in nodes], "colour": colour_of(nodes[0])}

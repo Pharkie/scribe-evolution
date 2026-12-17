@@ -42,6 +42,32 @@ from cad_switches import bk_switch, switch_dummies
 from cad_wiring import LEAD_SERVICE, PLUGS, base_lead_paths, bore_leads, lead_solids, led_link, mated_plugs
 
 
+def fastener_contacts(fails, label, features, owner, mate, count, home_window, travel, gain):
+    """Check each engagement against material present in the finished part.
+
+    The feature builder provides the masks. A missing feature in either
+    the masks or the finished part must fail even if the others hold.
+    """
+    masks = features.solids()
+    if len(masks) != count:
+        fails.append(f"{label}: expected {count} features, found {len(masks)}")
+    home_sum = moved_sum = 0.0
+    for index, mask in enumerate(masks, 1):
+        tab = mask & owner
+        if vol(tab) < 1e-6:
+            fails.append(f"{label} {index}: missing from finished part")
+            continue
+        home = vol(tab & mate)
+        moved = vol(tab.moved(travel) & mate)
+        home_sum += home
+        moved_sum += moved
+        if not home_window[0] <= home <= home_window[1] or moved < home + gain:
+            fails.append(f"{label} {index} at {mask.center()}: home {home:.4f} mm3 "
+                         f"(need {home_window[0]:.4f} to {home_window[1]:.4f}), "
+                         f"displaced {moved:.4f} (need {home + gain:.4f})")
+    return home_sum, moved_sum
+
+
 def join_checks():
     """The join at the back (stage 25b, scb-4zi, job 5): with the stem centred
     its top, where it meets the head's floor, stands wholly on the floor's
@@ -93,10 +119,10 @@ def base_snap_checks(b, ld):
     ring = Cylinder(70, 20).moved(Pos(0, 0, 8)) - Cylinder(40, 30).moved(Pos(0, 0, 8))   # the rim, where the snaps are
     b_low = b & ring & Box(200, 200, 8.0).moved(Pos(0, 0, P.LID_FLOOR + 4.0))
     plain = (ld - hooks) & ring
-    held = vol(hooks & b_low)
-    pulled = vol(hooks.moved(Pos(0, 0, -0.5)) & b_low)
     n = len(P.BASE_SNAP_ANGLES)
     bite = n * P.HOOK_W * P.HOOK_PROUD * P.HOOK_PRELOAD             # 17c's measure, the faces parallel
+    held, pulled = fastener_contacts(fails, "base lid hook", hooks, ld, b_low, n,
+                                      (0.5 * bite / n, 1.5 * bite / n), Pos(0, 0, -0.5), 0.1)
     dzs = (0.0, 0.5, 1.0, 2.0, 3.5, 6.0)
     worst = max(vol(plain.moved(Pos(0, 0, -dz)) & b_low) for dz in dzs)
     bend = P.HOOK_PROUD - P.HOOK_FIT + 0.1
@@ -243,9 +269,9 @@ def plate_hook_checks(b, pl):
     r_c, a_out, z_h, z_c = plate_hook_sizes()
     hooks = plate_hooks_only()
     plain = pl - hooks - plate_tongues_fitted()
-    rest = vol(hooks & b)
-    held = vol(hooks.moved(Pos(0, 0, P.HOOK_FIT + 0.1)) & b)
     want = len(plate_hook_at()) * P.HOOK_W * (a_out + P.HOOK_PROUD - r_c) * 0.1
+    rest, held = fastener_contacts(fails, "plate hook", hooks, pl, b, len(plate_hook_at()),
+                                    (0, 0.001), Pos(0, 0, P.HOOK_FIT + 0.1), 0.8 * want / len(plate_hook_at()))
     down = max(vol(plain.moved(Pos(0, 0, dz)) & b) for dz in (0.5, 1.0, 2.0, 3.0, 4.0))
     bend = P.HOOK_PROUD - P.HOOK_FIT + 0.1
     room = None
@@ -313,8 +339,11 @@ def plate_back_checks(b, pl):
     tg = plate_tongues_fitted()
     rest = vol(pl & b)
     pl = pl - plate_hooks_only()            # stage 21: the hooks ride their lintels (plate_hook_checks)
-    up = vol(tg.moved(Pos(0, 0, P.FIT + 0.1)) & b)
-    down = vol(tg.moved(Pos(0, 0, -(P.PLATE_TONGUE_DROP + 0.1))) & b)
+    # The last 0.1 mm of travel must bear over at least 2 mm² per tongue.
+    _, up = fastener_contacts(fails, "plate tongue lifted", tg, pl, b, 2,
+                              (0, 0.01), Pos(0, 0, P.FIT + 0.1), 2.0 * 0.1)
+    _, down = fastener_contacts(fails, "plate tongue dropped", tg, pl, b, 2,
+                                (0, 0.01), Pos(0, 0, -(P.PLATE_TONGUE_DROP + 0.1)), 2.0 * 0.1)
     if rest > 0.01 or up < 0.01 or down < 0.01:
         fails.append(f"the plate's back tongues: {rest:.2f} mm3 in the base at rest, or not held lifted "
                      f"({up:.2f}) or dropped ({down:.2f})")
@@ -436,10 +465,10 @@ def board_hold_checks():
     holes = vol(pg & board)
     gap = P.PCB_HOLE_D / 2 - P.PEG_D / 2
     sits = vol(ld & board.moved(Pos(0, 0, -0.05)))
-    held = vol(hooks & board)
-    lifted = vol(hooks & board.moved(Pos(0, 0, 0.5)))
     n = len(P.BOARD_HOOKS)
     bite = n * P.HOOK_W * P.HOOK_PRELOAD ** 2 / 2        # the board's square corner in a 45 degree face
+    held, lifted = fastener_contacts(fails, "board hook", hooks, ld, board, n,
+                                      (0.3 * bite / n, 2.0 * bite / n), Pos(0, 0, -0.5), 0.1)
     worst = max(vol((ld - hooks) & board.moved(Pos(0, 0, dz))) for dz in (0.5, 1.0, 2.0, 3.0, 5.0))
     bend = P.HOOK_PROUD - P.HOOK_FIT + 0.1
     room = None
@@ -472,6 +501,16 @@ def board_hold_checks():
     return fails, notes
 
 
+def antenna_plan_gap(fill):
+    x0, y0, x1, y1 = antenna_box()
+    # The keepout is in plan. Every filler point must have an antenna
+    # footprint at its own height, including the lowest layer.
+    bb = fill.bounding_box()
+    ant = Box(x1 - x0, y1 - y0, bb.size.Z + 2).moved(
+        Pos((x0 + x1) / 2, (y0 + y1) / 2, bb.center().Z))
+    return clearance(fill, ant)
+
+
 def ballast_checks(b, ld):
     """Stage 18 (scb-apk): the lid's ballast filler. The fill meets nothing of
     the base, keeps BALLAST_BOARD_CLEAR under the board and LID_RELIEF_MARGIN
@@ -491,12 +530,10 @@ def ballast_checks(b, ld):
     if pins < P.LID_RELIEF_MARGIN + P.BALLAST_WALL - 0.01:
         fails.append(f"ballast: the filler comes {pins:.2f} from a pin field (need "
                      f"{P.LID_RELIEF_MARGIN + P.BALLAST_WALL:g}: the relief's margin and a wall)")
-    x0, y0, x1, y1 = antenna_box()
-    ant = Box(x1 - x0, y1 - y0, 1.0).moved(Pos((x0 + x1) / 2, (y0 + y1) / 2, BOARD_TOP + 2.0))
-    ga = clearance(fill, ant)
-    if ga < P.ANTENNA_KEEPOUT - 0.01:
-        fails.append(f"ballast: the filler comes {ga:.2f} from the ESP32's antenna (need {P.ANTENNA_KEEPOUT})")
     bb = fill.bounding_box()
+    ga = antenna_plan_gap(fill)
+    if ga < P.ANTENNA_KEEPOUT - 0.01:
+        fails.append(f"ballast: the filler comes {ga:.2f} in plan from the ESP32's antenna (need {P.ANTENNA_KEEPOUT})")
     if bb.min.Z < P.BALLAST_FLOOR - 1e-3:
         fails.append(f"ballast: the pockets' floor is under {P.BALLAST_FLOOR} over the bed")
     for ang in P.FOOT_ANGLES:
@@ -520,7 +557,7 @@ def ballast_checks(b, ld):
     notes = [f"ballast (scb-apk, scb-qog): {len(fill.solids())} pockets in the lid, {fill.volume / 1000:.1f} cm3 of "
              f"optional capacity (leave empty): {grams}; its middle at ({c.X:.1f}, {c.Y:.1f}); floor "
              f"{P.BALLAST_FLOOR:g} over the bed, rim and filler at z {ballast_top():.2f} ({g:.2f} under the board), "
-             f"{pins:.2f} from the pins, {ga:.1f} from the ESP32's antenna; walls {thin:.2f} at the least"]
+             f"{pins:.2f} from the pins, {ga:.1f} in plan from the ESP32's antenna; walls {thin:.2f} at the least"]
     return fails, notes
 
 
