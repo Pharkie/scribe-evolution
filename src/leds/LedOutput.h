@@ -54,6 +54,11 @@ bool ledOutputConfigureStrip(uint8_t brightness, const LedRegions::Map &map);
  */
 bool ledShowAll();
 
+#ifndef RELEASE_BUILD
+const char *liveStripSignal();
+uint32_t recoveryRainbowsStarted();
+uint32_t bootRainbowsStarted();
+#endif
 // Debounced physical state, bit zero for button 1. Called from the loop.
 void ledOutputHeldButtons(uint8_t mask);
 

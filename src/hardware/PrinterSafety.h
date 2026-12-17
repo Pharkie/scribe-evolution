@@ -10,8 +10,8 @@ namespace PrinterSafety
 // No runtime override. Values require electrical and mechanical bench evidence.
 // A buffer-ready signal alone does not qualify as completion.
 constexpr int feedLines = 1;
-// Both negative results block printing. Only a clean, completely silent
-// receive window qualifies for the waiting indication.
+// Both negative results block printing. Distinguish a completely silent
+// receive window from a rejected exchange in development diagnostics.
 constexpr int noReply = -2;
 
 struct Profile

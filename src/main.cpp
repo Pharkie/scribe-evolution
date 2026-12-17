@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include <WiFi.h>
+#include <atomic>
 #include <ESPAsyncWebServer.h>
 #include <ESPmDNS.h>
 #include <esp_task_wdt.h>
@@ -221,15 +222,27 @@ void setup()
   }
 }
 
+#ifndef RELEASE_BUILD
+static std::atomic<uint32_t> bootWelcomeStarts{0};
+static std::atomic<uint32_t> recoveryStarts{0};
+#endif
+
+static void welcome(bool recovery)
+{
+  if (recovery && ledEffects().isEffectRunning()) return;
+  if (!ledEffects().startEffectCycles("rainbow", 1)) return;
+#ifndef RELEASE_BUILD
+  if (recovery) ++recoveryStarts;
+  else ++bootWelcomeStarts;
+#endif
+}
+
 // Runs once, on the first loop() pass, so that setup() has finished before
 // the boot LED effect begins
 void postSetup()
 {
   // A normal cold boot welcomes once. Safe mode leaves the strip unpowered.
-  if (!isSafeMode() && !printerLeftOff())
-  {
-    ledEffects().startEffectCycles("rainbow", 1);
-  }
+  if (!isSafeMode() && !printerLeftOff()) welcome(false);
 }
 
 #ifndef RELEASE_BUILD
@@ -315,6 +328,23 @@ static void pollBenchCommands()
 #endif
 }
 
+#ifndef RELEASE_BUILD
+static std::atomic<LedFeedback::State> liveSignal{LedFeedback::State::Idle};
+uint32_t recoveryRainbowsStarted() { return recoveryStarts.load(); }
+uint32_t bootRainbowsStarted() { return bootWelcomeStarts.load(); }
+const char *liveStripSignal()
+{
+  using LedFeedback::State;
+  switch (liveSignal.load()) {
+    case State::Waiting: return "waiting";
+    case State::Fault: return "fault";
+    case State::Paper: return "paper";
+    case State::Printing: return "printing";
+    default: return "idle";
+  }
+}
+#endif
+
 static LedFeedback::State stripState()
 {
   using LedFeedback::State;
@@ -364,8 +394,10 @@ void loop()
     // Welcome once on recovery, without interrupting a running user effect.
     static LedFeedback::State previous = LedFeedback::State::Idle;
     const auto state = stripState();
-    if (LedFeedback::welcomeOnRecovery(previous, state) && !ledEffects().isEffectRunning())
-      ledEffects().startEffectCycles("rainbow", 1);
+#ifndef RELEASE_BUILD
+    liveSignal.store(state);
+#endif
+    if (LedFeedback::welcomeOnRecovery(previous, state)) welcome(true);
     previous = state;
     ledOutputTick(state);
   }

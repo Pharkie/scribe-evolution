@@ -49,5 +49,8 @@ uint32_t paperCheckedAtMs();
 // Reading this never talks to the printer.
 enum class PrintActivity : uint8_t { Idle, Sending, Printing, Failed, WaitingForReply };
 PrintActivity printActivity();
+#ifndef RELEASE_BUILD
+int lastPrinterReply();
+#endif
 
 #endif // PRINT_QUEUE_H
