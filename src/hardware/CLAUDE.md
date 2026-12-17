@@ -18,12 +18,11 @@ Printer (CSN-A4L, UART1, 9600 baud, RevA):
   the final UART byte before the next job's fresh preflight. If MQTT is
   enabled, drop retained and duplicate print packets. No automatic
   post-slip queries or remote power cycle.
-- Only when unsent jobs wait solely on a confirmed `0x72`, check every
-  five seconds. Resume on detected paper or a successful **Check paper**.
-  No reply before print leaves unsent jobs pending for an explicit check.
-  Never recover automatically from a UART failure. Never retry a job once
+- Start monitoring after the startup guard. Check every five seconds while
+  idle. On missing or invalid replies, hold unsent jobs and back off through
+  5, 10, 20 and 30 seconds. Resume on paper detected. Never retry a job once
   transmission starts. On a fatal fault, fail all remaining jobs.
-- Send one `10 04 04` per manual or paper-out check and as a fresh preflight
+- Send one `10 04 04` per idle or manual check and as a fresh preflight
   per job. GET reads cached state only. Accept only `0x12` (paper detected)
   or `0x72` (unavailable). Only `0x12` allows print data. Stop on stale,
   missing, late, extra or invalid bytes. Both DLE EOT 2 and 4 returned

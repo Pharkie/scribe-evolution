@@ -16,20 +16,7 @@ const printerPollIntervalMs = 15000;
 // How often this printer's paper state is fetched. Equals paperPollIntervalMs
 // in src/config/system_constants.h: change both together.
 const paperPollIntervalMs = 5000;
-const paperCheckPollIntervalMs = 500;
-const paperCheckTimeoutMs = 12000;
 
-const paperStatus = {
-  in: { title: "Paper detected" },
-  out: {
-    title: "Paper out or lid open",
-    detail: "Check the paper roll and close the lid.",
-  },
-  error: { title: "Printer error", detail: "Could not read the paper sensor." },
-  unknown: { title: "Paper status unknown" },
-};
-
-// The manual check cancels any in-flight read of the old, cached status.
 let paperPollRequest = null;
 let printerQueueRequest = null;
 
@@ -111,8 +98,8 @@ export function createIndexStore() {
     // Cached status from the board, null until the first answer
     printerState: null,
     printQueue: null,
-    paperCheckPending: false,
-    paperCheckError: null,
+    queueOpen: false,
+    queueError: false,
 
     // UI state
     overlayVisible: false,
@@ -204,13 +191,17 @@ export function createIndexStore() {
       return this.printerLeftOff && this.selectedPrinter === "local-direct";
     },
 
-    get localPaperStatus() {
-      if (this.printerState === null) return null;
-      return paperStatus[this.printerState.paper];
+    printerIssue(printer) {
+      if (printer.unavailable) return "Unavailable";
+      const state = printer.isLocal ? this.printerState : printer.data;
+      if (state?.paper === "out") return "Paper out or lid open";
+      if (state?.paper === "error") return "Printer not responding";
+      if (state?.leftOff) return state.printBlockedReason || "Unavailable";
+      return "";
     },
 
     get localTrackedPrint() {
-      return this.selectedPrinter === "local-direct" && this.paperCheckAvailable;
+      return this.selectedPrinter === "local-direct" && this.printerState?.paperCheck === true;
     },
 
     get localTrackedPrintBusy() {
@@ -219,23 +210,14 @@ export function createIndexStore() {
       );
     },
 
-    get localPaperProblem() {
-      const paper = this.printerState?.paper;
-      return paper === "out" || paper === "error";
-    },
-
     get localWaitingText() {
       const waiting = this.printerState?.waiting;
-      if (waiting > 0) return waiting === 1 ? "1 print waiting." : `${waiting} prints waiting.`;
-      return null;
+      return waiting > 0 ? `${waiting} waiting` : "";
     },
 
-    get paperCheckAvailable() {
-      return this.printerState?.paperCheck === true;
-    },
-
-    get paperCheckBusy() {
-      return this.paperCheckPending || this.printerState?.checking === true;
+    toggleQueue() {
+      this.queueOpen = !this.queueOpen;
+      void this.refreshPrinterQueue();
     },
 
     get submitLabel() {
@@ -243,11 +225,18 @@ export function createIndexStore() {
       return this.localPrinterLeftOff ? "Local printing unavailable" : "Scribe";
     },
 
-    // The remote printer card can report a problem from MQTT discovery.
-    holdText(paper) {
-      if (paper === "out") return "Out of paper";
-      if (paper === "error") return "Printer error";
-      return null;
+    get printerOptions() {
+      const options = this.printers;
+      if (this.selectedPrinterGone) {
+        options.push({
+          value: this.selectedPrinter,
+          name: this.selectedPrinter.slice(buildPrintTopic("").length),
+          icon: "megaphone",
+          printerId: "missing:" + this.selectedPrinter,
+          unavailable: true,
+        });
+      }
+      return options;
     },
 
     notePrintSent() {
@@ -327,6 +316,7 @@ export function createIndexStore() {
 
     selectPrinter(value) {
       if (this.selectedPrinter === value) return;
+      this.queueOpen = false;
       this.selectedPrinter = value;
       void this.refreshPrinterQueue();
     },
@@ -1028,7 +1018,9 @@ export function createIndexStore() {
 
     async refreshPrinterQueue() {
       printerQueueRequest?.abort();
-      if (this.selectedPrinter !== "local-direct" || !this.localWaitingText) {
+      if (!this.localWaitingText) this.queueOpen = false;
+      if (!this.queueOpen) {
+        this.queueError = false;
         this.printQueue = null;
         return;
       }
@@ -1042,10 +1034,14 @@ export function createIndexStore() {
         });
         if (!response.ok) throw new Error(await errorMessage(response));
         const { jobs } = await response.json();
-        if (!request.signal.aborted) this.printQueue = jobs;
+        if (!request.signal.aborted) {
+          this.queueError = false;
+          this.printQueue = jobs;
+        }
       } catch (error) {
         if (!request.signal.aborted) {
           console.error("Failed to load the print queue:", error);
+          this.queueError = true;
           this.printQueue = null;
         }
       } finally {
@@ -1058,9 +1054,8 @@ export function createIndexStore() {
       void this.refreshPrinterQueue();
     },
 
-    // GET reads cached status. Only the explicit check requests a new reading.
+    // The board monitors paper independently of the browser.
     async refreshPrinterState() {
-      if (this.paperCheckPending) return;
       paperPollRequest?.abort();
       const request = new AbortController();
       paperPollRequest = request;
@@ -1080,45 +1075,6 @@ export function createIndexStore() {
     async pollPaper() {
       await this.refreshPrinterState();
       setTimeout(() => this.pollPaper(), paperPollIntervalMs);
-    },
-
-    async checkPaper() {
-      if (
-        this.selectedPrinter !== "local-direct" ||
-        !this.paperCheckAvailable ||
-        this.paperCheckBusy
-      ) return;
-
-      this.paperCheckPending = true;
-      this.paperCheckError = null;
-      paperPollRequest?.abort();
-
-      const request = new AbortController();
-      const timeout = setTimeout(() => request.abort(), paperCheckTimeoutMs);
-      try {
-        const response = await apiFetch("/api/printer/check", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-          signal: request.signal,
-        });
-        if (!response.ok) throw new Error(await errorMessage(response));
-
-        do {
-          await new Promise((resolve) => {
-            setTimeout(resolve, paperCheckPollIntervalMs);
-          });
-          this.printerState = await fetchPrinterState(request.signal);
-        } while (this.printerState.checking);
-      } catch (error) {
-        this.paperCheckError = request.signal.aborted
-          ? "The paper check timed out."
-          : error.message;
-      } finally {
-        clearTimeout(timeout);
-        this.paperCheckPending = false;
-        void this.refreshPrinterQueue();
-      }
     },
   };
 

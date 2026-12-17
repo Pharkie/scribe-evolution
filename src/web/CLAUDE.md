@@ -70,10 +70,14 @@ except on `POST /api/setup`, which calls `isRateLimitedInAnyMode()`.
 - `GET /api/printer` and diagnostics report cached paper state,
   paperOutSinceMs, leftOff and printBlockedReason. GET /api/printer adds
   waiting, paperCheck, checking, paused and paperCheckedAtMs. On the paired
-  unit, up to eight jobs (including the active one) fit in RAM. A paper-out
-  reply holds them for automatic recheck. A silent printer needs a fresh
-  POST /api/printer/check. A check can resume waiting jobs. GET never probes.
-  GET /api/printer/queue is trusted-LAN only. Mask Wi-Fi setup credentials.
+  unit, up to eight jobs (including the active one) fit in RAM. The printer
+  task checks the sensor automatically while idle, backs off if it receives
+  no valid reply, and checks again before every print. Waiting jobs resume
+  when paper is detected. GET never probes. POST /api/printer/check still
+  requests an immediate check for API clients. The homepage shows problems
+  under the affected printer and fetches slip details when the waiting
+  count is opened. GET /api/printer/queue is trusted-LAN only. Mask Wi-Fi
+  setup credentials.
   Local print and AP slip return 503 while blocked or full.
 - `POST /api/leds/test`, `/api/leds/off` and `/api/test-mqtt` answer 200 with
   an empty body, or non-200 `{"error"}`. `POST /api/config` answers 200 once

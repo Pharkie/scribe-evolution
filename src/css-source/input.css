@@ -322,7 +322,7 @@
     color: var(--color-gray-700);
     font-weight: 700;
   }
-  .printer-option[aria-checked="true"] {
+  .printer-option[data-selected="true"] {
     border-color: #e0826b;
     background-color: var(--accent-tint);
     color: #a83c28;
@@ -331,7 +331,7 @@
     .printer-option {
       color: var(--color-gray-300);
     }
-    .printer-option[aria-checked="true"] {
+    .printer-option[data-selected="true"] {
       border-color: #b85c46;
       color: #ffc3b2;
     }
@@ -345,11 +345,11 @@
     border-radius: 999px;
     background-color: var(--line);
   }
-  .printer-option[aria-checked="true"] .printer-icon {
+  .printer-option[data-selected="true"] .printer-icon {
     background-color: #fbd9cd;
   }
   @media (prefers-color-scheme: dark) {
-    .printer-option[aria-checked="true"] .printer-icon {
+    .printer-option[data-selected="true"] .printer-icon {
       background-color: #6a3527;
     }
   }

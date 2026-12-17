@@ -106,6 +106,8 @@ static const int printQueueDepth = 1; // Includes the job awaiting local approva
 static const unsigned long printerSettleMs = 2000;
 static const unsigned long printerStatusReplyMs = 200; // Any timeout ends the session
 static const unsigned long printerPowerGuardMs = 3000;
+static constexpr uint32_t printerPaperCheckIntervalMs = 5000;
+static constexpr uint32_t printerPaperCheckMaxBackoffMs = 30000;
 static const unsigned long printerApprovalMs = 30000;
 
 // Worker task (src/core/worker.*): the only task that generates content and
