@@ -537,7 +537,7 @@
       x-effect="if (issueTarget && !activeIssue) $el.close()"
     >
       <div class="p-6">
-        <button type="button" class="printer-dismiss" aria-label="Close" @click="$refs.issueDialog.close()">×</button>
+        <button type="button" class="printer-dismiss z-50" aria-label="Close" @click="$refs.issueDialog.close()">×</button>
         <p class="text-sm font-semibold opacity-70 pr-10 truncate" x-text="issuePrinter?.name"></p>
         <h2 id="issue-title" class="mt-2 text-xl font-bold">
           <span class="printer-dot mr-1 align-middle" aria-hidden="true"></span>
@@ -557,8 +557,8 @@
       x-effect="if (queueOpen && !localWaitingText) $el.close()"
     >
       <div class="p-6">
-        <button type="button" class="printer-dismiss" aria-label="Close" @click="$refs.queueDialog.close()">×</button>
-        <p class="text-sm font-semibold opacity-70">Local direct</p>
+        <button type="button" class="printer-dismiss z-50" aria-label="Close" @click="$refs.queueDialog.close()">×</button>
+        <p class="text-sm font-semibold opacity-70 pr-10">Local direct</p>
         <h2 id="queue-title" class="mt-1 text-xl font-bold" x-text="localWaitingText"></h2>
         <p x-show="queueError" role="status">Couldn’t load waiting prints.</p>
         <p x-show="!queueError && !printQueue" role="status">Loading…</p>
