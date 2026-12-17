@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node -e \"require('fs').rmSync('data',{recursive:true,force:true})\" && npx @tailwindcss/cli --input ./src/css-source/input.css --output ./data/css/app.css --minify && node scripts/esbuild.config.js prod && python3 scripts/bin/optimize_filesystem.py",
     "dev": "node -e \"require('fs').rmSync('data',{recursive:true,force:true})\" && npx @tailwindcss/cli --input ./src/css-source/input.css --output ./data/css/app.css && node scripts/esbuild.config.js dev && python3 scripts/bin/optimize_filesystem.py",
+    "verify:homepage": "npm run build && NODE_PATH=$(npm root -g) node scripts/tests/homepage.cjs",
     "test": "pio test -e s3-pcb-test",
     "config:example": "python3 scripts/bin/generate_config_example.py",
     "config:check": "python3 scripts/lib/config_cleaner.py check src/config/device_config.h.example",

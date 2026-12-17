@@ -336,6 +336,68 @@
       color: #ffc3b2;
     }
   }
+  .printer-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #ffedbc;
+    box-shadow: inset 0 0 0 1px #edbd59;
+    color: #774000;
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1.25;
+    cursor: pointer;
+  }
+  .printer-pill:hover, .printer-pill:focus-visible {
+    box-shadow: inset 0 0 0 2px #ca8104;
+  }
+  .printer-dot {
+    display: inline-block;
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #e68a00;
+  }
+  .printer-dialog {
+    margin: auto;
+    width: min(26rem, 100% - 2rem);
+    max-height: 80dvh;
+    border-radius: 24px;
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: 0 16px 56px rgb(35 20 8 / 18%);
+    overscroll-behavior: contain;
+  }
+  .printer-dialog::backdrop {
+    background: rgb(35 20 8 / 38%);
+  }
+  .printer-dismiss {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 44px;
+    height: 44px;
+    font-size: 1.5rem;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .printer-dismiss:hover {
+    background: var(--line);
+  }
+  @media (prefers-color-scheme: dark) {
+    .printer-pill {
+      background: #50340d;
+      color: #ffe3a2;
+      box-shadow: inset 0 0 0 1px #956318;
+    }
+    .printer-dot { background: #ffb72d; }
+  }
+
   .printer-icon {
     display: grid;
     place-items: center;
