@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Holds a heavy place for as long as a process lives (started by queue.py).
+Holds a queue place for as long as a process lives (started by queue.py).
 
 Usage: queue_holder.py PID STATE_FILE
 
-heavy runs this as its command, so the place is held while this process runs.
+queue runs this as its command, so the place is held while this process runs.
 It exits when that process (pio, or with "-t monitor" its scons child) has gone, however it ended (finished,
 failed, Ctrl-C, killed), which gives the place back, and removes STATE_FILE.
 """
