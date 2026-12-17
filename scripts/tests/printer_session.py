@@ -30,7 +30,7 @@ struct Preferences {
     bool getBool(const char*,bool fallback){assert(!fallback); return pairedSetting;}
     void end(){}
 };
-constexpr unsigned printerPowerGuardMs=3000, maxCharacters=1000;
+constexpr unsigned printerPowerGuardMs=3000, maxSlipBytes=1208;
 void xTaskNotifyGive(void*){}
 void ulTaskNotifyTake(int,unsigned){}
 #define pdMS_TO_TICKS(t) (t)
@@ -128,6 +128,7 @@ int main(int argc,char**argv){
         assert(requestPaperCheck() && !requestPaperCheck());
         pairedStep();
         assert(asks==1 && !slips && !paperCheckRunning());
+        assert(!enqueuePrint(String(maxSlipBytes+1,'x'),PrintSource::MQTT,7));
         assert(enqueuePrint("invalid",PrintSource::WEB,7));
         pairedStep();
         assert(!printQueueWaiting() && asks==1 && !slips && !printerBlockReason());

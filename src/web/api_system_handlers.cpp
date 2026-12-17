@@ -53,11 +53,11 @@ static void addPaperState(JsonDocument &doc)
     }
 }
 
-void handlePrintQueue(AsyncWebServerRequest *request)
+static bool serializeWaitingSlips(String &response)
 {
     WaitingSlip jobs[pairedQueueDepth];
     const int count = snapshotPrintQueue(jobs);
-    if (count < 0) return sendErrorResponse(request, 503, "Queue snapshot unavailable");
+    if (count < 0) return false;
     JsonDocument doc;
     JsonArray list = doc["jobs"].to<JsonArray>();
     for (int i = 0; i < count; ++i) {
@@ -65,9 +65,17 @@ void handlePrintQueue(AsyncWebServerRequest *request)
         job["source"] = jobs[i].source;
         job["text"] = jobs[i].text;
     }
-    if (doc.overflowed()) return sendErrorResponse(request, 503, "Queue snapshot too large");
+    if (doc.overflowed()) return false;
+    const size_t bytes = measureJson(doc);
+    return response.reserve(bytes) && serializeJson(doc, response) == bytes &&
+           response.length() == bytes;
+}
+
+void handlePrintQueue(AsyncWebServerRequest *request)
+{
     String response;
-    serializeJson(doc, response);
+    if (!serializeWaitingSlips(response))
+        return sendErrorResponse(request, 503, "Queue snapshot unavailable");
     auto *reply = request->beginResponse(200, "application/json", response);
     reply->addHeader("Cache-Control", "no-store");
     request->send(reply);

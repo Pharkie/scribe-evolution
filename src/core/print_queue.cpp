@@ -157,7 +157,7 @@ bool requestPaperCheck()
 
 static bool submitSlip(const String &text, PrintSource source, int slot)
 {
-    if (text.isEmpty() || text.length() > maxCharacters || printerBlockReason()) return false;
+    if (text.isEmpty() || text.length() > maxSlipBytes || printerBlockReason()) return false;
     auto job = std::make_shared<PrintJob>(PrintJob{getFormattedDateTime(), text, source, slot});
     if (job->text.length() != text.length()) return false;
     std::lock_guard<std::mutex> guard(queueLock);

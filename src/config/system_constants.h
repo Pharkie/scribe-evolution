@@ -194,6 +194,8 @@ static const int maxJsonPayloadSize = 8192;                            // 8KB ma
 static const int maxMqttTopicLength = 128;                             // Max MQTT topic length
 static const int maxParameterLength = 1000;                            // Default max parameter length
 static const int maxRemoteParameterLength = 100;                       // Max length for remote parameter
+// A validated body plus header, " from ", sender and two line breaks.
+static constexpr unsigned maxSlipBytes = maxCharacters + 2 * maxRemoteParameterLength + 8;
 static const int maxUriDisplayLength = 200;                            // Max URI length for display (truncated after this)
 static const int maxOtherPrinters = 10;                                // Max other printers to track (discovery list cap)
 static const int discoveredPrinterFieldMaxLength = 64;                 // Longest string kept from a discovery status message

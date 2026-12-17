@@ -408,7 +408,7 @@ bool PrinterManager::prepareBody(const String &text, String &body)
     body = cleanString(text);
     body.replace("\r", "");
     body.replace("\t", " ");
-    if (body.isEmpty() || body.length() > maxCharacters) return false;
+    if (body.isEmpty() || body.length() > maxSlipBytes) return false;
     unsigned feeds = 0;
     for (size_t i = 0; i < body.length(); ++i) {
         const unsigned char c = body[i];
