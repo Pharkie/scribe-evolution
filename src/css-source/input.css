@@ -223,8 +223,8 @@
   .sparkles {
     display: inline-block;
     flex: none;
-    width: 18px;
-    height: 18px;
+    width: 24px;
+    height: 24px;
     background-color: currentColor;
     -webkit-mask: url("/images/scribe_magic.svg") center / contain no-repeat;
     mask: url("/images/scribe_magic.svg") center / contain no-repeat;
@@ -244,8 +244,8 @@
     cursor: default;
   }
   .btn-main.is-sent .sparkles {
-    width: 22px;
-    height: 22px;
+    width: 28px;
+    height: 28px;
     animation: sparkles-pop 0.5s ease-out;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -269,8 +269,10 @@
   .btn-soft:hover:not(:disabled) {
     border-color: var(--accent);
   }
+  /* Not usable yet: the same card, border kept, a muted but legible label
+     (no opacity), like btn-main's waiting cue (scb-pqnv) */
   .btn-soft:disabled {
-    opacity: 0.5;
+    color: color-mix(in oklab, var(--ink) 70%, var(--card));
     cursor: not-allowed;
   }
 
