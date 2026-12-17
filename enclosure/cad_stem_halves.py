@@ -109,7 +109,7 @@ def seam_features():
         end = led_bend_z() - .4
         y_stop = led_stem_section()[2] - P.LED_STRIP_T - P.LED_CHANNEL_FIT
         edge = P.LED_STRIP_W / 2
-        shoulder = seam_box(sx * (edge - .9), sx * 3.4, -.1, .5, z_start, end)
+        shoulder = seam_box(sx * (edge - .9), sx * 3.4, -.3, .5, z_start, end)   # 0.8 thick as the rib's floor (it was 0.6, hidden by the arm's post until it moved out)
         leg = seam_box(sx * (edge - .9), sx * edge, .45, y_stop, z_start, end)
         panel = seam_box(-edge, edge, y_stop - 1, y_stop, z_start, end)
         side = shoulder + leg + panel
@@ -208,16 +208,15 @@ def stem_halves():
     back_sp = mitred(seam_box(-30, 30, ys - 30, ys - f, z_lo, 300), z_lo)
     front = (s & front_sp) + (mitred(front_add, z_lo) & filled)
     back = (s & back_sp) + (mitred(back_add, z_lo) & filled) + seam_jaws(filled)
-    # the socket's key slot comes within 0.7 of the seam: open it to the seam (the front half's face closes it)
-    r = P.SPIGOT_R + P.FIT
+    # The socket's key slot (x 10.7 to 12.5, y -2.2 to 2.2, up to z_slot) comes within 0.7 of the seam, a wall
+    # thinner than a print line pair. Opening it to the seam left its flat ceiling held on two adjacent sides
+    # only, a cantilever when H2 prints alone (scb-7bfa). So the slot stays closed, as in the whole stem, and
+    # its end wall takes the seam's gap up to 0.1 short of H1's face, 0.8 thick. Only this wall, so the
+    # key's fit is untouched.
     z_slot = PLATE_TOP + P.STEM_SPIGOT_L + 0.5 - 0.01
-    back -= seam_box(r - 1.0, r + 1.6, 2.0, ys, z_lo, z_slot)
-    # H2 prints alone, so the slot's flat ceiling (held on its back wall and far end only) would be a
-    # cantilever (scb-7bfa): its underside leans 45 degrees from the back wall's foot (x 12.5, the slot's outer
-    # face) towards the socket, rising to 1.8 over z_slot at x 10.7, so each layer is held by the one under it.
-    # The slot only grows taller: the key's 0.5 over it stays.
-    x_out = r + 0.6 + (1.2 + P.FIT + 0.4) / 2
-    back -= seam_xz(1, [(x_out, z_slot - 0.01), (x_out - 1.8, z_slot - 0.01), (x_out - 1.8, z_slot + 1.8)], -2.2, ys)
+    r = P.SPIGOT_R + P.FIT
+    wall = seam_box(r - 0.4, r + 1.7, ys - f - 0.2, ys - f + 0.1, z_lo, z_slot) & s
+    back += wall
     return [named(front, "Stem front half (H1)", "white"), named(back, "Stem back half (H2)", "white")]
 
 
