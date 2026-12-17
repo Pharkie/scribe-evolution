@@ -24,6 +24,9 @@ jobs:
         run: |
           python3 scripts/tests/bench_image.py
           python3 scripts/tests/rail_bench.py
+          python3 scripts/tests/printer_session.py
+          python3 scripts/tests/dtr_report.py
+          c++ -std=c++11 -Wall -Wextra -Werror scripts/tests/printer_safety.cpp -o /tmp/printer-safety && /tmp/printer-safety
       - name: Check HTTP access modes
         run: |
           for mode in DEFAULT SCRIBE_HTTP_READ_ONLY SCRIBE_HTTP_LOCAL_PRINT; do

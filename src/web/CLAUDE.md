@@ -69,8 +69,12 @@ except on `POST /api/setup`, which calls `isRateLimitedInAnyMode()`.
   handoff for Apple Shortcuts and external schedulers.
 - `GET /api/printer` and diagnostics report cached paper state,
   paperOutSinceMs, leftOff and printBlockedReason. GET /api/printer adds
-  waiting. Local admission is blocked in both builds during A4L verification.
-  Local print and AP slip return 503 while blocked. No held backlog.
+  waiting, paperCheck, checking, paused and paperCheckedAtMs. On the paired
+  unit, up to eight jobs (including the active one) fit in RAM. A paper-out
+  reply holds them for automatic recheck. A silent printer needs a fresh
+  POST /api/printer/check. A check can resume waiting jobs. GET never probes.
+  GET /api/printer/queue is trusted-LAN only. Mask Wi-Fi setup credentials.
+  Local print and AP slip return 503 while blocked or full.
 - `POST /api/leds/test`, `/api/leds/off` and `/api/test-mqtt` answer 200 with
   an empty body, or non-200 `{"error"}`. `POST /api/config` answers 200 once
   the settings are saved; the strip is reinitialised after the reply, so a

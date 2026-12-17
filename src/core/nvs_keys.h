@@ -2,6 +2,10 @@
 #ifndef NVS_KEYS_H
 #define NVS_KEYS_H
 
+// Written by the isolated RevA commissioning utility. Read-only in the app.
+constexpr const char *NVS_BENCH_NAMESPACE = "scribe-bench";
+constexpr const char *NVS_BENCH_STARTUP = "auto";
+
 // Device Configuration Keys
 constexpr const char *NVS_DEVICE_OWNER = "device_owner";
 constexpr const char *NVS_DEVICE_TIMEZONE = "device_timezone"; // Note: stored as device_timezone, not device_tz

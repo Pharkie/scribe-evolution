@@ -12,13 +12,16 @@ int main() {
         }
         for (auto path : {"/api/config", "/api/diagnostics", "/api/setup", "/api/memos",
                           "/api/leds/test", "/api/print-ap-details", "/api/printer/power-cycle",
-                          "/api/print-mqtt", "/api/content/user-message", "/api/content/riddle",
+                          "/api/printer/queue", "/api/print-mqtt", "/api/content/user-message", "/api/content/riddle",
                           "/api/events", "/api/jobs/4", "/api/future"}) {
             assert(!permits(mode, false, true, path));
             assert(!permits(mode, true, false, path));
             assert(permits(Mode::TrustedLan, true, false, path));
             assert(permits(Mode::TrustedLan, false, true, path));
         }
+        assert(!permits(mode, true, false, "/api/printer/check"));
+        assert(!permits(mode, true, true, "/api/printer/check"));
+        assert(permits(mode, false, true, "/api/printer/check") == (mode == Mode::LocalPrint));
         assert(!permits(mode, true, false, "/api/print-local"));
         assert(!permits(mode, false, false, "/api/print-local"));
         assert(permits(mode, false, true, "/api/print-local") == (mode == Mode::LocalPrint));

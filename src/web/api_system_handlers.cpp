@@ -32,6 +32,12 @@
 // null unless it holds prints)
 static void addPaperState(JsonDocument &doc)
 {
+    doc["paused"] = printQueuePaused();
+    doc["checking"] = paperCheckRunning();
+    const uint32_t checked = paperCheckedAtMs();
+    if (checked) doc["paperCheckedAtMs"] = checked;
+    else doc["paperCheckedAtMs"] = nullptr;
+    doc["paperCheck"] = paperCheckAvailable() && HttpAccess::selected != HttpAccess::Mode::ReadOnly;
     const char *reason = printerBlockReason();
     doc["leftOff"] = reason != nullptr;
     doc["printBlockedReason"] = reason;
@@ -45,6 +51,34 @@ static void addPaperState(JsonDocument &doc)
     {
         doc["paperOutSinceMs"] = nullptr;
     }
+}
+
+void handlePrintQueue(AsyncWebServerRequest *request)
+{
+    WaitingSlip jobs[pairedQueueDepth];
+    const int count = snapshotPrintQueue(jobs);
+    if (count < 0) return sendErrorResponse(request, 503, "Queue snapshot unavailable");
+    JsonDocument doc;
+    JsonArray list = doc["jobs"].to<JsonArray>();
+    for (int i = 0; i < count; ++i) {
+        JsonObject job = list.add<JsonObject>();
+        job["source"] = jobs[i].source;
+        job["text"] = jobs[i].text;
+    }
+    if (doc.overflowed()) return sendErrorResponse(request, 503, "Queue snapshot too large");
+    String response;
+    serializeJson(doc, response);
+    auto *reply = request->beginResponse(200, "application/json", response);
+    reply->addHeader("Cache-Control", "no-store");
+    request->send(reply);
+}
+
+void handlePrinterCheck(AsyncWebServerRequest *request)
+{
+    if (isRateLimitedInAnyMode()) return sendRateLimitResponse(request);
+    if (!paperCheckAvailable()) return sendErrorResponse(request, 503, "Paper check unavailable");
+    if (!requestPaperCheck()) return sendErrorResponse(request, 409, "Printer busy");
+    request->send(200);
 }
 
 void handlePrinterGet(AsyncWebServerRequest *request)
@@ -66,7 +100,9 @@ void handleCapabilities(AsyncWebServerRequest *request)
     device["printerName"] = getLocalPrinterName().c_str();
     device["firmwareVersion"] = getFirmwareVersion();
     device["maxCharacters"] = config.maxCharacters;
+    device["printQueue"] = HttpAccess::selected == HttpAccess::Mode::TrustedLan;
     device["printTracking"] = true;
+    device["paperCheck"] = paperCheckAvailable() && HttpAccess::selected != HttpAccess::Mode::ReadOnly;
     device["httpAccess"] = HttpAccess::name(HttpAccess::selected);
     const bool editable = HttpAccess::selected == HttpAccess::Mode::TrustedLan;
     device["settingsRevisionChecks"] = editable;
@@ -607,7 +643,7 @@ void handlePrintAPDetails(AsyncWebServerRequest *request)
                      "Device will be available at:\nhttp://192.168.4.1\n\n"
                      "This memo printed from Settings - WiFi";
 
-    if (!enqueuePrint(content, PrintSource::WEB))
+    if (!enqueuePrint(content, PrintSource::AP_DETAILS))
     {
         sendErrorResponse(request, 503, "Local printing unavailable. Check printer status");
         return;

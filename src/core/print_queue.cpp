@@ -9,6 +9,10 @@
 #include <core/system_health.h>
 #include <esp_task_wdt.h>
 #include <atomic>
+#include <Preferences.h>
+#include <memory>
+#include <mutex>
+#include <core/nvs_keys.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
@@ -33,13 +37,58 @@ static std::atomic<Phase> phase{Phase::Locked};
 static std::atomic<uint32_t> challenge{0};
 static std::atomic<bool> approved{false};
 
+static bool paired = false;  // Set once in setup, before starting any clients
+static std::atomic<uint32_t> checkedAt{0};
+// Never hold this lock during UART, logging, NVS, web or network I/O.
+// Readers take a snapshot of immutable jobs and copy the text outside it.
+static std::mutex queueLock;
+using Slip = std::shared_ptr<const PrintJob>;
+static Slip slips[pairedQueueDepth];
+static unsigned head = 0;
+static std::atomic<unsigned> depth{0};
+static std::atomic<bool> paused{false};
+static std::atomic<bool> checking{false};
+static bool inFlight = false;
+bool printQueuePaused() { return paused.load(); }
+
+int snapshotPrintQueue(WaitingSlip (&jobs)[pairedQueueDepth])
+{
+    Slip copy[pairedQueueDepth];
+    unsigned count = 0;
+    {
+        std::lock_guard<std::mutex> guard(queueLock);
+        for (unsigned i = inFlight ? 1 : 0; i < depth.load(); ++i)
+            copy[count++] = slips[(head + i) % pairedQueueDepth];
+    }
+    for (unsigned i = 0; i < count; ++i) {
+        jobs[i].source = printSourceName(copy[i]->source);
+        if (copy[i]->source == PrintSource::AP_DETAILS) {
+            jobs[i].text = "Private Wi-Fi setup slip";
+            continue;
+        }
+        jobs[i].text = copy[i]->text;
+        if (jobs[i].text.length() != copy[i]->text.length()) return -1;
+    }
+    return int(count);
+}
+
+bool paperCheckAvailable()
+{
+    return paired && !printerLeftOff() && !isSafeMode() &&
+           phase.load() != Phase::Locked && phase.load() != Phase::Fault;
+}
+bool paperCheckRunning() { return checking.load(); }
+uint32_t paperCheckedAtMs() { return checkedAt.load(); }
+
 const char *printerBlockReason()
 {
-    if (!PrinterSafety::revA.verified()) return "Local printing locked pending A4L hardware verification";
+    if (!paired && !PrinterSafety::revA.verified()) return "Local printing locked pending A4L hardware verification";
     if (printerLeftOff() || isSafeMode()) return "Printer disabled by the boot safety guard";
     switch (phase.load())
     {
-    case Phase::Available: return nullptr;
+    case Phase::Available:
+        if (paired && depth.load() >= pairedQueueDepth) return "Printer queue full";
+        return nullptr;
     case Phase::Pending: return "One job awaits local USB confirmation";
     case Phase::Running: return "Printer session in progress";
     case Phase::Finished: return "Commissioning session finished. Printer power off";
@@ -61,6 +110,8 @@ const char *printSourceName(PrintSource source)
 {
     switch (source)
     {
+    case PrintSource::AP_DETAILS:
+        return "setup";
     case PrintSource::WEB:
         return "web";
     case PrintSource::CONTENT:
@@ -75,7 +126,13 @@ const char *printSourceName(PrintSource source)
 
 bool printQueueBegin()
 {
-    if (!PrinterSafety::revA.verified()) return true; // No queue allocation during lockout
+    if (!PrinterSafety::revA.verified()) {
+        Preferences settings;
+        if (!settings.begin(NVS_BENCH_NAMESPACE, true)) return true;
+        paired = settings.getBool(NVS_BENCH_STARTUP, false);
+        settings.end();
+        return true; // The paired task owns its own FIFO.
+    }
     if (printQueue != nullptr)
     {
         return true;
@@ -89,8 +146,31 @@ bool printQueueBegin()
     return true;
 }
 
+bool requestPaperCheck()
+{
+    std::lock_guard<std::mutex> guard(queueLock);
+    if (!paperCheckAvailable() || checking.load() || inFlight) return false;
+    checking.store(true);
+    xTaskNotifyGive(printerTask);
+    return true;
+}
+
+static bool submitSlip(const String &text, PrintSource source, int slot)
+{
+    if (text.isEmpty() || text.length() > maxCharacters || printerBlockReason()) return false;
+    auto job = std::make_shared<PrintJob>(PrintJob{getFormattedDateTime(), text, source, slot});
+    if (job->text.length() != text.length()) return false;
+    std::lock_guard<std::mutex> guard(queueLock);
+    if (printerBlockReason()) return false;
+    slips[(head + depth.load()) % pairedQueueDepth] = std::move(job);
+    ++depth;
+    xTaskNotifyGive(printerTask);
+    return true;
+}
+
 bool enqueuePrint(const String &text, PrintSource source, int trackingSlot)
 {
+    if (paired) return submitSlip(text, source, trackingSlot);
     Phase expected = Phase::Available;
     if (printerBlockReason() || text.isEmpty() ||
         !phase.compare_exchange_strong(expected, Phase::Pending))
@@ -108,12 +188,43 @@ bool enqueuePrint(const String &text, PrintSource source, int trackingSlot)
     return true;
 }
 
-unsigned printQueueWaiting() { return phase.load() == Phase::Pending ? 1u : 0u; }
+unsigned printQueueWaiting()
+{
+    if (!paired) return phase.load() == Phase::Pending ? 1u : 0u;
+    std::lock_guard<std::mutex> guard(queueLock);
+    return depth.load() - (inFlight ? 1u : 0u);
+}
 
 // The only friend with access to the powered UART. No retry or recovery slip.
 class PrinterSession
 {
 public:
+    static bool beginPaired() { return printerManager.beginPaired(); }
+
+    static PaperState exchange(const Slip &job, const String &body, bool &attempted)
+    {
+        auto &p = printerManager;
+        const bool watched = esp_task_wdt_add(NULL) == ESP_OK;
+        PaperState result = PaperState::ERROR;
+        if (watched && !isSafeMode() && !printerLeftOff() && p.openExchange()) {
+            result = p.readPaper();
+            if (result == PaperState::IN && job) {
+                p.paper.store(uint32_t(result));
+                activity.store(PrintActivity::Sending);
+                attempted = true;
+                if (p.printWithHeader(job->timestamp, body) <= 0) result = PaperState::ERROR;
+            }
+        }
+        if (!p.endExchange(result, attempted)) result = PaperState::ERROR;
+        const uint32_t now = millis();
+        if (p.paperState() != result)
+            p.paper.store((now & ~3u) | uint32_t(result));
+        checkedAt.store(now);
+        if (watched) esp_task_wdt_delete(NULL);
+        activity.store(result == PaperState::ERROR ? PrintActivity::Failed : PrintActivity::Idle);
+        return result;
+    }
+
     static PaperState run(const PrintJob &job)
     {
         auto &p = printerManager;
@@ -156,6 +267,93 @@ public:
     }
 };
 
+// A paper-out reply holds the untouched head. Only an actual paper-out
+// schedules a later check. A silent or ambiguous UART needs a deliberate
+// check. Never replay a slip once transmission may have begun.
+static uint32_t lastSend = 0;
+static bool spacing = false;
+static uint32_t pairedStep()
+{
+    Slip job;
+    {
+        std::lock_guard<std::mutex> guard(queueLock);
+        if (phase.load() == Phase::Fault) return portMAX_DELAY;
+        if (spacing) {
+            uint32_t elapsed = millis() - lastSend;
+            if (elapsed < 1000) return pdMS_TO_TICKS(1000 - elapsed);
+            spacing = false;
+        }
+        if (!checking.load()) {
+            if (!depth.load()) return portMAX_DELAY;
+            if (paused.load()) {
+                if (printerManager.paperState() != PaperState::OUT) return portMAX_DELAY;
+                uint32_t elapsed = millis() - checkedAt.load();
+                if (elapsed < 5000) return pdMS_TO_TICKS(5000 - elapsed);
+                checking.store(true);
+            } else {
+                job = slips[head];
+                inFlight = true;
+            }
+        }
+    }
+    ConfigScope scope;
+    bool attempted = false;
+    // Normalize on the printer task, before arming the UART watchdog.
+    // A malformed slip cannot disable the printer or discard other jobs.
+    String body;
+    if (job && !printerManager.prepareBody(job->text, body)) {
+        finishTrackedPrint(job->trackingSlot, PrintHistory::Failed);
+        std::lock_guard<std::mutex> guard(queueLock);
+        slips[head].reset();
+        head = (head + 1) % pairedQueueDepth;
+        --depth;
+        inFlight = false;
+        return 0;
+    }
+    const PaperState result = PrinterSession::exchange(job, body, attempted);
+    const bool fatal = result == PaperState::ERROR &&
+                       (attempted || !printerManager.canCheckAgain());
+    {
+        std::lock_guard<std::mutex> guard(queueLock);
+        if (fatal) phase.store(Phase::Fault);
+        paused.store(result != PaperState::IN);
+        inFlight = false;
+        checking.store(false);
+        if (attempted) {
+            lastSend = millis();
+            spacing = true;
+        }
+        if (attempted || fatal) {
+            do {
+                if (!depth.load()) break;
+                auto &front = slips[head];
+                finishTrackedPrint(front->trackingSlot, result == PaperState::IN ?
+                                   PrintHistory::Sent : PrintHistory::Failed);
+                front.reset();
+                head = (head + 1) % pairedQueueDepth;
+                --depth;
+            } while (fatal);
+        }
+    }
+    return 0;
+}
+
+static void pairedTask(void *)
+{
+    if (!PrinterSession::beginPaired()) {
+        phase.store(Phase::Fault);
+        vTaskDelete(nullptr);
+        return;
+    }
+    delay(printerPowerGuardMs);
+    clearPrinterPowerMarkIfDue(printerManager.getPowerOnMs());
+    phase.store(Phase::Available);
+    for (;;) {
+        const uint32_t wait = pairedStep();
+        if (wait) ulTaskNotifyTake(pdTRUE, wait);
+    }
+}
+
 static void printerTaskMain(void *)
 {
     PrintJob *job = nullptr;
@@ -186,7 +384,7 @@ static void printerTaskMain(void *)
 
 bool startPrinterTask()
 {
-    if (!PrinterSafety::revA.verified() || isSafeMode() || printerLeftOff())
+    if ((!paired && !PrinterSafety::revA.verified()) || isSafeMode() || printerLeftOff())
     {
         LOG_WARNING("PRINTQ", "%s", printerBlockReason());
         return false;
@@ -195,13 +393,13 @@ bool startPrinterTask()
     {
         return true;
     }
-    if (printQueue == nullptr)
+    if (!paired && printQueue == nullptr)
     {
         LOG_ERROR("PRINTQ", "Printer task not started: print queue not created");
         return false;
     }
     // Core 1, with loop: printing must not wait behind TLS work on core 0
-    if (xTaskCreatePinnedToCore(printerTaskMain, "printer", printerTaskStackBytes, nullptr,
+    if (xTaskCreatePinnedToCore(paired ? pairedTask : printerTaskMain, "printer", printerTaskStackBytes, nullptr,
                                 printerTaskPriority, &printerTask, 1) != pdPASS)
     {
         LOG_ERROR("PRINTQ", "Failed to create the printer task (%u-byte stack)",
@@ -209,6 +407,6 @@ bool startPrinterTask()
         printerTask = nullptr;
         return false;
     }
-    phase.store(Phase::Available);
+    if (!paired) phase.store(Phase::Available);
     return true;
 }

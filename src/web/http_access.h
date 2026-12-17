@@ -35,6 +35,7 @@ inline bool permits(Mode mode, bool get, bool post, const char *path)
                std::strcmp(path, "/api/print-status") == 0;
     }
     return mode == Mode::LocalPrint && post && !get &&
-           std::strcmp(path, "/api/print-local") == 0;
+           (std::strcmp(path, "/api/print-local") == 0 ||
+            std::strcmp(path, "/api/printer/check") == 0);
 }
 }

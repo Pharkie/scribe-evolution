@@ -377,6 +377,11 @@ void MQTTManager::onEvent(esp_mqtt_event_handle_t event)
                 LOG_WARNING("MQTT", "Dropping %d-byte message on %s (limit %d bytes)",
                             event->total_data_len, rxTopic.c_str(), mqttMaxInboundPayloadBytes);
             }
+            else if ((event->retain || event->dup) && !MqttTopics::isStatusTopic(rxTopic))
+            {
+                rxDiscard = true;
+                LOG_WARNING("MQTT", "Ignoring retained or duplicate print delivery");
+            }
             else if (!rxPayload.reserve(event->total_data_len))
             {
                 LOG_ERROR("MQTT", "No memory for %d-byte message; dropping", event->total_data_len);

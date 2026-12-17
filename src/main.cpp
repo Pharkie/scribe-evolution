@@ -164,7 +164,7 @@ void setup()
     LOG_ERROR("BOOT", "Configuration system initialization failed");
   }
 
-  // Only a verified, explicitly confirmed job can request printer power.
+  // The paired unit honours its saved rocker preference. No boot prints or UART requests.
   startPrinterTask();
 
   if (!isSafeMode())

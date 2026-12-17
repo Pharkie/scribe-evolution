@@ -247,6 +247,12 @@ void setupAPIRoutes()
     server.on("/api/print-local", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handlePrintLocal);
     }, NULL, handleChunkedUpload);
+    server.on("/api/printer/queue", HTTP_GET, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handlePrintQueue);
+    });
+    server.on("/api/printer/check", HTTP_POST, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handlePrinterCheck);
+    }, NULL, handleChunkedUpload);
     server.on("/api/printer/power-cycle", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handlePrinterPowerCycle);
     }, NULL, handleChunkedUpload);

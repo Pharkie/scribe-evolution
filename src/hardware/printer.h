@@ -4,6 +4,7 @@
 
 #include <Arduino.h>
 #include <HardwareSerial.h>
+#include <esp_timer.h>
 #include <vector>
 #include <atomic>
 #include <config/config.h>
@@ -42,12 +43,18 @@ private:
     std::atomic<bool> expired{false};
     bool failedWrite = false;
     void writeByte(uint8_t value);
+    esp_timer_handle_t exchangeTimer = nullptr;
+    bool beginPaired();
+    bool openExchange();
+    PaperState readPaper();
+    bool endExchange(PaperState result, bool attempted);
     void initialize();
     PaperState queryStatus();
     int printWithHeader(const String& headerText, const String& bodyText);
     friend class PrinterSession;
 
 public:
+    static bool prepareBody(const String &text, String &body);
     PrinterManager();
     ~PrinterManager();
 
@@ -57,6 +64,7 @@ public:
     PrinterManager(PrinterManager&&) = delete;
     PrinterManager& operator=(PrinterManager&&) = delete;
 
+    bool canCheckAgain() const { return !expired.load(); }
     bool isReady() const { return ready.load(std::memory_order_acquire) && !expired.load(); }
     unsigned long getPowerOnMs() const { return powerOnMs.load(std::memory_order_acquire); }
 
