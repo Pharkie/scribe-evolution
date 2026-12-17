@@ -1005,6 +1005,8 @@ SEAM_Y = 3.0                      # [decision] the seam plane: 0.0 would put the
                                   # (the back half's lanes run y -1 to -4.9), and the strip's housing on
                                   # the front wall (its back face y 2.98) belongs to the front half
 SEAM_FIT = 0.2                    # [decision, FIT] the gap between the halves' faces: 0.1 each side
+SEAM_PRINT_ERR = 0.1              # [the guide] a printed edge's error, taken off every hold
+SEAM_SLIT_MIN = 0.5               # [the guide] a gap that must stay open, walls straight up (scb-nsxb)
 SEAM_RIB_IN = 3.0                 # [Adam, scb-hqgf] the ribs' inner face, |x|: 7.3 - 3.0 = 4.3 at y 0; they
                                   # stand under the strip's housing's side (3.5) and over the leads
 SEAM_RIB_BACK = 3.2               # [decision] the back half's rib, deep (y) under the seam: room for the

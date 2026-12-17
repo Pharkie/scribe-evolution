@@ -18,10 +18,13 @@ from cad_wiring import LEAD_AT
 # has its rib and a tongue into the groove, notched over each arm's hook.
 SEAM_ARM_L = 12.0           # each snap arm's free length along the seam (HOOK_ARM)
 SEAM_ARM_AT = (46.0, 66.0, 90.0, 114.0)   # where each arm's root is, z up the bore (none across the tilt plane, 129.6)
-SEAM_POST_L = 2.0           # the post an arm stands from, along z
+SEAM_POST_L = 3.0           # the post an arm stands from, along z: its underside rises 45 degrees from the floor (scb-nsxb), so it
+                            # needs the arm's 2.5 of reach (y 0.4 to 2.9)
 SEAM_FLOOR_TOP = 0.5        # the groove's floor, y (the rib's floor is y -0.1 to 0.5: 0.6, a line and a half)
-SEAM_ARM_Y = (0.9, 2.9)     # an arm's y: 0.4 over the floor, to the back half's seam face
-SEAM_HOOK_H = 0.5           # the hook proud of the arm's outer face (x 4.1), 45 degree flanks both ways
+SEAM_ARM_Y = (1.0, 2.9)     # an arm's y: 0.5 over the floor (the guide's open gap, scb-nsxb), to the back half's seam face
+SEAM_HOOK_H = 0.6           # the hook proud of the arm's outer face (x 4.1), 45 degree flanks both ways: 0.5 over the
+                            # tongue's ledge, less 0.1 of float and 0.1 of print error, 0.3 held (scb-nsxb)
+SEAM_HOOK_TIP = 0.2         # its flat tip along y (one layer): 2 x 0.6 + 0.2 keeps the hook's 1.4 span
 SEAM_HOOK_Y0 = 1.45         # the hook's lowest flank starts here (y); its top ends at 2.85
 SEAM_TIP_Y = 0.65           # the tongue's tip: 0.15 over the groove's floor, 0.8 under the notch's bottom (a thin wall under 0.8 otherwise)
 SEAM_NOTCH_Y = (1.45, 3.2)  # the tongue's notch over the hook: 0.8 of tongue stays under it (the ledge)
@@ -52,13 +55,24 @@ def seam_hook(sx, za):
     its underside cut at 45 degrees too, so it prints upright without a ledge."""
     xo, w, h = SEAM_ARM_X[1], P.HOOK_W, SEAM_HOOK_H
     y0 = SEAM_HOOK_Y0
-    pts = [(xo - 0.3, y0), (xo, y0), (xo + h, y0 + h), (xo + h, y0 + h + P.HOOK_TIP), (xo, y0 + 2 * h + P.HOOK_TIP),
-           (xo - 0.3, y0 + 2 * h + P.HOOK_TIP)]
+    pts = [(xo - 0.3, y0), (xo, y0), (xo + h, y0 + h), (xo + h, y0 + h + SEAM_HOOK_TIP), (xo, y0 + 2 * h + SEAM_HOOK_TIP),
+           (xo - 0.3, y0 + 2 * h + SEAM_HOOK_TIP)]
     z1 = za + SEAM_ARM_L
     prof = make_face(Polyline(*[(sx * x, y, z1 - w) for x, y in pts], close=True))
     hook = extrude(prof, amount=w, dir=(0, 0, 1))
     wedge = seam_xz(sx, [(xo - 0.3, z1 - w), (xo, z1 - w), (xo + h, z1 - w + h), (xo + h, z1), (xo - 0.3, z1)], 0, 6)
     return hook & wedge
+
+
+def seam_post(sx, za):
+    """The post an arm stands from, SEAM_POST_L along z under za, from the floor (y 0.4, inside it) to the
+    seam face. Its underside rises 45 degrees from the floor's face (y 0.5) outwards, so each layer is held
+    by the one under it, not by a ledge 2.4 out held on one side (scb-nsxb)."""
+    y0, y1 = SEAM_FLOOR_TOP - 0.1, SEAM_ARM_Y[1]
+    zb = za - SEAM_POST_L
+    pts = [(y0, zb), (SEAM_FLOOR_TOP, zb), (y1, zb + (y1 - SEAM_FLOOR_TOP)), (y1, za), (y0, za)]
+    prof = make_face(Polyline(*[(SEAM_ARM_X[0] * sx, y, z) for y, z in pts], close=True))
+    return extrude(prof, amount=SEAM_ARM_X[1] - SEAM_ARM_X[0], dir=(sx, 0, 0))
 
 
 def seam_features():
@@ -82,8 +96,7 @@ def seam_features():
         rib -= seam_xz(sx, [(8.0, z0 - 1.0), (2.0, z0 - 1.0), (2.0, z0 + 3.1), (6.5, z0)], ys - f - 4.0, ys - f + 1)
         for za in SEAM_ARM_AT:
             rib += seam_box(sx * SEAM_ARM_X[0], sx * SEAM_ARM_X[1], SEAM_ARM_Y[0], SEAM_ARM_Y[1], za, za + SEAM_ARM_L)
-            rib += seam_box(sx * SEAM_ARM_X[0], sx * SEAM_ARM_X[1], SEAM_FLOOR_TOP - 0.1, SEAM_ARM_Y[1],
-                            za - SEAM_POST_L, za)
+            rib += seam_post(sx, za)
             rib += seam_hook(sx, za)
         back_add = add(back_add, rib)
         frib = seam_box(sx * xi, sx * 8.0, ys + f, ys + f + P.SEAM_RIB_FRONT, z0, z1)
@@ -198,3 +211,65 @@ def stem_halves():
     r = P.SPIGOT_R + P.FIT
     back -= seam_box(r - 1.0, r + 1.6, 2.0, ys, z_lo, PLATE_TOP + P.STEM_SPIGOT_L + 0.5 - 0.01)
     return [named(front, "Stem front half (H1)", "white"), named(back, "Stem back half (H2)", "white")]
+
+
+def seam_checks():
+    """The stem halves' seam snaps (scb-nsxb), each hook on its own, never a sum: the halves apart
+    at home; each hook's overlap with its tongue's ledge, less the front half's float (the gap
+    between tongue and arm) and SEAM_PRINT_ERR, at least HOOK_HELD; the slit under each arm at
+    least SEAM_SLIT_MIN; each arm's room to bend inwards, its strain going in and the notch's
+    room round the hook."""
+    from cad_common import vol
+    fails, notes = [], []
+    front, back = stem_halves()
+    v = vol(front & back)
+    notes.append(f"stem halves: {v:.3f} mm3 shared at home")
+    if v > 0.01:
+        fails.append(f"stem halves overlap {v:.2f} mm3 at home")
+    pe = P.SEAM_PRINT_ERR
+
+    def reach(shape, sx):
+        """The |x| span of shape (None when empty)."""
+        if shape is None or vol(shape) < 1e-6:
+            return None
+        bb = shape.bounding_box()
+        a, b = sx * bb.min.X, sx * bb.max.X
+        return min(a, b), max(a, b)
+    worst = None
+    for sx in (-1, 1):
+        for za in SEAM_ARM_AT:
+            zt = za + SEAM_ARM_L
+            where = f"{'+' if sx > 0 else '-'}x arm at z {za:g}"
+            hook = reach(back & seam_box(sx * 4.15, sx * 6.0, 1.3, 3.0, zt - 3.05, zt + 0.05), sx)
+            ledge = reach(front & seam_box(sx * 3.9, sx * 6.0, 0.7, 1.4, zt - 3.0, zt), sx)
+            arm = reach(back & seam_box(sx * 2.5, sx * 4.15, 1.0, 2.8, za + 1.0, za + 4.0), sx)
+            notch = reach(front & seam_box(sx * 4.15, sx * 7.0, 1.5, 3.0, zt - 3.0, zt - 0.5), sx)
+            if None in (hook, ledge, arm, notch):
+                fails.append(f"seam snap, {where}: hook, ledge, arm or notch not found")
+                continue
+            over = hook[1] - ledge[0]
+            play = ledge[0] - arm[1]
+            held = over - play - pe
+            worst = held if worst is None else min(worst, held)
+            if held < P.HOOK_HELD - 1e-6:
+                fails.append(f"seam snap, {where}: its hook holds {held:.2f} after {play:.2f} of play and {pe:g} of "
+                             f"print error ({over:.2f} overlap), need {P.HOOK_HELD:g}")
+            beside = notch[0] - hook[1] - play
+            if beside < pe - 1e-6:
+                fails.append(f"seam snap, {where}: the notch is {beside:.2f} clear of its hook after the play (need {pe:g})")
+            slit = SEAM_ARM_Y[0] - SEAM_FLOOR_TOP
+            under = vol(back & seam_box(sx * SEAM_ARM_X[0], sx * SEAM_ARM_X[1], SEAM_FLOOR_TOP + 0.01,
+                                        SEAM_ARM_Y[0] - 0.01, za, za + SEAM_ARM_L))
+            if slit < P.SEAM_SLIT_MIN - 1e-6 or under > 0.01:
+                fails.append(f"seam snap, {where}: {slit:.2f} of slit under the arm ({under:.2f} mm3 in it), need {P.SEAM_SLIT_MIN:g}")
+            bend = over + pe
+            in_way = vol(back & seam_box(sx * (SEAM_ARM_X[0] - bend), sx * SEAM_ARM_X[0], SEAM_ARM_Y[0], SEAM_ARM_Y[1],
+                                         za, za + SEAM_ARM_L))
+            if in_way > 0.01:
+                fails.append(f"seam snap, {where}: {in_way:.2f} mm3 in the way of its {bend:.2f} bend inwards")
+            strain = 1.5 * (SEAM_ARM_X[1] - SEAM_ARM_X[0]) * bend / (SEAM_ARM_L - P.HOOK_W) ** 2
+            if strain > P.SNAP_STRAIN_MAX:
+                fails.append(f"seam snap, {where}: strain {100 * strain:.2f}% going in (limit {100 * P.SNAP_STRAIN_MAX:.1f}%)")
+    notes.append(f"stem seam snaps: eight hooks each judged alone; the weakest holds {worst:.2f} (need {P.HOOK_HELD:g}); "
+                 f"slit {SEAM_ARM_Y[0] - SEAM_FLOOR_TOP:.2f} under each arm (need {P.SEAM_SLIT_MIN:g})")
+    return fails, notes
