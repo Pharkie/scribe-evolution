@@ -12,8 +12,8 @@ Older boards may report a null firmware version or false feature flags.
 
 Call `get_status` with an empty object for the local printer's paper state,
 power guard (`leftOff`), block reason when reported, and number of accepted
-jobs awaiting transmission. This reads cached status. `checking` indicates
-a check in progress.
+jobs awaiting transmission. This reads cached status. `paused` indicates
+that the queue is held, and `checking` indicates a sensor check in progress.
 `paperCheckedAtMs` timestamps the last sensor result in milliseconds since
 boot, or is null when unavailable. `paperOutSinceMs` also uses milliseconds
 since boot. Older firmware omits fields it cannot report. MQTT status reports whether

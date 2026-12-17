@@ -248,6 +248,9 @@ paths:
                     type: integer
                     minimum: 0
                     description: Accepted local jobs awaiting transmission, including jobs paused for paper.
+                  paused:
+                    type: boolean
+                    description: The print queue is held pending printer recovery.
                   leftOff:
                     type: boolean
                     description: Local print admission is blocked by a printer guard.
@@ -312,6 +315,8 @@ paths:
                         text: { type: string }
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /api/printers:
     get:
       operationId: listPrinters

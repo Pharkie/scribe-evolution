@@ -14,7 +14,7 @@ function setup() {
       },
       mqtt: { enabled: true, connected: false, username: "private username" }
     },
-    printer: { paper: "out", paperOutSinceMs: 400, leftOff: true, waiting: 3, checking: false,
+    printer: { paper: "out", paperOutSinceMs: 400, leftOff: true, waiting: 3, paused: true, checking: false,
       paperCheckedAtMs: 850, printBlockedReason: "Local printing is blocked." },
     printers: {
       ourPrinterId: "abcd1234",
@@ -73,7 +73,7 @@ test("status reports paper, queue, power guard, MQTT and only approved online fi
   assert.equal(registry.get("get_status").readOnly, true);
   assert.deepEqual(await call("get_status"), {
     local: { printerId: "abcd1234", name: "Desk", firmwareVersion: "1.2.3",
-      paper: "out", paperOutSinceMs: 400, leftOff: true, waiting: 3, checking: false,
+      paper: "out", paperOutSinceMs: 400, leftOff: true, waiting: 3, paused: true, checking: false,
       paperCheckedAtMs: 850, printBlockedReason: "Local printing is blocked.",
       paperMessage: "Paper out or lid open. Check the paper roll and close the lid." },
     mqtt: { enabled: true, connected: false },

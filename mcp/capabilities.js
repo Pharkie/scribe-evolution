@@ -106,6 +106,7 @@ const printerState = z.object({
   paperOutSinceMs: milliseconds,
   leftOff: z.boolean(),
   waiting: z.number().int().nonnegative(),
+  paused: z.boolean().optional(),
   printBlockedReason: z.string().nullable().optional(),
   paperCheck: z.boolean().optional(),
   checking: checkFields.checking.optional(),
