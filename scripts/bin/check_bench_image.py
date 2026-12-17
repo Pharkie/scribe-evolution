@@ -11,6 +11,7 @@ MODES = {
     "pulse": (b"ARM POWER ONLY",),
     "manual": (b"ARM MANUAL",),
     "rocker": (b"STARTUP ON", b"STARTUP OFF"),
+    "trace": (b"READ PAPER", b"READ LID"),
     "host": (b"ARM ONE LINE",),
 }
 
