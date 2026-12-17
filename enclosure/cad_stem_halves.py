@@ -28,8 +28,9 @@ SEAM_HOOK_TIP = 0.2         # its flat tip along y (one layer): 2 x 0.6 + 0.2 ke
 SEAM_HOOK_Y0 = 1.45         # the hook's lowest flank starts here (y); its top ends at 2.85
 SEAM_TIP_Y = 0.65           # the tongue's tip: 0.15 over the groove's floor, 0.8 under the notch's bottom (a thin wall under 0.8 otherwise)
 SEAM_NOTCH_Y = (1.45, 3.2)  # the tongue's notch over the hook: 0.8 of tongue stays under it (the ledge)
-SEAM_ARM_X = (2.9, 4.1)     # an arm's x (|x|): 1.2 thick, three lines
-SEAM_TONGUE_X = (4.2, 5.8)  # the tongue's x (|x|), 0.1 off the arm's face
+SEAM_ARM_X = (3.1, 4.3)     # an arm's x (|x|): 1.2 thick, three lines; 0.6 off the LED backing's leg (x 2.5), the room
+                            # to bend its hook's 0.6 inwards (was 2.9 to 4.1: 0.4 room, scb-nsxb)
+SEAM_TONGUE_X = (4.4, 6.0)  # the tongue's x (|x|), 0.1 off the arm's face
 SEAM_SLOT_X = 6.3           # the groove's outer wall (|x|)
 
 
@@ -247,10 +248,10 @@ def seam_checks():
         for za in SEAM_ARM_AT:
             zt = za + SEAM_ARM_L
             where = f"{'+' if sx > 0 else '-'}x arm at z {za:g}"
-            hook = reach(back & seam_box(sx * 4.15, sx * 6.0, 1.3, 3.0, zt - 3.05, zt + 0.05), sx)
-            ledge = reach(front & seam_box(sx * 3.9, sx * 6.0, 0.7, 1.4, zt - 3.0, zt), sx)
-            arm = reach(back & seam_box(sx * 2.5, sx * 4.15, 1.0, 2.8, za + 1.0, za + 4.0), sx)
-            notch = reach(front & seam_box(sx * 4.15, sx * 7.0, 1.5, 3.0, zt - 3.0, zt - 0.5), sx)
+            hook = reach(back & seam_box(sx * (SEAM_ARM_X[1] + 0.05), sx * (SEAM_TONGUE_X[1] + 0.2), 1.3, 3.0, zt - 3.05, zt + 0.05), sx)
+            ledge = reach(front & seam_box(sx * (SEAM_ARM_X[1] - 0.2), sx * (SEAM_TONGUE_X[1] + 0.2), 0.7, 1.4, zt - 3.0, zt), sx)
+            arm = reach(back & seam_box(sx * (SEAM_ARM_X[0] - 0.4), sx * (SEAM_ARM_X[1] + 0.05), 1.0, 2.8, za + 1.0, za + 4.0), sx)
+            notch = reach(front & seam_box(sx * (SEAM_ARM_X[1] + 0.05), sx * 7.0, 1.5, 3.0, zt - 3.0, zt - 0.5), sx)
             if None in (hook, ledge, arm, notch):
                 fails.append(f"seam snap, {where}: hook, ledge, arm or notch not found")
                 continue
