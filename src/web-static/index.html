@@ -268,7 +268,10 @@
                           <div role="status">
                             <p x-text="localWaitingText"></p>
                             <p x-show="printerState.paused && printerState.paper === 'out'">
-                              After reloading, select Check paper.
+                              Waiting prints resume when the printer detects paper.
+                            </p>
+                            <p x-show="printerState.paused && printerState.paper === 'error'">
+                              Select Check paper to see if printing can continue.
                             </p>
                           </div>
                           <template x-if="printQueue?.length">

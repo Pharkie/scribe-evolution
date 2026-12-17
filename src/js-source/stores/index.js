@@ -331,9 +331,9 @@ export function createIndexStore() {
       void this.refreshPrinterQueue();
     },
 
-    async sendLocalPrint(content, tracked) {
+    async sendLocalPrint(content, tracked, onAccepted) {
       try {
-        await printLocalContent(content, tracked);
+        await printLocalContent(content, tracked, onAccepted);
       } catch (error) {
         if (tracked) void this.refreshPrinterState();
         throw error;
@@ -348,17 +348,16 @@ export function createIndexStore() {
 
       const target = this.selectedPrinter;
       const tracked = this.localTrackedPrint;
+      const draft = this.message;
+      const clearAcceptedDraft = () => {
+        if (this.message === draft) this.message = "";
+      };
       this.submitting = true;
       this.actionError = null;
 
       try {
-        const message = this.message.trim();
-
         // Step 1: Generate structured content with MESSAGE header using user-message endpoint
-        const contentResult = await generateUserMessage(
-          message,
-          target,
-        );
+        const contentResult = await generateUserMessage(draft.trim(), target);
 
         if (!contentResult.header || !contentResult.body) {
           throw new Error("Failed to generate message content");
@@ -369,7 +368,7 @@ export function createIndexStore() {
           // For local printing, combine header + body into formatted string
           const formattedContent =
             contentResult.header + "\n\n" + contentResult.body;
-          await this.sendLocalPrint(formattedContent, tracked);
+          await this.sendLocalPrint(formattedContent, tracked, clearAcceptedDraft);
         } else {
           // For MQTT printing, use structured data
           await printMQTT(
@@ -377,13 +376,11 @@ export function createIndexStore() {
             contentResult.body,
             target,
           );
+          clearAcceptedDraft();
         }
 
         this.notePrintSent();
         await this.triggerSubmitCelebration();
-
-        // Clear form on success
-        this.message = "";
       } catch (error) {
         console.error("Submit error:", error);
         this.actionError = error.message;

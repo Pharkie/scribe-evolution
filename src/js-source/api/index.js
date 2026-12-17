@@ -70,7 +70,8 @@ async function waitForPrintReceipt(requestId, signal) {
     const receipt = await fetchPrintReceipt(requestId, signal);
     if (receipt.state === "sent") return;
     if (receipt.state === "failed") {
-      throw new Error(receipt.error || "The printer could not send the slip.");
+      const reason = receipt.error || "The printer could not send the slip.";
+      throw new Error(`${reason} Check the printer before sending a new slip.`);
     }
     if (receipt.state !== "queued") throw unknownPrintOutcome(requestId);
   }
@@ -80,11 +81,13 @@ async function waitForPrintReceipt(requestId, signal) {
  * Print locally. A tracked send waits for the device to report it sent.
  * @param {string} content - Content to print
  * @param {boolean} tracked - Whether to wait for a print receipt
+ * @param {Function} [onAccepted] - Called once the printer accepts the request
  * @throws {Error} if the device refuses the print or the receipt is unavailable
  */
-export async function printLocalContent(content, tracked) {
+export async function printLocalContent(content, tracked, onAccepted) {
   if (!tracked) {
     await postLocalPrint({ message: content });
+    onAccepted?.();
     return;
   }
 
@@ -93,6 +96,7 @@ export async function printLocalContent(content, tracked) {
   const timeout = setTimeout(() => request.abort(), printReceiptTimeoutMs);
   try {
     await postLocalPrint({ message: content, requestId }, request.signal);
+    onAccepted?.();
     await waitForPrintReceipt(requestId, request.signal);
   } finally {
     clearTimeout(timeout);
