@@ -87,12 +87,19 @@ struct {
     bool beginPaired(){on=true;power++;return true;}
     bool openExchange(){return on;}
     int diagnostics=0;
-    PaperState readStatus4(){assert(on); ++diagnostics; return PaperState::IN;}
-    PaperState readPaper(){
+    PaperState readStatus4(PrinterSafety::Fault &){assert(on); ++diagnostics; return PaperState::IN;}
+    int errors=0;
+    int readStatusByte(int n){
+        if(n==3) {
+            ++errors;
+            return scenario=="hot" ? 0x52 : scenario=="no-status" ? -1 :
+                   scenario=="voltage" ? 0x32 : scenario=="cutter" ? 0x1a : 0x12;
+        }
+        assert(n==4);
         assert(on);
         ++asks;
         now+=200;
-        return PrinterSafety::paperReply(scenario=="empty" ? 0x72 : scenario=="error" ? -1 : 0x12);
+        return scenario=="empty" ? 0x72 : scenario=="error" ? -1 : 0x12;
     }
     bool endExchange(PaperState state,bool attempted){if(attempted && state==PaperState::ERROR) on=false;return on;}
     bool canCheckAgain(){return on;}
@@ -129,6 +136,40 @@ int main(int argc,char**argv){
         phase.store(Phase::Available);
         assert(pairedStep()==0);
         assert(asks==1 && !slips && printerManager.paperState()==PaperState::IN);
+        assert(printerManager.errors==0);
+        if (scenario=="paired-fault") {
+            assert(enqueuePrint("one",PrintSource::WEB,7));
+            assert(enqueuePrint("two",PrintSource::MQTT,7));
+            for (auto fault:{"hot","no-status","voltage","cutter"}) {
+                scenario=fault;
+                pairedStep();
+                assert(!slips && asks==1 && printQueuePaused() && printQueueWaiting()==2);
+                assert(std::string(printerFaultName())==(scenario=="voltage" ? "unrecoverable" :
+                         scenario=="cutter" ? "cutter" : "temperatureOrVoltage"));
+                now+=30000;
+            }
+            scenario="empty";
+            pairedStep();
+            assert(!printerFaultName() && printQueuePaused() && !slips);
+            now+=30000;
+            scenario="loaded";
+            pairedStep();
+            assert(!printQueuePaused() && !slips);
+            scenario="no-status";
+            pairedStep();
+            assert(!slips && std::string(printerFaultName())=="statusUnavailable");
+            now+=30000;
+            scenario="loaded";
+            pairedStep();
+            pairedStep();
+            assert(slips==1 && pairedStep()==1000);
+            now+=1000;
+            pairedStep();
+            assert(slips==2 && !printQueueWaiting() && !printerFaultName());
+            assert((sent==std::vector<std::string>{"one","two"}));
+            assert(printerManager.errors==9);
+            return 0;
+        }
         scenario="empty";
         assert(pairedStep()==5000);
         now+=4999;
@@ -196,6 +237,8 @@ int main(int argc,char**argv){
         scenario="write";
         pairedStep();
         assert(slips==9 && tracked==PrintHistory::Failed && !printerManager.on);
+        lastFault.store(PrinterFault::TemperatureOrVoltage);
+        assert(!printerFaultName() && printerBlockReason());
         assert(!requestPaperCheck() && !enqueuePrint("retry",PrintSource::WEB,7));
         now+=60000;
         assert(pairedStep()==uint32_t(portMAX_DELAY) && asks==21 && slips==9);
@@ -241,6 +284,6 @@ with TemporaryDirectory() as directory:
         for case in "safe restart expired out hot partial corrupt write stuck extra ok".split():
             subprocess.run([binary, case], check=True, timeout=3)
         if not simulate:
-            for case in ("paired","paired-safe","paired-restart"):
+            for case in ("paired","paired-safe","paired-restart","paired-fault"):
                 subprocess.run([binary, case], check=True, timeout=3)
         print("Session tests passed", "simulated profile" if simulate else "locked board")

@@ -17,6 +17,13 @@ const printerPollIntervalMs = 15000;
 // in src/config/system_constants.h: change both together.
 const paperPollIntervalMs = 5000;
 
+const printerFaults = new Map([
+  ["temperatureOrVoltage", "Printer temperature or voltage warning"],
+  ["unrecoverable", "Printer fault"],
+  ["cutter", "Printer cutter fault"],
+  ["statusUnavailable", "Printer status unavailable"],
+]);
+
 let paperPollRequest = null;
 let printerQueueRequest = null;
 
@@ -196,7 +203,8 @@ export function createIndexStore() {
       if (printer.unavailable) return "Unavailable";
       const state = printer.isLocal ? this.printerState : printer.data;
       if (state?.paper === "out") return "Paper out or lid open";
-      if (state?.paper === "error") return "Printer not responding";
+      if (state?.leftOff && state.printBlockedReason?.startsWith("Printer safety stop")) return "Printer safety stop";
+      if (state?.paper === "error") return printerFaults.get(state.printerFault) ?? "Printer not responding";
       if (state?.leftOff) return "Unavailable";
       return "";
     },
@@ -218,6 +226,11 @@ export function createIndexStore() {
         return printer.isLocal
           ? "Check the paper roll and close the lid. Waiting prints resume automatically when paper is detected."
           : "The printer needs paper or its lid is open. Ask its owner to check the roll and close the lid.";
+      }
+      if (state?.paper === "error" && printerFaults.has(state.printerFault)) {
+        return printer.isLocal
+          ? "Waiting prints are paused. The board will recheck automatically. Leave existing jobs in the queue."
+          : "The remote printer is reporting a fault. Ask its owner to check the printer before sending again.";
       }
       if (state?.leftOff) return state.printBlockedReason || "Local printing is unavailable.";
       return printer.isLocal

@@ -26,9 +26,12 @@ Use `paperMessage` to explain the raw `paper` value in status and previews.
 `out` means “Paper out or lid open. Check the paper roll and close the lid.”
 `in` means paper was detected. Lid closure is unconfirmed. `unknown`
 means there is no known reading and `error`
-means the printer could not be checked. Paired printers update the cached
-state automatically while idle and check again before each print. Waiting
-slips resume when paper is detected.
+means a fault or a failed check. The optional `printerFault` identifies
+`temperatureOrVoltage`, `unrecoverable`, `cutter` or `statusUnavailable`.
+A temperature or voltage flag cannot distinguish the two causes. A
+paused queue retains unsent jobs. Do not resubmit them. The printer task
+checks again automatically and requires normal error and paper replies
+before each slip. A fatal safety stop requires inspection instead.
 
 With the `paper-check` grant, call `check_printer` when the user requests
 a fresh local reading. Explain that waiting slips can print if paper is
