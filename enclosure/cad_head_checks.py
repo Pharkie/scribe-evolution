@@ -5,7 +5,7 @@ import params as P
 import math
 from build123d import Axis, Box, Polyline, Pos, Rot, make_face, revolve
 from cad_caps import caps
-from cad_checks import LEAD_GAP, join_checks
+from cad_checks import LEAD_GAP, fastener_contacts, join_checks
 from cad_common import HEAD_Z0, TILT, clearance, vol
 from cad_head import (
     hairpin_guide, head_channel, head_loop, head_inner, head_local, head_seam, led_floor_gap, led_lip, led_stem_y,
@@ -420,8 +420,9 @@ def head_checks():
                      f"going on and off it meets the body ({worst:.2f}), the rocker, its leads or its plug are "
                      f"in its way ({ahead:.3f} mm3), or an arm has no room to bend ({worst_b:.2f})")
     # the hooks: home, each presses its lip by the preload; pulled back unbent, each is held
-    held = vol(hooks & body)
-    pulled = vol(hooks.moved(Pos(0, -0.5, 0)) & body)
+    one = P.HOOK_W * P.HOOK_PROUD * P.HOOK_PRELOAD
+    held, pulled = fastener_contacts(fails, "head lid hook", hooks, lid_h, body, 4,
+                                      (0.5 * one, 1.5 * one), Pos(0, -0.5, 0), 0.1)
     crush = vol(lid_crush_ribs() & body)
     s_, k_, p_, pull, push, home = lid_snap_forces()
     notes.append(f"the lid's four snaps, the one hook (stage 21: HOOK_ARM {P.HOOK_ARM:g}, HOOK_T {P.HOOK_T:g}, "

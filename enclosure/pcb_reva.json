@@ -31,6 +31,12 @@
    ],
    "under": -2.305,
    "src": "Dutchman: the designer's model (J12)",
+   "pin_box": [
+    -10.208,
+    -32.35,
+    -4.107,
+    -26.05
+   ],
    "look": {
     "nodes": [
      119
@@ -51,6 +57,12 @@
    ],
    "under": -1.405,
    "src": "Dutchman: the designer's model (J11)",
+   "pin_box": [
+    -11.52,
+    -22.335,
+    -10.88,
+    -19.155
+   ],
    "look": {
     "nodes": [
      146
@@ -71,6 +83,12 @@
    ],
    "under": -1.405,
    "src": "Dutchman: the designer's model (J11)",
+   "pin_box": [
+    5.955,
+    -25.32,
+    9.135,
+    -24.68
+   ],
    "look": {
     "nodes": [
      93
@@ -91,6 +109,12 @@
    ],
    "under": -2.415,
    "src": "Dutchman: the designer's model (J10)",
+   "pin_box": [
+    -9.64,
+    13.48,
+    8.74,
+    16.62
+   ],
    "look": {
     "nodes": [
      51
@@ -207,6 +231,12 @@
    ],
    "under": -1.805,
    "src": "Dutchman: the designer's model (J5)",
+   "pin_box": [
+    -5.77,
+    -20.38,
+    -2.63,
+    -19.486
+   ],
    "look": {
     "nodes": [
      110
@@ -227,6 +257,12 @@
    ],
    "under": -1.805,
    "src": "Dutchman: the designer's model (J5)",
+   "pin_box": [
+    -13.57,
+    5.436,
+    -10.43,
+    6.33
+   ],
    "look": {
     "nodes": [
      86
@@ -247,6 +283,12 @@
    ],
    "under": -1.805,
    "src": "Dutchman: the designer's model (J5)",
+   "pin_box": [
+    -4.97,
+    5.436,
+    -1.83,
+    6.33
+   ],
    "look": {
     "nodes": [
      89
@@ -267,6 +309,12 @@
    ],
    "under": -1.805,
    "src": "Dutchman: the designer's model (J5)",
+   "pin_box": [
+    3.63,
+    5.436,
+    6.77,
+    6.33
+   ],
    "look": {
     "nodes": [
      138
@@ -287,6 +335,12 @@
    ],
    "under": -1.805,
    "src": "Dutchman: the designer's model (J5)",
+   "pin_box": [
+    12.23,
+    5.436,
+    15.37,
+    6.33
+   ],
    "look": {
     "nodes": [
      75
@@ -307,6 +361,12 @@
    ],
    "under": -1.805,
    "src": "Dutchman: the designer's model (J7)",
+   "pin_box": [
+    -10.52,
+    -2.82,
+    -4.88,
+    -1.895
+   ],
    "look": {
     "nodes": [
      147
@@ -327,6 +387,12 @@
    ],
    "under": -1.805,
    "src": "Dutchman: the designer's model (J5)",
+   "pin_box": [
+    13.93,
+    -4.305,
+    17.07,
+    -3.411
+   ],
    "look": {
     "nodes": [
      19
@@ -347,6 +413,12 @@
    ],
    "under": -1.805,
    "src": "Dutchman: the designer's model (J8)",
+   "pin_box": [
+    0.3,
+    -2.1,
+    8.8,
+    -1.315
+   ],
    "look": {
     "nodes": [
      2

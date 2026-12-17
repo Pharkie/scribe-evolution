@@ -166,7 +166,7 @@ def rocker_bore_options():
     return out, bore, (P.STEM_D - bore) / 2
 
 
-def bore_blocked(part, print_file):
+def bore_blocked(part, print_file, lanes=False):
     """Light down the bore (scb-j1e): rays along its path through the part's
     mesh, the print file's (PRINT_MESH, made afresh, scb-7hy) or the
     viewer's (0.001 relative, as build123d asks; any older mesh dropped), on
@@ -189,9 +189,18 @@ def bore_blocked(part, print_file):
     a, e1, e2 = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
     R = P.CABLE_BORE / 2 - 0.3
     sw, sd, y_f, y_b, half = led_stem_section()
-    pts = [(0.0, 0.0)] + [(rr * math.cos(t), rr * math.sin(t)) for rr in (R / 3, 2 * R / 3, R)
-                          for t in np.linspace(0, 2 * math.pi, int(8 * rr) + 6, endpoint=False)]
-    pts = [p for p in pts if not in_led_housing(*p)] + [(x, y_f - sd / 2) for x in (-sw / 2 + 0.3, 0.0, sw / 2 - 0.3)]
+    if lanes:
+        # The seam ribs and jaws intentionally occupy part of the bore.
+        # Probe each wire axis and four points inside its insulation.
+        from cad_wiring import bore_wire_centres
+        r = P.WIRE_OD * 0.4
+        pts = [(x + dx, y + dy) for group in bore_wire_centres() for x, y in group
+               for dx, dy in ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r))]
+    else:
+        pts = [(0.0, 0.0)] + [(rr * math.cos(t), rr * math.sin(t)) for rr in (R / 3, 2 * R / 3, R)
+                              for t in np.linspace(0, 2 * math.pi, int(8 * rr) + 6, endpoint=False)]
+        pts = [p for p in pts if not in_led_housing(*p)]
+    pts += [(x, y_f - sd / 2) for x in (-sw / 2 + 0.3, 0.0, sw / 2 - 0.3)]
     k = math.tan(math.radians(P.HEAD_TILT / 2))
     c, s = math.cos(math.radians(P.HEAD_TILT)), math.sin(math.radians(P.HEAD_TILT))
 
