@@ -98,6 +98,7 @@ export function createIndexStore() {
     // Cached status from the board, null until the first answer
     printerState: null,
     printQueue: null,
+    issueTarget: null,
     queueOpen: false,
     queueError: false,
 
@@ -196,8 +197,32 @@ export function createIndexStore() {
       const state = printer.isLocal ? this.printerState : printer.data;
       if (state?.paper === "out") return "Paper out or lid open";
       if (state?.paper === "error") return "Printer not responding";
-      if (state?.leftOff) return state.printBlockedReason || "Unavailable";
+      if (state?.leftOff) return "Unavailable";
       return "";
+    },
+
+    get issuePrinter() {
+      return this.issueTarget && this.printerOptions.find(p => p.value === this.issueTarget);
+    },
+
+    get activeIssue() {
+      return this.issuePrinter ? this.printerIssue(this.issuePrinter) : "";
+    },
+
+    get issueAdvice() {
+      const printer = this.issuePrinter;
+      if (!printer) return "";
+      if (printer.unavailable) return "This printer is offline. Choose another printer or wait for it to reconnect.";
+      const state = printer.isLocal ? this.printerState : printer.data;
+      if (state?.paper === "out") {
+        return printer.isLocal
+          ? "Check the paper roll and close the lid. Waiting prints resume automatically when paper is detected."
+          : "The printer needs paper or its lid is open. Ask its owner to check the roll and close the lid.";
+      }
+      if (state?.leftOff) return state.printBlockedReason || "Local printing is unavailable.";
+      return printer.isLocal
+        ? "Check the printer power and data cable. The printer will be checked again automatically."
+        : "The remote printer isn’t responding. Ask its owner to check the printer.";
     },
 
     get localTrackedPrint() {
@@ -215,8 +240,13 @@ export function createIndexStore() {
       return waiting > 0 ? `${waiting} waiting` : "";
     },
 
-    toggleQueue() {
-      this.queueOpen = !this.queueOpen;
+    openQueue() {
+      this.queueOpen = true;
+      void this.refreshPrinterQueue();
+    },
+
+    closeQueue() {
+      this.queueOpen = false;
       void this.refreshPrinterQueue();
     },
 
@@ -1018,8 +1048,7 @@ export function createIndexStore() {
 
     async refreshPrinterQueue() {
       printerQueueRequest?.abort();
-      if (!this.localWaitingText) this.queueOpen = false;
-      if (!this.queueOpen) {
+      if (!this.queueOpen || !this.localWaitingText) {
         this.queueError = false;
         this.printQueue = null;
         return;
