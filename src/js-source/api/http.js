@@ -18,6 +18,8 @@ export function apiFetch(url, options = {}) {
 // GET /api/jobs/{id} is not rate-limited on the device, so the page can ask
 // often: a result is shown at most this long after the worker finishes it
 const jobPollIntervalMs = 250;
+// The content POST and the subsequent print POST share the board's limiter.
+const printRequestIntervalMs = 100;
 
 /**
  * The message of a JSON error body ({"error": "..."})
@@ -44,20 +46,25 @@ export async function pollJob(url, options = {}) {
   if (start.status !== 202) {
     throw new Error(await errorMessage(start));
   }
+  const nextPrintTime = performance.now() + printRequestIntervalMs;
   const { job } = await start.json();
 
   for (;;) {
-    await new Promise((resolve) => setTimeout(resolve, jobPollIntervalMs));
     const response = await apiFetch(`/api/jobs/${job}`);
     if (!response.ok) {
       throw new Error(await errorMessage(response));
     }
     const result = await response.json();
     if (result.state === "done") {
+      const remaining = Math.ceil(nextPrintTime - performance.now());
+      if (remaining > 0) {
+        await new Promise((resolve) => setTimeout(resolve, remaining));
+      }
       return { header: result.header, body: result.body };
     }
     if (result.state === "failed") {
       throw new Error(result.error);
     }
+    await new Promise((resolve) => setTimeout(resolve, jobPollIntervalMs));
   }
 }

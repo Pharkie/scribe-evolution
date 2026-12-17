@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 
-const requestIntervalMs = 100;
+const legacyRequestIntervalMs = 120;
 const projectName = z.string().min(1).refine(name =>
   name === name.trim() && Buffer.byteLength(name) <= 100 && !/[\p{C}\p{Zl}\p{Zp}]/u.test(name));
 const runIdentifier = z.string().regex(/^[A-Za-z0-9._:/@-]{1,100}$/);
@@ -27,7 +27,7 @@ function runRequestId(printerId, project, runId) {
 }
 
 export async function runBuildResult({ project, runId, result, send, printerId },
-  { url, fetchBoard = fetch, wait = sleep } = {}) {
+  { url, fetchBoard = fetch, wait = sleep, now = () => performance.now() } = {}) {
   if (!projectName.safeParse(project).success) throw Error("--project requires a short printable project name.");
   if (!runIdentifier.safeParse(runId).success) throw Error("--run-id requires a short stable build run ID.");
   if (!outcome.safeParse(result).success) throw Error("--result requires passed or failed.");
@@ -62,9 +62,12 @@ export async function runBuildResult({ project, runId, result, send, printerId }
   };
 
   let config = await getJson("capabilities");
+  let nextPrintTime = 0;
   if (config.status === 404) {
-    await wait(120);
+    // The legacy not-found handler and config read share the print limiter.
+    await wait(legacyRequestIntervalMs);
     config = await getJson("config");
+    nextPrintTime = now() + legacyRequestIntervalMs;
   }
   if (config.body?.device?.httpAccess === "read-only")
     throw Error("This board is read-only. No print request was made.");
@@ -77,7 +80,6 @@ export async function runBuildResult({ project, runId, result, send, printerId }
     throw Error("The build result exceeds the printer's message limit. No print request was made.");
 
   const requestId = runRequestId(printerId, project, runId);
-  await wait(requestIntervalMs);
   const tracked = await getJson("print-status?id=" + requestId);
   if (tracked.status === 200) {
     const prior = printStatus.safeParse(tracked.body);
@@ -87,7 +89,8 @@ export async function runBuildResult({ project, runId, result, send, printerId }
   if (tracked.status !== 404 || tracked.body?.error !== "Unknown or expired print request")
     throw Error("Could not verify print tracking. No print request was made.");
 
-  await wait(requestIntervalMs);
+  const remaining = Math.ceil(nextPrintTime - now());
+  if (remaining > 0) await wait(remaining);
   let response;
   try {
     response = await request("print-local", { message, requestId });

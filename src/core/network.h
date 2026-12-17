@@ -29,6 +29,7 @@ void startFallbackAP();
 void setupmDNS();
 NameBuf getRegisteredMdnsHostname(); // Actual registered mDNS hostname, by value (empty if mDNS is off)
 void handleWiFiReconnection();
+void showBootComplete();
 void updateStatusLED();
 void initializeStatusLED();
 bool isAPMode();

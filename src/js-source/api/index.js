@@ -66,7 +66,6 @@ async function fetchPrintReceipt(requestId, signal) {
 
 async function waitForPrintReceipt(requestId, signal) {
   for (;;) {
-    await new Promise((resolve) => setTimeout(resolve, printReceiptPollIntervalMs));
     const receipt = await fetchPrintReceipt(requestId, signal);
     if (receipt.state === "sent") return;
     if (receipt.state === "failed") {
@@ -74,6 +73,7 @@ async function waitForPrintReceipt(requestId, signal) {
       throw new Error(`${reason} Check the printer before sending a new slip.`);
     }
     if (receipt.state !== "queued") throw unknownPrintOutcome(requestId);
+    await new Promise((resolve) => setTimeout(resolve, printReceiptPollIntervalMs));
   }
 }
 

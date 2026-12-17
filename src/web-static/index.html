@@ -376,7 +376,7 @@
                         type="button"
                         @click="showMemoModal()"
                         class="action-tile action-memo"
-                        :class="{ 'is-busy': activeQuickAction === 'memo' }"
+                        :class="{ 'is-busy': printing || memoSent }"
                         :disabled="activeQuickAction !== null || localTrackedPrintBusy"
                         data-action="memo"
                       >
@@ -395,7 +395,7 @@
                         </svg>
                         <span
                           class="text-sm font-medium text-center"
-                          x-text="activeQuickAction === 'memo' ? 'Sent' : 'Memo'"
+                          x-text="memoSent ? 'Sent' : 'Memo'"
                         ></span>
                       </button>
                       <button

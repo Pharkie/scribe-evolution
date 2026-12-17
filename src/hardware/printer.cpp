@@ -170,7 +170,6 @@ void PrinterManager::initialize()
 
     // Ensure clean state - call end() first to clear any stale state
     uart->end();
-    delay(100);
 
     if (expired.load()) { powerOffInternal(); return; }
     // Initialize UART with board-specific RX/TX pins for bidirectional communication
@@ -339,8 +338,7 @@ void PrinterManager::configureInternal()
 {
     // Initialize printer with ESC @ (reset command)
     writeByte(0x1B);
-    writeByte('@'); // ESC @
-    delay(100);
+    writeByte('@'); // ESC @ and rotation are an ordered UART command stream.
 
     // Enable 180° rotation (which also reverses the line order)
     sendRotationCommandInternal();

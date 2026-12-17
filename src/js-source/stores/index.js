@@ -47,7 +47,7 @@ function returnFocus() {
 }
 
 // Confetti helpers to enforce consistent per-container parameters
-function fireConfetti3D(options = {}) {
+async function fireConfetti3D(options = {}) {
   if (typeof confetti === "undefined") return Promise.resolve();
   const base = {};
   // Enforce container-level consistency (last wins)
@@ -94,6 +94,7 @@ export function createIndexStore() {
     // True for two seconds after a print went out: the Scribe button shows
     // the logo's sparkles in the colour of what was sent
     sentFlash: false,
+    memoSent: false,
     sentTimer: null,
 
     // Printer state
@@ -282,11 +283,13 @@ export function createIndexStore() {
       return options;
     },
 
-    notePrintSent() {
+    notePrintSent(memo = false) {
       this.sentFlash = true;
+      this.memoSent = memo;
       clearTimeout(this.sentTimer);
       this.sentTimer = setTimeout(() => {
         this.sentFlash = false;
+        this.memoSent = false;
       }, 2000);
     },
 
@@ -413,7 +416,9 @@ export function createIndexStore() {
         }
 
         this.notePrintSent();
-        await this.triggerSubmitCelebration();
+        void this.triggerSubmitCelebration().catch((error) => {
+          console.error("Submit celebration failed:", error);
+        });
       } catch (error) {
         console.error("Submit error:", error);
         this.actionError = error.message;
@@ -463,17 +468,16 @@ export function createIndexStore() {
 
         this.notePrintSent();
         // 🎊 Trigger confetti celebration for successful quick action!
-        await this.triggerQuickActionCelebration(action);
+        void this.triggerQuickActionCelebration(action).catch((error) => {
+          console.error("Quick action celebration failed:", error);
+        });
 
         // Note: No success toast - button state change provides feedback
       } catch (error) {
         console.error("Error sending quick action:", error);
         this.actionError = error.message;
       } finally {
-        // Reset active action after 2 seconds - Alpine.js will reactively update UI
-        setTimeout(() => {
-          this.activeQuickAction = null;
-        }, 2000);
+        this.activeQuickAction = null;
       }
     },
 
@@ -1012,27 +1016,22 @@ export function createIndexStore() {
           await printMQTT(memoData.header, memoData.body, target);
         }
 
-        this.notePrintSent();
-        // Set active action to show "Sent" on the memo button
-        this.activeQuickAction = "memo";
+        this.notePrintSent(true);
         this.closeMemoModal();
 
         // Pink sparkle confetti celebration (keep the confetti!)
         if (window.confetti) {
-          await fireConfetti3D({
-            count: 100, // Add missing count parameter
-            colors: ["#ec4899", "#f472b6", "#f9a8d4", "#fce7f3"], // Pink tones to match pink button
+          void fireConfetti3D({
+            count: 100,
+            colors: ["#ec4899", "#f472b6", "#f9a8d4", "#fce7f3"],
             startVelocity: 30,
             spread: 360,
             ticks: 60,
-            position: { x: 50, y: 50 }, // Center of screen
+            position: { x: 50, y: 50 },
+          }).catch((error) => {
+            console.error("Memo celebration failed:", error);
           });
         }
-
-        // Reset active action after 2 seconds like other quick actions
-        setTimeout(() => {
-          this.activeQuickAction = null;
-        }, 2000);
       } catch (error) {
         console.error("Failed to print memo:", error);
         this.memoError = error.message;

@@ -285,23 +285,19 @@ export function createSettingsWifiStore() {
 
     // Print AP details to thermal printer
     async printAPDetails() {
+      if (this.apPrintStatus === "scribing") return;
       this.printError = null;
+      this.apPrintStatus = "scribing";
       try {
-        // Set scribing state
-        this.apPrintStatus = "scribing";
 
         // The device prints the AP name and password itself (the password
         // is never returned by the API)
         await printFallbackAPDetails();
-
-        // Show "Scribing" for 2 seconds then revert to normal
-        setTimeout(() => {
-          this.apPrintStatus = "normal";
-        }, 2000);
       } catch (error) {
         console.error("WiFi: Failed to print AP details:", error);
-        this.apPrintStatus = "normal";
         this.printError = error.message;
+      } finally {
+        this.apPrintStatus = "normal";
       }
     },
   };
