@@ -26,6 +26,12 @@ A newer request can change the priority or scope.
   are separate questions. Use the PCB labels **PRINTER PWR** and
   **PRINTER DATA**. Distinguish PCB USB-C from the printer's USB socket.
 
+Before reversing advice, check the purpose of the step already in progress.
+A direct USB paper query can test the printer's response with the PCB data
+lead disconnected. It cannot establish UART voltages. That limits the
+conclusion about UART and leaves the USB test useful. If new evidence
+changes the plan, explain why before asking the owner to abandon a step.
+
 ## Keep the live record short
 
 | Record | Evidence to carry forward |
