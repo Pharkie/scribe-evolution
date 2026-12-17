@@ -23,6 +23,9 @@
 #include <core/shared_types.h>
 #include <utils/time_utils.h>
 #include <core/print_queue.h>
+#ifndef RELEASE_BUILD
+#include <leds/LedOutput.h>
+#endif
 #include <hardware/printer.h>
 #include <core/system_health.h>
 #include <freertos/task.h>
@@ -95,6 +98,16 @@ void handlePrinterGet(AsyncWebServerRequest *request)
     JsonDocument doc;
     addPaperState(doc);
     doc["waiting"] = printQueueWaiting();
+#ifndef RELEASE_BUILD
+    doc["stripSignal"] = liveStripSignal();
+    doc["bootRainbows"] = bootRainbowsStarted();
+    doc["recoveryRainbows"] = recoveryRainbowsStarted();
+    const int reply = lastPrinterReply();
+    if (reply >= 0) doc["lastStatusByte"] = reply;
+    else doc["lastStatusByte"] = nullptr;
+    doc["lastStatusRead"] = reply == -3 ? "none" : reply == PrinterSafety::noReply ?
+                             "silent" : reply < 0 ? "rejected" : "byte";
+#endif
     String response;
     serializeJson(doc, response);
     request->send(200, "application/json", response);

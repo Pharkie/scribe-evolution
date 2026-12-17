@@ -51,6 +51,11 @@ static std::atomic<bool> checking{false};
 static bool inFlight = false;
 using PrinterFault = PrinterSafety::Fault;
 static std::atomic<PrinterFault> lastFault{PrinterFault::None};
+#ifndef RELEASE_BUILD
+// Last polled UART outcome only. This diagnostic never initiates a query.
+static std::atomic<int> lastReply{-3};
+int lastPrinterReply() { return lastReply.load(); }
+#endif
 
 const char *printerFaultName()
 {
@@ -239,7 +244,7 @@ public:
         auto &p = printerManager;
         const bool watched = esp_task_wdt_add(NULL) == ESP_OK;
         PaperState result = PaperState::ERROR;
-        bool silent = false;
+        bool awaitingReply = false;
         if (watched && !isSafeMode() && !printerLeftOff() && p.openExchange()) {
             auto fault = lastFault.load();
 #ifndef RELEASE_BUILD
@@ -252,14 +257,21 @@ public:
                 // A held job always passes a fresh preflight again before TX.
                 if (job || fault != PrinterFault::None) {
                     const int error = p.readStatusByte(3);
+#ifndef RELEASE_BUILD
+                    lastReply.store(error);
+#endif
                     fault = PrinterSafety::errorReply(error, fault);
-                    // Silence must never mask an outstanding hardware fault.
-                    silent = error == PrinterSafety::noReply && fault == PrinterFault::StatusUnavailable;
+                    // With USB power the unpowered printer can leave an invalid
+                    // frame as well as no bytes. Never mask a latched device fault.
+                    awaitingReply = fault == PrinterFault::StatusUnavailable;
                 }
                 if (fault == PrinterFault::None) {
                     const int paper = p.readStatusByte(4);
+#ifndef RELEASE_BUILD
+                    lastReply.store(paper);
+#endif
                     result = PrinterSafety::paperReply(paper);
-                    silent = paper == PrinterSafety::noReply;
+                    awaitingReply = result == PaperState::ERROR;
                 }
             }
             lastFault.store(fault);
@@ -275,14 +287,14 @@ public:
         }
         if (!p.endExchange(result, attempted)) {
             result = PaperState::ERROR;
-            silent = false;
+            awaitingReply = false;
         }
 #ifndef RELEASE_BUILD
         if (status4.exchange(false)) Serial.printf("STATUS4 UART unavailable\n");
 #endif
         const uint32_t now = millis();
         // Publish waiting before the paper error so neither LED flashes red for one frame.
-        if (silent && p.canCheckAgain()) activity.store(PrintActivity::WaitingForReply);
+        if (awaitingReply && !attempted && p.canCheckAgain()) activity.store(PrintActivity::WaitingForReply);
         else if (result == PaperState::ERROR) activity.store(PrintActivity::Failed);
         if (p.paperState() != result)
             p.paper.store((now & ~3u) | uint32_t(result));

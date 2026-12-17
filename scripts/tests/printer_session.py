@@ -101,6 +101,7 @@ struct {
         ++asks;
         now+=200;
         if(scenario=="silent")return PrinterSafety::noReply;
+        if(scenario=="zero") return 0;
         return scenario=="empty" ? 0x72 : scenario=="error" ? -1 : 0x12;
     }
     bool endExchange(PaperState state,bool attempted){if(attempted && state==PaperState::ERROR) on=false;return on;}
@@ -145,12 +146,13 @@ int main(int argc,char**argv){
         assert(pairedStep()==0);
         assert(asks==1 && !slips && printerManager.paperState()==PaperState::IN);
         assert(printerManager.errors==0);
-        if (scenario=="paired-silent") {
-            scenario="silent";
+        if (scenario=="paired-silent" || scenario=="paired-rejected" || scenario=="paired-zero") {
+            scenario=scenario=="paired-silent"?"silent":scenario=="paired-zero"?"zero":"error";
             now+=5000;
             pairedStep();
             assert(printActivity()==PrintActivity::WaitingForReply && printQueuePaused());
             assert(printerManager.paperState()==PaperState::ERROR && !slips);
+            assert(lastPrinterReply()==(scenario=="silent"?PrinterSafety::noReply:scenario=="zero"?0:-1));
             assert(enqueuePrint("held",PrintSource::WEB,7));
             now+=30000;
             pairedStep();
@@ -185,6 +187,7 @@ int main(int argc,char**argv){
             scenario="no-status";
             pairedStep();
             assert(!slips && std::string(printerFaultName())=="statusUnavailable");
+            assert(printActivity()==PrintActivity::WaitingForReply);
             now+=30000;
             scenario="loaded";
             pairedStep();
@@ -313,6 +316,6 @@ with TemporaryDirectory() as directory:
         for case in "safe restart expired out hot partial corrupt write stuck extra ok".split():
             subprocess.run([binary, case], check=True, timeout=3)
         if not simulate:
-            for case in ("paired","paired-silent","paired-safe","paired-restart","paired-fault"):
+            for case in ("paired","paired-silent","paired-rejected","paired-zero","paired-safe","paired-restart","paired-fault"):
                 subprocess.run([binary, case], check=True, timeout=3)
         print("Session tests passed", "simulated profile" if simulate else "locked board")

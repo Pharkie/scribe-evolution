@@ -5,10 +5,15 @@ effect when the printer starts, when you press a button, and whenever you test
 one from the web interface. The strip is optional.
 
 A normal boot plays one rainbow across the strip. With USB keeping the
-board running, the rocker does not restart the software. A silent status
-check shows blue until the next valid reply. A return to ready plays one
+board running, the rocker does not restart the software. A missing or invalid status
+reply shows blue while waiting for another check. Confirmed faults stay red. A return to ready plays one
 rainbow unless another effect is already running. A silent connection can
 also mean a disconnected printer. Jobs stay held until both checks pass.
+
+In development builds, GET /api/printer reports the last polled status
+byte in decimal, or a silent or rejected read. The strip signal describes
+live feedback. Boot and recovery counters count welcome animations accepted
+by the effect manager since restart. They cannot confirm visible light.
 
 ## Live feedback
 
