@@ -45,10 +45,10 @@
           From the repository root, run these commands.
         </p>
         <label for="codex-setup-command" class="block mt-4 mb-2 font-semibold">Setup commands</label>
-        <textarea id="codex-setup-command" readonly rows="3" spellcheck="false"
+        <textarea id="codex-setup-command" readonly rows="4" spellcheck="false"
           :value="$store.automations.codexSetup"
           @focus="$event.target.select()"
-          class="field block w-full px-3 py-2.5 font-mono text-sm"></textarea>
+          class="field block w-full px-3 py-2.5 font-mono text-sm [field-sizing:content]"></textarea>
         <p class="mt-3 max-w-prose">
           Start a new Codex session and ask “Find my Scribe Evolution and preview a shopping list without printing.”
           The initial profile is read-only.
@@ -74,15 +74,15 @@
           It sends a print job when you run it.
         </p>
         <label for="print-url" class="block mt-4 mb-2 font-semibold">Print URL</label>
-        <input id="print-url" type="url" readonly spellcheck="false"
+        <textarea id="print-url" readonly rows="2" spellcheck="false"
           :value="$store.automations.printUrl"
           @focus="$event.target.select()"
-          class="field block w-full px-3 py-2.5 font-mono text-sm" />
+          class="field block w-full px-3 py-2.5 font-mono text-sm [field-sizing:content]"></textarea>
         <label for="curl-command" class="block mt-4 mb-2 font-semibold">Terminal example</label>
-        <textarea id="curl-command" readonly rows="5" spellcheck="false"
+        <textarea id="curl-command" readonly rows="11" spellcheck="false"
           :value="$store.automations.curl"
           @focus="$event.target.select()"
-          class="field block w-full px-3 py-2.5 font-mono text-sm"></textarea>
+          class="field block w-full px-3 py-2.5 font-mono text-sm [field-sizing:content]"></textarea>
         <p class="mt-3 max-w-prose">
           The HTTP headers above are part of the request. The printed header is the date and time from
           the printer’s clock when it queues your text, shown in reverse colours at the top of the slip.
