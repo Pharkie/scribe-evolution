@@ -43,7 +43,7 @@ static std::atomic<uint32_t> checkedAt{0};
 // Readers take a snapshot of immutable jobs and copy the text outside it.
 static std::mutex queueLock;
 using Slip = std::shared_ptr<const PrintJob>;
-static Slip slips[pairedQueueDepth];
+static Slip pairedJobs[pairedQueueDepth];
 static unsigned head = 0;
 static std::atomic<unsigned> depth{0};
 static std::atomic<bool> paused{false};
@@ -58,7 +58,7 @@ int snapshotPrintQueue(WaitingSlip (&jobs)[pairedQueueDepth])
     {
         std::lock_guard<std::mutex> guard(queueLock);
         for (unsigned i = inFlight ? 1 : 0; i < depth.load(); ++i)
-            copy[count++] = slips[(head + i) % pairedQueueDepth];
+            copy[count++] = pairedJobs[(head + i) % pairedQueueDepth];
     }
     for (unsigned i = 0; i < count; ++i) {
         jobs[i].source = printSourceName(copy[i]->source);
@@ -162,7 +162,7 @@ static bool submitSlip(const String &text, PrintSource source, int slot)
     if (job->text.length() != text.length()) return false;
     std::lock_guard<std::mutex> guard(queueLock);
     if (printerBlockReason()) return false;
-    slips[(head + depth.load()) % pairedQueueDepth] = std::move(job);
+    pairedJobs[(head + depth.load()) % pairedQueueDepth] = std::move(job);
     ++depth;
     xTaskNotifyGive(printerTask);
     return true;
@@ -291,7 +291,7 @@ static uint32_t pairedStep()
                 if (elapsed < 5000) return pdMS_TO_TICKS(5000 - elapsed);
                 checking.store(true);
             } else {
-                job = slips[head];
+                job = pairedJobs[head];
                 inFlight = true;
             }
         }
@@ -304,7 +304,7 @@ static uint32_t pairedStep()
     if (job && !printerManager.prepareBody(job->text, body)) {
         finishTrackedPrint(job->trackingSlot, PrintHistory::Failed);
         std::lock_guard<std::mutex> guard(queueLock);
-        slips[head].reset();
+        pairedJobs[head].reset();
         head = (head + 1) % pairedQueueDepth;
         --depth;
         inFlight = false;
@@ -326,7 +326,7 @@ static uint32_t pairedStep()
         if (attempted || fatal) {
             do {
                 if (!depth.load()) break;
-                auto &front = slips[head];
+                auto &front = pairedJobs[head];
                 finishTrackedPrint(front->trackingSlot, result == PaperState::IN ?
                                    PrintHistory::Sent : PrintHistory::Failed);
                 front.reset();

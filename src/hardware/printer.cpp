@@ -6,6 +6,7 @@
 #include <core/system_health.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
+#include <driver/uart.h>
 #include <atomic>
 
 PrinterManager printerManager;
@@ -230,8 +231,8 @@ PaperState PrinterManager::readPaper()
 {
     if (!isReady() || uart->available()) return PaperState::ERROR;
     const uint8_t query[] = {0x10, 0x04, 0x04};
-    if (uart->write(query, sizeof(query)) != sizeof(query)) return PaperState::ERROR;
-    uart->flush(true);
+    if (uart_tx_chars(UART_NUM_1, reinterpret_cast<const char *>(query), sizeof(query)) != sizeof(query) ||
+        uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(100)) != ESP_OK) return PaperState::ERROR;
     const uint32_t start = millis();
     int value = -1;
     while (millis() - start < printerStatusReplyMs) {
@@ -261,6 +262,20 @@ PaperState PrinterManager::queryStatus()
 void PrinterManager::writeByte(uint8_t value)
 {
     if (failedWrite) return;
+    // HardwareSerial::write reports success even when the driver fails.
+    // TX buffering is disabled. Wait only for space in the hardware FIFO.
+    if (exchangeTimer) {
+        const uint32_t start = millis();
+        while (isReady() && !uart->available() && millis() - start < 100) {
+            int written = uart_tx_chars(UART_NUM_1, reinterpret_cast<const char *>(&value), 1);
+            if (written == 1) return;
+            if (written < 0) break;
+            delay(1);
+        }
+        failedWrite = true;
+        powerOffInternal();
+        return;
+    }
     if (!isReady() || uart->available() || uart->write(value) != 1)
     {
         failedWrite = true;
@@ -447,7 +462,10 @@ int PrinterManager::printWithHeader(const String& headerText, const String& body
     // Every byte has left the UART (9600 baud: about 1 ms a byte); the
     // printer may still be printing them
     if (failedWrite || !isReady()) return 0;
-    uart->flush(true);
+    if (exchangeTimer) {
+        // At 9600 baud, 128 remaining FIFO bytes take about 134 ms.
+        if (uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(300)) != ESP_OK) return 0;
+    } else uart->flush(true);
     markDtrTrace("tx_end");
     if (uart->available() || !isReady()) return 0;
 
