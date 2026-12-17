@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the enclosure's Python (build123d and the rest of requirements.txt) in ONE
 # persistent environment, shared by the main checkout and every worktree:
-#   ~/.claude/bin/heavy scribe build enclosure/py enclosure/model.py --fast
+#   enclosure/py enclosure/model.py --fast
 # Until 13 Dec 2026 every build ran `uv run --with-requirements`, which made a fresh
 # environment each time: thousands of files for fseventsd and Bitdefender, with the
 # Mac's load at 130 to 170 on 10 cores (scb-ctpv; the sofa panel's fix, sp-vrs2).
@@ -12,8 +12,14 @@
 # no uv call, no new files.
 set -euo pipefail
 # Queue itself through heavy when not already queued (HEAVY_RUN is set inside any heavy run).
-[ -n "${HEAVY_RUN:-}" ] || exec "$HOME/.claude/bin/heavy" scribe build "$0" "$@"
 here=$(cd "$(dirname "$0")" && pwd)
+if [ -z "${HEAVY_RUN:-}" ]; then
+    if [ -z "${HEAVY_KEY:-}" ] && [ "$(basename "${1:-}")" = model.py ]; then
+        HEAVY_KEY=$(python3 "$here/../scripts/queue_history.py" "${@:2}")
+        export HEAVY_KEY
+    fi
+    exec "$HOME/.claude/bin/heavy" scribe build "$0" "$@"
+fi
 pyver=$(grep -v '^#' "$here/../.python-version" | head -1 | tr -d ' ')
 [ -n "$pyver" ] || { echo "enclosure/py: no Python version in .python-version" >&2; exit 1; }
 # the pins only, not the comments, so editing a comment keeps the environment
