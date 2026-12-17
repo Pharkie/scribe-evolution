@@ -330,7 +330,7 @@ def printer_sheet():
     fr.leader(-tw / 2 + 4, zh / 2 - tz, *fr.xy(-zw / 2 + 5, zh / 2 + 2), f"tear bar {f(tw)}", "estimate")
     fr.leader(bx, bz, *fr.xy(zw / 2 - 4, zh / 2 + 2), f"feed button {f(bd)}", "estimate", "end")
     fr.text(*fr.xy(0, -dh / 2 + 2.0 + nh / 2), f"finger notch {f(nw)} x {f(nh)}", E)
-    fr.text(*fr.xy(0, -dh / 2 - 1.8), f"door {f(dw)} x {f(dh)}: which edge does it hinge on?", E)
+    fr.text(*fr.xy(0, -dh / 2 - 3.4), f"door {f(dw)} x {f(dh)}, hinge edge unconfirmed", E)
     # ---- back: from behind, x to the right (the head frame's), z up
     bk = PView(svg, 224, 100, s)
     bk.rect(-bw / 2, -bh / 2, bw / 2, bh / 2)
@@ -338,8 +338,11 @@ def printer_sheet():
     for x_, z_, w_, h_, what in (P.PRN_POWER + ("power",), P.PRN_SERIAL + ("TTL data",),
                                  P.PRN_USB + ("mini USB",)):
         bk.rect(x_ - w_ / 2, z_ - h_ / 2, x_ + w_ / 2, z_ + h_ / 2, E)
-        bk.leader(x_, z_ + h_ / 2, *bk.xy(x_ * 0.6, zh / 2 + 4 + (4 if x_ < -21 and z_ < 5 else 0)), what, "estimate",
-                  "end" if x_ < 0 else "start")
+        if what == "mini USB":
+            bk.leader(x_ + w_ / 2, z_, *bk.xy(-14, z_ - 5), what, "estimate")
+        else:
+            bk.leader(x_, z_ + h_ / 2, *bk.xy(x_ * 0.6, zh / 2 + 4), what, "estimate",
+                      "end" if x_ < 0 else "start")
     for sg in (-1, 1):
         bk.svg.append('<circle cx="{:.2f}" cy="{:.2f}" r="{:.2f}" fill="none" stroke="{}" stroke-width="0.35"/>'.format(
             *bk.xy(sg * xs, 0), s * (hd / 2 + 0.5), E))
@@ -376,7 +379,7 @@ def printer_sheet():
     sd.line(-panel, -zh / 2 - 3, -panel, zh / 2 + 3, PLATE, 0.3, "3 1 0.6 1")
     sd.label("RIGHT SIDE", zh / 2 + 11)
     sd.vdim(-h0 / 2, h0 / 2, yf, yf + 8, f"{f(h0)}", "estimate")
-    sd.vdim(-h1 / 2, h1 / 2, y0, y0 - 4, f"{f(h1)}", "estimate")
+    sd.vdim(-h1 / 2, h1 / 2, y0, -L - 3, f"{f(h1)}", "estimate")
     sd.hdim(y0, yf, h0 / 2, h0 / 2 + 6, f"wedge {f(bl)}", "estimate")
     sd.hdim(-L, 0, -bh / 2, -zh / 2 - 6, f"{f(L)} body", "measured")
     sd.hdim(-P.PRN_SEAM_L, 0, -bh / 2, -zh / 2 - 12, f"{f(P.PRN_SEAM_L)} to the back cover", "estimate")
