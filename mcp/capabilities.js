@@ -21,7 +21,7 @@ if (replacements.length === 0 || replacements.length !== replacementCalls.length
   throw Error("Could not read the firmware's character replacements.");
 
 const paperMmPerLine = 4;
-const feedLines = 2;
+const feedLines = 1;
 
 function cleanString(message) {
   let clean = message;

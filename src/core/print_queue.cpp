@@ -224,6 +224,10 @@ unsigned printQueueWaiting()
     return depth.load() - (inFlight ? 1u : 0u);
 }
 
+// Only the printer task reads or changes this interval. Delay starts
+// after UART drain and precedes both fresh status checks.
+static uint32_t spacingMs = 1000;
+
 // The only friend with access to the powered UART. No retry or recovery slip.
 class PrinterSession
 {
@@ -255,7 +259,10 @@ public:
                 p.paper.store(uint32_t(result));
                 activity.store(PrintActivity::Sending);
                 attempted = true;
-                if (p.printWithHeader(job->timestamp, body) <= 0) result = PaperState::ERROR;
+                const int lines = p.printWithHeader(job->timestamp, body);
+                if (lines <= 0) result = PaperState::ERROR;
+                // Only shorten a successful one-line message plus its timestamp.
+                spacingMs = lines == 2 + PrinterSafety::feedLines ? 500 : 1000;
             }
         }
         if (!p.endExchange(result, attempted)) result = PaperState::ERROR;
@@ -326,7 +333,7 @@ static uint32_t pairedStep()
         if (phase.load() == Phase::Fault) return portMAX_DELAY;
         if (spacing) {
             uint32_t elapsed = millis() - lastSend;
-            if (elapsed < 1000) return pdMS_TO_TICKS(1000 - elapsed);
+            if (elapsed < spacingMs) return pdMS_TO_TICKS(spacingMs - elapsed);
             spacing = false;
         }
         if (!checking.load()) {

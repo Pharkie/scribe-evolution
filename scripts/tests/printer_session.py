@@ -118,7 +118,13 @@ struct {
             return 0x12;
         });
     }
-    int printWithHeader(String,String body){sent.push_back(body);assert(on && (pairedSetting || asks==4));++slips;return scenario=="write"?0:1;}
+    int printWithHeader(String,String body){
+        sent.push_back(body);
+        static_assert(PrinterSafety::feedLines == 1, "one blank line after every slip");
+        assert(on && (pairedSetting || asks==4));
+        ++slips;
+        return scenario=="write" ? 0 : (body=="joke" || body=="two" ? 3 : 2) + PrinterSafety::feedLines;
+    }
     void powerOffInternal(){on=false;}
 } printerManager;
 """
@@ -162,12 +168,13 @@ int main(int argc,char**argv){
             scenario="loaded";
             pairedStep();
             pairedStep();
-            assert(slips==1 && pairedStep()==1000);
-            now+=1000;
+            assert(slips==1 && pairedStep()==500);
+            now+=500;
             pairedStep();
             assert(slips==2 && !printQueueWaiting() && !printerFaultName());
             assert((sent==std::vector<std::string>{"one","two"}));
             assert(printerManager.errors==9);
+            assert(pairedStep()==1000);
             return 0;
         }
         scenario="empty";
@@ -212,8 +219,9 @@ int main(int argc,char**argv){
         for(int i=1;i<=8;i++){
             pairedStep();
             assert(slips==i && tracked==PrintHistory::Sent);
-            assert(pairedStep()==1000);
-            now+=999;
+            unsigned expected=i==2 ? 1000 : 500;
+            assert(pairedStep()==expected);
+            now+=expected-1;
             assert(pairedStep()==1);
             now++;
         }

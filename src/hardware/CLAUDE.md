@@ -14,8 +14,9 @@ Printer (CSN-A4L, UART1, 9600 baud, RevA):
   `POST /api/print-local` needs no supervision flag, USB challenge or PCB
   button confirmation. The RAM FIFO holds up to eight jobs including the
   active one. Accept jobs while paper is out. Drain one at a time in
-  arrival order. Wait at least one second after
-  the final UART byte before the next job's fresh preflight. If MQTT is
+  arrival order. Feed one blank line after every slip. Wait 500 ms after
+  UART drain for a one-line body plus timestamp, otherwise 1000 ms.
+  Then run both fresh checks. If MQTT is
   enabled, drop retained and duplicate print packets. No automatic
   post-slip queries or remote power cycle.
 - Start monitoring after the startup guard. Check every five seconds while
