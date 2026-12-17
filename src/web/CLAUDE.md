@@ -140,3 +140,12 @@ change on a copy first, so a 400 changes nothing. The time zone must be one
 of the names in `src/config/tz_rules.h`: an empty or unknown one is 400
 `{"error": "Unknown time zone: <name>"}`. A changed zone is applied right
 after the save (`updateTimezone()`), in setup mode too.
+
+## Homepage verification
+
+Run `~/.claude/bin/heavy scribe verify npm run verify:homepage` from the
+repository root, with HEAVY_WORK set to the bead. This builds web assets
+and exercises the printer cards in Playwright Chromium with mocked APIs.
+It uses the local or globally installed Playwright package. Set SCRIBE_SHOTS
+to a directory for screenshots. Keep firmware and filesystem packaging
+separate so the queue can measure the same short web check across changes.
