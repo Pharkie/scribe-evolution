@@ -197,8 +197,8 @@
                                   x-text="printer.name"
                                 ></span>
                                 <span
-                                  x-show="holdText(printer.isLocal ? printerState?.paper : printer.data.paper) !== null"
-                                  x-text="holdText(printer.isLocal ? printerState?.paper : printer.data.paper)"
+                                  x-show="!printer.isLocal && holdText(printer.data.paper) !== null"
+                                  x-text="printer.isLocal ? '' : holdText(printer.data.paper)"
                                   class="block text-sm text-red-600 dark:text-red-400"
                                 ></span>
                               </span>
@@ -234,7 +234,7 @@
                   </template>
 
                   <!-- Local print safety gate (GET /api/printer) -->
-                  <template x-if="printerLeftOff">
+                  <template x-if="localPrinterLeftOff">
                     <div
                       class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 text-red-800 dark:text-red-200"
                       role="status"
@@ -243,27 +243,38 @@
                     </div>
                   </template>
 
-                  <!-- Out of paper or printer error (GET /api/printer, every 5 s) -->
-                  <template x-if="printsHeld">
-                    <div
-                      class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 text-red-800 dark:text-red-200"
-                      role="status"
-                    >
-                      <p class="font-semibold" x-show="paperOut">
-                        Check the roll and lid. This job will not resume automatically.
-                      </p>
-                      <p class="font-semibold" x-show="printerError">
-                        Printer stopped. Inspect it before another test.
+                  <template x-if="selectedPrinter === 'local-direct' && printerState !== null">
+                    <div class="rounded-xl border border-gray-200 dark:border-gray-600 p-4">
+                      <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div role="status">
+                          <template x-if="localPaperStatus">
+                            <div :class="localPaperProblem ? 'text-red-800 dark:text-red-200' : 'text-gray-800 dark:text-gray-100'">
+                              <p class="font-semibold" x-text="localPaperStatus.title"></p>
+                              <p class="text-sm" x-show="localPaperDetail" x-text="localPaperDetail"></p>
+                            </div>
+                          </template>
+                        </div>
+                        <button
+                          type="button"
+                          x-show="paperCheckAvailable"
+                          @click="checkPaper()"
+                          :disabled="paperCheckBusy"
+                          class="btn-soft px-4 py-2 text-sm"
+                          x-text="paperCheckBusy ? 'Checking paper…' : 'Check paper'"
+                        ></button>
+                      </div>
+                      <p
+                        x-show="localSupervisedPrint"
+                        class="mt-2 text-sm text-gray-700 dark:text-gray-200"
+                      >
+                        Close the lid and wait for the previous slip to finish before sending.
                       </p>
                       <p
-                        x-show="printerState.waiting > 0"
-                        class="text-sm text-red-600 dark:text-red-300 mt-1"
-                      >
-                        <span x-show="printWaiting"
-                          >Your print is waiting.</span
-                        >
-                        <span x-text="paperWaitingText"></span>
-                      </p>
+                        aria-live="polite"
+                        x-show="paperCheckError"
+                        x-text="paperCheckError"
+                        class="mt-2 text-sm text-red-700 dark:text-red-300"
+                      ></p>
                     </div>
                   </template>
 
@@ -297,7 +308,7 @@
                     class="btn-main group w-full px-6 py-4 text-xl cursor-pointer disabled:cursor-not-allowed"
                   >
                     <span
-                      x-show="!submitting && !buttonTextOverride"
+                      x-show="!submitting"
                       class="flex items-center justify-center"
                     >
                       <span
@@ -307,10 +318,6 @@
                       ></span>
                       <span x-text="submitLabel"></span>
                     </span>
-                    <span
-                      x-show="!submitting && buttonTextOverride"
-                      x-text="buttonTextOverride"
-                    ></span>
                     <span
                       x-show="submitting"
                       class="flex items-center justify-center"
@@ -436,7 +443,7 @@
                         </svg>
                         <span
                           class="text-sm font-medium text-center"
-                          x-text="activeQuickAction === 'memo' ? (printWaiting ? 'Waiting' : 'Scribed') : 'Memo'"
+                          x-text="activeQuickAction === 'memo' ? 'Sent' : 'Memo'"
                         ></span>
                       </button>
                       <button

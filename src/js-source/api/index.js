@@ -15,13 +15,16 @@ export async function loadConfiguration() {
 /**
  * Print content locally via API: 200 with an empty body on success
  * @param {string} content - Content to print
+ * @param {boolean} supervised - The user is sending one supervised slip
  * @throws {Error} with the device's message when the print is refused
  */
-export async function printLocalContent(content) {
+export async function printLocalContent(content, supervised) {
+  const payload = { message: content };
+  if (supervised) payload.supervised = true;
   const response = await apiFetch("/api/print-local", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: content }),
+    body: JSON.stringify(payload),
   });
   if (!response.ok) {
     throw new Error(await errorMessage(response));

@@ -16,6 +16,32 @@ const printerPollIntervalMs = 15000;
 // How often this printer's paper state is fetched. Equals paperPollIntervalMs
 // in src/config/system_constants.h: change both together.
 const paperPollIntervalMs = 5000;
+const paperCheckPollIntervalMs = 500;
+const paperCheckTimeoutMs = 12000;
+
+const paperStatus = {
+  in: {
+    title: "Paper detected",
+    detail: "Make sure the lid is closed before printing.",
+  },
+  out: {
+    title: "Paper out or lid open",
+    detail: "Check the paper roll and close the lid.",
+  },
+  error: { title: "Printer error", detail: "Could not read the paper sensor." },
+  unknown: { title: "Paper status unknown" },
+};
+
+// The manual check cancels any in-flight read of the old, cached status.
+let paperPollRequest = null;
+
+async function fetchPrinterState(signal) {
+  const response = await apiFetch("/api/printer", { signal, cache: "no-store" });
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+  return response.json();
+}
 
 // The element that had focus when a modal opened; focus goes back to it when
 // the modal closes
@@ -73,7 +99,6 @@ export function createIndexStore() {
     message: "",
     selectedPrinter: "local-direct",
     submitting: false,
-    buttonTextOverride: null,
     // True for two seconds after a print went out: the Scribe button shows
     // the logo's sparkles in the colour of what was sent
     sentFlash: false,
@@ -85,11 +110,10 @@ export function createIndexStore() {
     // answer (and always null when MQTT is off)
     discoveredPrinters: null,
     ourPrinterId: null,
-    // This printer's paper, from GET /api/printer: {paper, paperOutSinceMs,
-    // waiting}, null until the first answer
+    // Cached status from the board, null until the first answer
     printerState: null,
-    // A print sent here while the paper was out; cleared when it is back
-    printWaiting: false,
+    paperCheckPending: false,
+    paperCheckError: null,
 
     // UI state
     overlayVisible: false,
@@ -180,46 +204,46 @@ export function createIndexStore() {
       return this.printerLeftOff && this.selectedPrinter === "local-direct";
     },
 
-    get paperOut() {
-      return this.printerState !== null && this.printerState.paper === "out";
+    get localPaperStatus() {
+      if (this.printerState === null) return null;
+      return paperStatus[this.printerState.paper];
     },
 
-    get printerError() {
-      return this.printerState !== null && this.printerState.paper === "error";
+    get localSupervisedPrint() {
+      return this.selectedPrinter === "local-direct" && this.printerState?.supervised === true;
     },
 
-    // Prints wait on the device: no paper (or the lid open), or an error
-    get printsHeld() {
-      return this.paperOut || this.printerError;
+    get localPaperDetail() {
+      if (this.localSupervisedPrint && this.printerState.paper === "in") return null;
+      return this.localPaperStatus.detail;
     },
 
-    // The Scribe button queues rather than prints while this printer waits,
-    // and names the reason it is disabled while the printer is left off
+    get localPaperProblem() {
+      const paper = this.printerState?.paper;
+      return paper === "out" || paper === "error";
+    },
+
+    get paperCheckAvailable() {
+      return this.printerState?.paperCheck === true;
+    },
+
+    get paperCheckBusy() {
+      return this.paperCheckPending || this.printerState?.checking === true;
+    },
+
     get submitLabel() {
-      if (this.localPrinterLeftOff) return "Local printing unavailable";
-      return this.selectedPrinter === "local-direct" && this.printsHeld
-        ? "Queue"
-        : "Scribe";
+      if (this.sentFlash) return "Sent";
+      return this.localPrinterLeftOff ? "Local printing unavailable" : "Scribe";
     },
 
-    // A printer card's hold line from its paper state, null when ready
+    // The remote printer card can report a problem from MQTT discovery.
     holdText(paper) {
       if (paper === "out") return "Out of paper";
       if (paper === "error") return "Printer error";
       return null;
     },
 
-    get paperWaitingText() {
-      const waiting = this.printerState.waiting;
-      return waiting === 1 ? "1 print waiting." : `${waiting} prints waiting.`;
-    },
-
-    // After a print sent to this printer: held, not printed, while not ready
     notePrintSent() {
-      if (this.selectedPrinter === "local-direct" && this.printsHeld) {
-        this.printWaiting = true;
-        return;
-      }
       this.sentFlash = true;
       clearTimeout(this.sentTimer);
       this.sentTimer = setTimeout(() => {
@@ -304,6 +328,8 @@ export function createIndexStore() {
 
       if (!this.canSubmit) return;
 
+      const target = this.selectedPrinter;
+      const supervised = this.localSupervisedPrint;
       this.submitting = true;
       this.actionError = null;
 
@@ -313,7 +339,7 @@ export function createIndexStore() {
         // Step 1: Generate structured content with MESSAGE header using user-message endpoint
         const contentResult = await generateUserMessage(
           message,
-          this.selectedPrinter,
+          target,
         );
 
         if (!contentResult.header || !contentResult.body) {
@@ -321,31 +347,22 @@ export function createIndexStore() {
         }
 
         // Step 2: Print the formatted content
-        if (this.selectedPrinter === "local-direct") {
+        if (target === "local-direct") {
           // For local printing, combine header + body into formatted string
           const formattedContent =
             contentResult.header + "\n\n" + contentResult.body;
-          await printLocalContent(formattedContent);
+          await printLocalContent(formattedContent, supervised);
         } else {
           // For MQTT printing, use structured data
           await printMQTT(
             contentResult.header,
             contentResult.body,
-            this.selectedPrinter,
+            target,
           );
         }
 
         this.notePrintSent();
-        if (this.printWaiting) {
-          // Waiting on the device until it is ready: no celebration yet
-          this.buttonTextOverride = "Waiting to print";
-          setTimeout(() => {
-            this.buttonTextOverride = null;
-          }, 3000);
-        } else {
-          // 🎊 Trigger confetti celebration for successful submission!
-          await this.triggerSubmitCelebration();
-        }
+        await this.triggerSubmitCelebration();
 
         // Clear form on success
         this.message = "";
@@ -368,6 +385,8 @@ export function createIndexStore() {
         return;
       }
 
+      const target = this.selectedPrinter;
+      const supervised = this.localSupervisedPrint;
       this.actionError = null;
       try {
         // Set active action - Alpine.js will reactively update the UI
@@ -382,16 +401,16 @@ export function createIndexStore() {
         }
 
         // Format content based on target printer
-        if (this.selectedPrinter === "local-direct") {
+        if (target === "local-direct") {
           // For local printing, combine header + body into formatted string
           // POKE's body is empty: print the header alone
           const formattedContent = result.body
             ? result.header + "\n\n" + result.body
             : result.header;
-          await printLocalContent(formattedContent);
+          await printLocalContent(formattedContent, supervised);
         } else {
           // For MQTT printing, use structured data (POKE's body is "")
-          await printMQTT(result.header, result.body, this.selectedPrinter);
+          await printMQTT(result.header, result.body, target);
         }
 
         this.notePrintSent();
@@ -918,6 +937,8 @@ export function createIndexStore() {
         return;
       }
 
+      const target = this.selectedPrinter;
+      const supervised = this.localSupervisedPrint;
       try {
         this.printing = true;
 
@@ -934,18 +955,18 @@ export function createIndexStore() {
         }
 
         // Step 2: Print using the same method as other buttons
-        if (this.selectedPrinter === "local-direct") {
+        if (target === "local-direct") {
           // Format as string for local printing
           const formattedContent = memoData.header + "\n\n" + memoData.body;
-          await printLocalContent(formattedContent);
+          await printLocalContent(formattedContent, supervised);
         } else {
           // Send structured data for MQTT printing
-          await printMQTT(memoData.header, memoData.body, this.selectedPrinter);
+          await printMQTT(memoData.header, memoData.body, target);
         }
 
         // HTTP 200 status indicates success - no need to check response body
         this.notePrintSent();
-        // Set active action to show "Scribed" (or "Waiting") on memo button
+        // Set active action to show "Sent" on the memo button
         this.activeQuickAction = "memo";
         this.closeMemoModal();
 
@@ -991,24 +1012,62 @@ export function createIndexStore() {
       setTimeout(() => this.pollPrinters(), printerPollIntervalMs);
     },
 
-    // Fetch this printer's paper state now and every paperPollIntervalMs,
-    // the next fetch scheduled when this one ends. A failed fetch leaves it
-    // null, so no notice shows on stale data.
+    // GET reads cached status. Only the explicit check requests a new reading.
     async pollPaper() {
-      try {
-        const response = await apiFetch("/api/printer");
-        if (!response.ok) {
-          throw new Error((await response.json()).error);
+      if (!this.paperCheckPending) {
+        const request = new AbortController();
+        paperPollRequest = request;
+        try {
+          const state = await fetchPrinterState(request.signal);
+          if (!request.signal.aborted) this.printerState = state;
+        } catch (error) {
+          if (!request.signal.aborted) {
+            console.error("Failed to load the paper state:", error);
+            this.printerState = null;
+          }
+        } finally {
+          paperPollRequest = null;
         }
-        this.printerState = await response.json();
-        if (!this.printsHeld) {
-          this.printWaiting = false;
-        }
-      } catch (error) {
-        console.error("Failed to load the paper state:", error);
-        this.printerState = null;
       }
       setTimeout(() => this.pollPaper(), paperPollIntervalMs);
+    },
+
+    async checkPaper() {
+      if (
+        this.selectedPrinter !== "local-direct" ||
+        !this.paperCheckAvailable ||
+        this.paperCheckBusy
+      ) return;
+
+      this.paperCheckPending = true;
+      this.paperCheckError = null;
+      paperPollRequest?.abort();
+
+      const request = new AbortController();
+      const timeout = setTimeout(() => request.abort(), paperCheckTimeoutMs);
+      try {
+        const response = await apiFetch("/api/printer/check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+          signal: request.signal,
+        });
+        if (!response.ok) throw new Error(await errorMessage(response));
+
+        do {
+          await new Promise((resolve) => {
+            setTimeout(resolve, paperCheckPollIntervalMs);
+          });
+          this.printerState = await fetchPrinterState(request.signal);
+        } while (this.printerState.checking);
+      } catch (error) {
+        this.paperCheckError = request.signal.aborted
+          ? "The paper check timed out."
+          : error.message;
+      } finally {
+        clearTimeout(timeout);
+        this.paperCheckPending = false;
+      }
     },
   };
 
