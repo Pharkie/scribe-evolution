@@ -28,7 +28,7 @@ it backs off through 5, 10, 20 and 30 seconds until the printer responds. A fres
 
 Read cached state with `GET /api/printer`. A manual `POST /api/printer/check`
 can release jobs. Wait for `checking` to clear and `paperCheckedAtMs` to
-advance before reporting a fresh result. There is no idle polling.
+advance before reporting a fresh result.
 
 Allow at least one second from the previous slip's final UART byte before
 the next job's fresh paper check. Never replay a job once transmission
