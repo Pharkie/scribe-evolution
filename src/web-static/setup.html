@@ -129,14 +129,14 @@
                 >
                   <!-- Tab buttons with stronger visual connection -->
                   <div
-                    class="flex border-b border-gray-200 dark:border-gray-600"
+                    class="flex gap-2 pb-2 border-b border-gray-200 dark:border-gray-600"
                   >
                     <button
                       type="button"
                       @click="wifiScan.mode = 'scan'"
                       :class="{
-                        'px-6 py-3 text-sm font-medium transition-all duration-200 border-b-2 focus:outline-none focus:ring-0 focus:ring-transparent': true,
-                        'text-(--accent) border-(--accent) bg-(--card)': wifiScan.mode === 'scan',
+                        'px-6 py-3 text-sm font-medium transition-all duration-200 border-b-2 rounded-xl focus:outline-none focus:ring-0 focus:ring-transparent': true,
+                        'btn-soft border-(--accent)': wifiScan.mode === 'scan',
                         'text-gray-500 dark:text-gray-400 border-transparent bg-transparent hover:text-gray-700 dark:hover:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500': wifiScan.mode !== 'scan'
                       }"
                     >
@@ -146,8 +146,8 @@
                       type="button"
                       @click="wifiScan.mode = 'manual'"
                       :class="{
-                        'px-6 py-3 text-sm font-medium transition-all duration-200 border-b-2 focus:outline-none focus:ring-0 focus:ring-transparent': true,
-                        'text-(--accent) border-(--accent) bg-(--card)': wifiScan.mode === 'manual',
+                        'px-6 py-3 text-sm font-medium transition-all duration-200 border-b-2 rounded-xl focus:outline-none focus:ring-0 focus:ring-transparent': true,
+                        'btn-soft border-(--accent)': wifiScan.mode === 'manual',
                         'text-gray-500 dark:text-gray-400 border-transparent bg-transparent hover:text-gray-700 dark:hover:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500': wifiScan.mode !== 'manual'
                       }"
                     >
@@ -170,7 +170,7 @@
                             type="button"
                             :disabled="wifiTesting"
                             @click="scanWiFi(); hasScanned = true"
-                            class="px-6 py-3 bg-green-50 hover:bg-green-100 dark:bg-green-900/20 dark:hover:bg-green-900/40 text-green-800 dark:text-green-200 border border-green-300 dark:border-green-700 rounded-xl font-medium transition-all duration-200 hover:scale-105 hover:shadow-md flex items-center mx-auto disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+                            class="btn-soft px-6 py-3 flex items-center mx-auto"
                           >
                             <svg
                               class="w-5 h-5 mr-2"
@@ -416,7 +416,7 @@
                       <button
                         type="button"
                         id="test-wifi-button"
-                        class="px-6 py-3 bg-transparent dark:bg-transparent text-green-700 dark:text-green-300 border-2 border-green-600 dark:border-green-500 rounded-xl font-medium transition-all duration-200 hover:bg-green-50 dark:hover:bg-green-900/20 hover:text-green-800 dark:hover:text-green-200 hover:scale-105 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-green-400/50 dark:focus:ring-green-700/50 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:bg-transparent dark:disabled:hover:bg-transparent"
+                        class="btn-soft px-6 py-3"
                         :disabled="wifiTesting || !getEffectiveSSID() || !config.device.wifi.password || wifiTestPassed"
                         @click="testWifiConnection()"
                         x-text="testWifiButtonLabel"
