@@ -228,13 +228,14 @@ for (const route of ["local", "mqtt"]) {
       if (!job || job.route !== route || job.expires <= Date.now())
         throw new Refusal("Wrong, expired or consumed preview. Check prior outcome before preparing another.");
       discard(previewId);
-      const { target, payload, tracking, source, permitted } = await resolve(route, job.recipient, job.message);
+      const { target, payload, tracking, source, permitted, paper, fault } = await resolve(route, job.recipient, job.message);
       if (!permitted) throw new Refusal("The board does not permit this print route.");
       if (source !== job.source || tracking !== job.tracking || target.printerId !== job.target.printerId || target.name !== job.target.name)
         throw new Refusal("Printer changed since preview. Nothing sent.");
       if (tracking) payload.requestId = previewId;
       await api(local ? "print-local" : "print-mqtt", payload);
-      return { route, target, requestId: tracking ? previewId : null, state: "queued", deliveryConfirmed: false };
+      return { route, target, requestId: tracking ? previewId : null, state: "queued", deliveryConfirmed: false,
+        ...(fault ? { printerFault: fault, paperMessage: paperMessage(paper, fault) } : {}) };
     }, false);
 }
 if (grants.has("events")) {

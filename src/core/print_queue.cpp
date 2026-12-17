@@ -54,6 +54,8 @@ static std::atomic<PrinterFault> lastFault{PrinterFault::None};
 
 const char *printerFaultName()
 {
+    // A terminal stop takes precedence over any recoverable warning.
+    if (phase.load() == Phase::Fault) return nullptr;
     switch (lastFault.load()) {
     case PrinterFault::TemperatureOrVoltage: return "temperatureOrVoltage";
     case PrinterFault::Unrecoverable: return "unrecoverable";

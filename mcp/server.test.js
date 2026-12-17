@@ -113,6 +113,17 @@ test("local and remote previews report known faults and remain read-only", async
   assert.deepEqual(board.posts, []);
 });
 
+test("a new fault between preview and submission is reported with acceptance", async t => {
+  const { call, prepare, board } = await setup(t);
+  const slip = await prepare(local);
+  board.printer = { paper: "error", printerFault: "temperatureOrVoltage", leftOff: false };
+  const { structuredContent: result } = await call("print_local", slip);
+  assert.equal(result.state, "queued");
+  assert.equal(result.printerFault, "temperatureOrVoltage");
+  assert.match(result.paperMessage, /paused/);
+  assert.equal(board.posts.length, 1);
+});
+
 test("exact local and MQTT text, one queue entry per preview", async t => {
   const { call, prepare, board } = await setup(t);
   const slip = await prepare(local);

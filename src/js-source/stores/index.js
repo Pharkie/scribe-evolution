@@ -203,6 +203,7 @@ export function createIndexStore() {
       if (printer.unavailable) return "Unavailable";
       const state = printer.isLocal ? this.printerState : printer.data;
       if (state?.paper === "out") return "Paper out or lid open";
+      if (state?.leftOff && state.printBlockedReason?.startsWith("Printer safety stop")) return "Printer safety stop";
       if (state?.paper === "error") return printerFaults.get(state.printerFault) ?? "Printer not responding";
       if (state?.leftOff) return "Unavailable";
       return "";

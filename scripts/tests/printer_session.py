@@ -237,6 +237,8 @@ int main(int argc,char**argv){
         scenario="write";
         pairedStep();
         assert(slips==9 && tracked==PrintHistory::Failed && !printerManager.on);
+        lastFault.store(PrinterFault::TemperatureOrVoltage);
+        assert(!printerFaultName() && printerBlockReason());
         assert(!requestPaperCheck() && !enqueuePrint("retry",PrintSource::WEB,7));
         now+=60000;
         assert(pairedStep()==uint32_t(portMAX_DELAY) && asks==21 && slips==9);
