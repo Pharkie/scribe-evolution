@@ -9,7 +9,9 @@ bench testing and accepts the residual risk of a supervised J8 test.
 The [hardware notes](hardware.md) record the limits of that evidence.
 The standalone self-test passed. Direct USB returned 12, 72, 12 (hex)
 with paper loaded, removed and restored. One USB slip printed successfully.
-UART and motion verification remain separate. The normal application
+The owner also confirmed a single line printed through J8 from the ESP32
+at 9600 baud. The diagnostic reported its enable low after the four-second
+window. UART replies, DTR and motion remain unverified. The normal application
 lock stays in place. The earlier replacement-batch hold below still applies
 to other units.
 
