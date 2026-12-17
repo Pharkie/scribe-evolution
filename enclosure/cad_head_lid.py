@@ -24,7 +24,7 @@ def lid_snap_sizes():
     hx, hz, y_out = head_seam()
     y_p = y_out + P.HEAD_WALL
     y_top = y_p + P.SNAP_SLIT + P.HOOK_ARM + P.SNAP_H
-    B = P.PRN_BODY_WH[1] / 2 + P.LID_RIB[1]
+    B = P.PRN_DRAWING_WH[1] / 2 + P.LID_RIB[1]
     A = B - (P.HOOK_PROUD + 0.2)
     a_out = A - P.HOOK_FIT
     y_g = y_top - P.SNAP_H + 0.2 + P.HOOK_FIT + P.HOOK_PRELOAD

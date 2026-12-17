@@ -282,6 +282,27 @@ def frange(a, b, step):
     return [a + (b - a) * i / n for i in range(n + 1)]
 
 
+def printer_fit_checks():
+    """Check the drawing fit and the delivered unit independently (scb-cgq)."""
+    fails, notes = [], []
+    pw, ph, _ = head_port()
+    dw, dh = P.PRN_DRAWING_WH
+    bw, bh = P.PRN_BODY_WH
+    dx, dz = (pw - dw) / 2, (ph - dh) / 2
+    fx, fz = (pw - bw) / 2, (ph - bh) / 2
+    notes.append(f"printer port {pw:.1f} x {ph:.1f}, drawing clearance {dx:.2f} x {dz:.2f} per side, "
+                 f"white A4L approx {bw:g} x {bh:g} x {P.PRN_BODY_L:g} deep, {fx:.2f} x {fz:.2f} per side")
+    if min(dx, dz) < 0.15 - 1e-6 or max(dx, dz) > 0.3 + 1e-6:
+        fails.append(f"printer port: drawing clearance {dx:.2f}, {dz:.2f} per side (need 0.15 to 0.3)")
+    if min(fx, fz) < 0.15 - 1e-6:
+        fails.append(f"printer port: measured body clearance {fx:.2f}, {fz:.2f} per side (need at least 0.15)")
+    notes.append(f"seated plugs and wire exits: {P.PRN_PLUG_OUT:g} reserved behind the body "
+                 f"before bending, {P.PRN_BEND_SPACE:g} preferred")
+    if P.PRN_PLUG_OUT < P.PRN_BEND_SPACE:
+        fails.append(f"printer leads: reserve at least {P.PRN_BEND_SPACE:g} before bending")
+    return fails, notes
+
+
 def head_checks():
     """The head's checks (stage 13; stage 17, scb-c8g: the printer's real
     mount; stage 17c, scb-2aw: the body printed front down, the back a
@@ -298,13 +319,10 @@ def head_checks():
     hx, hz, y_out = head_seam()
     # the printer's body goes through its port: the port over the body, and
     # nothing of the head in the body's way from the front to fully in
-    pw, ph, pz = head_port()
     bw, bh = P.PRN_BODY_WH
-    fw, fh = (pw - bw) / 2, (ph - bh) / 2
-    notes.append(f"the printer's port {pw:.1f} x {ph:.1f} over its body {bw} x {bh}: {fw:.2f} and {fh:.2f} a side "
-                 f"(the maker's cutout {P.PRN_OPENING[0]} x {P.PRN_OPENING[1]} would be {(P.PRN_OPENING[0] - bw) / 2:.2f})")
-    if min(fw, fh) < 0.15 - 1e-6 or max(fw, fh) > 0.3 + 1e-6:
-        fails.append(f"the printer: its port is {fw:.2f}, {fh:.2f} a side over its body (need 0.15 to 0.3)")
+    pfails, pnotes = printer_fit_checks()
+    fails.extend(pfails)
+    notes.extend(pnotes)
     path = Box(bw, P.PRN_BODY_L + 60, bh).moved(Pos(0, front - P.PRN_BODY_L + (P.PRN_BODY_L + 60) / 2, cz))
     for what, part in pieces:
         v = vol(path & part)

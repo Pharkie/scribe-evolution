@@ -151,8 +151,8 @@ def scenes(folder):
     button, lead, plug = m.head_rocker_parts()
     rocker = item(button, COLOURS["J2"])
     pair = item(lead, COLOURS["J2"]) + item(plug, PURPLE)
-    mechanism, bezel, feed, screw, bracket, sockets = m.ref_printer()
-    printer = item(mechanism, (.33, .39, .48)) + item(bezel, INK) + item(feed, TEAL)
+    mechanism, bezel, feed, screw, bracket, sockets, outlet = m.ref_printer()
+    printer = [mesh(p, tuple(p.color)[:3]) for p in (mechanism, bezel, feed, outlet)]
     screws, brackets = item(screw, (.68, .73, .79)), item(bracket, TEAL)
     separated = []
     for v, f, colour in keys:
@@ -175,7 +175,7 @@ def scenes(folder):
     # A short paper tail through the reference slot identifies the paper exit.
     (_, cy, cz), (_, depth, _) = m.head_box()
     end = cy + depth/2 + m.P.PRN_BEZEL_T
-    z = cz + m.P.PRN_BODY[2]/2 - m.P.PRN_TEAR[1]
+    z = cz + m.P.PRN_BODY[1]/2 - m.P.PRN_TEAR[1]
     paper = Box(m.P.PAPER_W, 16, .18).moved(Pos(0, end+7.9, z)).moved(m.TILT)
     draw("desk", FRONT, [("", complete + item(paper, (.97, .98, 1.)))], size=(660, 1050))
     draw("feet", (.15, -.35, -1), [("B1", lid), ("", feet)])

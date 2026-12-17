@@ -267,8 +267,9 @@ def sheet(switch, cap_gap, tip_short):
 
 # ---------------------------------------------------------------- the printer (stage 13, 17)
 PSRC = {  # the printer sheet's own key, on SRC's colours
+    "measured": "approximate measurements of the white A4L, 17 Dec 2026",
     "cherry": "the maker's drawing (CSN-A4L manual, p6)",
-    "estimate": "scaled off the maker's drawing or Adam's photos (9 Dec), or a guess: please measure",
+    "estimate": "estimate from a drawing, photo or similar printer",
     "assumed": "the model's decision",
     "derived": "derived from the others, in brackets",
 }
@@ -323,35 +324,38 @@ def printer_sheet():
         *fr.xy(bx, bz), s * bd / 2, E))
     fr.label("FRONT", zh / 2 + 11)
     fr.hdim(-zw / 2, zw / 2, zh / 2, zh / 2 + 6, f"{f(zw)} bezel", "cherry")
-    fr.hdim(-bw / 2, bw / 2, -bh / 2, -zh / 2 - 6, f"{f(bw)} body (hidden)", "cherry")
+    fr.hdim(-bw / 2, bw / 2, -bh / 2, -zh / 2 - 6, f"{f(bw)} body (hidden)", "measured")
     fr.vdim(-zh / 2, zh / 2, -zw / 2, -zw / 2 - 6, f"{f(zh)}", "cherry")
-    fr.vdim(-bh / 2, bh / 2, bw / 2, zw / 2 + 6, f"{f(bh)} body", "cherry")
-    fr.leader(-tw / 2 + 4, zh / 2 - tz, *fr.xy(-zw / 2 - 2, zh / 2 + 4), f"tear bar {f(tw)}, slot under it", "estimate", "end")
-    fr.leader(bx, bz, *fr.xy(zw / 2 + 2, zh / 2 + 4), f"feed button {f(bd)}", "estimate")
+    fr.vdim(-bh / 2, bh / 2, bw / 2, zw / 2 + 6, f"{f(bh)} body", "measured")
+    fr.leader(-tw / 2 + 4, zh / 2 - tz, *fr.xy(-zw / 2 + 5, zh / 2 + 2), f"tear bar {f(tw)}", "estimate")
+    fr.leader(bx, bz, *fr.xy(zw / 2 - 4, zh / 2 + 2), f"feed button {f(bd)}", "estimate", "end")
     fr.text(*fr.xy(0, -dh / 2 + 2.0 + nh / 2), f"finger notch {f(nw)} x {f(nh)}", E)
-    fr.text(*fr.xy(0, -dh / 2 - 1.8), f"door {f(dw)} x {f(dh)}: which edge does it hinge on?", E)
+    fr.text(*fr.xy(0, -dh / 2 - 3.4), f"door {f(dw)} x {f(dh)}, hinge edge unconfirmed", E)
     # ---- back: from behind, x to the right (the head frame's), z up
-    bk = PView(svg, 235, 100, s)
+    bk = PView(svg, 224, 100, s)
     bk.rect(-bw / 2, -bh / 2, bw / 2, bh / 2)
     bk.rect(-zw / 2, -zh / 2, zw / 2, zh / 2, HIDDEN, "1.2 0.8")
-    for x_, z_, w_, h_, what in (P.PRN_POWER + ("power (VIN, GND)",), P.PRN_SERIAL + ("data (NC, TX, RX, DTR, GND)",),
+    for x_, z_, w_, h_, what in (P.PRN_POWER + ("power",), P.PRN_SERIAL + ("TTL data",),
                                  P.PRN_USB + ("mini USB",)):
         bk.rect(x_ - w_ / 2, z_ - h_ / 2, x_ + w_ / 2, z_ + h_ / 2, E)
-        bk.leader(x_, z_ + h_ / 2, *bk.xy(x_ * 0.6, zh / 2 + 4 + (4 if x_ < -21 and z_ < 5 else 0)), what, "estimate",
-                  "end" if x_ < 0 else "start")
+        if what == "mini USB":
+            bk.leader(x_ + w_ / 2, z_, *bk.xy(-14, z_ - 5), what, "estimate")
+        else:
+            bk.leader(x_, z_ + h_ / 2, *bk.xy(x_ * 0.6, zh / 2 + 4), what, "estimate",
+                      "end" if x_ < 0 else "start")
     for sg in (-1, 1):
         bk.svg.append('<circle cx="{:.2f}" cy="{:.2f}" r="{:.2f}" fill="none" stroke="{}" stroke-width="0.35"/>'.format(
             *bk.xy(sg * xs, 0), s * (hd / 2 + 0.5), E))
         bk.svg.append('<circle cx="{:.2f}" cy="{:.2f}" r="{:.2f}" fill="none" stroke="{}" stroke-width="0.35"/>'.format(
             *bk.xy(sg * xs, 0), s * hd / 2, E))
     bk.label("BACK", zh / 2 + 16)
-    bk.hdim(0, xs, 0, -bh / 2 - 6, f"{f(xs)} (the screw {f(P.PRN_SCREW_IN)} in from the side)", "estimate")
+    bk.hdim(0, xs, 0, -bh / 2 - 6, f"{f(xs)} screw centre", "estimate")
     bk.hdim(0, P.PRN_POWER[0], P.PRN_POWER[1], -bh / 2 - 12, f"{f(P.PRN_POWER[0])}", "estimate")
     bk.hdim(P.PRN_SERIAL[0], 0, P.PRN_SERIAL[1], -bh / 2 - 12, f"{f(abs(P.PRN_SERIAL[0]))}", "estimate")
-    bk.text(*bk.xy(0, -bh / 2 - 19), f"each side screw's head ({f(hd)} round) in its round notch, {f(P.PRN_SCREW_HEAD_Y)} down", E)
-    bk.text(*bk.xy(0, -bh / 2 - 23), "MEASURE: the sockets' middles from the body's middle, and the screws' place", E)
+    bk.text(*bk.xy(0, -bh / 2 - 19), f"Screw heads {f(hd)} across, centres {f(P.PRN_SCREW_IN)} from each side", E)
+    bk.text(*bk.xy(0, -bh / 2 - 23), "Check the socket and screw centres against the body centre", E)
     # ---- right side: from the right, the front to the right, z up
-    sd = PView(svg, 350, 100, s)
+    sd = PView(svg, 363, 100, s)
     sd.rect(0, -zh / 2, bt, zh / 2)
     sd.rect(-L, -bh / 2, 0, bh / 2)
     sd.line(-L + (L - P.PRN_SEAM_L), -bh / 2, -L + (L - P.PRN_SEAM_L), bh / 2, LINE, 0.25)
@@ -375,16 +379,16 @@ def printer_sheet():
     sd.line(-panel, -zh / 2 - 3, -panel, zh / 2 + 3, PLATE, 0.3, "3 1 0.6 1")
     sd.label("RIGHT SIDE", zh / 2 + 11)
     sd.vdim(-h0 / 2, h0 / 2, yf, yf + 8, f"{f(h0)}", "estimate")
-    sd.vdim(-h1 / 2, h1 / 2, y0, y0 - 4, f"{f(h1)}", "estimate")
+    sd.vdim(-h1 / 2, h1 / 2, y0, -L - 3, f"{f(h1)}", "estimate")
     sd.hdim(y0, yf, h0 / 2, h0 / 2 + 6, f"wedge {f(bl)}", "estimate")
-    sd.hdim(-L, 0, -bh / 2, -zh / 2 - 6, f"{f(L)} body", "cherry")
+    sd.hdim(-L, 0, -bh / 2, -zh / 2 - 6, f"{f(L)} body", "measured")
     sd.hdim(-P.PRN_SEAM_L, 0, -bh / 2, -zh / 2 - 12, f"{f(P.PRN_SEAM_L)} to the back cover", "estimate")
     sd.leader(yh + hh / 2, hd / 2, *sd.xy(-L - 4, zh / 2 + 3), f"M3 head, {f(P.PRN_SCREW_HEAD_Y)} in", "estimate", "end")
-    sd.leader(y0 + kl / 2, -kh / 2, *sd.xy(-L - 4, -zh / 2 - 2), f"clear block {f(kl)} long, in the groove", "estimate", "end")
-    sd.leader(-panel, zh / 2 + 2, *sd.xy(6, zh / 2 + 6), f"the head's front wall, {f(panel)}", "assumed")
+    sd.leader(y0 + kl / 2, -kh / 2, *sd.xy(6, -zh / 2 + 7), f"block {f(kl)} long", "estimate")
+    sd.leader(-panel, zh / 2 + 2, *sd.xy(6, zh / 2 + 6), f"wall {f(panel)}", "assumed")
     sd.text(*sd.xy(-L / 2, -zh / 2 - 19), f"groove {f(gw)} wide, {f(gd)} deep, from {f(-y_g)} behind the bezel", E)
     # ---- top: from above, x to the right, the front (+y) up the sheet
-    tp = PView(svg, 110, 228, s)
+    tp = PView(svg, 110, 214, s)
     tp.rect(-zw / 2, 0, zw / 2, bt)
     tp.rect(-bw / 2, -L, bw / 2, 0)
     for sg in (-1, 1):
@@ -392,27 +396,26 @@ def printer_sheet():
         tp.line(sg * xs, -L + P.PRN_SCREW_HEAD_Y, sg * xs, yf - bl + P.PRN_SCREW_TIP, E, 0.35, "2 1")
     tp.line(-zw / 2 - 4, -panel, zw / 2 + 4, -panel, PLATE, 0.3, "3 1 0.6 1")
     for x_, _, w_, _ in (P.PRN_POWER, P.PRN_SERIAL):
-        tp.rect(x_ - w_ / 2, -L - P.PRN_PLUG_OUT, x_ + w_ / 2, -L, E)
+        tp.rect(x_ - w_ / 2, -L - P.PRN_PLUG_OUT, x_ + w_ / 2, -L, A)
     tp.label("TOP (the brackets stand out to the bezel's edge)", bt + 10)
     tp.hdim(bw / 2, bw / 2 + t_, yf, yf + 9, f"{f(t_)}", "estimate")
     tp.vdim(-panel, 0, -zw / 2, -zw / 2 - 5, f"panel {f(panel)}", "assumed")
-    tp.vdim(-L - P.PRN_PLUG_OUT, -L, P.PRN_POWER[0] + 4, P.PRN_POWER[0] + 9, f"plugs {f(P.PRN_PLUG_OUT)} out", "estimate")
-    lo, hi = P.PRN_PANEL_RANGE
+    tp.vdim(-L - P.PRN_PLUG_OUT, -L, P.PRN_POWER[0] + 4, P.PRN_POWER[0] + 9, f"{f(P.PRN_PLUG_OUT)} reserved", "assumed")
+    pw, ph = (v + 2 * P.PRN_PORT_FIT for v in P.PRN_DRAWING_WH)
     notes = [
-        "How it mounts (Adam, 9 Dec): a clear wedge bracket on each side is threaded on a screw that",
-        "runs down the side's groove; the screw's head is in a round notch at the back, turned from",
-        "straight behind. Tightened, the wedge's wide end presses the panel against the bezel. With",
-        "the screw out, the bracket slides off the back along its groove.",
-        f"The panel it takes: about {f(lo)} to {f(hi)} (from Adam's photo). The head's front wall is {f(panel)}.",
-        "MEASURE, if you can: with no panel and the screw in as far as it goes, the gap from the",
-        "bezel's back to the wedge's wide end; the screw's length; the wedge's three sizes.",
-        "In the head the brackets wait in cradles behind the front wall; the printer slides in",
-        "over them and the screws go in from behind, through two covered holes (stage 17).",
+        "White TTL + USB body behind the front lip, excluding the brackets and cables.",
+        f"The {f(pw)} x {f(ph)} mm opening leaves about {f((pw-bw)/2)} mm each side and {f((ph-bh)/2)} mm above and below.",
+        "Fit the bare printer from the front with the paper slot at the top and the button at the upper right.",
+        "From behind, power is at the upper right and data at the upper left above USB.",
+        f"Allow at least 3 mm behind the body for seated plugs. Allow 4 mm if possible, preferably {f(P.PRN_BEND_SPACE)} mm.",
+        f"The model reserves {f(P.PRN_PLUG_OUT)} mm for plugs and straight wire before bending. Plug depths still need checking.",
+        "With the lid off, refit both brackets from behind. The wide U ends face the front wall.",
+        f"Check both brackets grip the {f(panel)} mm wall. Screw positions and bracket dimensions are estimates.",
     ]
     head = [f'<rect x="0" y="0" width="{W}" height="{H}" fill="white"/>',
             f'<rect x="5" y="5" width="{W - 10}" height="{H - 10}" fill="none" stroke="{LINE}" stroke-width="0.5"/>',
             f'<text x="12" y="17" font-size="7" font-weight="bold" fill="{LINE}">CSN-A4L printer: '
-            f'the model, and what to measure</text>',
+            f'white unit and mounting clearances</text>',
             f'<text x="12" y="24.5" font-size="3.6" fill="{LINE}">Scribe Evolution enclosure. '
             f'mm, drawn at 1.4:1. Every size is coloured by where it came from. Grey dashed: hidden edges. '
             f'Dash-dot: the head&#8217;s front wall.</text>']

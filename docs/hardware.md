@@ -108,6 +108,21 @@ Check the roll and latch the lid when loading paper. The sensor can detect
 paper with the lid slightly open. Neither a paper reading nor a successful
 transmission proves the slip printed or rules out a jam or overheating.
 
+### Fit of the white TTL + USB unit
+
+The body behind the front lip measures approximately 77 mm wide, 53 mm
+high and 41 mm deep, excluding brackets and cables. The 77.8 × 53.8 mm
+opening leaves about 0.4 mm per side when centred. It also accommodates
+the larger 77.4 × 53.4 mm body in the maker’s drawing.
+
+Fit the printer with the paper slot at the top and the feed button at the
+upper right. From behind, power is at the upper right and data at the upper
+left above USB. Allow at least 3 mm beyond the back face for seated plugs
+before bending the wires. A 4 mm gap gives more room and 5 mm is preferred.
+The model reserves 9 mm for both plugs and straight wire. The exact plug
+depths, socket centres and screw positions still need checking. Check both
+brackets grip the 3 mm wall evenly during the first fit.
+
 ### Printer manual
 
 https://www.manualslib.com/manual/3035820/Cashino-Csn-A4l.html

@@ -218,7 +218,7 @@ def lead_paths():
     (LEAD_BACK_Y) and into its plug from behind, every bend WIRE_BEND_MIN
     (stage 17: to the real sockets, the data's at the top left seen from
     behind and the power's at the top right). The power lead rises at x 30,
-    clear of the right screw's screwdriver (x 36.7), and 5 behind the data's
+    clear of the right screw's screwdriver, and 5 behind the data's
     rise, so the rocker's leads (J2, at the rise before it) pass in front of
     it. [(points, wires)], head frame."""
     (cx, cy, cz), (w, d, h) = head_box()
