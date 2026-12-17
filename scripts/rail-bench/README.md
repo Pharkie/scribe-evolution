@@ -76,3 +76,25 @@ a reset occurs or the indicator shows a fault, cut power and stop. Before
 any data connection, follow the [commissioning record](../../docs/a4l-commissioning.md)
 for signal levels, shutdown checks and DTR measurements. Restore the locked
 app with DC disconnected when bench work ends.
+
+### Optional one-line build (scb-3vuv)
+
+The default environment remains power-only. The separate `rev-a-one-line`
+environment adds a supervised USB request for one fixed slip. Build with
+`HEAVY_WORK=scb-3vuv ~/.claude/bin/heavy scribe build pio run --project-conf scripts/rail-bench/bench.ini -e rev-a-one-line -j 2`.
+It has no web server or normal print queue. Flash only the application
+partition after confirming the selected slot and saving its contents.
+
+`STATUS` includes `ONE_LINE attempted=0` after startup. The existing power-only
+request never selects a print. The separate `ARM ONE LINE` challenge requires
+its matching PRINT response within ten seconds. Both requests share the
+single use per boot and four-second cutoff. The print request allows a
+200 ms window two seconds after power enable to submit "Hello Adam!" and
+four line feeds at 9600 8N1. No printer queries, heat settings, or retries.
+The two-second interval is an estimate. The USB report records an attempt
+only. It cannot confirm voltage, paper motion or even receipt of the bytes.
+
+The host test exercises both variants. It cannot verify the actual harness,
+the printer's baud rate or TX/DTR voltages. Leaving RX and DTR as inputs
+does not isolate the PCB from signals on the attached cable. See the
+[commissioning record](../../docs/a4l-commissioning.md) for physical risks.

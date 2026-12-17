@@ -69,6 +69,27 @@ struct Console {
     void println(const char*) {}
     template<class... Args> void printf(const char*,Args...) {}
 } Serial;
+int writes=0;
+bool driving=false, partial=false;
+constexpr int UART_NUM_1=1, UART_DATA_8_BITS=8, UART_PARITY_DISABLE=0,
+    UART_STOP_BITS_1=1, UART_HW_FLOWCTRL_DISABLE=0, UART_SCLK_APB=1, GPIO_MODE_INPUT=1;
+struct uart_config_t { int baud_rate, data_bits, parity, stop_bits, flow_ctrl, source_clk; };
+int uart_param_config(int n, uart_config_t *cfg) {
+    assert(n==1 && cfg->baud_rate==9600 && cfg->data_bits==8 && !cfg->parity && cfg->stop_bits==1);
+    return 0;
+}
+int uart_driver_install(int,int,int,int,void*,int){return 0;}
+int uart_set_pin(int n,int tx,int rx,int rts,int cts) {
+    assert(pad && n==1 && tx==BOARD_PRINTER_TX_PIN && rx==-1 && rts==-1 && cts==-1);
+    driving=true; return 0;
+}
+int gpio_set_direction(int pin,int mode){
+    assert(pin==BOARD_PRINTER_TX_PIN && mode==GPIO_MODE_INPUT); driving=false; return 0;
+}
+int uart_tx_chars(int n,const char *data,int size){
+    assert(n==1 && pad && driving && !writes && std::string(data,size)=="Hello Adam!\n\n\n\n");
+    ++writes; return partial ? size-1 : size;
+}
 """
 TEST = r"""
 #include "rail-bench/main.cpp"
@@ -87,6 +108,28 @@ int main(int argc,char **argv) {
     send("STATUS");
     send("PULSE 000A1234");
     assert(!starts);
+#ifdef SCRIBE_ONE_LINE
+    if (mode.rfind("print",0)==0) {
+        send("ARM ONE LINE");
+        assert(!pad && !driving);
+        send("PRINT 000A1234");
+        assert(pad && !writes && !driving);
+        if(mode=="printabort") send("OFF");
+        if(mode=="printcut") alarm_fn(nullptr);
+        if(mode=="printloss") Serial.online=false;
+        partial=mode=="printpartial";
+        us+=mode=="printlate"?2300000:2000000;
+        loop(); loop();
+        assert(writes==(mode=="print" || partial));
+        if(mode!="print") assert(!pad && !driving);
+        alarm_fn(nullptr); loop();
+        assert(!pad && !driving);
+        Serial.online=true;
+        send("ARM ONE LINE"); send("PRINT 000A1234");
+        assert(!pad && starts==1);
+        return 0;
+    }
+#endif
     send("ARM POWER ONLY");
     assert(!pad && !starts);
     if (mode=="expire") us+=10000000;
@@ -100,6 +143,7 @@ int main(int argc,char **argv) {
         assert(!pad && !starts); return 0;
     }
     assert(pad && starts==1);
+    us+=2000000; loop(); assert(!writes && !driving);
     if (mode=="callback") {alarm_fn(nullptr); assert(!pad); loop();}
     else if (mode=="deadline") {us+=4000000; loop();}
     else if (mode=="loss") {Serial.online=false; loop(); Serial.online=true;}
@@ -114,7 +158,7 @@ int main(int argc,char **argv) {
 with TemporaryDirectory() as path:
     tmp = Path(path)
     (tmp / 'driver').mkdir()
-    for name in ('driver/gpio.h', 'esp_timer.h', 'esp_system.h'):
+    for name in ('driver/uart.h', 'driver/gpio.h', 'esp_timer.h', 'esp_system.h'):
         (tmp / name).touch()
     (tmp / 'Arduino.h').write_text(FAKE)
     (tmp / 'test.cpp').write_text(TEST)
@@ -124,3 +168,9 @@ with TemporaryDirectory() as path:
     for case in 'setup timer immediate wrong invalid overlong expire detach callback deadline loss abort'.split():
         subprocess.run([exe, case], check=True, timeout=3)
         print('PASS', case)
+
+    subprocess.run(['c++', '-std=c++17', '-DSCRIBE_ONE_LINE', '-I', tmp, '-I', ROOT / 'src',
+                    '-I', ROOT / 'scripts', tmp / 'test.cpp', '-o', exe], check=True)
+    for case in 'callback print printabort printcut printloss printpartial printlate'.split():
+        subprocess.run([exe, case], check=True, timeout=3)
+        print('PASS one-line', case)
