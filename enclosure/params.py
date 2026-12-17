@@ -732,11 +732,9 @@ HEAD_ORIGINAL = (107.5, 65.2, 83.6)   # [3MF, levelled by stage 13] the original
 # 14.7 px a mm); [estimate, A4L manual photo] scaled off p7's back face; [estimate, QR204 photo,
 # unconfirmed for A4L] scaled off Adam's photos (beads refs/printer-mount/2026-12-09) of a thing
 # the A4L's drawing also shows; [guess]. scb-j95's MEASURE bead holds them for the A4Ls.
-# Which way up: the A4L's drawing (tear bar, button) and its back photo (plugs) agree with each
-# other, and with the QR204, if the printer sits turned 180 degrees from both: the serrated tear
-# bar along the TOP of the door, the round button at the top right seen from the front, the
-# door's finger notch at its bottom. That the A4L sits that way, as the QR204 does ("print
-# surface facing up"), is [estimate, QR204 photo, unconfirmed for A4L].
+# White TTL + USB unit, 17 Dec 2026 (scb-cgq). Photos confirm the paper exit at the top,
+# feed button upper right from the front. From behind the label is upside down, power
+# upper right, data upper left above USB. Socket centres and screw dimensions remain estimates.
 # The head frame: x to the right seen from BEHIND, so the button is at -x.
 #
 # Each side: a groove runs front to back down the middle of the side, and in it a clear wedge
@@ -749,6 +747,7 @@ HEAD_ORIGINAL = (107.5, 65.2, 83.6)   # [3MF, levelled by stage 13] the original
 # the bracket slides off the back along its groove. It stands out to the bezel's own edge, so
 # the printer goes through its port bare, and the brackets go on from behind, by hand, through
 # the head's open back (stage 17c, scb-2aw).
+PRN_FEED_COLOUR = (0.73, 0.62, 0.38, 1)  # [estimate, white A4L photo] warm translucent button
 PRN_BEZEL_R = 3.0                 # [estimate, QR204 photo, unconfirmed for A4L] the bezel's corners, seen from the front
 PRN_BEZEL_EDGE = 0.8              # [estimate, QR204 photo, unconfirmed for A4L] its front edge, rounded
 PRN_TEAR = (66.0, 2.5)            # [estimate, QR204 photo, unconfirmed for A4L] the tear bar: wide, and its middle below the
@@ -782,7 +781,7 @@ PRN_BOSS = (12.0, 9.9)            # [estimate, the drawing] the side's solid fro
 PRN_PANEL_RANGE = (2.5, 11.0)     # [estimate, QR204 photo, unconfirmed for A4L] the panel the brackets take: the wide end sits
                                   # 2.5 behind the bezel in the photo (is that as far forward as it
                                   # goes?), and wound back its block meets the screw's head at about
-                                  # 11. The head's front wall (HEAD_WALL, 3.0) is the panel, not thinned
+                                  # 11. Adam expects the actual brackets to grip HEAD_WALL (3 mm).
 # The back face, from the A4L manual's own back photo (p7, "5. PIN Defined Of Interfaces";
 # scb-j95: stage 17's plugs came from the QR204): its power socket at the bottom left, its
 # serial socket at the bottom right and the mini USB over it, as the page shows it. Turned 180
@@ -790,17 +789,18 @@ PRN_PANEL_RANGE = (2.5, 11.0)     # [estimate, QR204 photo, unconfirmed for A4L]
 # under it, power top right, seen from behind. Scaled at 5.08 px a mm across (77.4 wide) and
 # 4.91 up (53.4 tall); the photo is near square on, so each is good to about 2. (middle x,
 # middle z from the body's middle, wide, tall); the sockets are flush with the face, each lead's
-# plug stands PRN_PLUG_OUT out. The manual gives no positions: scb-j95's MEASURE bead.
-PRN_POWER = (32.0, 16.0, 6.6, 11.9)    # [estimate, A4L manual photo] power (1 VH, 2 NC, 3 GND), its
-                                  # housing upright, top right seen from behind: J9's lead (stage 17,
-                                  # from the QR204: 34.0, 13.0, 7.5 x 11.5)
-PRN_SERIAL = (-22.9, 12.4, 14.9, 5.8)  # [estimate, A4L manual photo] serial (1 VH, 2 TXD, 3 RXD, 4 DTR,
-                                  # 5 GND), a row top left: J8's lead (stage 17: -22.0, 10.0). Its
-                                  # housing 12.6 x 4.7 in the photo; the plug's 14.9 x 5.8 kept. RS232
-                                  # or TTL is the A4L's order option; the QR204 spares are RS232
+# plug gets the PRN_PLUG_OUT routing volume. The manual gives no dimensions for their positions.
+# Geometry only. The delivered label and manual differ. See docs/a4l-commissioning.md.
+PRN_POWER = (32.0, 16.0, 6.6, 11.9)    # [estimate, A4L manual photo] upright housing, upper right, J9
+PRN_SERIAL = (-22.9, 12.4, 14.9, 5.8)  # [estimate, A4L manual photo] upper left, J8. Socket housing
+                                  # 12.6 x 4.7 in the photo, plug envelope 14.9 x 5.8.
 PRN_USB = (-22.8, 2.3, 8.9, 5.1)  # [estimate, A4L manual photo] mini USB, under the serial socket, not
                                   # used (stage 17: -20.5, 0.0, 7.7 x 4.0)
-PRN_PLUG_OUT = 9.0                # [guess] a lead's plug, standing out behind the back face
+# From the back face, plugs seated, before bending the wires. Adam reports 3 minimum,
+# 4 better, 5 preferred. Keep the larger routing volume for both leads until the plug
+# projections are measured individually. The boxes include straight wire clearance.
+PRN_BEND_SPACE = 5.0              # [decision] preferred minimum for the delivered unit
+PRN_PLUG_OUT = 9.0                # [decision] routing allowance, including the seated plug
 LEAD_SLACK = 45.0                 # [decision, 40-60] each lead, past where it plugs in, so the printer
                                   # is plugged in outside the port and pushed in with the leads behind
 
@@ -823,21 +823,18 @@ LEAD_SLACK = 45.0                 # [decision, 40-60] each lead, past where it p
 # "teardrops" on the floor's and the top's edges, printed down then).
 # The head frame: the stem's axis is x = y = 0, the floor on z = HEAD_Z0; TILT leans
 # it all back 10 degrees.
-HEAD_FWD = 0.0                    # [decision, 15-20] the head box's middle this far in front of the
-                                  # stem's axis, so the printer's back (42.6 behind the front face)
-                                  # is 10.3 in front of it and the strip, which comes up the bore's
-                                  # FRONT wall (stage 15's hand-over, y 5.28), rises and twists
-                                  # behind the printer with 2.2 to spare; at 6 it ran into the
-                                  # printer's underside 4.5 above the spigot's face
+HEAD_FWD = 0.0                    # [decision] centre the head on the stem axis
 HEAD_WALL = LED_COVER             # the head's shell, 3.0: LED_COVER of white PLA in front of the
                                   # strip everywhere it runs (the base's LED rule); the channel's
                                   # ribs stand inside it
-PRN_PORT_FIT = 0.2                # [decision, 0.15-0.3] the port over the printer's body (77.4 x 53.4,
-                                  # the drawing), a side: 77.8 x 53.8. The maker's 77.3 x 53.3 is a
-                                  # cutout in sheet metal, smaller than the body the drawing gives
-PRN_BODY_L = 42.6                 # [the drawing] the body behind the bezel (side view)
+# Keep the head (port, bracket seats, lid snaps and LED path) sized to the larger
+# drawing. The delivered unit's readings are approximate. Check its fit separately.
+PRN_DRAWING_WH = (77.4, 53.4)     # [the drawing] body width and height, bottom and side views
+PRN_DRAWING_L = 42.6              # [the drawing] depth behind the bezel, side view
+PRN_PORT_FIT = 0.2                # [decision, 0.15-0.3] per side over drawing, port 77.8 x 53.8
 PRN_BEZEL_T = 2.0                 # [the drawing] 44.6 overall less 42.6
-PRN_BODY_WH = (77.4, 53.4)        # [the drawing] the body, wide x tall (bottom view, side view)
+PRN_BODY_WH = (77.0, 53.0)        # [measured] approx, white body behind the lip, brackets excluded
+PRN_BODY_L = 41.0                 # [measured] approx, lip to rear face, cables excluded
 PRN_DOOR = (74.0, 42.7, 1.5)      # [scaled] the paper door in the bezel: wide, tall, thick. Which
                                   # edge it hinges on is not known: both are checked
 PRN_DOOR_OPEN = 100.0             # [decision] the door is checked open to this, degrees
@@ -987,7 +984,7 @@ LED_BEND_R = 4.5                  # [decision] the strip's two 90 degree bends, 
                                   # inside, LED_BEND_MIN 3.0), out of the bore's front wall and up
                                   # behind the printer
 LED_LOOP_GAP = 5.0                # [decision, as stages 13 to 22 had it] the strip's loop plane (the
-                                  # head's inside) from the printer's back face, its middle
+                                  # head's inside) from the drawing's rear face, its middle
 SLEEVE_OVER = 0.6                 # [decision, stage 25b] the head socket's sleeve stands this far over
                                   # the stem's top spigot (13.2): 13.8 over the floor, so the leads
                                   # and strip pass over it, under the printer

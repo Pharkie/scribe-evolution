@@ -241,9 +241,9 @@ class Guide:
         self.start("Install the CSN-A4L", "Compare the actual unit and brackets with the drawings. Stop if the hardware differs or the plugs do not fit.")
         self.rows(94, [
             ("ports","Remove both brackets", "P comes with both brackets fitted. Loosen the screws and slide each bracket off towards the rear. Keep each screw with its bracket. Leave PRINTER DATA and PRINTER PWR unplugged. The colours show estimated socket positions from behind. Keep leads clear of the side grooves."),
-            ("insert","Slide P in from the front", "Support A2 with one hand. With the paper door facing you, insert the back of the printer through the front opening. Slide it straight in until the bezel rests evenly against the face. Check through the open back that the leads are free."),
+            ("insert","Slide P in from the front", "Support A2 with one hand. Face the paper slot towards you at the top, with the feed button at the upper right. Slide the printer straight in until the bezel rests evenly against the face. Check through the open back that the leads are free."),
             ("rails","Refit the brackets", "Hold the bezel against the front. From the open rear, slide each clear bracket L and its screw S back along the side groove. The wide U-shaped end faces the bezel and the screw head faces you. A2 is hidden here to show the grooves."),
-            ("clamp","Secure the printer", "Hold the bezel flat. From the open rear, use a PH1 screwdriver to snug each screw in turn. The two brackets should bear against the inside front wall, clamping it against the bezel. Stop if the wall bows. Check the printer stays put and the paper door opens freely.")])
+            ("clamp","Secure the printer", "Hold the bezel flat. From the open rear, use a PH1 screwdriver to snug each screw in turn. Check both brackets grip the 3 mm front wall evenly. Stop if the wall bows. Check the printer stays put and the paper door opens freely.")])
         self.end("To remove P, support the bezel, loosen both screws, slide L out backwards and withdraw P from the front.")
 
     def finish(self):

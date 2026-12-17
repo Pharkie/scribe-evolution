@@ -11,7 +11,7 @@ from cad_cache import fresh_shape
 from cad_channel import cradle, lens_rows
 from cad_common import HEAD_Z0, STEM_WIRING_NOTE, TILT, named
 from cad_joints import groove_floor, socket_cut
-from cad_printer import head_box, head_port, screw_axes
+from cad_printer import head_box, head_port
 from cad_stem import led_stem_section
 
 
@@ -79,13 +79,13 @@ def led_stem_y():
 
 def led_y():
     """The strip's middle in y round the head, head frame: the loop plane,
-    LED_LOOP_GAP behind the printer's back face (stages 13 to 22 had it
+    LED_LOOP_GAP behind the drawing's back face (stages 13 to 22 had it
     10.7 behind the head's middle with the stem 16 back: the same place in
     the head). The strip comes back to it from the stem's front wall in the
     band under the printer (head_strip_local, stage 25b), twists there and
     stays in that plane all round the head."""
     (cx, cy, cz), (w, d, h) = head_box()
-    return cy + d / 2 - P.PRN_BODY_L - P.LED_LOOP_GAP
+    return cy + d / 2 - P.PRN_DRAWING_L - P.LED_LOOP_GAP
 
 
 def led_prof(i, y0, y1, i1=None):
@@ -249,7 +249,7 @@ def hairpin_guide():
     into the slot, the leg stands where it was bent and cannot fall over
     sideways or forward. The body prints front down (-y up), so the wedge
     rises from the floor 45 degrees towards the back: its top runs y + z =
-    k, LED_GUIDE_CLEAR from the printer's back bottom edge, up to its back
+    k, LED_GUIDE_CLEAR from the drawing's back bottom edge, up to its back
     face LED_GUIDE_BACK behind the strip's back edge. The outer fin is
     LED_GUIDE_T, and stops above the floor bend, which passes under it; the
     inner one runs into the socket's sleeve. Head frame. Returns (the
@@ -263,8 +263,8 @@ def hairpin_guide():
     x1 = x_leg + T / 2 + g + P.LED_GUIDE_T
     z0 = HEAD_Z0 + P.HEAD_WALL - 0.5                               # into the floor
     y_b = yc - W / 2 - P.LED_GUIDE_BACK
-    y_pr = cy + d / 2 - P.PRN_BODY_L                               # the printer's back face
-    z_pr = cz - P.PRN_BODY_WH[1] / 2                               # ...and its bottom
+    y_pr = cy + d / 2 - P.PRN_DRAWING_L                            # the drawing's back face
+    z_pr = cz - P.PRN_DRAWING_WH[1] / 2                            # ...and its bottom
     k = y_pr + z_pr - P.LED_GUIDE_CLEAR * math.sqrt(2)
     prof = [(0, y_b, z0), (0, y_b, k - y_b), (0, k - z0, z0)]
     wedge = extrude(make_face(Polyline(*prof, close=True)), amount=x1 - x0, dir=(1, 0, 0)).moved(Pos(x0, 0, 0))
@@ -316,10 +316,10 @@ def bracket_seats():
     0.07 into it (stage 17 cut this with the cradles, stage 17c dropped
     them): let in there flat, FIT round the end, 0.5 deep. It opens
     upwards as the body prints front down. Head frame."""
-    (cx, cy, cz), _ = head_box()
-    bw = P.PRN_BODY_WH[0]
+    (cx, cy, cz), (w, d, h) = head_box()
+    bw = P.PRN_DRAWING_WH[0]
     t, h0, _, _ = P.PRN_BRACKET
-    _, y_f = screw_axes()
+    y_f = cy + d / 2 - P.HEAD_WALL
     x0, x1 = bw / 2, bw / 2 + t + P.FIT
     s = Box(x1 - x0, 0.5, h0 + 2 * P.FIT).moved(Pos((x0 + x1) / 2, y_f - 0.25, cz))
     return s + s.mirror(Plane.YZ)
@@ -356,8 +356,8 @@ HEAD_ASSEMBLY = [
     "on the actual printer label. Insulate and park both ends clear of the brackets.",
     "The printer comes with both brackets attached. Loosen the screws and slide the brackets off "
     "towards the rear before inserting the printer. Keep each screw with its bracket.",
-    "Slide the printer in through the port, back first, keeping the leads clear, until the bezel "
-    "rests on the head's front face.",
+    "With the paper slot at the top and the feed button at the upper right, slide the printer in "
+    "back first, keeping the leads clear, until the bezel rests on the head's front face.",
     "From behind, through the open back: slide each clear bracket and its screw back along "
     "the printer's side groove; turn each screw home on a PH1 (shaft at least 45 long): its tip pushes the "
     "bracket forward onto the front wall's back face, clamping the wall against the bezel.",

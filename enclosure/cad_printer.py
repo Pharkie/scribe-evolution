@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import params as P
 from build123d import (
-    Axis, Box, Cylinder, Plane, Polyline, Pos, RectangleRounded, Rot, extrude, fillet, make_face,
+    Axis, Box, Color, Cylinder, Plane, Polyline, Pos, RectangleRounded, Rot, extrude, fillet, make_face,
 )
 from cad_common import HEAD_Z0, TILT, named
 
@@ -18,7 +18,7 @@ def head_box():
 def head_port():
     """The printer's port, wide and tall, and its middle z, in the head frame
     (stage 13: the body as the drawing has it, PRN_PORT_FIT round it)."""
-    bw, bh = P.PRN_BODY_WH
+    bw, bh = P.PRN_DRAWING_WH
     return bw + 2 * P.PRN_PORT_FIT, bh + 2 * P.PRN_PORT_FIT, head_box()[0][2]
 
 
@@ -66,8 +66,8 @@ def printer_parts(bracket_back=0.0):
     and the groove's round notch through the back cover; in each groove an
     M3 screw, its head at the back, and a clear wedge bracket on it, its
     wide end on the panel's back face (bracket_back: that far back along the
-    screw, loosened); the plugs of the two leads in their sockets on the
-    back face. Stage 13 had boxes and guessed spring clips."""
+    screw, loosened); the routing volumes for the two seated plugs and their
+    straight wire exits. Stage 13 had boxes and guessed spring clips."""
     (cx, cy, cz), (w, d, h) = head_box()
     front = cy + d / 2
     bw, bh = P.PRN_BODY_WH
@@ -82,7 +82,9 @@ def printer_parts(bracket_back=0.0):
     nw, nh = P.PRN_DOOR_NOTCH
     tw, tz = P.PRN_TEAR
     bezel -= Box(nw, 1.0, nh).moved(Pos(0, front + bt, cz - dh / 2 + nh / 2 + 2.0))   # the door's finger notch
-    bezel -= Box(tw, 1.6, 1.2).moved(Pos(0, front + bt, cz + zh / 2 - tz))            # the paper's slot
+    slot = Pos(0, front + bt, cz + zh / 2 - tz)
+    bezel -= Box(tw, 1.6, 1.2).moved(slot)
+    outlet = Box(tw, 0.1, 1.2).moved(Pos(0, -0.75, 0) * slot)  # dark back of the slot
     door = Box(dw, dt, dh).moved(Pos(0, front + bt - dt / 2, cz))
     bd, bx, bz = P.PRN_BUTTON
     button = Cylinder(bd / 2, 1.0).moved(Rot(90, 0, 0)).moved(Pos(-bx, front + bt + 0.5, cz + bz))
@@ -117,7 +119,7 @@ def printer_parts(bracket_back=0.0):
     ux, uz, uw, uh = P.PRN_USB
     body -= Box(uw, 2.0, uh).moved(Pos(ux, y_back, cz + uz))
     return {"body": body, "bezel": bezel, "door": door, "button": button, "screws": screws,
-            "brackets": brackets, "plugs": plugs}
+            "brackets": brackets, "plugs": plugs, "outlet": outlet}
 
 
 PRINTER_KEYS = ("body", "bezel", "button", "screws", "brackets", "plugs")
@@ -135,12 +137,16 @@ def printer_solid(pr=None):
 def ref_printer():
     """The printer for the viewer, each part named (its own group)."""
     p = printer_parts()
-    kids = [named(p["body"].moved(TILT), "Printer body (CSN-A4L)", "printer"),
-            named(p["bezel"].moved(TILT), "Printer bezel and door", "printer"),
-            named(p["button"].moved(TILT), "Printer feed button", "screw"),
+    feed = p["button"].moved(TILT)
+    feed.label = "Printer feed button"
+    feed.color = Color(*P.PRN_FEED_COLOUR)
+    kids = [named(p["body"].moved(TILT), "Printer body (CSN-A4L)", "white"),
+            named(p["bezel"].moved(TILT), "Printer bezel and door", "white"),
+            feed,
             named(p["screws"].moved(TILT), "Printer mounting screws (2, M3)", "screw"),
             named(p["brackets"].moved(TILT), "Printer brackets (2, clear)", "bracket"),
-            named(p["plugs"].moved(TILT), "Printer leads' plugs (power, serial)", "comp")]
+            named(p["plugs"].moved(TILT), "Printer leads' plugs and wire clearance", "printer"),
+            named(p["outlet"].moved(TILT), "Printer paper slot", "comp")]
     return kids
 
 
