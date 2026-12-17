@@ -86,10 +86,15 @@ def monitor_requested(command):
 
 def take_place(watch_pid, state_file, command):
     child_env = os.environ.copy()
-    if not child_env.get('HEAVY_KEY'):
-        history = runpy.run_path(os.path.join(PROJECT_DIR, 'scripts', 'queue_history.py'))
-        child_env['HEAVY_KEY'] = history['pio_key'](
-            shlex.split(command), env.subst('$PIOENV'), env.subst('$PROJECT_BUILD_DIR'))
+    history = runpy.run_path(os.path.join(PROJECT_DIR, 'scripts', 'queue_history.py'))
+    pio_args = (shlex.split(command), env.subst('$PIOENV'), env.subst('$PROJECT_BUILD_DIR'))
+    # A key or size the caller already set is kept.
+    if not (child_env.get('RUN_KEY') or child_env.get('HEAVY_KEY')):
+        child_env['RUN_KEY'] = history['pio_key'](*pio_args)
+    if not child_env.get('RUN_SIZE'):
+        size = history['pio_size'](*pio_args)
+        if size:
+            child_env['RUN_SIZE'] = size
     proc = subprocess.Popen(
         [QUEUE, "scribe", "build", sys.executable, HOLDER, str(watch_pid), state_file],
         env=child_env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

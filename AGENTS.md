@@ -37,9 +37,12 @@ parameter edit in a fresh process and run all checks before merging.
 
 ## Queue history for Codex
 
-For a check piped to an interpreter, set a stable descriptive key, e.g.
-`HEAVY_WORK=scb-3vuv HEAVY_KEY="verify paired UART" ~/.claude/bin/queue scribe verify python3 -`.
-Reuse the key for that same check. Give different checks distinct keys.
-Prefer a named script when available. Run PlatformIO and `enclosure/py`
-directly as described in CLAUDE.md so they can describe their own workload.
-The shared queue chooses the lane.
+For a check piped to an interpreter, set a stable descriptive key and, when
+you know it, a size (light under 2 min, medium 2 to 10, heavy over 10), e.g.
+`RUN_WORK=scb-3vuv RUN_KEY="verify paired UART" RUN_SIZE=light ~/.claude/bin/queue scribe verify python3 -`.
+(`HEAVY_KEY` and `HEAVY_WORK` still work.) Reuse the key for that same check.
+Give different checks distinct keys. Prefer a named script when available.
+Run PlatformIO and `enclosure/py` directly as described in CLAUDE.md: they set
+`RUN_KEY` and `RUN_SIZE` themselves, from the table in `scripts/queue_history.py`
+(a key or size you set yourself wins). Without a size the queue estimates one
+from that key's last 5 runs.
