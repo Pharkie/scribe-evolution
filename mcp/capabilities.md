@@ -4,16 +4,34 @@ Call `get_capabilities` with an empty object to read the local printer's ID,
 name and firmware version, its maximum input size in UTF-8 bytes, and support
 for tracking prints and checking settings or memo revisions. The response
 includes the tools registered and grants enabled for the current MCP session.
+`paperCheck` reflects current printer availability and the board's HTTP
+access policy.
 The column count comes from the firmware source bundled with this checkout.
 Older boards may report a null firmware version or false feature flags.
 
 Call `get_status` with an empty object for the local printer's paper state,
-power guard (`leftOff`), and number of waiting jobs. When `paperOutSinceMs`
-is present, it is measured from the current boot. MQTT status reports whether
+power guard (`leftOff`), block reason when reported, and number of accepted
+jobs awaiting transmission. This reads cached status. `checking` indicates
+a check in progress.
+`paperCheckedAtMs` timestamps the last sensor result in milliseconds since
+boot, or is null when unavailable. `paperOutSinceMs` also uses milliseconds
+since boot. Older firmware omits fields it cannot report. MQTT status reports whether
 MQTT is enabled and connected, or is null when the board omits MQTT telemetry.
 The `online` list contains the ID, name, status and paper state of each
 discovered online peer. A peer's paper state may be null. Both tools are
 available through the read-only MCP interface.
+
+Use `paperMessage` to explain the raw `paper` value in status and previews.
+`out` means “Paper out or lid open. Check the paper roll and close the lid.”
+`in` means paper was detected. Lid closure is unconfirmed. `unknown`
+means there is no known reading and `error`
+means the printer could not be checked.
+
+With the `paper-check` grant, call `check_printer` with an empty object
+when the user requests a fresh local reading. The bridge starts one check
+and waits up to 12 seconds for its cached result. An unsupported board or
+read-only HTTP policy refuses the check. Inspect `get_status` if the
+result is uncertain. Request each print separately.
 
 `preview_print` includes the original message and its UTF-8 byte count for
 validation against the board's limit. The `layout` field shows how the

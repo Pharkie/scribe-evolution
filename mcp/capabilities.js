@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 
 const mappingSource = readFileSync(new URL("../src/utils/character_mapping.cpp", import.meta.url), "utf8");
@@ -72,6 +73,7 @@ const deviceSchema = z.object({
   firmwareVersion: z.string().min(1).optional(),
   maxCharacters: z.number().int().positive(),
   printTracking: z.boolean().optional(),
+  paperCheck: z.boolean().optional(),
   httpAccess: z.enum(["trusted-lan", "read-only", "local-print"]).optional(),
   settingsRevisionChecks: z.boolean().optional(),
   settingsRevision: z.string().min(1).optional(),
@@ -79,17 +81,40 @@ const deviceSchema = z.object({
 });
 const mqttSchema = z.object({ enabled: z.boolean(), connected: z.boolean() });
 const configSchema = z.object({ device: deviceSchema, mqtt: mqttSchema.optional() });
-const paper = z.enum(["in", "out", "error", "unknown", "lidOpen"]);
+export const paperState = z.enum(["in", "out", "error", "unknown", "lidOpen"]);
+const paperMessages = {
+  in: "Paper detected. Lid closure is unconfirmed.",
+  out: "Paper out or lid open. Check the paper roll and close the lid.",
+  error: "Printer check failed.",
+  unknown: "Paper status unknown.",
+  lidOpen: "Lid open. Close the lid.",
+  null: "Paper status unavailable."
+};
+
+export function paperMessage(paper) {
+  return paperMessages[paper];
+}
+
+const milliseconds = z.number().int().nonnegative().nullable();
+const checkFields = {
+  checking: z.boolean(),
+  paperCheckedAtMs: milliseconds
+};
 const printerState = z.object({
-  paper,
-  paperOutSinceMs: z.number().int().nonnegative().nullable(),
+  paper: paperState,
+  paperOutSinceMs: milliseconds,
   leftOff: z.boolean(),
-  waiting: z.number().int().nonnegative()
+  waiting: z.number().int().nonnegative(),
+  printBlockedReason: z.string().nullable().optional(),
+  paperCheck: z.boolean().optional(),
+  checking: checkFields.checking.optional(),
+  paperCheckedAtMs: checkFields.paperCheckedAtMs.optional()
 });
+const checkedPrinterState = printerState.extend(checkFields);
 const printerList = z.object({
   ourPrinterId: z.string().min(1),
   discoveredPrinters: z.array(z.object({
-    printerId: z.string().min(1), name: z.string().min(1), paper: paper.nullable(),
+    printerId: z.string().min(1), name: z.string().min(1), paper: paperState.nullable(),
     status: z.literal("online")
   }))
 });
@@ -101,6 +126,11 @@ function printerView(device, discovered, Refusal) {
     firmwareVersion: device.firmwareVersion ?? null };
 }
 
+function supportsPaperCheck(device) {
+  return device.paperCheck === true &&
+    (device.httpAccess === "trusted-lan" || device.httpAccess === "local-print");
+}
+
 export function registerCapabilities(tool, api, grants, Refusal, toolNames) {
   tool("get_capabilities", "Report firmware support, byte limits and the tools and grants available in this MCP session.",
     z.strictObject({}), async () => {
@@ -109,6 +139,7 @@ export function registerCapabilities(tool, api, grants, Refusal, toolNames) {
       return {
         printer: printerView(device, discovered, Refusal),
         print: { maxBytes: device.maxCharacters, columns, tracking: device.printTracking === true },
+        paperCheck: supportsPaperCheck(device),
         httpAccess: device.httpAccess ?? "legacy",
         settingsRevisionChecks: device.settingsRevisionChecks ?? (device.settingsRevision !== undefined),
         memoRevisionChecks: device.memoRevisionChecks === true,
@@ -117,7 +148,7 @@ export function registerCapabilities(tool, api, grants, Refusal, toolNames) {
       };
     });
 
-  tool("get_status", "Read the local printer's paper, power guard, queue and MQTT connection, plus discovered online printers.",
+  tool("get_status", "Read cached paper status, power guard, queue and MQTT connection, plus discovered online printers.",
     z.strictObject({}), async () => {
       const [rawConfig, rawPrinter, rawDiscovered] = await Promise.all([
         api("capabilities"), api("printer"), api("printers")
@@ -127,9 +158,33 @@ export function registerCapabilities(tool, api, grants, Refusal, toolNames) {
       const discovered = printerList.parse(rawDiscovered);
       const printer = printerView(device, discovered, Refusal);
       return {
-        local: { ...printer, ...status },
+        local: { ...printer, ...status, paperMessage: paperMessage(status.paper) },
         mqtt: mqtt ?? null,
         online: discovered.discoveredPrinters.filter(remote => remote.printerId !== printer.printerId)
+          .map(remote => ({ ...remote, paperMessage: paperMessage(remote.paper) }))
       };
     });
+
+  if (grants.has("paper-check")) {
+    tool("check_printer", "Run one local paper sensor check when requested. Report the combined paper and lid signal without printing.",
+      z.strictObject({}), async () => {
+        const { device } = configSchema.parse(await api("capabilities"));
+        if (!supportsPaperCheck(device))
+          throw new Refusal("A manual paper check is unavailable. Read cached printer status.");
+
+        await api("printer/check", {});
+        const signal = AbortSignal.timeout(12_000);
+        try {
+          let status = checkedPrinterState.parse(await api("printer", undefined, signal));
+          while (status.checking) {
+            await sleep(500, undefined, { signal });
+            status = checkedPrinterState.parse(await api("printer", undefined, signal));
+          }
+          return { ...status, paperMessage: paperMessage(status.paper) };
+        } catch (error) {
+          if (signal.aborted) throw new Refusal("The paper check result timed out. Read cached status for the current state.");
+          throw error;
+        }
+      }, false);
+  }
 }

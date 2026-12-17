@@ -63,6 +63,10 @@ messages only. Omit `SCRIBE_CONTACTS` for local-only use. The MQTT route
 requires your board to be configured for MQTT and to see the contact online.
 Keep contact mappings in your local Codex configuration.
 
+Add the independent `paper-check` grant to enable an on-demand local sensor
+check on supported boards. Status reads remain available without this grant.
+See the [paper status and check guide](capabilities.md).
+
 Try “Print a shopping list on my local Scribe Evolution” or “Send Andy a message
 saying What are we doing for our holidays?” A preview shows the target, paper
 status and exact plain text. With the route enabled, the preview also supplies
@@ -73,9 +77,12 @@ limit in UTF-8 bytes.
 An unknown alias, an offline or renamed contact, or a shared printer name
 blocks an MQTT send. A local printer switched off after a fault also blocks
 printing. Paper status can be unavailable for a remote printer. A print can
-wait in the printer's queue while paper is out. A `queued` result means the
-board accepted the request. Delivery and physical printing are unconfirmed.
-If the outcome is unknown, check before trying again to avoid duplicate prints.
+receive a 503 when the printer is busy or blocked. Supported boards check
+the sensor just before sending each job. Paper out or an open lid pauses
+waiting slips until a manual check detects paper again. A `queued` result
+means the board accepted the request. Delivery and physical printing remain
+unconfirmed. If the outcome is failed or uncertain, read the receipt and
+require a new explicit print request.
 
 The receiving board may add a MESSAGE heading and the configured sender name.
 MQTT routes by printer name. The bridge checks the ID and name against discovery

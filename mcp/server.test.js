@@ -25,19 +25,28 @@ async function setup(t, allow = "local,mqtt") {
       board.posts.push([req.url, JSON.parse(body)]);
       if (board.disconnect) return res.destroy();
       if (board.busy) return res.writeHead(503).end(JSON.stringify({ error: "Busy" }));
+      if (req.url === "/api/printer/check") board.checkPending = true;
       return res.end();
     }
     if (req.url.startsWith("/api/print-status?id=")) {
       assert.equal(req.url.split("=")[1], board.posts.at(-1)[1].requestId);
-      return res.end(JSON.stringify({ state: "sent" }));
+      return res.end(JSON.stringify({ state: board.receiptState ?? "sent" }));
     }
     if (req.url === "/api/capabilities") {
       if (board.legacy) return res.writeHead(404).end(JSON.stringify({ error: "Not found" }));
       if (board.denied) return res.writeHead(403).end(JSON.stringify({ error: "Disabled" }));
       return res.end(JSON.stringify({ device: { printerName: "Desk", maxCharacters: 1000,
-        printTracking: board.tracking, httpAccess: board.mode ?? "trusted-lan" } }));
+        printTracking: board.tracking, paperCheck: board.paperCheck,
+        httpAccess: board.mode ?? "trusted-lan" } }));
     }
     if (req.url === "/api/config") board.configReads = (board.configReads ?? 0) + 1;
+    if (req.url === "/api/printer" && board.checkPending) {
+      board.checkReads = (board.checkReads ?? 0) + 1;
+      const checking = board.checkReads === 1;
+      const paper = checking ? "unknown" : board.checkedPaper ?? "out";
+      return res.end(JSON.stringify({ paper, leftOff: false, waiting: 0,
+        paperOutSinceMs: paper === "out" ? 200 : null, checking, paperCheckedAtMs: checking ? null : 200 }));
+    }
     const data = {
       "/api/events": { printerId: board.id, bootId: "aa", sequence: 1, uptimeMs: 300,
         events: [{ sequence: 1, button: 2, press: "long", uptimeMs: 200 }] },
@@ -74,7 +83,9 @@ test("default discovery and preview have no write tool or private config", async
   const result = await call("list_printers", {});
   assert.equal(result.structuredContent.online[0].name, "Studio");
   assert.ok(!JSON.stringify(result).includes("private"));
-  assert.equal((await call("preview_print", local)).structuredContent.enabled, false);
+  const preview = (await call("preview_print", local)).structuredContent;
+  assert.equal(preview.enabled, false);
+  assert.equal(preview.paperMessage, "Paper detected. Lid closure is unconfirmed.");
   assert.deepEqual(board.posts, []);
 });
 
@@ -193,4 +204,56 @@ test("a safety stop invalidates a local preview without blocking remote delivery
   assert.equal((await call("preview_print", local)).isError, true);
   assert.deepEqual(board.posts, []);
   await prepare(remote);
+});
+
+test("one explicit check queues only a sensor read and waits for cached status", async t => {
+  const { board, client, call } = await setup(t, "paper-check");
+  const { tools } = await client.listTools();
+  assert.equal(tools.find(tool => tool.name === "check_printer").annotations.readOnlyHint, false);
+  assert.equal(tools.some(tool => tool.name === "print_local"), false);
+  assert.equal((await call("check_printer", {})).isError, true);
+  board.paperCheck = true;
+  board.mode = "read-only";
+  assert.equal((await call("check_printer", {})).isError, true);
+  assert.deepEqual(board.posts, []);
+
+  board.mode = "local-print";
+  const caps = (await call("get_capabilities", {})).structuredContent;
+  assert.equal(caps.paperCheck, true);
+  const result = (await call("check_printer", {})).structuredContent;
+  assert.equal(result.checking, false);
+  assert.equal(result.paperCheckedAtMs, 200);
+  assert.equal(result.paperMessage, "Paper out or lid open. Check the paper roll and close the lid.");
+  assert.equal(board.checkReads, 2);
+  assert.deepEqual(board.posts, [["/api/printer/check", {}]]);
+});
+
+test("a refused or uncertain check is never retried", async t => {
+  const { board, call } = await setup(t, "paper-check");
+  board.paperCheck = true;
+  board.busy = true;
+  assert.match((await call("check_printer", {})).content[0].text, /503/);
+  board.disconnect = true;
+  assert.match((await call("check_printer", {})).content[0].text, /unknown/);
+  assert.equal(board.checkReads, undefined);
+  assert.deepEqual(board.posts, [["/api/printer/check", {}], ["/api/printer/check", {}]]);
+});
+
+test("a failed local print remains failed after a paper check", async t => {
+  const { board, call, prepare } = await setup(t, "local,paper-check");
+  board.tracking = true;
+  board.paperCheck = true;
+  board.checkedPaper = "in";
+  const slip = await prepare(local);
+  const print = (await call("print_local", slip)).structuredContent;
+  assert.equal(print.state, "queued");
+  board.receiptState = "failed";
+  const receipt = (await call("get_print_status", { requestId: print.requestId })).structuredContent;
+  assert.equal(receipt.state, "failed");
+  assert.equal((await call("check_printer", {})).structuredContent.paper, "in");
+  assert.equal((await call("print_local", slip)).isError, true);
+  assert.deepEqual(board.posts, [
+    ["/api/print-local", { message: local.message, requestId: print.requestId }],
+    ["/api/printer/check", {}]
+  ]);
 });

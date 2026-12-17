@@ -14,7 +14,8 @@ function setup() {
       },
       mqtt: { enabled: true, connected: false, username: "private username" }
     },
-    printer: { paper: "out", paperOutSinceMs: 400, leftOff: true, waiting: 3 },
+    printer: { paper: "out", paperOutSinceMs: 400, leftOff: true, waiting: 3, checking: false,
+      paperCheckedAtMs: 850, printBlockedReason: "Local printing is blocked." },
     printers: {
       ourPrinterId: "abcd1234",
       discoveredPrinters: [
@@ -48,7 +49,7 @@ test("capabilities expose the board's byte limit, feature support and live tool 
   assert.deepEqual(await call("get_capabilities"), {
     printer: { printerId: "abcd1234", name: "Desk", firmwareVersion: "1.2.3" },
     print: { maxBytes: 1000, columns: 32, tracking: true },
-    httpAccess: "legacy", settingsRevisionChecks: true,
+    httpAccess: "legacy", paperCheck: false, settingsRevisionChecks: true,
     memoRevisionChecks: true,
     grants: ["local", "mqtt"],
     tools: ["get_capabilities", "get_status", "preview_print"]
@@ -72,9 +73,12 @@ test("status reports paper, queue, power guard, MQTT and only approved online fi
   assert.equal(registry.get("get_status").readOnly, true);
   assert.deepEqual(await call("get_status"), {
     local: { printerId: "abcd1234", name: "Desk", firmwareVersion: "1.2.3",
-      paper: "out", paperOutSinceMs: 400, leftOff: true, waiting: 3 },
+      paper: "out", paperOutSinceMs: 400, leftOff: true, waiting: 3, checking: false,
+      paperCheckedAtMs: 850, printBlockedReason: "Local printing is blocked.",
+      paperMessage: "Paper out or lid open. Check the paper roll and close the lid." },
     mqtt: { enabled: true, connected: false },
-    online: [{ printerId: "abcd2345", name: "Studio", status: "online", paper: null }]
+    online: [{ printerId: "abcd2345", name: "Studio", status: "online", paper: null,
+      paperMessage: "Paper status unavailable." }]
   });
   assert.deepEqual(reads, ["capabilities", "printer", "printers"]);
 });
@@ -90,6 +94,22 @@ test("status handles absent MQTT telemetry and rejects mismatched identity and m
 
   board.printer.waiting = -1;
   await assert.rejects(call("get_status"), { name: "ZodError" });
+});
+
+test("cached status distinguishes detected paper, unknown and check failure", async () => {
+  const { board, call } = setup();
+  board.printer = { paper: "in", paperOutSinceMs: null, leftOff: false, waiting: 0 };
+  for (const [paper, message] of [
+    ["in", "Paper detected. Lid closure is unconfirmed."],
+    ["unknown", "Paper status unknown."],
+    ["error", "Printer check failed."]
+  ]) {
+    board.printer.paper = paper;
+    const { local } = await call("get_status");
+    assert.equal(local.paper, paper);
+    assert.equal(local.paperMessage, message);
+    assert.equal(local.checking, undefined);
+  }
 });
 
 test("layout uses firmware substitutions and collapses only consecutive unmapped characters", () => {

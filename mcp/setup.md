@@ -39,6 +39,7 @@ node mcp/setup.js history
 | Grant | What it enables |
 | --- | --- |
 | local | Print a preview on this board |
+| paper-check | Run an on-demand local paper sensor check when requested |
 | mqtt | Send a preview to a saved contact |
 | events | Read gestures configured as agent events |
 | buttons | Read settings and change eligible local button bindings |

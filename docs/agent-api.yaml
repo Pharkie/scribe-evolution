@@ -40,6 +40,9 @@ paths:
                       firmwareVersion: { type: string }
                       maxCharacters: { type: integer, minimum: 1 }
                       printTracking: { type: boolean }
+                      paperCheck:
+                        type: boolean
+                        description: Current printer state and HTTP policy allow a manual local paper check.
                       httpAccess: { type: string, enum: [trusted-lan, read-only, local-print] }
                       settingsRevisionChecks: { type: boolean }
                       memoRevisionChecks: { type: boolean }
@@ -212,7 +215,7 @@ paths:
   /api/printer:
     get:
       operationId: getLocalPrinter
-      summary: Read local paper, power guard and queue state
+      summary: Read cached local paper, power guard and queue state
       responses:
         '200':
           description: Local printer state
@@ -227,15 +230,58 @@ paths:
                   paperOutSinceMs:
                     type: [integer, 'null']
                     minimum: 0
-                    description: Milliseconds since boot when paper or printer error began holding jobs, otherwise null.
+                    description: Milliseconds since boot when paper or printer error was first reported, or null.
+                  paperCheckedAtMs:
+                    type: [integer, 'null']
+                    minimum: 0
+                    description: Milliseconds since boot of the last sensor result, or null when unavailable.
+                  checking:
+                    type: boolean
+                    description: A check is pending or in progress.
+                  paperCheck:
+                    type: boolean
+                    description: Current printer state and HTTP policy allow a manual local paper check.
                   waiting:
                     type: integer
                     minimum: 0
+                    description: Accepted local jobs awaiting transmission, including jobs paused for paper.
                   leftOff:
                     type: boolean
-                    description: The printer power guard left the printer off after a restart during switch-on.
+                    description: Local print admission is blocked by a printer guard.
+                  printBlockedReason:
+                    type: [string, 'null']
+                    description: Reason local print admission is blocked, or null.
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/printer/check:
+    post:
+      operationId: checkLocalPrinter
+      summary: Request one local paper sensor check
+      description: With device.paperCheck enabled, request a single check and read the result from GET /api/printer once checking is false.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Empty body. The board accepted the check.
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The printer is busy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /api/printers:
     get:
       operationId: listPrinters
@@ -415,6 +461,9 @@ components:
     Paper:
       type: string
       enum: [in, out, error, unknown]
+      description: >
+        in means paper detected with lid closure unconfirmed. out means paper out
+        or lid open. error means the check failed. unknown means no known reading.
     DiscoveredPrinter:
       type: object
       required: [printerId, name, firmwareVersion, chipModel, mdns, ipAddress, status, lastPowerOn, timezone, paper]

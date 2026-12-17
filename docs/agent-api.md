@@ -21,9 +21,8 @@ does the bridge request the full settings document to obtain this metadata.
 
 1. Read `GET /api/capabilities` for the local printer ID, name, UTF-8 byte limit
    and print tracking support. Use `GET /api/printer` to check the local
-   paper state, power guard and queue. A true `leftOff` blocks local submission. Show
-   `printBlockedReason` and do not retry. Both current builds enforce the
-   [A4L commissioning hold](a4l-commissioning.md).
+   cached paper state, power guard and queue. A true `leftOff` blocks local
+   submission. Show `printBlockedReason` and wait for a new explicit request.
 2. For MQTT, use `GET /api/printers` to check the contact's advertised ID and
    name. Routing uses the name in the MQTT topic. A shared name can deliver
    the message to multiple subscribers. Use a uniquely named configured
@@ -40,12 +39,37 @@ does the bridge request the full settings document to obtain this metadata.
    succeeded, and `failed` means the asynchronous operation failed.
    Physical printing and remote delivery remain unverified.
 
+On boards with the fresh paper check, each local job runs a sensor check
+before writing print data. The board waits at least one second after the
+last byte before the next job. An `out` reading pauses accepted jobs
+awaiting transmission in the bounded queue. After reloading paper or
+closing the lid, request a fresh check. An `in` result resumes the queue
+one job at a time. A sensor error fails pending jobs. After a failed
+or attempted transmission, require a new explicit request before printing
+the slip again.
+
 The board keeps up to 16 tracked jobs in RAM. Waiting jobs keep their
 entries, and a new request can evict the oldest completed entry. Restarting
 the board clears this history. An unknown ID returns 404, which leaves the
-outcome uncertain after a lost response. Avoid automatically sending a new
-print after an uncertain outcome. Legacy firmware accepts the untracked
+outcome uncertain after a lost response. Require a new explicit print request
+after a failed or uncertain result. Legacy firmware accepts the untracked
 print workflow with an empty 200 on queue acceptance.
+
+## Check the paper sensor
+
+`GET /api/printer` reads cached status. `out` means “Paper out or lid open.
+Check the paper roll and close the lid.” `in` means paper was detected and
+leaves lid closure unconfirmed. `unknown` means there is no known reading.
+`error` means the printer could not be checked.
+
+When `device.paperCheck` is true and the user requests a fresh reading,
+send `POST /api/printer/check` with `{}`. An empty 200 means the board
+accepted the check. Read `GET /api/printer` about twice per second for up to
+12 seconds until `checking` is false. The result reports `paper` and
+`paperCheckedAtMs` in milliseconds since boot, or null when unavailable.
+The manual check is available under trusted-LAN and local-print HTTP policy.
+The MCP bridge requires the separate `paper-check` grant. After a failed
+job, request each replacement print explicitly.
 
 ## Change settings
 
