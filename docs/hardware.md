@@ -48,10 +48,19 @@ https://is.gd/kyWcfD
 
 For the AliExpress printer, order the variant "Color: White TU 5-9V" (i.e. TTL not RS232 and 5-9v not 12v)
 
-**Measure a new printer before its data cable goes on the board.** Power the
-printer on its own and measure its TX pin against GND. TTL reads +3.3 to +5 V;
-RS232 reads about −6 V (with DTR about +6 V). The board's printer pins take
-0 to 3.3 V. In Dec 2026 a printer sold, boxed and labelled "TTL" (a QR204)
+**Check the interface for the specific printer and board.** RevA connects
+TXD and DTR directly to 3.3 V GPIOs. Record existing designer test evidence
+and the owner's confirmation before requesting more checks. For an unknown
+unit, verify both outputs against ground and the cable mapping before
+connection. A TTL label alone can also describe 5 V signals.
+
+For the CSN-A4L under test on 17 December, the owner reports 3.3 V signalling
+and prior bench testing by the PCB designer. The owner accepted the remaining
+uncertainty for a supervised test with the supplied lead. No individual TXD
+or DTR readings were recorded for this unit. This decision applies only to
+this pairing. See the [commissioning record](a4l-commissioning.md).
+
+**Separate QR204 incident.** In Dec 2026 a printer sold, boxed and labelled "TTL" (a QR204)
 measured −6 V on TX and +6 V on DTR. With its data cable on the board, the
 board restarted every 6 s, the moment it switched the printer on, and the
 printer stalled. Its self-test page said "RS232" and was right. An RS232
