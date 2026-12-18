@@ -9,6 +9,7 @@
 # The enclosure artefact has no board look and no Fusion deviation lines, and its test pieces'
 # labels use the runner's font, not the Mac's. So the download never replaces an existing
 # assembly.glb, viewer.json, STL or 3MF in DIR (see enclosure/build.md).
+# A gh call that fails is retried a few times, then its own error is printed (exit 1).
 # Only a push or pull_request run counts (a manual `--only` dispatch is not the full build).
 # If there is none after two minutes, it dispatches the full build (needs the workflow on the
 # default branch).
@@ -51,38 +52,64 @@ fi
 sha=$remote_sha
 echo "ci-build: $what, $ref at ${sha:0:8}" >&2
 
-# newest push or pull_request run of the workflow for the commit
+# gh with retries: a transient failure (network, 5xx, rate limit) is tried again; after the last
+# try gh's own error is printed and the call fails. Output goes to stdout; stderr is kept in $err.
+err=$(mktemp); trap 'rm -f "$err"' EXIT
+gh_try() {  # gh_try TRIES SLEEP gh-args...
+    local tries=$1 pause=$2 n=0 rc=0; shift 2
+    while :; do
+        n=$((n + 1)); rc=0
+        gh "$@" 2>"$err" && return 0 || rc=$?
+        [ "$n" -lt "$tries" ] || break
+        echo "ci-build: gh $1 $2 failed (try $n of $tries): $(tr '\n' ' ' <"$err"); retrying in ${pause}s" >&2
+        sleep "$pause"
+    done
+    echo "ci-build: gh $* failed after $tries tries (exit $rc): $(tr '\n' ' ' <"$err")" >&2
+    return "$rc"
+}
+# newest push or pull_request run of the workflow for the commit (empty: none yet)
 find_run() {
-    gh run list --workflow "$wf" --commit "$sha" --limit 20 --json databaseId,event \
-        --jq '[.[] | select(.event == "push" or .event == "pull_request")][0].databaseId // empty' 2>/dev/null || true
+    gh_try 4 5 run list --workflow "$wf" --commit "$sha" --limit 20 --json databaseId,event \
+        --jq '[.[] | select(.event == "push" or .event == "pull_request")][0].databaseId // empty'
 }
 id=
 for _ in $(seq 1 12); do
-    id=$(find_run); [ -n "$id" ] && break
+    id=$(find_run) || exit 1
+    [ -n "$id" ] && break
     sleep 10
 done
 if [ -z "$id" ]; then
     echo "ci-build: no push or pull_request run after 2 minutes; dispatching the full build" >&2
     since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    gh workflow run "$wf" --ref "$ref" >/dev/null 2>&1 || {
+    gh_try 3 5 workflow run "$wf" --ref "$ref" >/dev/null || {
         echo "ci-build: no $wf run for ${sha:0:8} and it cannot be dispatched (a path filter skipped it, or the workflow is not on the default branch yet)" >&2; exit 1; }
     for _ in $(seq 1 30); do
         sleep 4
         # only a dispatch made after this moment, with no inputs: the full build
-        id=$(gh run list --workflow "$wf" --commit "$sha" --event workflow_dispatch --limit 5 --json databaseId,createdAt \
-            --jq "[.[] | select(.createdAt >= \"$since\")][0].databaseId // empty" 2>/dev/null || true)
+        id=$(gh_try 3 5 run list --workflow "$wf" --commit "$sha" --event workflow_dispatch --limit 5 --json databaseId,createdAt \
+            --jq "[.[] | select(.createdAt >= \"$since\")][0].databaseId // empty") || exit 1
         [ -n "$id" ] && break
     done
     [ -n "$id" ] || { echo "ci-build: dispatched $wf but no run appeared" >&2; exit 1; }
 fi
-echo "ci-build: run $id  $(gh run view "$id" --json url --jq .url)" >&2
-rc=0
-gh run watch "$id" --exit-status --interval 20 >/dev/null 2>&1 || rc=$?
-gh run view "$id" --json status,conclusion,createdAt,updatedAt \
-    --jq '"ci-build: \(.status) \(.conclusion), \((.updatedAt|fromdate) - (.createdAt|fromdate)) s"' >&2
+echo "ci-build: run $id  $(gh_try 4 5 run view "$id" --json url --jq .url)" >&2
+# Wait by polling the run itself, not `gh run watch` (it quits on the first API hiccup and its
+# output was hidden). Only status "completed" ends the wait; the exit status is the conclusion's.
+last=; started=$SECONDS
+while :; do
+    line=$(gh_try 6 15 run view "$id" --json status,conclusion --jq '"\(.status) \(.conclusion)"') || exit 1
+    status=${line%% *}; conclusion=${line#* }
+    [ "$status" != completed ] || break
+    if [ "$status" != "$last" ]; then
+        echo "ci-build: run $id $status ($(( (SECONDS - started) / 60 )) min)" >&2; last=$status
+    fi
+    sleep 20
+done
+echo "ci-build: run $id completed: $conclusion, $(( (SECONDS - started) / 60 )) min watched" >&2
+rc=0; [ "$conclusion" = success ] || rc=1
 if [ -n "$want_dl" ]; then
     tmp=$(mktemp -d)
-    if ! gh run download "$id" --name "$art" --dir "$tmp" >/dev/null 2>&1; then
+    if ! gh_try 3 10 run download "$id" --name "$art" --dir "$tmp" >/dev/null; then
         rm -rf "$tmp"
         echo "ci-build: run $id has no $art artefact to download (run exit status $rc)" >&2
         exit $((rc != 0 ? rc : 1))
