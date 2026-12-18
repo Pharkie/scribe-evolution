@@ -364,13 +364,13 @@ def insertion_checks():
     if gb < 1.0:
         fails.append(f"a snap arm of the lid comes {gb:.2f} from the board (need 1.0)")
     for name, profile in port_openings().items():
-        xc, w, z0, _, radius, run, upper_radius = profile
+        xc, w, z0, _, run, radius = profile
         cut = port_cut(*profile)
         top = cut.bounding_box().max.Z
         notes.append(f"{name} opening: {w:.1f} wide at x {xc:.2f}, z {z0:.2f} to {top:.2f}, "
-                     f"bottom R{radius:g}, shoulders R{upper_radius:g}, bridge {w - 2 * run:.2f}")
+                     f"side blends R{radius:g}, bridge {w - 2 * run:.2f}")
         if top >= PLATE_BOT:
-            fails.append(f"{name} crown exposes the plate")
+            fails.append(f"{name} roof exposes the plate")
         if name == "USB-C":
             pw, ph, pr = P.USB_PLUG
             _, _, lo, _, _, hi = pcb_box("J1")

@@ -375,12 +375,13 @@ LED_LIP = 2.0                     # [decision, 1.5-3] the channel's inner lip, t
 # important"). Until then the channel stopped LED_PORT_SECTOR (60) degrees left of the back
 # and short of the rocker's pad on the right (LED_ROCKER_GAP), so it ran just over half way
 # round. The rocker has left the base (scb-d5u), and the gap at the back is now only USB-C's
-# and the barrel jack's openings (1.9 apart, so one gap), cut square to the wall's line as
+# and the barrel jack's openings (2.1 apart, so one gap), cut square to the wall's line as
 # the openings are, LED_PORT_MARGIN wider each side. The strip can't be carried past them:
-# both openings take the band's whole height (USB-C z 3.7 to 14.9, the jack 6.4 to 21.3,
-# the strip 10.5 to 15.5), so no LED could show there whichever way it went.
+# the jack spans the LED band and the USB-C opening overlaps its lower edge.
 LED_PORT_MARGIN = 1.5             # [decision, 1.0-2.0] wall left between each opening and the
                                   # channel's end, along x
+LED_USB_KEEP_OUT = 14.0           # [decision] minimum width reserved around J1 before the margin.
+                                  # Following a narrower USB cut moves the strip into J7's lead space.
 LED_PITCH = 6.25                  # [Adam's strip: 160 a metre, parts-stock.md] LED to LED
 BAND_PART_CLEAR = 0.4             # [decision, 0.4-0.8; 0.5 cut 0.06 mm3 of the channel's floor by L1] a board part to the band's shelf and lip,
                                   # where the band is let in over it (L1 at the back right)
@@ -594,6 +595,8 @@ PRINT_MESH = (0.01, 0.03)         # [decision, stage 20, scb-7hy] a print file's
                                   # deflection, and at 0.1 rad the base's lofted walls came out up to 0.23
                                   # inside the solid (0.22 at z 13); at 0.03 the worst is 0.029, for 4.7
                                   # times the triangles (the base 57,000)
+TEST_BAND_MESH = (0.005, 0.02)    # [decision] B2's closed port patch changes the mesh on the long
+                                  # ring. At PRINT_MESH the quarter-height error reached 0.086 mm.
 PRINT_TRUE = 0.05                 # [decision, stage 20, scb-7hy] the most a print file's mesh may be off its solid
 PRINT_SOLID = 0.8                 # [guess] share of a printed part that is plastic: its 3 mm walls
                                   # are mostly perimeters
@@ -960,12 +963,10 @@ XH_PLUG_L = 14.0                  # [guess] an XH housing plugged onto its heade
 XH_CRIMP = (1.6, 1.4)             # [guess, JST's SXH-001T-P0.6 drawing class] an XH crimp terminal,
                                   # wide x thick: what passes if the leads go up crimped, not bare
 # Rounded rear connector openings (scb-cje). All offsets follow the board.
-USB_CUT = (14.0, 9.0, 3.6)        # [decision] width, bottom datum height, corner radius
-JACK_CORNER = 1.50                # [decision] lower corners around J12
 PORT_LAYER = 0.20                 # [decision] X1C Standard, measured from the base foot
-USB_ROOF = (5.8, 3.9)             # [decision] rise from J1 centre, 45 degree shoulder run
-JACK_ROOF = (2.0, 1.7)            # [decision] rise from J12 top, 45 degree shoulder run
-JACK_SHOULDER = 0.5               # [decision] upper radius, tangent above J12 to keep its side gap
+USB_CUT = (13.6, 4.05, 2.0, 2.6)  # [decision] width, half-height, 45 degree run, side radius
+JACK_CUT = (0.95, 0.7, 0.5)       # [decision] above J12, 45 degree run, side radius
+PORT_FACET = (0.4, 0.15)          # [decision] flatten the outside and inside of the bridge locally
 PORT_CLEAR = 0.5                  # [decision, 0.4-0.6] round J12's face, and round USB-C's plug
 USB_PLUG = (12.4, 6.6, 2.5)       # [guess: USB-C's largest overmold, w x h, corners round] J1's
                                   # face is 4.4 inside the outside, so the plug's overmold goes ~2
