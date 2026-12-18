@@ -50,7 +50,7 @@ fi
 [ -n "$id" ] || { echo "ci-build: no $wf run for ${sha:0:8}. Push the branch first (a path filter may also have skipped it), or the workflow is not on the default branch yet." >&2; exit 1; }
 echo "ci-build: run $id  $(gh run view "$id" --json url --jq .url)" >&2
 rc=0
-gh run watch "$id" --exit-status --interval 20 >/dev/null || rc=$?
+gh run watch "$id" --exit-status --interval 20 >/dev/null 2>&1 || rc=$?
 gh run view "$id" --json status,conclusion,createdAt,updatedAt \
     --jq '"ci-build: \(.status) \(.conclusion), \((.updatedAt|fromdate) - (.createdAt|fromdate)) s"' >&2
 if [ -n "$want_dl" ]; then
