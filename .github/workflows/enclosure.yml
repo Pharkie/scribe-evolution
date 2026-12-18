@@ -32,6 +32,8 @@ jobs:
     env:
       # enclosure/py queues through ~/.claude/bin/queue unless this is set
       HEAVY_RUN: ci
+      # skips the board look, the Fusion deviation checks and the reference meshes: files kept outside git
+      SCRIBE_CI: "1"
       SCRIBE_CACHE: ${{ github.workspace }}/.scribe-cache
       # the venv's python is a symlink into uv's managed Pythons: cache them together
       UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/.scribe-cache/uv-python

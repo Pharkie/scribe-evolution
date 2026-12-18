@@ -148,6 +148,11 @@ from cad_wiring import (
 )
 
 
+# One explicit switch, set only by .github/workflows/enclosure.yml (scb-n0yl): the runner has none of
+# the files kept outside git. Without it a missing file still stops the build, as before.
+CI = os.environ.get("SCRIBE_CI") == "1"
+
+
 # ---------------------------------------------------------------- build
 def assembly(press=0.0, test_pieces=None):
     groups = []
@@ -160,11 +165,17 @@ def assembly(press=0.0, test_pieces=None):
     # the UC stem turned to face as ours, its top plane on ours; the UC head as
     # refs.py leaves it: its mesh already leans HEAD_TILT back, and refs.py lifts
     # its underside onto our tilted top plane (scb-qee: TILT here leaned it twice)
-    grp("References", [ref_mesh("Ref stem (Urban Circles)", "stem.stl",
-                                Pos(0, 0, HEAD_Z0 - P.UC_TOP_Z) * Rot(0, 0, 180)),
-                       ref_mesh("Ref head (Urban Circles)", "head.stl")])
+    if CI:
+        print("skipped on CI (SCRIBE_CI=1): the Urban Circles reference meshes, which live outside git")
+    else:
+        grp("References", [ref_mesh("Ref stem (Urban Circles)", "stem.stl",
+                                    Pos(0, 0, HEAD_Z0 - P.UC_TOP_Z) * Rot(0, 0, 180)),
+                           ref_mesh("Ref head (Urban Circles)", "head.stl")])
     grp("Printer CSN-A4L", ref_printer())
-    grp("PCB RevA", ref_pcb_look())
+    if CI:
+        print("skipped on CI (SCRIBE_CI=1): the PCB RevA look group, whose STEP is the board layout, kept out of this public repo")
+    else:
+        grp("PCB RevA", ref_pcb_look())
     grp("Base", base() + lid() + plate() + lid_hardware())
     sd = switch_dummies(press=press)
     grp("Keys", [Compound(children=caps(press), label="Key caps"),
@@ -338,7 +349,9 @@ def main():
             print(f"NOT GATED: {f} {NOT_GATED[f]}")
     if [f for f in bad if f not in NOT_GATED]:
         sys.exit(sc_fail(sc, NOT_GATED))
-    if not a.fast:
+    if CI and not a.fast:
+        print("skipped on CI (SCRIBE_CI=1): the deviation checks against the Fusion 3MFs, which live outside git")
+    elif not a.fast:
         for k, v in deviations().items():
             print(f"   deviation from the original, {k}: {v[0]:.2f} mm at {v[1]}")
     viewer = {"title": "Scribe Evolution enclosure", "floor_z": -(P.FOOT[1] - P.FOOT_RECESS),   # on its feet
