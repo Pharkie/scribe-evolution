@@ -53,8 +53,8 @@ jobs:
       # The build's own cad_cache.cache_key (source, params, input files) names every
       # shape and check pass, so a stale entry is never read as a hit: restoring the
       # newest cache is safe, and saving a new one per commit only adds entries.
-      - name: Cache the shapes and check passes
-        uses: actions/cache@v4
+      - name: Restore the shapes and check passes
+        uses: actions/cache/restore@v4
         with:
           path: |
             ${{ env.SCRIBE_CACHE }}/enclosure-shapes
@@ -69,6 +69,16 @@ jobs:
           # shellcheck disable=SC2086
           # model_ci.py skips the board look, the Fusion deviation notes and the reference meshes (files kept outside git)
           enclosure/py enclosure/model_ci.py $MODEL_ARGS 2>&1 | tee enclosure/out/build.log
+      # saved even when the build fails: a failed group removes its own pass, the rest are
+      # still valid, and a long build should not be repeated from nothing
+      - name: Save the shapes and check passes
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.SCRIBE_CACHE }}/enclosure-shapes
+            ${{ env.SCRIBE_CACHE }}/enclosure-checks
+          key: enclosure-shapes-${{ runner.os }}-${{ github.sha }}
       - name: Upload enclosure/out
         if: always()
         uses: actions/upload-artifact@v4

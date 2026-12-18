@@ -6,7 +6,8 @@ The runner has none of the files kept outside this public repo, so this skips, w
 printed line each, what reads them, then runs model.py unchanged:
   - the PCB RevA look group (its STEP is the board layout; the checks use pcb_reva.json's boxes),
   - the deviation notes against the Fusion 3MFs (printed, not pass/fail),
-  - the Urban Circles reference meshes.
+  - the Urban Circles reference meshes,
+  - the how-to sheets of the test plates (stage 23), which are laid out by Adam's plynth CLI.
 It is its own entry point, not a switch inside model.py, so a local build without it still
 stops on a missing file (fail fast), and the assembly guide's source hash does not move.
 """
@@ -19,6 +20,7 @@ sys.path.insert(0, str(HERE))
 
 import cad_deviation  # noqa: E402
 import cad_pcb  # noqa: E402
+import cad_samples  # noqa: E402
 
 
 def _skip(what, why):
@@ -40,9 +42,15 @@ def deviations():
     return {}
 
 
+def test_howtos(folder, pieces):
+    _skip("the test plates' how-to sheets", "they need the plynth CLI, which is not on the runner")
+    return [], [], []
+
+
 cad_pcb.ref_pcb_look = ref_pcb_look
 cad_pcb.ref_mesh = ref_mesh
 cad_deviation.deviations = deviations
+cad_samples.test_howtos = test_howtos
 
 sys.argv[0] = str(HERE / "model.py")
 runpy.run_path(str(HERE / "model.py"), run_name="__main__")
