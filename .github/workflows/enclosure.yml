@@ -1,5 +1,5 @@
 name: Enclosure
-# The full CAD build (enclosure/py enclosure/model.py): shapes, every geometry
+# The full CAD build (enclosure/py enclosure/model_ci.py: model.py minus what needs files kept outside git): shapes, every geometry
 # check, print files, GLBs. Moved off the Mac's build queue (scb-n0yl).
 # scripts/ci-build enclosure finds, waits for and downloads this run.
 on:
@@ -32,8 +32,6 @@ jobs:
     env:
       # enclosure/py queues through ~/.claude/bin/queue unless this is set
       HEAVY_RUN: ci
-      # skips the board look, the Fusion deviation checks and the reference meshes: files kept outside git
-      SCRIBE_CI: "1"
       SCRIBE_CACHE: ${{ github.workspace }}/.scribe-cache
       # the venv's python is a symlink into uv's managed Pythons: cache them together
       UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/.scribe-cache/uv-python
@@ -69,7 +67,8 @@ jobs:
           mkdir -p enclosure/out
           set -o pipefail
           # shellcheck disable=SC2086
-          enclosure/py enclosure/model.py $MODEL_ARGS 2>&1 | tee enclosure/out/build.log
+          # model_ci.py skips the board look, the Fusion deviation notes and the reference meshes (files kept outside git)
+          enclosure/py enclosure/model_ci.py $MODEL_ARGS 2>&1 | tee enclosure/out/build.log
       - name: Upload enclosure/out
         if: always()
         uses: actions/upload-artifact@v4

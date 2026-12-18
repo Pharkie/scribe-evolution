@@ -13,6 +13,16 @@ enclosure/py enclosure/check_build.py
 (fleet `scribe`, waiting its turn like every other project) when run bare; a caller that still wraps heavy around
 them takes no second place.
 
+A full run goes to GitHub Actions, not the local queue: `scripts/ci-build enclosure
+[--ref BRANCH] [--download DIR]` finds or starts the run for the branch's head commit,
+waits, and puts the artefact (print files, GLBs, `build.log`) in DIR (default
+`enclosure/out`). CI runs `enclosure/model_ci.py` (model.py unchanged, with these three replaced), which skips, with a printed line each, the
+PCB RevA look group (its STEP is the board layout, kept out of this public repo), the
+deviation notes against the Fusion 3MFs and the Urban Circles reference meshes.
+So the CI `assembly.glb` has no board look: `ci-build --download` keeps a local
+`assembly.glb` and `viewer.json` it finds. A local `model.py` run still
+stops on a missing file. The local queue is for `--only` part builds.
+
 A full run executes every geometry check, even on a warm cache. Run it
 before merging. It also refreshes the assembly, viewer, print files,
 test pieces, drawings, deviation checks and assembly sheets.

@@ -1,0 +1,70 @@
+#!/bin/bash
+# One command for a full CAD build or the prod firmware build on GitHub Actions (scb-n0yl):
+#   scripts/ci-build enclosure|firmware [--ref BRANCH] [--download DIR]
+# Finds the run of the workflow for the head commit of BRANCH (default: the current branch),
+# starting one with `gh workflow run` if there is none and the workflow is on the default
+# branch, waits for it (exit status is the run's), and with --download puts the artefact in
+# DIR (enclosure: default enclosure/out, which the enclosure artefact fills; firmware: only
+# when --download is given).
+# The enclosure artefact has no board look and no Fusion deviation lines (SCRIBE_CI): it
+# must not replace a local build's assembly.glb that carries the board (see enclosure/build.md).
+set -euo pipefail
+usage() { echo "usage: scripts/ci-build enclosure|firmware [--ref BRANCH] [--download DIR]" >&2; exit 2; }
+[ $# -ge 1 ] || usage
+what=$1; shift
+case "$what" in
+    enclosure) wf=enclosure.yml; art=enclosure-out; dl_default=enclosure/out ;;
+    firmware) wf=firmware.yml; art=firmware; dl_default= ;;
+    *) usage ;;
+esac
+ref=$(git rev-parse --abbrev-ref HEAD); dl=; want_dl=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --ref) ref=${2:?}; shift 2 ;;
+        --download) want_dl=1; dl=$dl_default; shift
+            if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then dl=$1; shift; fi
+            [ -n "$dl" ] || { echo "ci-build: --download needs a DIR for firmware" >&2; exit 2; } ;;
+        *) usage ;;
+    esac
+done
+cd "$(git rev-parse --show-toplevel)"
+sha=$(git rev-parse "origin/$ref" 2>/dev/null || git rev-parse "$ref")
+git fetch -q origin "$ref" 2>/dev/null || true
+remote=$(git rev-parse "origin/$ref" 2>/dev/null || true)
+[ "$remote" = "$sha" ] || [ -z "$remote" ] || echo "ci-build: note: $ref is $(git rev-parse --short "$ref") locally, $(git rev-parse --short "$remote") on origin; using origin's" >&2
+[ -n "$remote" ] && sha=$remote
+echo "ci-build: $what, $ref at ${sha:0:8}" >&2
+
+find_run() {
+    gh run list --workflow "$wf" --commit "$sha" --limit 1 --json databaseId,status,conclusion \
+        --jq '.[0] | select(. != null) | .databaseId' 2>/dev/null || true
+}
+id=$(find_run)
+if [ -z "$id" ]; then
+    # no push/PR run for this commit: dispatch (works once the workflow is on the default branch)
+    if gh workflow run "$wf" --ref "$ref" >/dev/null 2>&1; then
+        echo "ci-build: dispatched $wf on $ref" >&2
+        for _ in $(seq 1 30); do sleep 4; id=$(find_run); [ -n "$id" ] && break; done
+    fi
+fi
+[ -n "$id" ] || { echo "ci-build: no $wf run for ${sha:0:8}. Push the branch first (a path filter may also have skipped it), or the workflow is not on the default branch yet." >&2; exit 1; }
+echo "ci-build: run $id  $(gh run view "$id" --json url --jq .url)" >&2
+rc=0
+gh run watch "$id" --exit-status --interval 20 >/dev/null || rc=$?
+gh run view "$id" --json status,conclusion,createdAt,updatedAt \
+    --jq '"ci-build: \(.status) \(.conclusion), \((.updatedAt|fromdate) - (.createdAt|fromdate)) s"' >&2
+if [ -n "$want_dl" ]; then
+    mkdir -p "$dl"
+    tmp=$(mktemp -d)
+    # a failed build still uploads its log (enclosure); ignore a missing artefact then
+    gh run download "$id" --name "$art" --dir "$tmp" || { rm -rf "$tmp"; [ $rc -ne 0 ] || exit 1; }
+    keep=()
+    # CI's assembly.glb and viewer.json have no board look: keep a local build's (Plynth shows the board)
+    if [ "$what" = enclosure ]; then
+        for f in assembly.glb viewer.json; do [ -e "$dl/$f" ] && keep+=(--exclude "/$f"); done
+    fi
+    rsync -a ${keep[@]+"${keep[@]}"} "$tmp"/ "$dl"/
+    rm -rf "$tmp"
+    echo "ci-build: $art in $dl${keep[*]:+ (kept the local assembly.glb/viewer.json: the CI one has no board look)}" >&2
+fi
+exit $rc
