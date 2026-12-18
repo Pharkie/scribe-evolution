@@ -961,14 +961,18 @@ XH_CRIMP = (1.6, 1.4)             # [guess, JST's SXH-001T-P0.6 drawing class] a
                                   # wide x thick: what passes if the leads go up crimped, not bare
 # Rounded rear connector openings (scb-cje). All offsets follow the board.
 USB_CUT = (14.0, 9.0, 3.6)        # [decision] width, bottom datum height, corner radius
-JACK_CORNER = 1.50                # [decision] round all four corners around J12
+JACK_CORNER = 1.50                # [decision] lower corners around J12
 PORT_LAYER = 0.20                 # [decision] X1C Standard, measured from the base foot
-USB_ROOF = (4.6, 2.6)             # [decision] rise from J1 centre, 45 degree shoulder run
-JACK_ROOF = (1.8, 1.0)            # [decision] rise from J12 top, 45 degree shoulder run
+USB_ROOF = (5.8, 3.9)             # [decision] rise from J1 centre, 45 degree shoulder run
+JACK_ROOF = (2.0, 1.7)            # [decision] rise from J12 top, 45 degree shoulder run
+JACK_SHOULDER = 0.5               # [decision] upper radius, tangent above J12 to keep its side gap
 PORT_CLEAR = 0.5                  # [decision, 0.4-0.6] round J12's face, and round USB-C's plug
 USB_PLUG = (12.4, 6.6, 2.5)       # [guess: USB-C's largest overmold, w x h, corners round] J1's
                                   # face is 4.4 inside the outside, so the plug's overmold goes ~2
                                   # into the opening before its shell seats; the roof clears it
+
+JACK_PLUG = (9.0, 18.0)           # [guess] straight round DC overmould, diameter x axial length
+                                  # starting at the estimated socket-face centre and projecting outward
 
 # Per-part filament (one table, drives the viewer's colours).
 FILAMENT = {

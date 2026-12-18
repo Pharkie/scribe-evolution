@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import params as P
 import math
-from build123d import Axis, Box, Cylinder, Plane, Pos, extrude, fillet
+from build123d import Axis, Box, Cylinder, Plane, Pos, Rot, extrude, fillet
 from cad_arrows import arrow_checks
 from cad_base import (
     CORBEL_ANGLES, base, lip_rs, lip_top, lip_wall_least, oval, plate_cavity, plate_outline,
@@ -328,6 +328,22 @@ def below_plate_checks():
     return fails, notes
 
 
+def jack_plug_checks(wall):
+    """Independent estimate of the seated plug, beyond the socket body."""
+    x0, face_y, z0, x1, _, z1 = pcb_box("J12")
+    diameter, length = P.JACK_PLUG
+    # The rear face bounds give an estimated axis; the plug extends along -Y.
+    plug = Cylinder(diameter / 2, length).moved(Rot(90, 0, 0)).moved(
+        Pos((x0 + x1) / 2, face_y - length / 2, (z0 + z1) / 2))
+    gap = clearance(plug, wall)
+    description = f"DC plug overmould ({diameter:g} x {length:g} mm, estimated)"
+    notes = [f"{description} minimum wall gap {gap:.3f}"]
+    fails = []
+    if gap < P.PORT_CLEAR - 1e-4:
+        fails.append(f"{description} wall gap {gap:.3f} below {P.PORT_CLEAR}")
+    return fails, notes
+
+
 def insertion_checks():
     fails, notes = [], []
     b = base()[0]
@@ -348,10 +364,11 @@ def insertion_checks():
     if gb < 1.0:
         fails.append(f"a snap arm of the lid comes {gb:.2f} from the board (need 1.0)")
     for name, profile in port_openings().items():
-        xc, w, z0, _, radius, _ = profile
+        xc, w, z0, _, radius, run, upper_radius = profile
         cut = port_cut(*profile)
         top = cut.bounding_box().max.Z
-        notes.append(f"{name} opening: {w:.1f} wide at x {xc:.2f}, z {z0:.2f} to {top:.2f}, corners R{radius:g}")
+        notes.append(f"{name} opening: {w:.1f} wide at x {xc:.2f}, z {z0:.2f} to {top:.2f}, "
+                     f"bottom R{radius:g}, shoulders R{upper_radius:g}, bridge {w - 2 * run:.2f}")
         if top >= PLATE_BOT:
             fails.append(f"{name} crown exposes the plate")
         if name == "USB-C":
@@ -366,6 +383,9 @@ def insertion_checks():
         notes.append(f"{name} minimum wall gap {gap:.3f}")
         if gap < P.PORT_CLEAR - 1e-4:
             fails.append(f"{name} wall gap {gap:.3f} below {P.PORT_CLEAR}")
+    plug_fails, plug_notes = jack_plug_checks(b)
+    fails.extend(plug_fails)
+    notes.extend(plug_notes)
     return fails, notes
 
 

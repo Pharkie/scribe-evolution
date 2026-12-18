@@ -276,7 +276,7 @@ def corbel_xy(ang):
     return r * math.cos(t), r * math.sin(t)
 
 
-def port_cut(xc, width, bottom, top, radius, run):
+def port_cut(xc, width, bottom, top, radius, run, upper_radius):
     """Round the sides into 45 degree shoulders. Leave the bridge ends sharp
     so the whole flat spans the opening on one layer (scb-9uc9)."""
     h = width / 2
@@ -285,8 +285,10 @@ def port_cut(xc, width, bottom, top, radius, run):
               (run - h, top), (-h, shoulder)]
     face = make_face(Polyline(*[(x, 0, z) for x, z in points], close=True))
     cut = extrude(face, 20, dir=(0, 1, 0))
-    corners = [e for e in cut.edges().filter_by(Axis.Y) if e.center().Z < top - 1e-5]
-    return fillet(corners, radius).moved(Pos(xc, -60, 0))
+    lower = [e for e in cut.edges().filter_by(Axis.Y) if abs(e.center().Z - bottom) < 1e-5]
+    cut = fillet(lower, radius)
+    upper = [e for e in cut.edges().filter_by(Axis.Y) if abs(e.center().Z - shoulder) < 1e-5]
+    return fillet(upper, upper_radius).moved(Pos(xc, -60, 0))
 
 
 def port_roof_z(z):
@@ -295,16 +297,16 @@ def port_roof_z(z):
 
 
 def port_openings():
-    """Centre, width, bottom, bridge height, corner radius and shoulder run."""
+    """Centre, width, bottom, bridge height, lower radius, shoulder run and upper radius."""
     x0, _, z0, x1, _, z1 = pcb_box("J1")
     w, h, r = P.USB_CUT
     zc = (z0 + z1) / 2
     rise, run = P.USB_ROOF
-    usb = ((x0 + x1) / 2, w, zc - h / 2, port_roof_z(zc + rise), r, run)
+    usb = ((x0 + x1) / 2, w, zc - h / 2, port_roof_z(zc + rise), r, run, r)
     x0, _, z0, x1, _, z1 = pcb_box("J12")
     rise, run = P.JACK_ROOF
     jack = ((x0 + x1) / 2, x1 - x0 + 2 * P.PORT_CLEAR, z0 - 1.6,
-            port_roof_z(z1 + rise), P.JACK_CORNER, run)
+            port_roof_z(z1 + rise), P.JACK_CORNER, run, P.JACK_SHOULDER)
     return {"USB-C": usb, "barrel jack": jack}
 
 
@@ -357,6 +359,10 @@ def wall_cuts():
     _, y, _, _, _, z = pcb_box("J12")
     height = z + P.PORT_CLEAR - bottom
     relief = Box(w, 10, height).moved(Pos(x, y - P.PORT_CLEAR + 5, bottom + height / 2))
+    # The clearance envelope around the two top corners is round. Square
+    # corners here would cut a notch through the sloping outside wall.
+    roof = relief.edges().filter_by(Axis.Y).sort_by(Axis.Z)[-2:]
+    relief = fillet(roof, P.PORT_CLEAR)
     return port_cut(*openings["USB-C"]) + (port_cut(*openings["barrel jack"]) + relief)
 
 

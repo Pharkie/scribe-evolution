@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import build123d as cad
+import cad_base
 import cad_cache
 import cad_checks
 import cad_common
@@ -113,6 +114,18 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(len(cad_groups.board_export_checks()[0]), 2)
         with patch.dict(m.P.PCB_PIN_FIELDS, clear=True):
             self.assertTrue(cad_groups.board_export_checks()[0])
+
+    def test_jack_plug_clearance(self):
+        # A rear wall section with the real production opening, near J12's face.
+        # Exercise the independent plug check without constructing the base.
+        x0, y, z0, x1, _, z1 = cad_pcb.pcb_box("J12")
+        slab = cad.Pos((x0 + x1) / 2, y - 2, (z0 + z1) / 2) * cad.Box(30, 2, 30)
+        wall = slab - cad_base.port_cut(*cad_base.port_openings()["barrel jack"])
+        self.assertEqual(cad_groups.jack_plug_checks(wall)[0], [])
+        with patch.object(m.P, "JACK_PLUG", (16.0, 18.0)):
+            fails, _ = cad_groups.jack_plug_checks(wall)
+            self.assertEqual(len(fails), 1)
+            self.assertIn("DC plug overmould", fails[0])
 
     def test_antenna_distance_ignores_height(self):
         x0, y0, x1, y1 = cad_checks.antenna_box()
