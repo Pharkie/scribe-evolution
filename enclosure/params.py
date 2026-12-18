@@ -966,7 +966,7 @@ XH_CRIMP = (1.6, 1.4)             # [guess, JST's SXH-001T-P0.6 drawing class] a
 PORT_LAYER = 0.20                 # [decision] X1C Standard, measured from the base foot
 USB_CUT = (13.6, 4.05, 2.0, 2.6)  # [decision] width, half-height, 45 degree run, side radius
 JACK_CUT = (0.95, 0.7, 0.5)       # [decision] above J12, 45 degree run, side radius
-PORT_FACET = (0.4, 0.15)          # [decision] flatten the outside and inside of the bridge locally
+PORT_BRIDGE_INSETS = (0.4, 0.15)  # [decision] outer and inner setbacks at the first bridge mid-layer
 PORT_CLEAR = 0.5                  # [decision, 0.4-0.6] round J12's face, and round USB-C's plug
 USB_PLUG = (12.4, 6.6, 2.5)       # [guess: USB-C's largest overmold, w x h, corners round] J1's
                                   # face is 4.4 inside the outside, so the plug's overmold goes ~2
