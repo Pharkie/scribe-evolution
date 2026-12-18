@@ -961,10 +961,10 @@ XH_CRIMP = (1.6, 1.4)             # [guess, JST's SXH-001T-P0.6 drawing class] a
                                   # wide x thick: what passes if the leads go up crimped, not bare
 # Rounded rear connector openings (scb-cje). All offsets follow the board.
 USB_CUT = (14.0, 9.0, 3.6)        # [decision] width, bottom datum height, corner radius
-USB_SHOULDER = 3.8                # [decision] above the USB centre at the side tangent intersection
 JACK_CORNER = 1.50                # [decision] round all four corners around J12
-PORT_SLOPE = 0.14                 # [decision] rise per mm, before rounding the crown
-PORT_CROWN = 24.0                 # [decision] shared top radius in the rear elevation
+PORT_LAYER = 0.20                 # [decision] X1C Standard, measured from the base foot
+USB_ROOF = (4.6, 2.6)             # [decision] rise from J1 centre, 45 degree shoulder run
+JACK_ROOF = (1.8, 1.0)            # [decision] rise from J12 top, 45 degree shoulder run
 PORT_CLEAR = 0.5                  # [decision, 0.4-0.6] round J12's face, and round USB-C's plug
 USB_PLUG = (12.4, 6.6, 2.5)       # [guess: USB-C's largest overmold, w x h, corners round] J1's
                                   # face is 4.4 inside the outside, so the plug's overmold goes ~2

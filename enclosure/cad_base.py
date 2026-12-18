@@ -276,30 +276,35 @@ def corbel_xy(ang):
     return r * math.cos(t), r * math.sin(t)
 
 
-def port_cut(xc, width, bottom, shoulder, radius, crown):
-    """Rounded shoulders tangent to a shallow crown, through the rear wall.
-    The rise shortens the last unsupported span above each connector."""
+def port_cut(xc, width, bottom, top, radius, run):
+    """Round the sides into 45 degree shoulders. Leave the bridge ends sharp
+    so the whole flat spans the opening on one layer (scb-9uc9)."""
     h = width / 2
-    top = shoulder + h * P.PORT_SLOPE
-    points = [(-h, bottom), (h, bottom), (h, shoulder), (0, top), (-h, shoulder)]
+    shoulder = top - run
+    points = [(-h, bottom), (h, bottom), (h, shoulder), (h - run, top),
+              (run - h, top), (-h, shoulder)]
     face = make_face(Polyline(*[(x, 0, z) for x, z in points], close=True))
     cut = extrude(face, 20, dir=(0, 1, 0))
-    cut = fillet(cut.edges().filter_by(Axis.Y).sort_by(Axis.Z)[-1], crown)
-    corners = [e for e in cut.edges().filter_by(Axis.Y)
-               if min(abs(e.center().Z - z) for z in (bottom, shoulder)) < 1e-5]
-    cut = fillet(corners, radius)
-    return cut.moved(Pos(xc, -60, 0))
+    corners = [e for e in cut.edges().filter_by(Axis.Y) if e.center().Z < top - 1e-5]
+    return fillet(corners, radius).moved(Pos(xc, -60, 0))
+
+
+def port_roof_z(z):
+    """Snap the board-relative ceiling to a layer boundary in print coordinates."""
+    return P.LID_FLOOR + round((z - P.LID_FLOOR) / P.PORT_LAYER) * P.PORT_LAYER
 
 
 def port_openings():
-    """Centre, width, bottom, shoulder intercept, corner and crown radii."""
+    """Centre, width, bottom, bridge height, corner radius and shoulder run."""
     x0, _, z0, x1, _, z1 = pcb_box("J1")
     w, h, r = P.USB_CUT
     zc = (z0 + z1) / 2
-    usb = ((x0 + x1) / 2, w, zc - h / 2, zc + P.USB_SHOULDER, r, P.PORT_CROWN)
+    rise, run = P.USB_ROOF
+    usb = ((x0 + x1) / 2, w, zc - h / 2, port_roof_z(zc + rise), r, run)
     x0, _, z0, x1, _, z1 = pcb_box("J12")
+    rise, run = P.JACK_ROOF
     jack = ((x0 + x1) / 2, x1 - x0 + 2 * P.PORT_CLEAR, z0 - 1.6,
-            z1 + 1.35, P.JACK_CORNER, P.PORT_CROWN)
+            port_roof_z(z1 + rise), P.JACK_CORNER, run)
     return {"USB-C": usb, "barrel jack": jack}
 
 
