@@ -17,12 +17,13 @@ from cad_pcb import pcb_box, pcb_parts, pcb_xy, ref_pcb
 def port_gap_x():
     """The LED band's gap at the back (stage 18, scb-4f1): in x, from
     LED_PORT_MARGIN left of the barrel jack's opening to LED_PORT_MARGIN right
-    of USB-C's. The two openings are 1.9 apart, too little for an LED, so they
+    of USB-C's wiring clearance. The two openings are 2.1 apart, too little for an LED, so they
     make one gap. Until stage 18 the channel stopped 60 degrees left of the
     back and short of the rocker's pad on the right, about half way round."""
     o = port_openings()
     lo = min(xc - w / 2 for xc, w, *_ in o.values()) - P.LED_PORT_MARGIN
-    hi = max(xc + w / 2 for xc, w, *_ in o.values()) + P.LED_PORT_MARGIN
+    usb_x, usb_w, *_ = o["USB-C"]
+    hi = usb_x + max(usb_w, P.LED_USB_KEEP_OUT) / 2 + P.LED_PORT_MARGIN
     return lo, hi
 
 
@@ -276,31 +277,53 @@ def corbel_xy(ang):
     return r * math.cos(t), r * math.sin(t)
 
 
-def port_cut(xc, width, bottom, shoulder, radius, crown):
-    """Rounded shoulders tangent to a shallow crown, through the rear wall.
-    The rise shortens the last unsupported span above each connector."""
+def port_cut(xc, width, bottom, top, run, radius):
+    """Match the four 45 degree corners and round their joins to the sides."""
     h = width / 2
-    top = shoulder + h * P.PORT_SLOPE
-    points = [(-h, bottom), (h, bottom), (h, shoulder), (0, top), (-h, shoulder)]
+    flat = h - run
+    low, high = bottom + run, top - run
+    points = [(-flat, bottom), (flat, bottom), (h, low), (h, high),
+              (flat, top), (-flat, top), (-h, high), (-h, low)]
     face = make_face(Polyline(*[(x, 0, z) for x, z in points], close=True))
     cut = extrude(face, 20, dir=(0, 1, 0))
-    cut = fillet(cut.edges().filter_by(Axis.Y).sort_by(Axis.Z)[-1], crown)
-    corners = [e for e in cut.edges().filter_by(Axis.Y)
-               if min(abs(e.center().Z - z) for z in (bottom, shoulder)) < 1e-5]
-    cut = fillet(corners, radius)
-    return cut.moved(Pos(xc, -60, 0))
+    corners = [e for e in cut.edges().filter_by(Axis.Y) if abs(abs(e.center().X) - h) < 1e-5]
+    return fillet(corners, radius).moved(Pos(xc, -60, 0))
+
+
+def port_roof_z(z):
+    """Snap the board-relative ceiling to a layer boundary in print coordinates."""
+    return P.LID_FLOOR + round((z - P.LID_FLOOR) / P.PORT_LAYER) * P.PORT_LAYER
 
 
 def port_openings():
-    """Centre, width, bottom, shoulder intercept, corner and crown radii."""
+    """Mirror each roof about the connector axis, including the layer adjustment."""
     x0, _, z0, x1, _, z1 = pcb_box("J1")
-    w, h, r = P.USB_CUT
-    zc = (z0 + z1) / 2
-    usb = ((x0 + x1) / 2, w, zc - h / 2, zc + P.USB_SHOULDER, r, P.PORT_CROWN)
+    w, rise, run, radius = P.USB_CUT
+    top = port_roof_z((z0 + z1) / 2 + rise)
+    usb = ((x0 + x1) / 2, w, z0 + z1 - top, top, run, radius)
     x0, _, z0, x1, _, z1 = pcb_box("J12")
-    jack = ((x0 + x1) / 2, x1 - x0 + 2 * P.PORT_CLEAR, z0 - 1.6,
-            z1 + 1.35, P.JACK_CORNER, P.PORT_CROWN)
+    rise, run, radius = P.JACK_CUT
+    top = port_roof_z(z1 + rise)
+    jack = ((x0 + x1) / 2, x1 - x0 + 2 * P.PORT_CLEAR, z0 + z1 - top, top, run, radius)
     return {"USB-C": usb, "barrel jack": jack}
+
+
+def bridge_facets(xc, width, bottom, top, run, radius):
+    """A straight beam across a curved wall. Trim both faces to parallel lines
+    for the first bridge layer, tapering back into the wall above and below."""
+    z = top + P.PORT_LAYER / 2
+    a, b = ell_ab(z)
+    y = -b * math.sqrt(1 - (xc / a) ** 2)
+    slope = -b ** 2 * xc / (a ** 2 * y)
+    outside, inside = P.PORT_FACET
+    half = width / 2
+    for depth, sign in ((outside, -1), (WALL - inside, 1)):
+        line = y + depth - slope * half
+        points = [(xc - half, line, z),
+                  (xc - half, line + 2 * sign, z - 2),
+                  (xc - half, line + 2 * sign, z + 2)]
+        face = make_face(Polyline(*points, close=True))
+        yield extrude(face, width * math.hypot(1, slope), dir=(1, slope, 0))
 
 
 def lid_lip_room():
@@ -352,6 +375,10 @@ def wall_cuts():
     _, y, _, _, _, z = pcb_box("J12")
     height = z + P.PORT_CLEAR - bottom
     relief = Box(w, 10, height).moved(Pos(x, y - P.PORT_CLEAR + 5, bottom + height / 2))
+    # The clearance envelope around the two top corners is round. Square
+    # corners here would cut a notch through the sloping outside wall.
+    roof = relief.edges().filter_by(Axis.Y).sort_by(Axis.Z)[-2:]
+    relief = fillet(roof, P.PORT_CLEAR)
     return port_cut(*openings["USB-C"]) + (port_cut(*openings["barrel jack"]) + relief)
 
 
@@ -494,6 +521,9 @@ def base_shell():
     shell += plate_catches()                # stage 21 (scb-aeh): the plate's hooks click under these
     shell -= above_dome()
     shell -= wall_cuts()
+    for profile in port_openings().values():
+        for facet in bridge_facets(*profile):
+            shell -= facet
     shell -= plate_slots()                  # scb-gz3: the plate's back tongues
     return cut_arrows(shell, "base")        # stage 23 (scb-6cl): B's and C's
 

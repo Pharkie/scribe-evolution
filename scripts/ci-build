@@ -1,0 +1,105 @@
+#!/bin/bash
+# One command for a full CAD build or the prod firmware build on GitHub Actions (scb-n0yl):
+#   scripts/ci-build enclosure|firmware [--ref BRANCH] [--download DIR]
+# Finds the push or pull-request run of the workflow for BRANCH's head commit (default: the
+# current branch; the commit must be pushed), waits for it (the exit status is the run's),
+# and with --download MERGES the artefact into DIR (a file already in DIR is overwritten, a
+# file only in DIR stays). A relative DIR is relative to where you ran the command; the
+# enclosure default is enclosure/out in the repo.
+# The enclosure artefact has no board look and no Fusion deviation lines, and its test pieces'
+# labels use the runner's font, not the Mac's. So the download never replaces an existing
+# assembly.glb, viewer.json, STL or 3MF in DIR (see enclosure/build.md).
+# Only a push or pull_request run counts (a manual `--only` dispatch is not the full build).
+# If there is none after two minutes, it dispatches the full build (needs the workflow on the
+# default branch).
+set -euo pipefail
+usage() { echo "usage: scripts/ci-build enclosure|firmware [--ref BRANCH] [--download DIR]" >&2; exit 2; }
+[ $# -ge 1 ] || usage
+what=$1; shift
+case "$what" in
+    enclosure) wf=enclosure.yml; art=enclosure-out; dl_default=enclosure/out ;;
+    firmware) wf=firmware.yml; art=firmware; dl_default= ;;
+    *) usage ;;
+esac
+orig=$PWD
+cd "$(dirname "$0")/.."
+ref=$(git rev-parse --abbrev-ref HEAD); dl=; want_dl=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --ref) ref=${2:?}; shift 2 ;;
+        --download) want_dl=1; dl=$dl_default; shift
+            if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then dl=$1; shift; fi
+            [ -n "$dl" ] || { echo "ci-build: --download needs a DIR for firmware" >&2; exit 2; } ;;
+        *) usage ;;
+    esac
+done
+[ "$ref" != HEAD ] || { echo "ci-build: detached HEAD: pass --ref BRANCH" >&2; exit 2; }
+root=$PWD
+case "$dl" in
+    "") ;;
+    /*) ;;
+    "$dl_default") dl=$root/$dl ;;
+    *) dl=$orig/$dl ;;
+esac
+git fetch -q origin "$ref" 2>/dev/null || true
+local_sha=$(git rev-parse --verify -q "refs/heads/$ref^{commit}" || true)
+remote_sha=$(git rev-parse --verify -q "refs/remotes/origin/$ref^{commit}" || true)
+[ -n "$remote_sha" ] || { echo "ci-build: $ref is not on origin: push first" >&2; exit 1; }
+if [ -n "$local_sha" ] && [ "$local_sha" != "$remote_sha" ]; then
+    echo "ci-build: $ref is ${local_sha:0:8} here but ${remote_sha:0:8} on origin: push first" >&2; exit 1
+fi
+sha=$remote_sha
+echo "ci-build: $what, $ref at ${sha:0:8}" >&2
+
+# newest push or pull_request run of the workflow for the commit
+find_run() {
+    gh run list --workflow "$wf" --commit "$sha" --limit 20 --json databaseId,event \
+        --jq '[.[] | select(.event == "push" or .event == "pull_request")][0].databaseId // empty' 2>/dev/null || true
+}
+id=
+for _ in $(seq 1 12); do
+    id=$(find_run); [ -n "$id" ] && break
+    sleep 10
+done
+if [ -z "$id" ]; then
+    echo "ci-build: no push or pull_request run after 2 minutes; dispatching the full build" >&2
+    since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    gh workflow run "$wf" --ref "$ref" >/dev/null 2>&1 || {
+        echo "ci-build: no $wf run for ${sha:0:8} and it cannot be dispatched (a path filter skipped it, or the workflow is not on the default branch yet)" >&2; exit 1; }
+    for _ in $(seq 1 30); do
+        sleep 4
+        # only a dispatch made after this moment, with no inputs: the full build
+        id=$(gh run list --workflow "$wf" --commit "$sha" --event workflow_dispatch --limit 5 --json databaseId,createdAt \
+            --jq "[.[] | select(.createdAt >= \"$since\")][0].databaseId // empty" 2>/dev/null || true)
+        [ -n "$id" ] && break
+    done
+    [ -n "$id" ] || { echo "ci-build: dispatched $wf but no run appeared" >&2; exit 1; }
+fi
+echo "ci-build: run $id  $(gh run view "$id" --json url --jq .url)" >&2
+rc=0
+gh run watch "$id" --exit-status --interval 20 >/dev/null 2>&1 || rc=$?
+gh run view "$id" --json status,conclusion,createdAt,updatedAt \
+    --jq '"ci-build: \(.status) \(.conclusion), \((.updatedAt|fromdate) - (.createdAt|fromdate)) s"' >&2
+if [ -n "$want_dl" ]; then
+    tmp=$(mktemp -d)
+    if ! gh run download "$id" --name "$art" --dir "$tmp" >/dev/null 2>&1; then
+        rm -rf "$tmp"
+        echo "ci-build: run $id has no $art artefact to download (run exit status $rc)" >&2
+        exit $((rc != 0 ? rc : 1))
+    fi
+    mkdir -p "$dl"
+    if [ "$what" = enclosure ]; then
+        # new print files are added; an existing STL or 3MF stays (the runner's font differs from the Mac's)
+        rsync -a --ignore-existing --include='*.stl' --include='*.3mf' --exclude='*' "$tmp"/ "$dl"/
+        keep=(--exclude '*.stl' --exclude '*.3mf')
+        # the CI assembly.glb and viewer.json have no board look: keep a local build's
+        for f in assembly.glb viewer.json; do [ -e "$dl/$f" ] && keep+=(--exclude "/$f"); done
+        rsync -a "${keep[@]}" "$tmp"/ "$dl"/
+        echo "ci-build: $art merged into $dl (existing STL and 3MF files, and a local assembly.glb and viewer.json, kept)" >&2
+    else
+        rsync -a "$tmp"/ "$dl"/
+        echo "ci-build: $art merged into $dl" >&2
+    fi
+    rm -rf "$tmp"
+fi
+exit $rc

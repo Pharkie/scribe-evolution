@@ -18,6 +18,8 @@ npm run build                  # web pages only: src/{web-static,js-source,css-s
 pio run -e s3-pcb-dev -t upload && pio run -e s3-pcb-dev -t uploadfs
 ```
 
+A full CAD build or the prod firmware build goes to GitHub Actions: `scripts/ci-build enclosure|firmware [--download DIR]`; the local queue is for `--only` part builds and dev firmware. A change to test pieces, joints or labels also needs a local `RUN_SIZE=medium enclosure/py enclosure/model.py --only test` (CI skips stage 23).
+
 `enclosure/py` (every enclosure build) and every `pio run` (`-t upload` and
 `-t uploadfs` too) queue themselves through `~/.claude/bin/queue scribe build`,
 waiting their turn, when run bare: don't wrap them. For pio,
