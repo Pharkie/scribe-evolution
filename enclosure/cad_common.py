@@ -170,14 +170,82 @@ def clearance(a, b):
     d = a.distance_to(b)
     if d <= 0.0 or not near(a, b):
         return d
+    return 0.0 if buried(a, b) else d
+
+
+def buried(a, b):
+    """Whether one of a and b lies wholly inside the other, given their surfaces do not meet (the
+    containment half of clearance(), scb-vg28): a vertex of each solid of one, inside the other's box
+    and inside the other."""
     for p, q in ((a, b), (b, a)):
         qb = box_of(q)
         for s in (p.solids() or [p]):
             v = s.vertices()[0]
             if (qb.min.X <= v.X <= qb.max.X and qb.min.Y <= v.Y <= qb.max.Y
                     and qb.min.Z <= v.Z <= qb.max.Z and q.is_inside(Vector(v.X, v.Y, v.Z))):
-                return 0.0
-    return d
+                return True
+    return False
+
+
+def tri_boxes(shape):
+    """The boxes (lo, hi arrays, n x 3) of the triangles of shape's mesh (0.02 absolute, 0.05 rad), the
+    triangles in the order of their 5 mm cells so that a run of them lies together (scb-cd7j)."""
+    import numpy as np
+    vs, ts = mesh_afresh(shape, 0.02, 0.05).tessellate(0.02, 0.05)
+    V = np.array([(v.X, v.Y, v.Z) for v in vs])
+    T = V[np.array(ts)]
+    lo, hi = T.min(1), T.max(1)
+    c = np.floor((lo + hi) / 10.0).astype(int)
+    o = np.lexsort((c[:, 2], c[:, 1], c[:, 0]))
+    return lo[o], hi[o]
+
+
+def mesh_gap_lower(A, B, limit):
+    """A lower bound on the distance between two shapes from their tri_boxes: the least gap between a
+    triangle's box of one and one of the other, less nothing (add the mesh's 0.02 off the surface
+    yourself: parts_far_from's slack). Exact up to limit; any answer >= limit means "at least limit"."""
+    import numpy as np
+    lo1, hi1 = A
+    lo2, hi2 = B
+    best = limit
+    step = 256
+    for i in range(0, len(lo1), step):
+        a0, a1 = lo1[i:i + step], hi1[i:i + step]
+        c0, c1 = a0.min(0), a1.max(0)
+        keep = ((lo2 - best <= c1) & (hi2 + best >= c0)).all(1)
+        if not keep.any():
+            continue
+        b0, b1 = lo2[keep], hi2[keep]
+        gap = np.maximum(0.0, np.maximum(a0[:, None, :] - b1[None, :, :], b0[None, :, :] - a1[:, None, :]))
+        best = min(best, float(np.sqrt((gap ** 2).sum(2)).min()))
+    return best
+
+
+def clearances_screened(a, shapes, need, cache, slack=0.25, cap=3.0):
+    """clearance(a, s) for each s in shapes, but None for the ones that are surely neither under need
+    nor the least: its lower bound from the meshes' triangle boxes (mesh_gap_lower, the mesh's 0.02 off
+    the surface inside slack) is over both need and the least gap found so far, so the exact distance
+    could change neither a failure nor the least (scb-cd7j). A shape wholly inside a, or a inside it, is
+    0.0 whatever its surfaces' gap (scb-vg28: buried() is asked of every shape). cache holds the
+    triangle boxes by shape, for the caller's use over many a."""
+    def boxes(s):
+        hit = cache.get(id(s))
+        if hit is None or hit[0] is not s:
+            hit = cache[id(s)] = (s, tri_boxes(s))
+        return hit[1]
+    A = tri_boxes(a)
+    lbs = [mesh_gap_lower(A, boxes(s), cap) - slack for s in shapes]
+    out = [None] * len(shapes)
+    best = float("inf")
+    for i in sorted(range(len(shapes)), key=lbs.__getitem__):
+        if buried(a, shapes[i]):
+            out[i] = 0.0
+        elif lbs[i] > max(need, best):
+            continue
+        else:
+            out[i] = a.distance_to(shapes[i])
+        best = min(best, out[i])
+    return out
 
 
 def parts_far_from(solid, parts, reach, slack=0.25):
