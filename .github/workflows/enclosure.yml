@@ -1,0 +1,77 @@
+name: Enclosure
+# The full CAD build (enclosure/py enclosure/model.py): shapes, every geometry
+# check, print files, GLBs. Moved off the Mac's build queue (scb-n0yl).
+# scripts/ci-build enclosure finds, waits for and downloads this run.
+on:
+  pull_request:
+    paths:
+      - "enclosure/**"
+      - ".python-version"
+      - ".github/workflows/enclosure.yml"
+  push:
+    branches: [main]
+    paths:
+      - "enclosure/**"
+      - ".python-version"
+      - ".github/workflows/enclosure.yml"
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "Arguments for model.py (empty is the full build), e.g. --only head"
+        required: false
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: enclosure-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # enclosure/py queues through ~/.claude/bin/queue unless this is set
+      HEAVY_RUN: ci
+      SCRIBE_CACHE: ${{ github.workspace }}/.scribe-cache
+      # the venv's python is a symlink into uv's managed Pythons: cache them together
+      UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/.scribe-cache/uv-python
+      MODEL_ARGS: ${{ github.event.inputs.args }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+      # enclosure/py makes its venv at $SCRIBE_CACHE/enclosure-venv-<checksum of the
+      # pins and .python-version> and reuses it when its .ready file is there
+      - name: Cache the venv and its Python
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.SCRIBE_CACHE }}/enclosure-venv-*
+            ${{ env.UV_PYTHON_INSTALL_DIR }}
+          key: enclosure-venv-${{ runner.os }}-${{ hashFiles('enclosure/requirements.txt', '.python-version') }}
+      # The build's own cad_cache.cache_key (source, params, input files) names every
+      # shape and check pass, so a stale entry is never read as a hit: restoring the
+      # newest cache is safe, and saving a new one per commit only adds entries.
+      - name: Cache the shapes and check passes
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.SCRIBE_CACHE }}/enclosure-shapes
+            ${{ env.SCRIBE_CACHE }}/enclosure-checks
+          key: enclosure-shapes-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            enclosure-shapes-${{ runner.os }}-
+      - name: Build
+        run: |
+          mkdir -p enclosure/out
+          set -o pipefail
+          # shellcheck disable=SC2086
+          enclosure/py enclosure/model.py $MODEL_ARGS 2>&1 | tee enclosure/out/build.log
+      - name: Upload enclosure/out
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: enclosure-out
+          path: enclosure/out/
+          if-no-files-found: error
