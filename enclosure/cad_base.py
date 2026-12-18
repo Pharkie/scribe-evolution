@@ -308,22 +308,29 @@ def port_openings():
     return {"USB-C": usb, "barrel jack": jack}
 
 
-def bridge_facets(xc, width, bottom, top, run, radius):
-    """A straight beam across a curved wall. Trim both faces to parallel lines
-    for the first bridge layer, tapering back into the wall above and below."""
-    z = top + P.PORT_LAYER / 2
+def port_with_bridge(xc, width, bottom, top, run, radius):
+    """Start the roof one layer inside the opening, behind the outer skin.
+
+    A 45 degree bevel on the underside leads out to the original mouth.
+    Intersecting with the port cutter keeps the curved shell above it intact.
+    """
+    cut = port_cut(xc, width, bottom, top, run, radius)
+    z = top - P.PORT_LAYER / 2
     a, b = ell_ab(z)
     y = -b * math.sqrt(1 - (xc / a) ** 2)
     slope = -b ** 2 * xc / (a ** 2 * y)
-    outside, inside = P.PORT_FACET
-    half = width / 2
-    for depth, sign in ((outside, -1), (WALL - inside, 1)):
-        line = y + depth - slope * half
-        points = [(xc - half, line, z),
-                  (xc - half, line + 2 * sign, z - 2),
-                  (xc - half, line + 2 * sign, z + 2)]
-        face = make_face(Polyline(*points, close=True))
-        yield extrude(face, width * math.hypot(1, slope), dir=(1, slope, 0))
+    x = xc - width / 2
+    line = y - slope * width / 2
+    outer, inner = P.PORT_BRIDGE_INSETS
+    front, back = line + outer, line + WALL - inner
+    # Leave a straight strip across the opening at the first layer centre.
+    # The next layer widens it to meet both sides of the curved wall.
+    points = [(x, front + P.PORT_LAYER / 2, top - P.PORT_LAYER),
+              (x, back - P.PORT_LAYER / 2, top - P.PORT_LAYER),
+              (x, back + 1 + P.PORT_LAYER / 2, top + 1),
+              (x, front - 1 - P.PORT_LAYER / 2, top + 1)]
+    face = make_face(Polyline(*points, close=True))
+    return cut - extrude(face, width * math.hypot(1, slope), dir=(1, slope, 0))
 
 
 def lid_lip_room():
@@ -379,7 +386,7 @@ def wall_cuts():
     # corners here would cut a notch through the sloping outside wall.
     roof = relief.edges().filter_by(Axis.Y).sort_by(Axis.Z)[-2:]
     relief = fillet(roof, P.PORT_CLEAR)
-    return port_cut(*openings["USB-C"]) + (port_cut(*openings["barrel jack"]) + relief)
+    return port_with_bridge(*openings["USB-C"]) + (port_with_bridge(*openings["barrel jack"]) + relief)
 
 
 # (The rocker's pad, opening and checks left the base in stage 18, scb-d5u: it fits
@@ -521,9 +528,6 @@ def base_shell():
     shell += plate_catches()                # stage 21 (scb-aeh): the plate's hooks click under these
     shell -= above_dome()
     shell -= wall_cuts()
-    for profile in port_openings().values():
-        for facet in bridge_facets(*profile):
-            shell -= facet
     shell -= plate_slots()                  # scb-gz3: the plate's back tongues
     return cut_arrows(shell, "base")        # stage 23 (scb-6cl): B's and C's
 
