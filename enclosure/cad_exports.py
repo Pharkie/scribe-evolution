@@ -59,7 +59,7 @@ class SliceChecks:
 
 def write_test_print(folder=OUT):
     """STL and 3MF for each test piece in folder, meshed afresh at PRINT_MESH
-    as the parts are (write_prints), the 3MF the STL's mesh, each checked
+    (finer for the B2 band), the 3MF the STL's mesh, each checked
     true to its solid at a quarter, half and three quarters of its height,
     and slicechecked (scb-m84: until stage 21 they were meshed as build123d
     asks, so Test prints 9's files stayed as printed). Returns the pieces,
@@ -68,7 +68,6 @@ def write_test_print(folder=OUT):
     import trimesh
     files, fails, true = [], [], []
     checks = SliceChecks()
-    tol, ang = P.PRINT_MESH
     pieces = test_print()
     fails += test_label_checks(pieces)              # stage 23 (scb-wmy)
     print("   test pieces' labels (scb-wmy): " + ", ".join(
@@ -78,6 +77,7 @@ def write_test_print(folder=OUT):
         if name in TEST_HELD:
             print(f"HELD: {name} is not written as a print file: {TEST_HELD[name]}")
             continue
+        tol, ang = P.TEST_BAND_MESH if name == "test_base_lid_band" else P.PRINT_MESH
         stl = folder / f"{name}.stl"
         mesh_afresh(part, tol, ang)
         export_stl(part, str(stl), tolerance=tol, angular_tolerance=ang)

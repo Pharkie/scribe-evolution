@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import build123d as cad
+import cad_base
 import cad_cache
 import cad_checks
 import cad_common
@@ -113,6 +114,43 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(len(cad_groups.board_export_checks()[0]), 2)
         with patch.dict(m.P.PCB_PIN_FIELDS, clear=True):
             self.assertTrue(cad_groups.board_export_checks()[0])
+
+    def test_port_profiles(self):
+        openings = cad_base.port_openings()
+        for name, ref in (("USB-C", "J1"), ("barrel jack", "J12")):
+            x0, _, z0, x1, _, z1 = cad_pcb.pcb_box(ref)
+            x, width, lo, hi, run, radius = openings[name]
+            self.assertAlmostEqual(x, (x0 + x1) / 2)
+            self.assertAlmostEqual(lo + hi, z0 + z1)
+            layer = (hi - m.P.LID_FLOOR) / m.P.PORT_LAYER
+            self.assertAlmostEqual(layer, round(layer))
+            self.assertGreater(width - 2 * run, 0)
+            cut = cad_base.port_cut(*openings[name])
+            for z in (lo, hi):
+                edges = [e for e in cut.edges().filter_by(cad.Axis.X)
+                         if abs(e.center().Z - z) < 1e-5]
+                self.assertEqual(len(edges), 2)
+                for e in edges:
+                    self.assertAlmostEqual(e.length, width - 2 * run)
+
+    def test_usb_opening_preserves_led_channel_clearance(self):
+        x0, _, _, x1, _, _ = cad_pcb.pcb_box("J1")
+        required = (x0 + x1 + m.P.LED_USB_KEEP_OUT) / 2 + m.P.LED_PORT_MARGIN
+        self.assertGreaterEqual(cad_base.port_gap_x()[1], required)
+        with patch.object(m.P, "USB_CUT", (14.8, *m.P.USB_CUT[1:])):
+            self.assertAlmostEqual(cad_base.port_gap_x()[1], (x0 + x1 + 14.8) / 2 + m.P.LED_PORT_MARGIN)
+
+    def test_jack_plug_clearance(self):
+        # A rear wall section with the real production opening, near J12's face.
+        # Exercise the independent plug check without constructing the base.
+        x0, y, z0, x1, _, z1 = cad_pcb.pcb_box("J12")
+        slab = cad.Pos((x0 + x1) / 2, y - 2, (z0 + z1) / 2) * cad.Box(30, 2, 30)
+        wall = slab - cad_base.port_cut(*cad_base.port_openings()["barrel jack"])
+        self.assertEqual(cad_groups.jack_plug_checks(wall)[0], [])
+        with patch.object(m.P, "JACK_PLUG", (16.0, 18.0)):
+            fails, _ = cad_groups.jack_plug_checks(wall)
+            self.assertEqual(len(fails), 1)
+            self.assertIn("DC plug overmould", fails[0])
 
     def test_antenna_distance_ignores_height(self):
         x0, y0, x1, y1 = cad_checks.antenna_box()
