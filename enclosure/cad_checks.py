@@ -16,7 +16,7 @@ from cad_base import (
 from cad_caps import boss_cyls, cap, caps
 from cad_common import (
     BOARD_TOP, BOARD_Z, CAP_U, HEAD_Z0, HERE, KEY_PLUG, PLATE_BOT, PLATE_TOP, TILT, WALL, cap_frame,
-    clearance, ell_ab, ell_loft, mesh_afresh, named, near, parts_far_from, vol,
+    clearance, clearances_screened, ell_ab, ell_loft, mesh_afresh, named, near, parts_far_from, vol,
 )
 from cad_head import head
 from cad_head_lid import hook_forces
@@ -403,6 +403,7 @@ def lead_checks(b, pl, st, ld):
     if gap > .05:
         fails.append(f"J7: lead ends {gap:.2f} from the base strip")
     least = []
+    tri_cache = {}
     for (what, ref, sol), rname in zip(sols, paths):
         name = ref or "link"
         skip = []
@@ -415,12 +416,12 @@ def lead_checks(b, pl, st, ld):
         if name == "link":
             skip.append("LED strip up the stem")
         gs = []
-        for o, w in others:
-            if any(k in w for k in skip):
+        cand = [(o, w) for o, w in others
+                if not any(k in w for k in skip) and near(sol, o, LEAD_GAP + 0.5)]
+        # a shape surely over LEAD_GAP and over the least gap is not measured (scb-cd7j)
+        for (o, w), g in zip(cand, clearances_screened(sol, [o for o, _ in cand], LEAD_GAP, tri_cache)):
+            if g is None:
                 continue
-            if not near(sol, o, LEAD_GAP + 0.5):
-                continue
-            g = clearance(sol, o)
             gs.append((g, w))
             if g < LEAD_GAP - 1e-3:
                 fails.append(f"leads: {what} come {g:.2f} from {w} (need {LEAD_GAP})")
