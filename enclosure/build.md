@@ -13,6 +13,27 @@ enclosure/py enclosure/check_build.py
 (fleet `scribe`, waiting its turn like every other project) when run bare; a caller that still wraps heavy around
 them takes no second place.
 
+A full run goes to GitHub Actions, not the local queue: `scripts/ci-build enclosure
+[--ref BRANCH] [--download DIR]` waits for the push or pull-request run of the pushed
+branch's head commit (it fails with "push first" if the commit is not on origin) and,
+with `--download`, MERGES the artefact (print files, GLBs, `build.log`) into DIR, by
+default `enclosure/out`; a file only in DIR stays. A relative DIR is relative to where
+you ran it. The download never replaces an existing `assembly.glb`, `viewer.json`, STL or
+3MF: CI's assembly has no board look, and its test pieces' labels use the runner's
+font (not the Mac's Arial), so print files for printing come from a local build.
+The local queue is for `--only` part builds.
+
+CI runs `enclosure/model_ci.py` (model.py unchanged, with four readers replaced), which
+skips, with one printed line each: the PCB RevA look group (its STEP is the board layout,
+kept out of this public repo), the deviation notes against the Fusion 3MFs, the Urban
+Circles reference meshes, and stage 23's `test_howtos` (it needs the `plynth` CLI). So
+CI is not the whole pre-merge build: `test_howtos` also checks that each test plate's
+piece matches its print file, that every joint is on a test plate and that no label is
+hidden. A change to test pieces, joints or labels also needs a local
+`RUN_SIZE=medium enclosure/py enclosure/model.py --only test` before merging. A local
+`model.py` run still stops on a missing file. `waiting_checks` needs `BEADS_DIR` and
+`bd` on the runner: an OPEN, NOT_GATED or TEST_HELD entry that cites a bead turns CI red.
+
 A full run executes every geometry check, even on a warm cache. Run it
 before merging. It also refreshes the assembly, viewer, print files,
 test pieces, drawings, deviation checks and assembly sheets.
