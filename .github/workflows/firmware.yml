@@ -55,7 +55,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: .github/workflows/firmware.yml   # the PlatformIO pin is in this file
       - name: Cache PlatformIO (toolchains, platform, libraries)
         uses: actions/cache@v4
         with:
@@ -63,7 +63,7 @@ jobs:
           key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
           restore-keys: |
             pio-${{ runner.os }}-
-      - run: pip install platformio
+      - run: pip install platformio==6.2.0
       - run: npm ci
       - name: Use the example config (the real device_config.h is git-ignored)
         run: cp src/config/device_config.h.example src/config/device_config.h
