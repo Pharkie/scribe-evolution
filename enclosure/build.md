@@ -34,6 +34,12 @@ hidden. A change to test pieces, joints or labels also needs a local
 `model.py` run still stops on a missing file. `waiting_checks` needs `BEADS_DIR` and
 `bd` on the runner: an OPEN, NOT_GATED or TEST_HELD entry that cites a bead turns CI red.
 
+On CI the full run is five jobs (scb-3amo): four `shard` jobs each run their share of the
+check groups, and the `build` job reads their results and does everything after the checks, so
+`build.log` and the artefact are a serial run's. Which group is in which shard is `SHARDS` in
+`ci_shard.py`: add a new check group there, or every job stops and says so. A manual run with
+arguments (`--only head`) is the one `build` job, with no shards.
+
 A full run executes every geometry check, even on a warm cache. Run it
 before merging. It also refreshes the assembly, viewer, print files,
 test pieces, drawings, deviation checks and assembly sheets.
