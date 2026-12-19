@@ -12,4 +12,5 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: python3 enclosure/test_guide_fingerprint.py
       - run: python3 enclosure/assembly_guide.py --check
