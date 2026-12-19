@@ -57,8 +57,9 @@ jobs:
           mkdir -p .ci-logs
           set -o pipefail
           enclosure/py enclosure/model_ci.py 2>&1 | tee .ci-logs/shard-${{ matrix.shard }}.log
-      # the shapes this shard built go to the build job, which exports them without rebuilding
-      - name: Hand on the results, the shapes and the log
+      # the shapes this shard built go to the build job, which exports them without rebuilding; the
+      # check passes go too, so the cache it saves is the one a serial run would have saved
+      - name: Hand on the results, the shapes, the passes and the log
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: shard-${{ matrix.shard }}
@@ -66,14 +67,17 @@ jobs:
             .ci-results/
             .ci-logs/
             .scribe-cache/enclosure-shapes/
+            .scribe-cache/enclosure-checks/
           if-no-files-found: error
           # .ci-results and .ci-logs are hidden folders, which upload-artifact leaves out otherwise
           include-hidden-files: true
           retention-days: 1
   build:
     needs: shard
-    # a shard that crashed fails the run; one that found a failing check still ends cleanly, and this job reports it
-    if: ${{ !cancelled() && (needs.shard.result == 'success' || needs.shard.result == 'skipped') }}
+    # Always runs unless cancelled, so a crashed shard shows this job red too (a skipped job
+    # counts as passed for a required status check). A shard that found a failing check still
+    # ends cleanly, and this job reports it.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -85,6 +89,12 @@ jobs:
       SCRIBE_CI_MODE: ${{ github.event.inputs.args == '' && 'merge' || '' }}
       SCRIBE_CI_RESULTS: ${{ github.workspace }}/.ci-results
     steps:
+      # skipped is a manual run with arguments, which has no shards
+      - name: Stop unless every shard finished
+        if: ${{ needs.shard.result != 'success' && needs.shard.result != 'skipped' }}
+        run: |
+          echo "the shard jobs ended ${{ needs.shard.result }}, so there is nothing to merge" >&2
+          exit 1
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -109,7 +119,8 @@ jobs:
           for f in .ci-logs/shard-*.log; do
             { echo; echo "=== $f ==="; cat "$f"; } >> enclosure/out/build.log
           done
-      # saved even when the build fails: a failed group removes its own pass, the rest are
+      # saved even when the build fails: a failed group's pass is removed (by the shard, and again in
+      # the merge), the rest are
       # still valid, and a long build should not be repeated from nothing
       - name: Save the shapes and check passes
         if: always()

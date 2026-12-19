@@ -23,6 +23,7 @@ from pathlib import Path
 
 import cad_runner
 from cad_cache import checked
+from cad_common import SHAPES
 from cad_checks import led_bend_fail
 from cad_groups import check_groups, socket_checks, travel_checks
 
@@ -110,6 +111,11 @@ def _merge(fast):
         print(f"   check time: {rec['seconds']:7.1f} s  {group.__name__}", flush=True)
         rows.append((rec["seconds"], group.__name__))
         fails.extend(rec["fails"])
+        if rec["fails"]:
+            # a serial run removes a failed group's pass; the shard that ran it did, but the
+            # build job's own restored cache may still hold one
+            for stale in (SHAPES.parent / "enclosure-checks").glob(f"{group.__name__}-*.json"):
+                stale.unlink()
         n = rec["notes"]
         if group is travel_checks:
             n, travel_note = n[:-1], n[-1:]
