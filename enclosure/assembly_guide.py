@@ -4,6 +4,8 @@ import hashlib
 import json
 import sys
 
+from guide_fingerprint import figure_key as figure_source_key
+
 ROOT = Path(__file__).resolve().parent
 PDF = ROOT.parent / "docs" / "assembly.pdf"
 CACHE = ROOT / "out" / "manual"
@@ -17,8 +19,7 @@ def digest(paths):
 
 
 def figure_key():
-    return digest([*ROOT.glob("cad_*.py"), *(ROOT / f for f in (
-        "guide_figures.py", "howto.py", "model.py", "params.py", "pcb_reva.json", "requirements.txt"))])
+    return figure_source_key(ROOT)
 
 
 def revision():

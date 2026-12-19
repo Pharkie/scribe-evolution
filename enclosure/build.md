@@ -109,6 +109,17 @@ and routes independently of the insulation.
 3. Run the commands above. The source fingerprint includes CAD, board data,
    drawing code, the PDF layout and the hardware, commissioning and base instructions.
    Layout-only changes reuse the illustrations under `enclosure/out/manual`.
+   In the mixed CAD and validation modules, the fingerprint excludes plain
+   functions only when no retained source refers to them, or to their names
+   through the model facade. It follows function dependencies and retains
+   all geometry module sources, import-time code, shared geometry helpers,
+   aliases used by the retained code, parameters and board data. Unknown
+   dynamic access conservatively retains every function. Changes to checks
+   alone can reuse the figures, but a change to a shared helper such as
+   `clearance` must regenerate them. The fingerprint implementation itself
+   is an input, so the first build after a change to it regenerates the cache.
+   Run its standard-library regression tests with
+   `python3 enclosure/test_guide_fingerprint.py`.
 4. Inspect all pages at print size. Check label leaders, assembly direction,
    port orientation, switch order, J2 versus J9, bracket orientation, the printer hold and step numbering. Commit
    the updated PDF with its sources. CI checks freshness without running CAD.
