@@ -10,7 +10,7 @@ run is unchanged.
                              (notes, CHECK FAILED lines, print files, GLBs)
 
 A group with no result, a result no group owns, or a group in no shard (or two) stops the
-build. The groups are shared out by their measured seconds (run 50378657801, 2577 s in all);
+build. The groups are shared out by their measured seconds (run 50452550993: shards of 466, 587, 417 and 349 s, then check_led moved from 2 to 4);
 when a new group is added to cad_groups.check_groups, add it to a shard here.
 """
 from __future__ import annotations
@@ -28,11 +28,11 @@ from cad_groups import check_groups, socket_checks, travel_checks
 
 SHARDS = {
     "1": ["check_corbels", "head_checks", "check_ballast", "tip_check"],
-    "2": ["check_switch_turn", "check_led", "cap_gap_gate", "travel_checks", "cap_flat_ceilings",
+    "2": ["check_switch_turn", "cap_gap_gate", "travel_checks", "cap_flat_ceilings",
           "stack_checks", "cap_pocket_checks"],
     "3": ["below_plate_checks", "check_plate_back", "check_ring", "check_leads", "stem_clearance_checks",
           "seam_checks", "board_pin_checks", "stem_overlap_checks", "socket_checks", "board_export_checks"],
-    "4": ["check_base_snap", "check_plate_hook", "board_hold_checks", "insertion_checks", "check_arrows",
+    "4": ["check_base_snap", "check_plate_hook", "check_led", "board_hold_checks", "insertion_checks", "check_arrows",
           "stab_checks", "drop_checks", "check_stem_joint"],
 }
 

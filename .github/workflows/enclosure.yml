@@ -67,6 +67,8 @@ jobs:
             .ci-logs/
             .scribe-cache/enclosure-shapes/
           if-no-files-found: error
+          # .ci-results and .ci-logs are hidden folders, which upload-artifact leaves out otherwise
+          include-hidden-files: true
           retention-days: 1
   build:
     needs: shard
