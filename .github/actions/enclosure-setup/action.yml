@@ -1,0 +1,30 @@
+name: Enclosure set-up
+description: The Python environment and the shape cache the enclosure build runs in (used by every job of enclosure.yml).
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
+    # enclosure/py makes its venv at $SCRIBE_CACHE/enclosure-venv-<checksum of the
+    # pins and .python-version> and reuses it when its .ready file is there
+    - name: Cache the venv and its Python
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ github.workspace }}/.scribe-cache/enclosure-venv-*
+          ${{ github.workspace }}/.scribe-cache/uv-python
+        key: enclosure-venv-${{ runner.os }}-${{ hashFiles('enclosure/requirements.txt', '.python-version') }}
+    # The build's own cad_cache.cache_key (source, params, input files) names every
+    # shape and check pass, so a stale entry is never read as a hit: restoring the
+    # newest cache is safe, and saving a new one per commit only adds entries.
+    - name: Restore the shapes and check passes
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ${{ github.workspace }}/.scribe-cache/enclosure-shapes
+          ${{ github.workspace }}/.scribe-cache/enclosure-checks
+        key: enclosure-shapes-${{ runner.os }}-${{ github.sha }}
+        restore-keys: |
+          enclosure-shapes-${{ runner.os }}-
+    - name: Which font stands in for Arial here (the test pieces' labels use it)
+      shell: bash
+      run: fc-match "Arial:bold"
