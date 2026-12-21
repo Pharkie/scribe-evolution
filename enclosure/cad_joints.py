@@ -178,7 +178,7 @@ def bore_blocked(part, print_file, lanes=False):
     (within 0.3 of it), and three more down its slot, where the strip slides."""
     from cad_stem import in_led_housing, led_stem_section
     import numpy as np
-    from OCP.BRepTools import BRepTools
+    from nanocct.BRepTools import BRepTools
     if print_file:
         vs, ts = mesh_afresh(part, *P.PRINT_MESH).tessellate(*P.PRINT_MESH)
     else:

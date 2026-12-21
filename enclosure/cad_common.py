@@ -283,8 +283,8 @@ def mesh_afresh(shape, tol, ang):
     that measure, whatever its angle. So the old mesh is dropped here and
     the new one made absolute; export_stl and tessellate then keep it.
     Mesher meshes a copy, so it never sees this mesh (write_prints)."""
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.BRepTools import BRepTools
+    from nanocct.BRepMesh import BRepMesh_IncrementalMesh
+    from nanocct.BRepTools import BRepTools
     BRepTools.Clean_s(shape.wrapped)
     BRepMesh_IncrementalMesh(shape.wrapped, tol, False, ang, True)
     return shape

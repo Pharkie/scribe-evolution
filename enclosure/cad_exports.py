@@ -121,10 +121,10 @@ def print_file_true(part, paths, zs):
     was a hook's underside, 0.092 "off"). [(file name, worst, (z, x, y))]"""
     import numpy as np
     from scipy.spatial import cKDTree
-    from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
-    from OCP.GCPnts import GCPnts_UniformAbscissa
-    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Section
+    from nanocct.GCPnts import GCPnts_UniformAbscissa
+    from nanocct.gp import gp_Dir, gp_Pln, gp_Pnt
     sys.path.insert(0, str(HERE))
     from slicecheck import _segments
     flats = [f.center().Z for f in part.faces() if f.geom_type == GeomType.PLANE and abs(f.normal_at().Z) > 0.999]
