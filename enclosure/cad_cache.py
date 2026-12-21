@@ -17,7 +17,7 @@ from functools import cache, wraps
 from pathlib import Path
 
 import build123d
-import OCP
+import nanocct
 import params as P
 
 ROOT = Path(__file__).parent
@@ -93,7 +93,7 @@ def cache_key(fn):
         for _, _, reads, _, _ in definitions[name]:
             todo.extend(reads)
     h = hashlib.sha256(Path(__file__).read_bytes())
-    h.update(str((build123d.__version__, OCP.__version__, sys.version_info[:3])).encode())
+    h.update(str((build123d.__version__, nanocct.__version__, sys.version_info[:3])).encode())
     params, modules = set(), set()
     for name in sorted(seen):
         for module, code, _, fields, imports in definitions[name]:
@@ -147,8 +147,8 @@ def _archive(path, result):
 
 def _restore(path):
     from build123d.persistence import deserialize_shape
-    from OCP.gp import gp_Trsf
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.gp import gp_Trsf
+    from nanocct.TopLoc import TopLoc_Location
     from zipfile import ZipFile
 
     def decode(item):
