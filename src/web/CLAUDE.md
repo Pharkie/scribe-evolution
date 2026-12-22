@@ -129,6 +129,10 @@ Pins are fixed on RevA. `GET /api/config` returns `"pinsFixed": true` and the
 pins in use, which the settings pages show as text; any pin field in a `POST /api/config` gets 400
 "Pins are fixed on this board". `/api/setup` neither returns nor takes pins.
 
+Settings are sent as nested objects. A key that is empty or holds a `.` or a
+NUL (`"mqtt.server": ...`) gets 400: paths are built only by `joinPath()`, so
+the secret rules above, which read the nested shape, see every setting.
+
 String fields in `config_field_registry.cpp` each carry a `maxLength` (the
 `cfgMax*` constants the NVS loader uses) and, where the value ends up in a
 host name, topic, header or URL (owner, MQTT server, button topics), a
