@@ -195,10 +195,17 @@ STAB_SLOT = (3.25, 8.0)           # [the sofa] wire-side slot: width, reach from
 STAB_LUG = (8.4, -0.35, 2.45)     # [the sofa] wedge notches: across, from, to
 STAB_CHANNEL = 5.1                # [the sofa: fitted] the wire's slot, across
 STAB_OFFSET_2U = 11.938           # [standard] each stab housing from the switch
-STAB_WIRE = (-8.0, -3.47, 0.8)    # [the sofa, from the model] wire pivot y, z, radius
+STAB_WIRE = (-8.0, -3.47, 0.8)    # [the sofa, from the model] wire pivot y, z, radius. Radius
+                                  # [the drawing]: ⌀1.60 +0 -0.05 (Gateron Stabilizer Assembly
+                                  # Specification Manual, 11 Nov 2025, section 4, KS-51). Its plan
+                                  # view, scaled, puts the wire 8.0 from the stem. z is not
+                                  # dimensioned: its side view scales to 2.9 to 3.5. The stab check
+                                  # passes at z -4.0 and y -8.4; at z -2.9, y -7.6 or radius 0.85
+                                  # the wire enters the switch's clip (BK_CLIP, an estimate)
 STAB_WIRE_END = (1.2, 2.36)       # [the sofa, from the model] each arm's end in its stem, y and z
                                   # above the plate's top at rest; it goes down with the stem, the
-                                  # arm turning about the pivot (stage 15: the wire was a box)
+                                  # arm turning about the pivot (stage 15: the wire was a box).
+                                  # The checks pass from (0.7, 1.86) to (1.7, 2.86)
 STAB_CROSS = ((4.0, 1.25), (1.08, 3.95))  # [the drawing] the stabiliser's stem cross as two
                                   # bars, x by y (Gateron's manual, section 4, KS-51): 4.00 by 1.25
                                   # along the wire, 1.08 by 3.95 across it
