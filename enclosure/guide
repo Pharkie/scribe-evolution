@@ -6,8 +6,11 @@ if [[ "${1:-}" == --check ]]; then exec python3 assembly_guide.py --check; fi
 if [[ -z "${HEAVY_RUN:-}" ]]; then
     exec "$HOME/.claude/bin/heavy" scribe build "$PWD/guide"
 fi
-export PYTHONPATH="$PWD/out/guide-lib${PYTHONPATH:+:$PYTHONPATH}"
-if [[ ! -d out/guide-lib/reportlab-4.4.4.dist-info || ! -d out/guide-lib/charset_normalizer-3.4.4.dist-info ]]; then
-    uv pip install --target out/guide-lib --python 3.14 --no-deps reportlab==4.4.4 charset-normalizer==3.4.4
+pyver=$(grep -v '^#' ../.python-version | head -1 | tr -d ' ')
+# one folder per Python: the guide's packages may hold compiled wheels
+lib="out/guide-lib-$pyver"
+export PYTHONPATH="$PWD/$lib${PYTHONPATH:+:$PYTHONPATH}"
+if [[ ! -d $lib/reportlab-4.4.4.dist-info || ! -d $lib/charset_normalizer-3.4.4.dist-info ]]; then
+    uv pip install --target "$lib" --managed-python --python "$pyver" --no-deps reportlab==4.4.4 charset-normalizer==3.4.4
 fi
 exec ./py assembly_guide.py

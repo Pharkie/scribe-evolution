@@ -1,4 +1,3 @@
-# The enclosure build (build123d) needs cadquery-ocp, which has no Python 3.15 wheels yet;
-# 3.14 is the newest it runs on. Move to 3.15 when it does. Without this pin uv used the
-# old .venv here, Python 3.13.
-3.14
+# The enclosure build (build123d) runs on this Python: enclosure/py makes its environment
+# with a uv-managed one, and CI follows. Without this pin uv takes whatever it finds first.
+3.15
