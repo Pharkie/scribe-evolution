@@ -74,6 +74,8 @@ export function previewLayout(message, { route = "local", sender } = {}) {
   };
 }
 
+// "access-key": this client's key sets its limits, listed in keyGrants
+export const httpAccessMode = z.enum(["trusted-lan", "read-only", "local-print", "access-key"]);
 const deviceSchema = z.object({
   printerId: z.string().min(1).optional(),
   printerName: z.string().min(1),
@@ -82,7 +84,8 @@ const deviceSchema = z.object({
   printTracking: z.boolean().optional(),
   paperCheck: z.boolean().optional(),
   printQueue: z.boolean().optional(),
-  httpAccess: z.enum(["trusted-lan", "read-only", "local-print"]).optional(),
+  httpAccess: httpAccessMode.optional(),
+  keyGrants: z.array(z.string()).optional(),
   settingsRevisionChecks: z.boolean().optional(),
   settingsRevision: z.string().min(1).optional(),
   memoRevisionChecks: z.boolean().optional()
@@ -150,11 +153,11 @@ function printerView(device, discovered, Refusal) {
 
 function supportsPaperCheck(device) {
   return device.paperCheck === true &&
-    (device.httpAccess === "trusted-lan" || device.httpAccess === "local-print");
+    ["trusted-lan", "local-print", "access-key"].includes(device.httpAccess);
 }
 
 function supportsPrintQueue(device) {
-  return device.printQueue === true && device.httpAccess === "trusted-lan";
+  return device.printQueue === true && ["trusted-lan", "access-key"].includes(device.httpAccess);
 }
 
 export function registerCapabilities(tool, api, grants, Refusal, toolNames) {
@@ -168,6 +171,7 @@ export function registerCapabilities(tool, api, grants, Refusal, toolNames) {
         paperCheck: supportsPaperCheck(device),
         printQueue: supportsPrintQueue(device),
         httpAccess: device.httpAccess ?? "legacy",
+        ...(device.keyGrants ? { boardKeyGrants: device.keyGrants } : {}),
         settingsRevisionChecks: device.settingsRevisionChecks ?? (device.settingsRevision !== undefined),
         memoRevisionChecks: device.memoRevisionChecks === true,
         grants: [...grants].sort(),

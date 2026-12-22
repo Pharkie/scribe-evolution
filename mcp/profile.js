@@ -3,14 +3,16 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { keyPattern } from "./key.js";
 
-export const permissions = ["local", "mqtt", "settings", "buttons", "events", "content", "leds", "memos", "paper-check", "queue"];
+export const permissions = ["local", "mqtt", "settings", "buttons", "events", "content", "leds", "memos", "paper-check", "queue", "access"];
 export const defaultPath = resolve(process.env.SCRIBE_PROFILE || join(homedir(),
   process.platform === "darwin" ? "Library/Application Support" : ".config", "Scribe Evolution", "profile.json"));
 const name = z.string().trim().min(1).max(80).regex(/^[^\p{C}]+$/u);
 const profileSchema = z.strictObject({
   revision: z.string().uuid(), url: z.string().url(), printerId: z.string().regex(/^[a-f0-9]{1,8}$/),
   grants: z.array(z.enum(permissions)),
+  key: z.string().regex(keyPattern).optional(),
   contacts: z.array(z.strictObject({ alias: name, name: z.string().regex(/^[a-zA-Z0-9-]+$/), printerId: name })),
   routine: z.strictObject({ button: z.number().int().min(1).max(4), press: z.enum(["short","long"]),
     file: z.string().min(1).max(4096), expires: z.number().int(), paused: z.boolean() }).nullable()

@@ -1,4 +1,5 @@
 import { boardAddress } from "./address.js";
+import { boardHeaders, keyFromEnv } from "./key.js";
 import { defaultPath, profileSession } from "./profile.js";
 import { createHash } from "node:crypto";
 import { generateBriefing, sourceFromEnv, validBriefing } from "./briefing.js";
@@ -115,7 +116,7 @@ function readConfig(env) {
   const pausePath = env.SCRIBE_LISTENER_PAUSE_FILE;
   if (!pausePath || !isAbsolute(pausePath)) throw Error("Use an absolute pause file path.");
   return {
-    origin, expiresAt, source, pausePath,
+    origin, expiresAt, source, pausePath, key: keyFromEnv(env),
     printerId: printerId.parse(env.SCRIBE_LISTENER_PRINTER_ID),
     button: button.parse(Number(env.SCRIBE_LISTENER_BUTTON)),
     press: press.parse(env.SCRIBE_LISTENER_PRESS),
@@ -135,11 +136,11 @@ async function isPaused(path) {
   }
 }
 
-export async function request(origin, path, payload) {
+export async function request(origin, path, payload, key) {
   const writing = payload !== undefined;
   const response = await fetch(new URL("/api/" + path, origin), {
     method: writing ? "POST" : "GET",
-    headers: { "X-Scribe-Request": "1", "Content-Type": "application/json" },
+    headers: boardHeaders(key),
     signal: AbortSignal.timeout(pollMs),
     cache: "no-store",
     redirect: "error",
@@ -169,7 +170,7 @@ async function main() {
       !profile.grants.includes("events") || !profile.grants.includes("local")))
     throw Error("No active routine with events and local permissions.");
   const config = managed ? {
-    origin: new URL(profile.url), printerId: profile.printerId, button: routine.button,
+    origin: new URL(profile.url), key: profile.key, printerId: profile.printerId, button: routine.button,
     press: routine.press, routine: "briefing", source: { kind: "text", value: routine.file },
     expiresAt: routine.expires, cooldownMs: 60_000
   } : readConfig(process.env);
@@ -177,12 +178,12 @@ async function main() {
   const tick = createListener(config, {
     poll: async () => {
       currentAddress = await boardAddress(config.origin);
-      return request(currentAddress, "events");
+      return request(currentAddress, "events", undefined, config.key);
     },
     print: async payload => {
       if (session && !session.current()) throw Error("The profile has changed.");
       try {
-        await request(currentAddress, "print-local", payload);
+        await request(currentAddress, "print-local", payload, config.key);
         session?.record("routine_print", "queued");
       } catch (error) {
         session?.record("routine_print", "error");

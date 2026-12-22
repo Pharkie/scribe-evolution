@@ -1,9 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { boardAddress } from "./address.js";
 import { permissions, profileSession } from "./profile.js";
-import { registerCapabilities, previewLayout, paperState, paperMessage, printerFault, remotePrinterFault } from "./capabilities.js";
+import { registerCapabilities, httpAccessMode, previewLayout, paperState, paperMessage, printerFault, remotePrinterFault } from "./capabilities.js";
 import { registerOperations } from "./operations.js";
 import { registerSettings } from "./settings.js";
+import { registerAccess } from "./access.js";
+import { boardHeaders, keyFromEnv } from "./key.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -20,6 +22,8 @@ if (!env.SCRIBE_URL) throw Error("Set SCRIBE_URL to the board origin, e.g. http:
 const base = new URL(env.SCRIBE_URL);
 if (!["http:", "https:"].includes(base.protocol) || base.href !== base.origin + "/")
   throw Error("Set SCRIBE_URL to the board origin only");
+
+const boardKey = session ? session.profile.key : keyFromEnv(env);
 
 const grants = new Set((env.SCRIBE_ALLOW || "").split(",").filter(Boolean));
 for (const grant of grants)
@@ -73,7 +77,7 @@ async function request(path, payload, signal = AbortSignal.timeout(8000), { befo
   try {
     const response = await fetch(new URL("/api/" + path, calls.getStore().address), {
       method: writing ? "POST" : "GET", body,
-      headers: { "X-Scribe-Request": "1", "Content-Type": "application/json" },
+      headers: boardHeaders(boardKey),
       signal, cache: "no-store", redirect: "error"
     });
     if (response.status === 202 && writing && path.startsWith("content/")) return await response.json();
@@ -109,23 +113,24 @@ async function discover() {
   const { ourPrinterId, discoveredPrinters } = z.object({
     ourPrinterId: z.string().min(1), discoveredPrinters: z.array(printer)
   }).parse(await api("printers"));
-  const { printerName, maxCharacters, printTracking, printerId, httpAccess } = z.object({
-    httpAccess: z.enum(["trusted-lan", "read-only", "local-print"]).optional(),
+  const { printerName, maxCharacters, printTracking, printerId, httpAccess, keyGrants } = z.object({
+    httpAccess: httpAccessMode.optional(), keyGrants: z.array(z.string()).optional(),
     printerName: z.string().min(1), printerId: z.string().optional(),
     printTracking: z.boolean().optional(), maxCharacters: z.number().int().positive()
   }).parse((await api("capabilities")).device);
   if (printerId !== undefined && printerId !== ourPrinterId)
     throw new Refusal("Board identity changed during discovery. Nothing sent.");
   return {
-    httpAccess, tracking: printTracking === true,
+    httpAccess, ...(keyGrants ? { keyGrants } : {}), tracking: printTracking === true,
     local: { name: printerName, printerId: ourPrinterId, maxBytes: maxCharacters },
     online: discoveredPrinters.filter(p => p.printerId !== ourPrinterId)
   };
 }
 
 async function resolve(route, recipient, message) {
-  const { local, online, tracking, httpAccess } = await discover();
+  const { local, online, tracking, httpAccess, keyGrants } = await discover();
   const permitted = !httpAccess || httpAccess === "trusted-lan" ||
+    (httpAccess === "access-key" && keyGrants?.includes(route)) ||
     (httpAccess === "local-print" && route === "local");
   if (Buffer.byteLength(message) > local.maxBytes)
     throw new Refusal(`Shorten message to ${local.maxBytes} UTF-8 bytes.`);
@@ -252,5 +257,6 @@ if (grants.has("events")) {
 }
 registerSettings(tool, api, grants, Refusal);
 registerOperations(tool, api, grants, Refusal);
+registerAccess(tool, api, grants);
 registerCapabilities(tool, api, grants, Refusal, toolNames);
 await server.connect(new StdioServerTransport());
