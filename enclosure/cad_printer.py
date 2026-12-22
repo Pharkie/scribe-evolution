@@ -44,10 +44,11 @@ def bracket(s_, y_front):
     u = Cylinder(uh / 2, 3 * t).moved(Rot(0, 90, 0)).moved(Pos(bw / 2 + t / 2, y_front - ud + uh / 2, cz))
     u += Box(3 * t, ud - uh / 2 + 1.0, uh).moved(Pos(bw / 2 + t / 2, y_front - (ud - uh / 2) / 2 + 0.5, cz))
     bh_, bi, bl = P.PRN_BRACKET_BLOCK
-    # the block: the groove's round section FIT smaller, bh_ tall, from bi inside the side face
-    gw, gd = P.PRN_GROOVE
+    # the block: the groove's round section FIT smaller, bh_ tall, from bi inside the side face,
+    # its round centred on the side face (the groove itself may be deeper than the block)
+    gw = P.PRN_GROOVE[0]
     y0 = y_front - L
-    block = Cylinder(gw / 2 - P.FIT, bl).moved(Rot(90, 0, 0)).moved(Pos(bw / 2 - gd + gw / 2, y0 + bl / 2, cz))
+    block = Cylinder(gw / 2 - P.FIT, bl).moved(Rot(90, 0, 0)).moved(Pos(bw / 2, y0 + bl / 2, cz))
     block &= Box(bi + t, bl + 1, bh_).moved(Pos(bw / 2 - bi + (bi + t) / 2, y0 + bl / 2, cz))
     # the screw's tip goes into it from behind
     xs = bw / 2 - P.PRN_SCREW_IN

@@ -764,8 +764,10 @@ PRN_DOOR_NOTCH = (24.0, 14.0)     # [estimate, the drawing] the door's finger no
                                   # the door's bottom middle (the drawing's top: it is upside down)
 PRN_SEAM_L = 33.6                 # [estimate, QR204 photo, unconfirmed for A4L] the back cover's front edge behind the bezel's
                                   # back face (the drawing scales 34.1)
-PRN_GROOVE = (7.6, 3.8)           # [estimate, QR204 photo, unconfirmed for A4L] each side's groove: wide, deep (round-bottomed),
-                                  # at mid height (49% down the side in the square-on photo)
+PRN_GROOVE = (7.6, 6.9)           # [estimate, A4L arrival photo] each side's groove: wide, deep (round-bottomed),
+                                  # at mid height. The depth is the back face's notch in the
+                                  # square-on photo, 14.45 px a mm, +-0.7 (QR204 photo had 3.8);
+                                  # its width there, 6.6 inside the lips to 8.8, matches 7.6
 PRN_SCREW_IN = 2.0                # [guess] the screw's axis in from the body's side face
 PRN_SCREW = (3.0, 5.5, 2.0)       # [guess] an M3 (Phillips pan head, the QR204's): shaft, head across, tall
 PRN_SCREW_TIP = 4.0                # [guess] how far the screw's tip goes into the bracket's block. It
