@@ -479,6 +479,9 @@ paths:
                           type: [integer, 'null']
                           minimum: 0
                           description: Null when not used since the board started.
+                        damaged:
+                          const: true
+                          description: The board cannot read this record. Its key is refused. Revoke it to free the slot.
                   withoutKey:
                     type: array
                     maxItems: 4

@@ -43,8 +43,23 @@ async function main() {
       const shot = async (name) => {
         if (shots) await card.screenshot({ path: path.join(shots, `${device}-${name}.png`) });
       };
+      let damaged = true; // A record the board can't read, shown once
+      await page.route("**/api/access", async (route) => {
+        if (!damaged) return route.fallback();
+        damaged = false;
+        const body = await (await fetch(board.url + "/api/access", {
+          headers: { "X-Scribe-Request": "1", "X-Scribe-Client": "page" } })).json();
+        body.clients.push({ name: "Damaged key 3", damaged: true, grants: [], usedMsAgo: null });
+        return route.fulfill({ json: body });
+      });
       await script("print-local", { message: "Before keys" }); // An app not moved over yet
       await page.goto("http://scribe.test/settings/automations.html");
+      await card.getByText("Still calling without a key").waitFor();
+      await card.getByText("can’t read its record of this key").waitFor();
+      assert.equal(await card.getByRole("button", { name: "Change Damaged key 3" }).count(), 0);
+      assert.equal(await card.getByRole("button", { name: "Revoke Damaged key 3" }).count(), 1);
+      await shot("0-damaged");
+      await page.reload();
       await card.getByText("Still calling without a key").waitFor();
       await shot("1-empty");
 

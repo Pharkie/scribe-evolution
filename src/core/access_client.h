@@ -18,6 +18,7 @@ constexpr size_t accessRecordMax = 7 + 2 * accessHashBytes + 1 + accessNameMax;
 struct AccessClient
 {
     char name[accessNameMax + 1] = {}; // Empty: no client in this slot
+    bool damaged = false;              // Its stored record can't be read: no key matches it
     uint16_t grants = 0;               // HttpAccess::Grant bits
     uint8_t hash[accessHashBytes] = {};
 
@@ -78,7 +79,7 @@ inline int findHash(const AccessClient (&clients)[accessClientMax], const uint8_
 {
     int found = -1;
     for (int i = 0; i < accessClientMax; ++i)
-        if (sameHash(clients[i].hash, hash) && clients[i].used()) found = i;
+        if (sameHash(clients[i].hash, hash) && clients[i].used() && !clients[i].damaged) found = i;
     return found;
 }
 
@@ -127,5 +128,15 @@ inline bool decode(const char *record, uint16_t knownGrants, AccessClient &out)
     std::memcpy(out.hash, hash, sizeof(hash));
     std::strcpy(out.name, record + nameAt);
     return true;
+}
+
+// A client whose record can't be read keeps its slot, so the owner sees it and
+// no save writes over or removes the record until the owner revokes it
+inline AccessClient damagedClient(int slot)
+{
+    AccessClient client;
+    std::snprintf(client.name, sizeof(client.name), "Damaged key %d", slot + 1);
+    client.damaged = true;
+    return client;
 }
 }

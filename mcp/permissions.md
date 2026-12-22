@@ -76,6 +76,10 @@ revoked key gets 401 and is never treated as a caller without one.
 The names match the grants in the [managed setup](setup.md), and both apply:
 a tool needs the grant in the local profile and in the key.
 
+If the board can't read a stored key record, it refuses that key and lists it as
+“Damaged key” with its slot number. Saving other settings leaves the record
+alone. Revoke it to free the slot, then create a new key.
+
 ## Refuse callers without a key
 
 “Refuse apps and scripts without a key” on the same page is off by default.

@@ -251,6 +251,7 @@ void handleAccessGet(AsyncWebServerRequest *request)
         if (!client.used()) continue;
         JsonObject item = clients.add<JsonObject>();
         item["name"] = client.name;
+        if (client.damaged) item["damaged"] = true;
         addGrants(item["grants"].to<JsonArray>(), client.grants);
         if (lastUse[i].tag == client.tag()) item["usedMsAgo"] = now - lastUse[i].atMs;
         else item["usedMsAgo"] = nullptr; // Not since the board started
@@ -389,6 +390,11 @@ void handleAccessGrants(AsyncWebServerRequest *request)
             if (slot < 0)
             {
                 error = "No key with that name";
+                return false;
+            }
+            if (config.accessClients[slot].damaged)
+            {
+                error = "The printer can't read this key. Revoke it and create a new one";
                 return false;
             }
             config.accessClients[slot].grants = grants;

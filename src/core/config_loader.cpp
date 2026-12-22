@@ -386,7 +386,8 @@ bool ConfigManager::loadNVSConfigInternal(RuntimeConfig &config)
     config.memos[2] = getNVSString(prefs, NVS_MEMO_3, defaultMemo3, MEMO_MAX_LENGTH);
     config.memos[3] = getNVSString(prefs, NVS_MEMO_4, defaultMemo4, MEMO_MAX_LENGTH);
 
-    // Load access keys. A damaged record opens nothing: its client is left out
+    // Load access keys. A record that can't be read opens nothing, but keeps its
+    // slot and stays in NVS until the owner revokes it
     config.accessKeysRequired = getNVSBool(prefs, NVS_ACCESS_REQUIRED, defaultAccessKeysRequired);
     for (int i = 0; i < accessClientMax; i++)
     {
@@ -395,7 +396,8 @@ bool ConfigManager::loadNVSConfigInternal(RuntimeConfig &config)
         if (prefs.isKey(key.c_str()) &&
             !AccessKeys::decode(prefs.getString(key.c_str()).c_str(), HttpAccess::allGrants, config.accessClients[i]))
         {
-            LOG_ERROR("CONFIG", "NVS key '%s' is not a valid access key record: client left out", key.c_str());
+            LOG_ERROR("CONFIG", "NVS key '%s' is not a valid access key record: refusing that key", key.c_str());
+            config.accessClients[i] = AccessKeys::damagedClient(i);
         }
     }
 
@@ -580,6 +582,10 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
     for (int i = 0; i < accessClientMax; i++)
     {
         const String key = NVS_ACCESS_KEY_PREFIX + String(i + 1);
+        if (config.accessClients[i].damaged)
+        {
+            continue; // Only a revoke may remove what could not be read
+        }
         if (config.accessClients[i].used())
         {
             char record[accessRecordMax + 1];
