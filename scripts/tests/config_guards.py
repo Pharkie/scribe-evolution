@@ -1,4 +1,4 @@
-"""Host tests for the two settings-save guards, compiled from the firmware's own
+"""Host tests for two settings-save rules, compiled from the firmware's own
 source text: nothing is copied by hand, and no board is touched.
 
 Needs ArduinoJson: ARDUINOJSON_INCLUDE, or any .pio/libdeps after a build."""
@@ -103,6 +103,52 @@ int main() {
 }
 '''
 
+# Saving to NVS: an empty string is a value, a failed write is not
+macro = between("src/core/config_loader.cpp", "    #define WRITE_IF_CHANGED_STRING", "    #define WRITE_IF_CHANGED_INT")
+store = r'''
+#include <cassert>
+#include <cstdio>
+#include <map>
+#include <string>
+using String = std::string;
+#define LOG_ERROR(...) ((void)0)
+// The pinned core's contract: putString returns strlen(value), and 0 when the
+// write fails; getString returns the default when the key cannot be read
+struct Preferences {
+    std::map<String, String> nvs;
+    bool full = false;
+    size_t putString(const char *key, const String &value) {
+        if (full) return 0;
+        nvs[key] = value;
+        return value.size();
+    }
+    String getString(const char *key, const String &fallback) {
+        return nvs.count(key) ? nvs[key] : fallback;
+    }
+};
+static int keysWritten = 0, keysFailed = 0;
+static void save(Preferences &prefs, const String &value) {
+    keysWritten = keysFailed = 0;
+''' + macro + r'''
+    WRITE_IF_CHANGED_STRING("memo_1", value);
+}
+int main() {
+    Preferences prefs;
+    prefs.nvs["memo_1"] = "milk";
+    save(prefs, ""); // Cleared
+    assert(keysFailed == 0 && keysWritten == 1 && prefs.nvs["memo_1"] == "");
+    save(prefs, "eggs");
+    assert(keysFailed == 0 && keysWritten == 1);
+    prefs.full = true;
+    save(prefs, "bread");
+    assert(keysFailed == 1 && keysWritten == 0);
+    save(prefs, ""); // A failed clear leaves the old value, so it still fails
+    assert(keysFailed == 1 && keysWritten == 0);
+    return 0;
+}
+'''
+
 with tempfile.TemporaryDirectory() as temp:
     run("keys", keys, Path(temp))
+    run("store", store, Path(temp))
 print("Settings guard checks passed")
