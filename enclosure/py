@@ -33,11 +33,18 @@ key=$( { grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$here/requirements.txt
 root=${SCRIBE_CACHE:-$HOME/.cache/scribe-evolution}
 venv="$root/enclosure-venv-$key"
 export PYTHONDONTWRITEBYTECODE=1
-# One run's share of this Mac (check_pool.py, scb-mzoe): 4 cores, or SCRIBE_CORES. numpy and scipy
-# take one thread a process, and os.cpu_count() reads the share, which sizes the slicecheck pool.
-cores=${SCRIBE_CORES:-4}
-[[ $cores =~ ^[1-9][0-9]*$ ]] || { echo "enclosure/py: SCRIBE_CORES must be a whole number of 1 or more, not $cores" >&2; exit 1; }
-export PYTHON_CPU_COUNT=$cores OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+# The cores this run may use (scb-mzoe), decided here and nowhere else: SCRIBE_CORES, else the
+# share the queue gives the run (QUEUE_CORES), else 4 on this Mac, else (CI) what the runner has.
+# PYTHON_CPU_COUNT makes os.cpu_count() read it, so check_pool.py's workers times their OCC threads
+# and cad_exports.py's slicecheck pool (os.cpu_count() // 2) both follow it. numpy and scipy take
+# one thread a process: the processes are what runs side by side.
+cores=${SCRIBE_CORES:-${QUEUE_CORES:-}}
+if [ -z "$cores" ] && [ -z "${CI:-}" ]; then cores=4; fi
+if [ -n "$cores" ]; then
+    [[ $cores =~ ^[1-9][0-9]*$ ]] || { echo "enclosure/py: SCRIBE_CORES or QUEUE_CORES must be a whole number of 1 or more, not $cores" >&2; exit 1; }
+    export PYTHON_CPU_COUNT=$cores
+fi
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 
 if [ ! -e "$venv/.ready" ]; then
     command -v uv >/dev/null || { echo "enclosure/py: uv is not installed" >&2; exit 1; }

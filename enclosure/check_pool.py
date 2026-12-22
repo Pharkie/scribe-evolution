@@ -33,30 +33,24 @@ from itertools import zip_longest
 from pathlib import Path
 
 ENV = "SCRIBE_CHECK_WORKERS"
-CORES_ENV = "SCRIBE_CORES"
-CORES = 4                   # one build's share of this Mac: other fleets use it too
 MOST = 6
 GB_EACH = 4
 
 
-def _whole(name, default):
-    asked = os.environ.get(name)
-    if asked is None:
-        return default
-    if not asked.isdigit() or int(asked) < 1:
-        raise SystemExit(f"{name} must be a whole number of 1 or more, not {asked!r}")
-    return int(asked)
-
-
 def cores():
-    """The cores one run may use, workers times kernel threads: CORES, or SCRIBE_CORES for a run
-    that has the machine to itself. enclosure/py reads the same variable."""
-    return _whole(CORES_ENV, CORES)
+    """The cores this run may use, workers times kernel threads. enclosure/py decides the number
+    (SCRIBE_CORES, the queue's QUEUE_CORES, ...) and hands it to os.cpu_count()."""
+    return os.cpu_count()
 
 
 def workers():
     gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 2**30
-    return min(_whole(ENV, max(1, min(MOST, gb // GB_EACH))), cores())
+    asked = os.environ.get(ENV)
+    if asked is None:
+        return min(MOST, cores(), max(1, gb // GB_EACH))
+    if not asked.isdigit() or int(asked) < 1:
+        raise SystemExit(f"{ENV} must be a whole number of 1 or more, not {asked!r}")
+    return min(int(asked), cores())
 
 
 def occ_threads(n):

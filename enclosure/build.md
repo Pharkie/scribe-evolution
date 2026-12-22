@@ -41,16 +41,17 @@ check groups, and the `build` job reads their results and does everything after 
 and says so. A manual run with
 arguments (`--only head`) is the one `build` job, with no shards.
 
-One run uses at most 4 cores, worker processes times kernel threads, so other work on the Mac
-keeps its processor; `SCRIBE_CORES=N` raises it for a run that has the machine to itself (only
-when `queue list` shows nothing else going). `enclosure/py` gives numpy one thread a process and
-sizes the slicecheck pool from the same number; OCC's thread pool is set in `cad_runner.checks`.
+A run keeps to its share of cores, worker processes times kernel threads: `SCRIBE_CORES` if
+set, else `QUEUE_CORES` (the queue's share for the run), else 4 on the Mac, else the CI runner's
+own count. `enclosure/py` decides it, once, and `os.cpu_count()` reads it from there: the check
+workers, the slicecheck pool (`cpu_count() // 2`) and OCC's thread pool, set in
+`cad_runner.checks`, all follow. numpy and scipy get one thread a process.
 
 A local run shares the check groups out to worker processes (`check_pool.py`, scb-mzoe):
 spawned, one group at a time, a lock per cached shape so two never build the same one, and
 each group's output printed in `check_groups` order, so the log reads as a serial run's. The
 number of workers is the smallest of 6, the cores above and memory GB / 4, each with
-cores / workers kernel threads (4 workers of 1 thread by default). `SCRIBE_CHECK_WORKERS`
+cores / workers kernel threads (4 workers of 1 thread at 4 cores). `SCRIBE_CHECK_WORKERS`
 sets the workers within the cores; `1` is the serial run.
 Targeted runs read the check cache first and start no process for fewer than two groups. A
 worker that dies or raises stops the build, naming its group. The groups' list is `SHARDS`
