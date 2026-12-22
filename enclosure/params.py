@@ -924,7 +924,9 @@ ROCKER_LEAD_UP = ROCKER_PLUG[2]
 LED_BEAM = 60.0                   # [guess, 50-70] a strip LED's light, degrees off the way it faces
 LED_RIB = (1.2, 3.8)              # [decision] front rib with a 45 degree gusset, prints front down
 LED_SKIN = (3.0, 0.8)             # [decision] F backing inset and thickness, open at the rear
-LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to twist 90 degrees
+LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to twist 90 degrees.
+                                  # Its edges stretch about 1.2% (0.6% at 35). No figure published
+                                  # for this strip; the checks pass from 20 to 40
 LED_HAIRPIN_R = 8.5               # [decision] the hairpin over to the floor's right run, to the
                                   # strip's middle (7.2 inside)
 LED_FLOOR_BEND_R = 5.0            # [decision] the bend down onto the floor, to the strip's middle
@@ -933,7 +935,9 @@ LED_GUIDE_T = 1.2                 # [decision, stage 20, scb-dp1] the hairpin gu
 LED_GUIDE_BACK = 0.5              # [decision, stage 20] the guide's back face behind the strip's back edge
 LED_GUIDE_CLEAR = 0.5             # [decision, stage 20] the guide's 45 degree top from the printer's
                                   # back bottom edge
-LED_BEND_MIN = 3.0                # [guess, 2-5] the least inside radius the strip bends flat round
+LED_BEND_MIN = 3.0                # [guess, 2-5] the least inside radius the strip bends flat round.
+                                  # No figure published for this strip. led_bend_fail passes to 3.7
+                                  # (the floor bend); it does not look at LED_BEND_R's bends (3.2)
 WIRE_BEND_MIN = 5.5               # [guess] the leads' least bend radius: 5 x a 26 AWG lead's 1.1
 # The power rocker (on J2, in series with the barrel jack's DC), Adam's calipers
 # 7 Dec 2026 (~/.claude/parts-stock.md). Stages 5 to 17: it sat on a flat pad on the
