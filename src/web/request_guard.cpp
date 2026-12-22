@@ -139,21 +139,11 @@ void guardedHandler(AsyncWebServerRequest *request,
     // scope to the new settings (ConfigManager::update)
     ConfigScope configScope;
 
-    switch (identifyCaller(request))
+    const HttpAccess::Verdict verdict = identifyCaller(request);
+    if (verdict != HttpAccess::Verdict::Allow)
     {
-    case HttpAccess::Verdict::Allow:
-        break;
-    case HttpAccess::Verdict::UnknownKey:
-        rejectRequest(request, 401, "Unknown or revoked access key");
-        return;
-    case HttpAccess::Verdict::KeyRequired:
-        rejectRequest(request, 401, "Access key required. Create one in Settings, Automations");
-        return;
-    case HttpAccess::Verdict::MissingGrant:
-        rejectRequest(request, 403, "This access key does not allow that");
-        return;
-    case HttpAccess::Verdict::PageOnly:
-        rejectRequest(request, 403, "Access keys are managed on the Automations page");
+        const HttpAccess::Refusal refusal = HttpAccess::refusal(verdict);
+        rejectRequest(request, refusal.status, refusal.reason);
         return;
     }
 

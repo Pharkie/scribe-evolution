@@ -48,3 +48,5 @@ jobs:
           persist-credentials: false
       - name: Check the settings save rules
         run: ARDUINOJSON_INCLUDE="$PWD/.arduinojson/src" python3 scripts/tests/config_guards.py
+      - name: Check that the board enforces access keys
+        run: ARDUINOJSON_INCLUDE="$PWD/.arduinojson/src" python3 scripts/tests/access_enforcement.py

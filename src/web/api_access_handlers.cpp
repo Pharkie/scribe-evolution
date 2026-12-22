@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_access_handlers.h"
 #include "api_handlers.h"
+#include "config_field_registry.h"
 #include "validation.h"
 #include <config/config.h>
 #include <core/config_loader.h>
@@ -129,12 +130,14 @@ bool checkClientSettings(AsyncWebServerRequest *request, JsonObject changes, con
         return false;
     }
 
-    // The same three levels processJsonObject() reads
-    auto allowed = [&](const String &path) {
+    bool forbidden = false;
+    String error;
+    const bool allowed = eachSetting("", changes, [&](const String &path, JsonVariant) {
+        forbidden = true;
         HttpAccess::Binding binding;
         if (!HttpAccess::clientMayChange(caller.grants, path.c_str()))
         {
-            sendErrorResponse(request, 403, "This access key cannot change " + path);
+            error = "This access key cannot change " + path;
             return false;
         }
         if (HttpAccess::parseBinding(path.c_str(), binding))
@@ -143,35 +146,15 @@ bool checkClientSettings(AsyncWebServerRequest *request, JsonObject changes, con
             const String &topic = binding.longPress ? config.buttonLongMqttTopics[i] : config.buttonShortMqttTopics[i];
             if (topic.length() > 0)
             {
-                sendErrorResponse(request, 403, "This press sends to another printer. Change it on the settings page");
+                error = "This press sends to another printer. Change it on the settings page";
                 return false;
             }
         }
+        forbidden = false;
         return true;
-    };
-    for (JsonPair section : changes)
-    {
-        const String sectionPath = section.key().c_str();
-        if (!section.value().is<JsonObject>())
-        {
-            if (!allowed(sectionPath)) return false;
-            continue;
-        }
-        for (JsonPair field : section.value().as<JsonObject>())
-        {
-            const String fieldPath = sectionPath + "." + field.key().c_str();
-            if (!field.value().is<JsonObject>())
-            {
-                if (!allowed(fieldPath)) return false;
-                continue;
-            }
-            for (JsonPair inner : field.value().as<JsonObject>())
-            {
-                if (!allowed(fieldPath + "." + inner.key().c_str())) return false;
-            }
-        }
-    }
-    return true;
+    }, error);
+    if (!allowed) sendErrorResponse(request, forbidden ? 403 : 400, error);
+    return allowed;
 }
 
 void sendClientConfig(AsyncWebServerRequest *request)

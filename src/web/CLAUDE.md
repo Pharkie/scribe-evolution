@@ -31,13 +31,13 @@ Never register an `/api` route without `guardedHandler`. It refuses:
 4. 413 when the body is over `maxJsonPayloadSize` (8 KB); `handleChunkedUpload`
    does not store such bodies.
 5. 415 when a request with a body is not `Content-Type: application/json`.
-
 6. 403 for a route outside the build's HTTP limits (`HttpAccess::permits`).
 
 Then it records the client IP for the rate limiter, opens a `ConfigScope`
 (the whole request reads one settings snapshot; see `src/core/CLAUDE.md`) and
 asks `HttpAccess::decide()`: 401 for an unknown, revoked or missing key, 403
-for a key without the grant. A new route is closed to every key until it is in
+for a key without the grant (`scripts/tests/access_enforcement.py` runs this
+code on the computer). A new route is closed to every key until it is in
 `clientRoutes` (`http_access.h`); a handler that shows or changes more than one
 grant covers checks `currentCaller()` itself. `/api/access*` is for the page,
 or a key with `access` (list and revoke only). Then it runs the handler, and frees any body the handler did not read. The rate
@@ -147,7 +147,8 @@ pins in use, which the settings pages show as text; any pin field in a `POST /ap
 "Pins are fixed on this board". `/api/setup` neither returns nor takes pins.
 
 Settings are sent as nested objects. A key that is empty or holds a `.` or a
-NUL (`"mqtt.server": ...`) gets 400: paths are built only by `joinPath()`, so
+NUL (`"mqtt.server": ...`) gets 400: paths are built only by `joinPath()`, in
+`eachSetting()`, which also names the settings an access key is checked for, so
 the secret rules above, which read the nested shape, see every setting.
 
 String fields in `config_field_registry.cpp` each carry a `maxLength` (the

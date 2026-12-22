@@ -2,6 +2,7 @@
 #pragma once
 
 #include <ArduinoJson.h>
+#include <functional>
 #include "config/config.h"
 #include "core/config_loader.h"
 
@@ -72,6 +73,16 @@ bool validateAndUpdateField(const ConfigFieldDef* field, JsonVariant value, Runt
  * @return true if field was found, validated, and updated
  */
 bool processConfigField(const char* jsonPath, JsonVariant value, RuntimeConfig& config, String& errorMsg);
+
+/**
+ * @brief Name every setting in a request, in order: the one place a JSON shape
+ * becomes a path, used both to apply a change and to check an access key's
+ * @param visit Called with each full path; false stops the walk
+ * @param errorMsg Set here for a refused name, or by visit for its own refusal
+ * @return true if every name was valid and every visit returned true
+ */
+bool eachSetting(const String& pathPrefix, JsonObject jsonObj,
+                 const std::function<bool(const String& path, JsonVariant value)>& visit, String& errorMsg);
 
 /**
  * @brief Recursively process nested JSON objects, building dot-notation paths

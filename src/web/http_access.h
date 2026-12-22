@@ -170,6 +170,20 @@ inline Verdict decide(const Call &call, bool keysRequired, bool setupMode)
     return keysRequired && !setupMode ? Verdict::KeyRequired : Verdict::Allow;
 }
 
+// What a refused caller gets. Allow has no refusal: status 0.
+struct Refusal { int status; const char *reason; };
+inline Refusal refusal(Verdict verdict)
+{
+    switch (verdict) {
+    case Verdict::Allow: return {0, ""};
+    case Verdict::UnknownKey: return {401, "Unknown or revoked access key"};
+    case Verdict::KeyRequired: return {401, "Access key required. Create one in Settings, Automations"};
+    case Verdict::MissingGrant: return {403, "This access key does not allow that"};
+    case Verdict::PageOnly: return {403, "Access keys are managed on the Automations page"};
+    }
+    return {403, "Refused"}; // Not a verdict: stay closed
+}
+
 // 4. Inside POST /api/config: the setting paths a key may change
 struct Binding { int button; bool longPress; }; // button 1 to 4
 
