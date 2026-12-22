@@ -600,7 +600,8 @@ TEST_BAND_MESH = (0.005, 0.02)    # [decision] B2's closed port patch changes th
 PRINT_TRUE = 0.05                 # [decision, stage 20, scb-7hy] the most a print file's mesh may be off its solid
 PRINT_SOLID = 0.8                 # [guess] share of a printed part that is plastic: its 3 mm walls
                                   # are mostly perimeters
-# [measured] QR204 spare with nearly full roll, 115 g on 13 Dec 2026 (scb-8uv).
+# [measured] QR204 spare with nearly full roll, 115 g on 13 Dec 2026 (scb-8uv). The A4L's is not
+# needed: the tip check passes from 60 to 300 g.
 PRINTER_MASS = 130.0              # [decision] g, provisional for A4L until weighed
 BOARD_MASS = 25.0                 # [guess] g, RevA with its parts
 KEY_MASS = 6.0                    # [guess] g, a switch and its stabilisers, each of four keys
@@ -782,7 +783,8 @@ PRN_BRACKET = (2.3, 29.4, 11.0, 22.8)  # [estimate, the drawing] the wedge: thic
                                   # the bezel's edge, the bottom view), tall at its wide end (the
                                   # panel's), tall at its narrow end, long (the side view). Stage 17
                                   # had the QR204 photo's 30.5, 10.0 and 25.5 (scb-j95: the drawing
-                                  # is the A4L's own)
+                                  # is the A4L's own). The delivered unit's photos agree: 29, 10 to 13
+                                  # and 22 to 25 (+-2); 1.8 to 2.8 thick and 28 to 31 tall pass
 PRN_BRACKET_U = (11.9, 9.8)       # [estimate, the drawing] the U cut into its wide end: tall, deep
 PRN_BRACKET_BLOCK = (7.0, 3.5, 13.0)  # [estimate, QR204 photo, unconfirmed for A4L] the clear block at its narrow end, round the
                                   # screw, in the groove: tall, into the groove, long
@@ -792,6 +794,8 @@ PRN_PANEL_RANGE = (2.5, 11.0)     # [estimate, QR204 photo, unconfirmed for A4L]
                                   # 2.5 behind the bezel in the photo (is that as far forward as it
                                   # goes?), and wound back its block meets the screw's head at about
                                   # 11. Adam expects the actual brackets to grip HEAD_WALL (3 mm).
+                                  # The delivered A4L shows it 0 to 3 behind (+-1.5) as supplied: only
+                                  # whether it goes to 3 or less matters (A on drawing_printer.svg).
 # The back face, from the A4L manual's own back photo (p7, "5. PIN Defined Of Interfaces";
 # scb-j95: stage 17's plugs came from the QR204): its power socket at the bottom left, its
 # serial socket at the bottom right and the mini USB over it, as the page shows it. Turned 180
@@ -846,7 +850,8 @@ PRN_BEZEL_T = 2.0                 # [the drawing] 44.6 overall less 42.6
 PRN_BODY_WH = (77.0, 53.0)        # [measured] approx, white body behind the lip, brackets excluded
 PRN_BODY_L = 41.0                 # [measured] approx, lip to rear face, cables excluded
 PRN_DOOR = (74.0, 42.7, 1.5)      # [scaled] the paper door in the bezel: wide, tall, thick. Which
-                                  # edge it hinges on is not known: both are checked
+                                  # edge it hinges on is not known: both are checked, so no measure is
+                                  # needed (the drawing scales 73.5 x 43.4; 70 x 40 x 1 passes too)
 PRN_DOOR_OPEN = 100.0             # [decision] the door is checked open to this, degrees
 HEAD_BED_CHAMFER = 35.0           # [decision, 32-45] the front's edges on the bed: a chamfer this far
                                   # from the bed, tangent to the R14 round (it meets it 2.5 up and the
