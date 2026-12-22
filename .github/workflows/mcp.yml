@@ -36,3 +36,11 @@ jobs:
             c++ -std=c++11 -Wall -Wextra -Werror -D"$mode" scripts/tests/http_access.cpp -o /tmp/http-access
             /tmp/http-access
           done
+      - uses: actions/checkout@v4
+        with:
+          repository: bblanchon/ArduinoJson
+          ref: v7.4.2
+          path: .arduinojson
+          persist-credentials: false
+      - name: Check the settings save rules
+        run: ARDUINOJSON_INCLUDE="$PWD/.arduinojson/src" python3 scripts/tests/config_guards.py
