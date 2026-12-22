@@ -612,12 +612,15 @@ PRINT_MESH = (0.01, 0.03)         # [decision, stage 20, scb-7hy] a print file's
 TEST_BAND_MESH = (0.005, 0.02)    # [decision] B2's closed port patch changes the mesh on the long
                                   # ring. At PRINT_MESH the quarter-height error reached 0.086 mm.
 PRINT_TRUE = 0.05                 # [decision, stage 20, scb-7hy] the most a print file's mesh may be off its solid
-PRINT_SOLID = 0.8                 # [guess] share of a printed part that is plastic: its 3 mm walls
-                                  # are mostly perimeters
+PRINT_SOLID = 0.66                # [estimate, sliced 22 Dec 2026] share of a printed part that is
+                                  # plastic: Bambu Studio's CLI, 0.20 Standard (2 walls, 15% infill),
+                                  # gave 222 g for parts whose solid PLA is 338 g
 # [measured] QR204 spare with nearly full roll, 115 g on 13 Dec 2026 (scb-8uv).
 PRINTER_MASS = 130.0              # [decision] g, provisional for A4L until weighed
-BOARD_MASS = 25.0                 # [guess] g, RevA with its parts
-KEY_MASS = 6.0                    # [guess] g, a switch and its stabilisers, each of four keys
+BOARD_MASS = 25.0                 # [estimate] g, RevA with its parts: about 14 of FR4 (80 across with
+                                  # a flat, 1.51 thick), the rest copper and parts
+KEY_MASS = 6.0                    # [estimate] g, a switch and its stabilisers, each of four keys; no
+                                  # published figure found. The tip check passes from 0 to 100
 
 # --- ballast (stage 18, scb-apk; stage 19, scb-qog) -------------------------------------
 # Pockets on the lid's top face, open upwards as the lid prints (underside down), filled level
