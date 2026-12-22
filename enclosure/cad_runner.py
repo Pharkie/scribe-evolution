@@ -30,6 +30,13 @@ def timed(label, fn):
     return r
 
 
+def _row(label, seconds):
+    """A check group's line, its seconds measured by whoever ran it."""
+    _CHECK_TIMES["rows"].append((seconds, label))
+    print(f"   check time: {seconds:7.1f} s  {label}", flush=True)
+    _CHECK_TIMES["last"] = time.time()
+
+
 def checks(fast=False, reuse=False):
     """Every one fails the build. Returns (fails, notes). Prints each check's seconds and, at
     the end, the ten slowest (scb-rywx)."""
@@ -48,8 +55,13 @@ def _checks(fast=False, reuse=False):
     if led_bend_fail():
         return [led_bend_fail()], notes
     travel_note = []
-    for group in check_groups(fast):
-        f, n = timed(group.__name__, lambda: checked(group, reuse))
+    from check_pool import pooled, workers       # worker processes (scb-mzoe)
+    groups = list(check_groups(fast))
+    if workers() > 1:
+        results = pooled(groups, reuse, _row)
+    else:
+        results = ((g, *timed(g.__name__, lambda: checked(g, reuse))) for g in groups)
+    for group, f, n in results:
         fails.extend(f)
         # Keep the travel summary after the three detailed cap checks.
         if group is travel_checks:
