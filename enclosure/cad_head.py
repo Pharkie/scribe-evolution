@@ -364,7 +364,7 @@ HEAD_ASSEMBLY = [
     "With the paper slot at the top and the feed button at the upper right, slide the printer in "
     "back first, keeping the leads clear, until the bezel rests on the head's front face.",
     "From behind, through the open back: slide each clear bracket and its screw back along "
-    "the printer's side groove. Use a PH1 with at least 46 mm of shaft to turn each screw. Its tip pushes the "
+    "the printer's side groove. Use a PH1 with at least 60 mm of shaft to turn each screw. Its tip pushes the "
     "bracket forward onto the front wall's back face, clamping the wall against the bezel.",
     "Set the lid in its opening and press it home, top edge then bottom: each of its four hooks clicks "
     "behind its rib. Nothing is fixed to the lid and no wire runs to it.",

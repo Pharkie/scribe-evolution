@@ -383,7 +383,7 @@ def printer_sheet():
     sd.hdim(y0, yf, h0 / 2, h0 / 2 + 6, f"wedge {f(bl)}", "estimate")
     sd.hdim(-L, 0, -bh / 2, -zh / 2 - 6, f"{f(L)} body", "measured")
     sd.hdim(-P.PRN_SEAM_L, 0, -bh / 2, -zh / 2 - 12, f"{f(P.PRN_SEAM_L)} to the back cover", "estimate")
-    sd.leader(yh + hh / 2, hd / 2, *sd.xy(-L - 4, zh / 2 + 3), f"M3 head, {f(P.PRN_SCREW_HEAD_Y)} in", "estimate", "end")
+    sd.leader(yh + hh / 2, hd / 2, *sd.xy(-L - 4, zh / 2 + 3), f"screw head, {f(P.PRN_SCREW_HEAD_Y)} in", "estimate", "end")
     sd.leader(y0 + kl / 2, -kh / 2, *sd.xy(6, -zh / 2 + 7), f"block {f(kl)} long", "estimate")
     sd.leader(-panel, zh / 2 + 2, *sd.xy(6, zh / 2 + 6), f"wall {f(panel)}", "assumed")
     sd.text(*sd.xy(-L / 2, -zh / 2 - 19), f"groove {f(gw)} wide, {f(gd)} deep, from {f(-y_g)} behind the bezel", E)

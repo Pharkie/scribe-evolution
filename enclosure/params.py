@@ -769,13 +769,15 @@ PRN_GROOVE = (7.6, 6.9)           # [estimate, A4L arrival photo] each side's gr
                                   # square-on photo, 14.45 px a mm, +-0.7 (QR204 photo had 3.8);
                                   # its width there, 6.6 inside the lips to 8.8, matches 7.6
 PRN_SCREW_IN = 2.0                # [guess] the screw's axis in from the body's side face
-PRN_SCREW = (3.0, 5.5, 2.0)       # [guess] an M3 (Phillips pan head, the QR204's): shaft, head across, tall
-PRN_SCREW_TIP = 4.0                # [guess] how far the screw's tip goes into the bracket's block. It
-                                  # is a jack screw (Adam: its head at the back, the bracket off the
-                                  # back once it is out): threaded into the back cover, its tip
-                                  # pushes the block forward, the wedge onto the panel
-PRN_SCREW_HEAD_Y = 3.0            # [estimate, QR204 photo, unconfirmed for A4L] the head's back face in front of the printer's
-                                  # back face, down in its round notch (rear-corner photos)
+PRN_SCREW = (2.0, 3.8, 1.5)       # [estimate, A4L arrival photo] shaft, head across, tall: a
+                                  # Phillips pan head 3.8 +-0.5 across in photos 2 and 3, so
+                                  # about an M2 (the QR204's was M3); shaft and height follow
+PRN_SCREW_TIP = 4.0               # [guess] how far the screw's tip goes past the wedge's narrow end
+PRN_SCREW_HEAD_Y = 13.0           # [estimate, A4L arrival photo] the head's back face in front of
+                                  # the printer's back face with the panel on: the head shows
+                                  # just behind the wedge's narrow end, mid-groove, not down at
+                                  # the back face (none shows in the notch square-on). Camera pose
+                                  # fitted to the body in photos 2 and 3: 25 +-3 behind the bezel
 PRN_BRACKET = (2.3, 29.4, 11.0, 22.8)  # [estimate, the drawing] the wedge: thick (out of the side to
                                   # the bezel's edge, the bottom view), tall at its wide end (the
                                   # panel's), tall at its narrow end, long (the side view). Stage 17

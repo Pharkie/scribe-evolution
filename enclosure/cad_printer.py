@@ -65,7 +65,7 @@ def printer_parts(bracket_back=0.0):
     right (seen from the front); the body, with a round-bottomed groove down
     the middle of each side from behind the boss at its front to its back,
     and the groove's round notch through the back cover; in each groove an
-    M3 screw, its head at the back, and a clear wedge bracket on it, its
+    small screw, its head at the back, and a clear wedge bracket on it, its
     wide end on the panel's back face (bracket_back: that far back along the
     screw, loosened); the routing volumes for the two seated plugs and their
     straight wire exits. Stage 13 had boxes and guessed spring clips."""
@@ -144,7 +144,7 @@ def ref_printer():
     kids = [named(p["body"].moved(TILT), "Printer body (CSN-A4L)", "white"),
             named(p["bezel"].moved(TILT), "Printer bezel and door", "white"),
             feed,
-            named(p["screws"].moved(TILT), "Printer mounting screws (2, M3)", "screw"),
+            named(p["screws"].moved(TILT), "Printer mounting screws (2)", "screw"),
             named(p["brackets"].moved(TILT), "Printer brackets (2, clear)", "bracket"),
             named(p["plugs"].moved(TILT), "Printer leads' plugs and wire clearance", "printer"),
             named(p["outlet"].moved(TILT), "Printer paper slot", "comp")]
