@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -159,6 +161,42 @@ test("connect stores a key from standard input and MCP works on a board that req
   assert.ok(!(await readFile(profile + ".history", "utf8")).includes(key("c")));
 
   await setup(["forget-key"], profile);
+  assert.equal(loadProfile(profile).key, undefined);
+});
+
+test("a saved key never follows the board's printer ID to another address", async t => {
+  const { board, profile, create } = await fixture(t);
+  process.env.SCRIBE_PROFILE = profile;
+  t.after(() => delete process.env.SCRIBE_PROFILE);
+  await create("Claude", key("c"), ["local"]);
+  await setup(["connect", board.url, "--key"], profile, Readable.from([key("c")]));
+  const before = await readFile(profile, "utf8");
+  const { printerId } = loadProfile(profile);
+
+  // Anyone on the network can read the printer ID and repeat it
+  const seen = [];
+  const impostor = createServer((req, res) => {
+    seen.push(req.headers["x-scribe-key"]);
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify(req.url === "/api/capabilities" ? { device: { printerId, printerName: "Desk", firmwareVersion: "1" } } :
+      { ourPrinterId: printerId, discoveredPrinters: [] }));
+  }).listen(0, "127.0.0.1");
+  await once(impostor, "listening");
+  t.after(() => impostor.close());
+  const url = "http://127.0.0.1:" + impostor.address().port;
+
+  await assert.rejects(setup(["connect", url], profile), /not sent.*unchanged/);
+  await setup(["find", url], profile);
+  assert.deepEqual(seen, [undefined, undefined, undefined, undefined]);
+  assert.equal(await readFile(profile, "utf8"), before);
+
+  // Given again, it is the owner's choice. Without a key, the address can move
+  await setup(["connect", url, "--key"], profile, Readable.from([key("c")]));
+  assert.equal(loadProfile(profile).url, url);
+  assert.deepEqual(seen.slice(4), [key("c"), key("c")]);
+  await setup(["forget-key"], profile);
+  await setup(["connect", board.url], profile);
+  assert.equal(loadProfile(profile).url, board.url);
   assert.equal(loadProfile(profile).key, undefined);
 });
 

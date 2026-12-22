@@ -172,7 +172,8 @@ pbpaste | SCRIBE_PROFILE="$profile" node mcp/setup.js connect http://scribe-desk
 
 Elsewhere, replace `pbpaste` with your clipboard command. This checks the key
 against the board and saves it in the profile, which only your account can
-read. It works for a new or an existing profile. `show` reports whether a key
+read. It works for a new or an existing profile. The key belongs to that address: if
+the board's URL changes, run the command again with the key. `show` reports whether a key
 is saved, never the key. `node mcp/setup.js forget-key` removes it.
 
 Programs set up by environment variables, such as the

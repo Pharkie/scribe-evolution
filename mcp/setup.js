@@ -94,6 +94,10 @@ export async function setup(argv, path = defaultPath, input = process.stdin) {
     const { url, printerId } = boards[0];
     if (saved) {
       if (saved.printerId !== printerId) throw Error("Profile belongs to another board. Choose another SCRIBE_PROFILE path.");
+      // Anyone can claim a printer ID, so it does not prove this address is the board the key is for
+      if (saved.url !== url && saved.key && !newKey)
+        throw Error("Your access key was saved for " + saved.url + ", so it was not sent to " + url +
+          " and the profile is unchanged. If this is your board, use connect with --key and the key again. To use it without a key, run forget-key first.");
       if (saved.url !== url || newKey) saveProfile(path, { ...saved, url, ...(newKey ? { key: newKey } : {}) });
       console.log("Verified existing profile. Permissions preserved.");
     } else {
