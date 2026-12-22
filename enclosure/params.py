@@ -199,11 +199,18 @@ STAB_WIRE = (-8.0, -3.47, 0.8)    # [the sofa, from the model] wire pivot y, z, 
 STAB_WIRE_END = (1.2, 2.36)       # [the sofa, from the model] each arm's end in its stem, y and z
                                   # above the plate's top at rest; it goes down with the stem, the
                                   # arm turning about the pivot (stage 15: the wire was a box)
-STAB_CROSS = BK_CROSS             # [estimate] the stabiliser's stem cross, taken as the switch's
-                                  # (Adam's socket ladder fitted both at 0.25); not measured
+STAB_CROSS = ((4.0, 1.25), (1.08, 3.95))  # [the drawing] the stabiliser's stem cross as two
+                                  # bars, x by y (Gateron's manual, section 4, KS-51): 4.00 by 1.25
+                                  # along the wire, 1.08 by 3.95 across it
 STAB_SLIDER = 5.0                 # [estimate] the stabiliser's slider under its cross, square;
-                                  # its top is the shoulder the cap's boss sits on (CAP_SEAT)
-STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [guess] housing: wide, long, below plate, above plate
+                                  # its top is the shoulder the cap's boss sits on (CAP_SEAT).
+                                  # Gateron's views scale to about 4.4 wide; 4.4 to 5.6 pass
+STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [scaled] housing: wide, long, below plate, above plate. Width
+                                  # 6.70 +-0.1 [the drawing] (7.90 over the side wedges); length the
+                                  # plate cutout's 12.2 [the drawing]; the heights are not
+                                  # dimensioned, and the side view scales to about 4.7 below and 6.1
+                                  # above. Up to (7.2, 12.6, 5.0, 6.4) passes the checks, as does
+                                  # 5.5 below; 6.5 below meets the base and a lead
 STEM_BOSS_D = 5.5                 # [decision] central MX boss through the 5.8 opening
 STAB_BOSS_D = 5.9                 # [decision, scb-qn4] both outer bosses, 59 passed the physical
                                   # comparison with 55 on 13 Dec 2026. Keep the cross fit unchanged.
