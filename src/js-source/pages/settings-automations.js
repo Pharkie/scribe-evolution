@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+import { createAccessStore } from "../stores/settings-access.js";
+
 const shellWord = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
 
 document.addEventListener("alpine:init", () => {
   const origin = window.location.origin;
   const printUrl = new URL("/api/print-local", origin).href;
+  Alpine.store("access", createAccessStore());
   Alpine.store("automations", {
     printUrl,
     client: "",
@@ -50,11 +53,16 @@ document.addEventListener("alpine:init", () => {
       const prefix = this.client === "codex" ? 'SCRIBE_PROFILE="" ' : "SCRIBE_PROFILE=" + this.profile + " ";
       return prefix + "node mcp/setup.js allow local";
     },
-    curl: [
-      "curl --fail-with-body --request POST " + shellWord(printUrl),
-      "  --header 'X-Scribe-Request: 1'",
-      "  --header 'Content-Type: application/json'",
-      "  --data '{\"message\":\"Shopping list\\nMilk and bread\"}'",
-    ].join(" \\\n"),
+    get curl() {
+      return [
+        "curl --fail-with-body --request POST " + shellWord(printUrl),
+        "  --header 'X-Scribe-Request: 1'",
+        ...(Alpine.store("access").state?.keysRequired
+          ? ["  --header 'X-Scribe-Key: YOUR_KEY'"]
+          : []),
+        "  --header 'Content-Type: application/json'",
+        "  --data '{\"message\":\"Shopping list\\nMilk and bread\"}'",
+      ].join(" \\\n");
+    },
   });
 });
