@@ -37,8 +37,18 @@ hidden. A change to test pieces, joints or labels also needs a local
 On CI the full run is five jobs (scb-3amo): four `shard` jobs each run their share of the
 check groups, and the `build` job reads their results and does everything after the checks, so
 `build.log` and the artefact are a serial run's. Which group is in which shard is `SHARDS` in
-`ci_shard.py`: add a new check group there, or every job stops and says so. A manual run with
+`ci_shard.py`: add a new check group there, or every job and every parallel local build stops
+and says so. A manual run with
 arguments (`--only head`) is the one `build` job, with no shards.
+
+A local run shares the check groups out to worker processes (`check_pool.py`, scb-mzoe):
+spawned, one group at a time, a lock per cached shape so two never build the same one, and
+each group's output printed in `check_groups` order, so the log reads as a serial run's. The
+number of workers is the smallest of 6, cores / 3 and memory GB / 4 (6 on the Mac Studio, 1
+on the 4-core CI runner); `SCRIBE_CHECK_WORKERS` overrides it and `1` is the serial run.
+Targeted runs read the check cache first and start no process for fewer than two groups. A
+worker that dies or raises stops the build, naming its group. The groups' list is `SHARDS`
+in `ci_shard.py`, so a new group missing from it stops a local build too.
 
 A full run executes every geometry check, even on a warm cache. Run it
 before merging. It also refreshes the assembly, viewer, print files,
