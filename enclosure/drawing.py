@@ -293,8 +293,8 @@ class PView(View):
 def printer_sheet():
     """The CSN-A4L as the model draws it (model.printer_parts, stage 17): the
     bezel, its body's side grooves, the screws turned from behind and the
-    clear wedge brackets, the plugs on its back face; with what Adam could
-    measure to settle each estimate."""
+    clear wedge brackets, the plugs on its back face; and the one size (A)
+    still to measure, the only estimate the checks depend on (scb-5oz)."""
     W, H = SHEET
     svg = []
     C, E, A, D = (SRC[k][0] for k in ("cherry", "estimate", "assumed", "derived"))
@@ -383,7 +383,7 @@ def printer_sheet():
     sd.hdim(y0, yf, h0 / 2, h0 / 2 + 6, f"wedge {f(bl)}", "estimate")
     sd.hdim(-L, 0, -bh / 2, -zh / 2 - 6, f"{f(L)} body", "measured")
     sd.hdim(-P.PRN_SEAM_L, 0, -bh / 2, -zh / 2 - 12, f"{f(P.PRN_SEAM_L)} to the back cover", "estimate")
-    sd.leader(yh + hh / 2, hd / 2, *sd.xy(-L - 4, zh / 2 + 3), f"M3 head, {f(P.PRN_SCREW_HEAD_Y)} in", "estimate", "end")
+    sd.leader(yh + hh / 2, hd / 2, *sd.xy(-L - 4, zh / 2 + 3), f"screw head, {f(P.PRN_SCREW_HEAD_Y)} in", "estimate", "end")
     sd.leader(y0 + kl / 2, -kh / 2, *sd.xy(6, -zh / 2 + 7), f"block {f(kl)} long", "estimate")
     sd.leader(-panel, zh / 2 + 2, *sd.xy(6, zh / 2 + 6), f"wall {f(panel)}", "assumed")
     sd.text(*sd.xy(-L / 2, -zh / 2 - 19), f"groove {f(gw)} wide, {f(gd)} deep, from {f(-y_g)} behind the bezel", E)
@@ -401,32 +401,67 @@ def printer_sheet():
     tp.hdim(bw / 2, bw / 2 + t_, yf, yf + 9, f"{f(t_)}", "estimate")
     tp.vdim(-panel, 0, -zw / 2, -zw / 2 - 5, f"panel {f(panel)}", "assumed")
     tp.vdim(-L - P.PRN_PLUG_OUT, -L, P.PRN_POWER[0] + 4, P.PRN_POWER[0] + 9, f"{f(P.PRN_PLUG_OUT)} reserved", "assumed")
-    pw, ph = (v + 2 * P.PRN_PORT_FIT for v in P.PRN_DRAWING_WH)
+    # ---- detail: the one size to measure (scb-5oz), the right side's front end at 3:1
+    dv = PView(svg, 378, 239, 2.8)
+    g = 2.0                                          # drawn gap: what is asked
+    dv.rect(0, -16.5, bt, 16.5)
+    dv.line(-27, -15, 0, -15, LINE, 0.35)
+    dv.line(-27, 15, 0, 15, LINE, 0.35)
+    for a_, b_ in (((-g, -h0 / 2), (-g, -uh / 2)), ((-g, uh / 2), (-g, h0 / 2)),
+                   ((-g, h0 / 2), (-g - bl, h1 / 2)), ((-g, -h0 / 2), (-g - bl, -h1 / 2)),
+                   ((-g - bl, -h1 / 2), (-g - bl, h1 / 2)), ((-g, uh / 2), (-g - ud + uh / 2, uh / 2)),
+                   ((-g, -uh / 2), (-g - ud + uh / 2, -uh / 2))):
+        dv.line(*a_, *b_, LINE, 0.5)
+    svg.append('<path d="M {:.2f} {:.2f} A {:.2f} {:.2f} 0 0 0 {:.2f} {:.2f}" fill="none" stroke="{}" stroke-width="0.5"/>'.format(
+        *dv.xy(-g - ud + uh / 2, uh / 2), 2.8 * uh / 2, 2.8 * uh / 2, *dv.xy(-g - ud + uh / 2, -uh / 2), LINE))
+    for v_ in (-16.5, 16.5):
+        dv.line(0, v_, 0, v_ + (-2 if v_ < 0 else 6), LINE, 0.25)
+    dv.line(-g, h0 / 2, -g, 22, LINE, 0.25)
+    for u0_, u1_ in ((-g - 5, -g), (0, 5)):          # arrows from outside: the gap is small
+        dv.line(u0_, 20, u1_, 20, A, 0.5)
+    for u_, sg in ((-g, -1), (0, 1)):
+        x_, y_ = dv.xy(u_, 20)
+        svg.append(f'<polygon points="{x_:.2f},{y_:.2f} {x_ + sg * 4:.2f},{y_ - 1.6:.2f} {x_ + sg * 4:.2f},{y_ + 1.6:.2f}" fill="{A}"/>')
+
+    def badge(x, y, ch):
+        svg.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="5" fill="{A}"/>'
+                   f'<text x="{x:.2f}" y="{y + 2.6:.2f}" font-size="7.5" font-weight="bold" '
+                   f'text-anchor="middle" fill="white">{ch}</text>')
+    badge(*dv.xy(9, 20), "A")
+    sd.hdim(-panel, 0, -h0 / 2, -h0 / 2 - 4, "", "assumed")
+    badge(*sd.xy(-panel / 2, -h0 / 2 - 9), "A")
+    dv.text(*dv.xy(-g - 14, 16.4), "printer body side", LINE, "middle", 3.4)
+    dv.leader(-g - 9, -6, *dv.xy(-25, -17), "clear wedge bracket", "assumed", "start")
+    dv.leader(-g, -12, *dv.xy(-11, -17), "its wide end", "assumed", "start")
+    dv.leader(bt / 2, -17, *dv.xy(2, -17), "front lip (bezel)", "assumed", "start")
+    svg.append('<text x="{:.2f}" y="{:.2f}" font-size="4.2" font-weight="bold" text-anchor="middle" fill="{}">'
+               'DETAIL: RIGHT SIDE, FRONT END, 2.8:1</text>'.format(dv.ox - 3 * 10, 175, LINE))
     notes = [
-        "White TTL + USB body behind the front lip, excluding the brackets and cables.",
-        f"The {f(pw)} x {f(ph)} mm opening leaves about {f((pw-bw)/2)} mm each side and {f((ph-bh)/2)} mm above and below.",
-        "Fit the bare printer from the front with the paper slot at the top and the button at the upper right.",
-        "From behind, power is at the upper right and data at the upper left above USB.",
-        f"Allow at least 3 mm behind the body for seated plugs. Allow 4 mm if possible, preferably {f(P.PRN_BEND_SPACE)} mm.",
-        f"The model reserves {f(P.PRN_PLUG_OUT)} mm for plugs and straight wire before bending. Plug depths still need checking.",
-        "With the lid off, refit both brackets from behind. The wide U ends face the front wall.",
-        f"Check both brackets grip the {f(panel)} mm wall. Screw positions and bracket dimensions are estimates.",
+        ("Measure A on each side. Printer unplugged, calipers only.", 4.4, True),
+        ("1. At the back, turn each side screw so its clear wedge moves", 3.6, False),
+        ("    towards the front lip. Stop at the first resistance: do not force it.", 3.6, False),
+        ("2. Measure the gap A, lip\u2019s back face to the wedge\u2019s wide end,", 3.6, False),
+        ("    with the calipers\u2019 inside jaws or depth rod. Touching is 0.", 3.6, False),
+        ("3. Send both numbers: A left, A right (left as seen from the front).", 3.6, False),
+        (f"A up to {f(panel)} mm: the head\u2019s {f(panel)} mm front wall fits.", 3.6, False),
+        (f"Over {f(panel)} mm: the wall must be thicker where the wedges press.", 3.6, False),
     ]
     head = [f'<rect x="0" y="0" width="{W}" height="{H}" fill="white"/>',
             f'<rect x="5" y="5" width="{W - 10}" height="{H - 10}" fill="none" stroke="{LINE}" stroke-width="0.5"/>',
             f'<text x="12" y="17" font-size="7" font-weight="bold" fill="{LINE}">CSN-A4L printer: '
-            f'white unit and mounting clearances</text>',
+            f'one measurement left, A</text>',
             f'<text x="12" y="24.5" font-size="3.6" fill="{LINE}">Scribe Evolution enclosure. '
-            f'mm, drawn at 1.4:1. Every size is coloured by where it came from. Grey dashed: hidden edges. '
-            f'Dash-dot: the head&#8217;s front wall.</text>']
-    for i, n in enumerate(notes):
-        head.append(f'<text x="205" y="{182 + 5.2 * i}" font-size="3.2" fill="{LINE}">{n.replace(chr(39), "&#8217;")}</text>')
-    ky = 240
-    head.append(f'<text x="250" y="{ky}" font-size="4" font-weight="bold" fill="{LINE}">Key</text>')
+            f'mm, drawn at 1.4:1 unless said. Every size is coloured by where it came from. Grey dashed: hidden '
+            f'edges. Dash-dot: the head&#8217;s front wall.</text>']
+    for i, (n, size, bold) in enumerate(notes):
+        head.append(f'<text x="175" y="{178 + 6.2 * i + (2 if i else 0)}" font-size="{size}" '
+                    f'font-weight="{"bold" if bold else "normal"}" fill="{LINE}">{n}</text>')
+    ky = 244
+    head.append(f'<text x="175" y="{ky}" font-size="4" font-weight="bold" fill="{LINE}">Key</text>')
     for i, (k, txt) in enumerate(PSRC.items()):
         y = ky + 6.5 + 5.6 * i
-        head.append(f'<rect x="250" y="{y - 3.2}" width="8" height="3.8" fill="{SRC[k][0]}"/>')
-        head.append(f'<text x="261" y="{y}" font-size="3.4" fill="{SRC[k][0]}">{txt}</text>')
+        head.append(f'<rect x="175" y="{y - 3.2}" width="8" height="3.8" fill="{SRC[k][0]}"/>')
+        head.append(f'<text x="186" y="{y}" font-size="3.4" fill="{SRC[k][0]}">{txt}</text>')
     body = "\n".join(head + svg)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}" '
             f'font-family="Helvetica, Arial, sans-serif">\n{body}\n</svg>\n')

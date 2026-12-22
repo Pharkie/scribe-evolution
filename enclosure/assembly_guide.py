@@ -169,7 +169,7 @@ class Guide:
             ("Base hardware", "Six self-adhesive feet (10 x 3.1 mm), four plate-mount stabiliser pairs with wires and four two-wire JST-XH switch leads."),
             ("Lighting", "5 x 2.6 mm strip, 160 LEDs/m. Prepare a base run and a continuous stem and head run with a three-wire link and JST-XH input."),
             ("Harnesses", f"Label both ends: XH pairs for the rocker and printer power, an inline XH rocker joint, the five-pin PH data lead. Cut each to its whole length, slack included: J8 {self.d['cuts']['J8']} mm, J9 {self.d['cuts']['J9']}, J2 {self.d['cuts']['J2']}, LED link {self.d['cuts']['LED link']}; the rocker's own wires {self.d['cuts']['rocker wires']}."),
-            ("At the bench", "PH1 screwdriver with at least 46 mm of shaft, solder kit, heat-shrink, meter, blunt tool and thermal paper (57.5 ± 0.5 mm wide, up to 30 mm across).")]):
+            ("At the bench", "PH1 screwdriver with at least 60 mm of shaft, solder kit, heat-shrink, meter, blunt tool and thermal paper (57.5 ± 0.5 mm wide, up to 30 mm across).")]):
             y = 524+55*i
             self.text(30, y, title, 11, True, BLUE)
             self.wrap(141, y, copy, 424, y+39, 10.5)
