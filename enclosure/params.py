@@ -783,7 +783,7 @@ PRN_BRACKET = (2.3, 29.4, 11.0, 22.8)  # [estimate, the drawing] the wedge: thic
                                   # panel's), tall at its narrow end, long (the side view). Stage 17
                                   # had the QR204 photo's 30.5, 10.0 and 25.5 (scb-j95: the drawing
                                   # is the A4L's own)
-PRN_BRACKET_U = (12.0, 12.0)      # [estimate, QR204 photo, unconfirmed for A4L] the U cut into its wide end: tall, deep
+PRN_BRACKET_U = (11.9, 9.8)       # [estimate, the drawing] the U cut into its wide end: tall, deep
 PRN_BRACKET_BLOCK = (7.0, 3.5, 13.0)  # [estimate, QR204 photo, unconfirmed for A4L] the clear block at its narrow end, round the
                                   # screw, in the groove: tall, into the groove, long
 PRN_BOSS = (12.0, 9.9)            # [estimate, the drawing] the side's solid front, inside the bracket's
