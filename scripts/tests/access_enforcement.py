@@ -45,9 +45,10 @@ fakes = r'''
 #include <vector>
 #include "web/http_access.h"
 
-#define LOG_ERROR(tag, ...) ((void)0)
-#define LOG_WARNING(tag, format, ...) ((void)(__VA_ARGS__))
-#define LOG_NOTICE(tag, format, ...) ((void)0)
+template <class... Args> void logSink(const Args &...) {}
+#define LOG_ERROR(tag, format, ...) logSink(tag, format, ##__VA_ARGS__)
+#define LOG_WARNING(tag, format, ...) logSink(tag, format, ##__VA_ARGS__)
+#define LOG_NOTICE(tag, format, ...) logSink(tag, format, ##__VA_ARGS__)
 
 enum Method { HTTP_GET = 1, HTTP_POST = 2 };
 struct Header { String text; const String &value() const { return text; } };
@@ -353,6 +354,7 @@ source = (fakes
 
 with tempfile.TemporaryDirectory() as temp:
     (Path(temp) / "Arduino.h").write_text(arduino)
-    run("enforcement", source, Path(temp), "-Wno-unused", "-Wno-unused-value", "-fsanitize=address,undefined",
+    # Unused: locals handleConfigPost needs only after the save, where the piece ends
+    run("enforcement", source, Path(temp), "-Wno-unused-variable", "-fsanitize=address,undefined",
         "-I", str(repo / "src"), "-I", temp)
 print("Access enforcement checks passed")
