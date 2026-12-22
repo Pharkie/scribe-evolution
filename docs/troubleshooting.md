@@ -34,7 +34,12 @@ across, printed side facing out.
 - A request refused with 403: the device only answers pages loaded from its
   own address. Open the web interface directly at the device's IP or `.local`
   name, not through a proxy or another host name. Tools such as curl or
-  Shortcuts must send the header `X-Scribe-Request: 1`.
+  Shortcuts must send the header `X-Scribe-Request: 1`. A 403 that mentions an
+  access key means the key lacks that permission: change it on Settings →
+  Automations.
+- A request refused with 401: its access key was revoked or mistyped, or the
+  printer now refuses apps without one. Create a key on Settings → Automations
+  and send it as `X-Scribe-Key`. The web pages never need a key.
 
 ## Settings don't save
 

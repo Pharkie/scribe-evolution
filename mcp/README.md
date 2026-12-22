@@ -92,7 +92,8 @@ The receiver prints `MESSAGE from Andy` for an owner named Andy, or
 A sender name is a label supplied by the publisher, not proof of identity.
 MQTT routes by printer name. The bridge checks the ID and name against discovery
 before sending, but other subscribers to the same topic may also receive it.
-Use a trusted broker and network. Permissions here apply only to this MCP server.
+Use a trusted broker and network. Permissions here apply only to this MCP server. An
+[access key](permissions.md) makes the board enforce them too.
 Remove its registration with `codex mcp remove scribe-evolution` and end active
 sessions to stop using it.
 

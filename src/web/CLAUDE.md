@@ -8,6 +8,12 @@ No login, no sessions, no cookies, no CORS. Anyone on the home network may use
 the device. The defence is a strict same-origin guard (`request_guard.cpp`)
 against other sites and DNS-rebinding pages.
 
+A client may carry an access key (`X-Scribe-Key`), which holds it to its
+grants. `access.keysRequired` (off by default) also refuses callers without
+one. The board's pages (`X-Scribe-Client: page`, sent by `apiFetch`) never
+need a key: that header is public, so keys limit the clients that use them and
+are no wall against a hostile one. Limits and reasons: `mcp/permissions.md`.
+
 ## Request guard
 
 Every `/api/*` route is registered in `web_server.cpp` as
@@ -26,9 +32,15 @@ Never register an `/api` route without `guardedHandler`. It refuses:
    does not store such bodies.
 5. 415 when a request with a body is not `Content-Type: application/json`.
 
+6. 403 for a route outside the build's HTTP limits (`HttpAccess::permits`).
+
 Then it records the client IP for the rate limiter, opens a `ConfigScope`
-(the whole request reads one settings snapshot; see `src/core/CLAUDE.md`),
-runs the handler, and frees any body the handler did not read. The rate
+(the whole request reads one settings snapshot; see `src/core/CLAUDE.md`) and
+asks `HttpAccess::decide()`: 401 for an unknown, revoked or missing key, 403
+for a key without the grant. A new route is closed to every key until it is in
+`clientRoutes` (`http_access.h`); a handler that shows or changes more than one
+grant covers checks `currentCaller()` itself. `/api/access*` is for the page,
+or a key with `access` (list and revoke only). Then it runs the handler, and frees any body the handler did not read. The rate
 limit (per client IP, `validation.cpp`) applies only where a handler calls
 `isRateLimited()`: printing, content, MQTT send, `/api/config` and the 404
 handler. It is off in AP setup mode (captive-portal probes would trip it)
@@ -108,6 +120,11 @@ except on `POST /api/setup`, which calls `isRateLimitedInAnyMode()`.
   bodies through `validation.cpp`.
 
 ## Secrets and settings
+
+Access keys: the page makes the key and posts it, so no answer carries one.
+The board keeps the name, grants and SHA-256 in the settings slots and NVS
+(`src/core/access_client.h`), changed only through `/api/access/*`, never
+`/api/config`. Never log a key or a body that holds one.
 
 Secrets (WiFi password, MQTT password, fallback AP password) are
 never returned by any API. `GET /api/config` returns `wifi.passwordSet` and

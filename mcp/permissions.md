@@ -1,9 +1,10 @@
 # MCP permissions and board enforcement
 
 The [managed setup](setup.md) controls which actions the local MCP server
-accepts. Current firmware uses a trusted LAN model. Its request guard checks
-the host, browser origin, required header and request format. A client on the
-LAN can call the same firmware API directly. Keep the board on a trusted
+accepts. By default the firmware uses a trusted LAN model. Its request guard
+checks the host, browser origin, required header and request format. A client
+on the LAN can call the same firmware API directly, unless it uses an
+[access key](#access-keys), which the board itself enforces. Keep the board on a trusted
 network and keep its HTTP port off the public internet. A printer ID or local
 grant does not authenticate a caller to the board.
 
@@ -37,76 +38,88 @@ The MCP bridge requires the separate `paper-check` grant for a sensor check.
 The caller confirms that waiting jobs may resume if paper is detected.
 Only trusted-LAN mode exposes private queue contents, and MCP requires
 the separate `queue` grant to read them.
-There are no per-client credentials or revocation on the board yet.
+These flags are a ceiling: an access key on such a board can do only what both
+allow.
 
-## Proposed per-client permissions
+## Access keys
 
-Add authentication to the existing request guard and require a capability
-for each protected operation. Apply the same policy to requests from
-Codex, the device web interface and direct HTTP clients. Keep the existing
-host, origin, body-size and rate checks. Use a separate owner identity for
-pairing, network settings, device maintenance and issuing grants.
+On the standard build each client can have its own key. Create one on
+Settings → Automations, choose what it may do, and send it as `X-Scribe-Key`.
+The board stores the key's SHA-256, name and grants, for up to eight clients.
+It shows the key once, on the page that made it.
 
-| Capability | Board API enforcement |
+| Grant | What the board lets the key do |
 | --- | --- |
-| Discovery | Return printer identity and limits, paper state and online status through a narrow read response. Keep general configuration, memos and diagnostics owner-only. |
-| `local` | Permit `POST /api/print-local` with validated text. Require the same grant for any equivalent local text-print path. |
-| `mqtt` | Permit `POST /api/print-mqtt` for owner-approved destination IDs. Resolve each ID against current discovery on the board, verify the approved name and uniqueness, then build the topic on the board. Keep raw topic publishing owner-only. |
-| `buttons` | Permit an allowlisted patch to the action or effect for one press on one physical button. Require a matching settings revision and a binding with no MQTT destination. |
-| `settings` | Permit a validated LED brightness patch with a matching settings revision. |
-| `events` | Permit `GET /api/events`. Keep event reads independent of editing a button binding. |
+| any key | GET capabilities, printer state, reduced printer list and print receipts |
+| `local` | `POST /api/print-local` |
+| `mqtt` | `POST /api/print-mqtt` to one online printer whose name no other shares |
+| `buttons` | Read bindings. Change the action or effect of a press with no MQTT destination |
+| `settings` | Read bindings and brightness. Change LED brightness |
+| `memos` | Read and save memos |
+| `events` | `GET /api/events` |
+| `content` | Start riddle, joke, quote, quiz, news and poke jobs, and read its own jobs |
+| `leds` | `POST /api/leds/test` and `/api/leds/off` |
+| `paper-check` | `POST /api/printer/check` |
+| `queue` | `GET /api/printer/queue` |
+| `access` | List keys and revoke one |
 
-For `buttons` and `settings`, provide a redacted read view of bindings and
-brightness. Guard the payload of `POST /api/config` at the save boundary.
-Allow scoped clients only their field paths and supported values. Reject
-unknown fields, extra sections and mixed-scope patches before applying any
-changes. Compare the board's current revision and enforce binding restrictions
-under the same settings lock as the write.
+Every other route is refused to every key: general settings, WiFi, MQTT
+credentials, diagnostics, power controls, the setup AP slip, and creating keys
+or changing grants. A new route stays refused until it is added to
+`clientRoutes` in `src/web/http_access.h`. Settings changes must carry the
+revision the client read, and are refused whole if any field is outside the
+grant.
 
-Classify equivalent handlers by their actual side effect. In particular,
-`POST /api/content/user-message` and other content routes with a print target
-must use the same print capability and destination checks. Keep external
-generation, `/api/print-ap-details`, memo changes, MQTT tests,
-and printer or LED power controls owner-only. Associate print tracking and
-job polling with the credential that created the request, with owner visibility
-for troubleshooting. Keep inbound MQTT controls separate and use broker ACLs
-that limit who can publish to each printer's print topic.
+A key is held to its grants whether or not keys are compulsory. An unknown or
+revoked key gets 401 and is never treated as a caller without one.
 
-## Pairing, grants and revocation
+The names match the grants in the [managed setup](setup.md), and both apply:
+a tool needs the grant in the local profile and in the key.
 
-1. Bootstrap the owner through physical access, such as a one-time pairing
-   code issued over USB. Bind web sessions to the owner with short expiry
-   and use an authenticated, encrypted transport before issuing credentials
-   over the network. If TLS terminates at a trusted gateway, isolate the board
-   behind it so peers cannot reach the cleartext origin directly.
-2. Let the owner issue and name a distinct, expiring credential for each
-   client. Start each credential with discovery only. The owner selects
-   additional capabilities and, for MQTT, each approved printer ID and
-   advertised name. Show the credential once and store only its verifier
-   and grant record on the board. Keep the original credential in the
-   client's credential store.
-3. Match the credential on every guarded action. Recheck revocation and
-   destination scope at enqueue or save and before executing queued actions.
-   Serialize the final authorisation and the action's start with revocation
-   so nothing new starts under a revoked grant after revocation completes.
-   Physical prints or publishes that have already started may still finish.
-   Record the credential label, action, time and result without text, topics,
-   tokens or settings values.
+## Refuse callers without a key
 
-## Migration
+“Refuse apps and scripts without a key” on the same page is off by default.
+While it is off, clients without a key work exactly as before. Turned on, they
+get 401. Three things never need a key:
 
-Ship the new firmware and web assets together. Preserve stored settings.
-Keep a visible legacy trusted-LAN mode during the upgrade window for
-existing browsers, Shortcuts and listeners. Pair the owner, verify recovery
-over USB, issue per-client credentials and migrate each caller to the
-protected routes. MCP should require successful protected-mode discovery
-and supply its credential over the authenticated connection.
+- the board's own pages, so the owner can always turn it off or issue a key;
+- the setup access point;
+- buttons and prints that arrive over MQTT, which are not HTTP requests. Use
+  the broker's access rules to limit who can publish to a printer.
 
-Enable enforcement only after migrating the owner interface and required
-clients. In enforced mode, remove anonymous access across all equivalent
-routes and refuse automatic fallback to legacy calls. Re-entering legacy
-mode or recovering an owner credential requires physical access. New
-installations start in pairing mode. Verify owner and scoped-client flows,
-entitlement failures on direct HTTP calls, and rejection of anonymous
-requests, revoked credentials and equivalent routes before retiring legacy
-mode.
+Only a request that says it is the page can turn it on. A board still serving
+an older page image therefore cannot lock its owner out.
+
+## Move clients over
+
+1. Flash the firmware and the web pages together. Nothing changes yet.
+2. Create a key for each client: an [MCP profile](setup.md#use-an-access-key),
+   a Shortcut, a script. Add it as the `X-Scribe-Key` header.
+3. Use each client once. The page shows when each key was last used, and lists
+   recent addresses still calling without one.
+4. When that list stays quiet, turn on “Refuse apps and scripts without a
+   key”. A client you missed appears in the list. Give it a key, or turn the
+   setting off again.
+
+## Revoke
+
+Revoking saves the change before it answers. The next request with that key is
+refused, and web requests run one at a time, so nothing new starts under it. A
+slip or message already queued may still finish. Other clients are untouched.
+If the save fails, the board says so and the key still works.
+
+## What this does not stop
+
+The pages have no login, by the owner's choice. The header that marks a page
+request (`X-Scribe-Client: page`) is public, like `X-Scribe-Request`. A device
+on your network, or an agent, that sets out to imitate the page can do whatever
+the page can, including turning this off. Someone who can read your network
+traffic can copy a key, because HTTP is not encrypted.
+
+So keys hold the clients that use them to their limits, let you withdraw one,
+and turn away scripts nobody gave a key to. They do not make an untrusted
+network safe. Keep the board on a network you trust.
+
+Closing that gap needs proof that a browser belongs to the owner, such as a
+passphrase or a press of a button on the board, with a way back in if it is
+lost. That is a decision for the owner and is not built.

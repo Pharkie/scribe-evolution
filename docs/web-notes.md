@@ -34,7 +34,8 @@ offline while blocked. Outbound delivery to other printers remains available.
 - Settings → Automations shows the local print URL and setup instructions.
   The automation device prepares the text and sends `POST /api/print-local`
   with `X-Scribe-Request: 1` and a JSON body such as `{"message":"Hello"}`.
-  An empty 200 means the job entered the printer queue.
+  An empty 200 means the job entered the printer queue. The same page creates
+  and revokes access keys: `mcp/permissions.md`.
 - `POST /api/config`: the strip is reinitialised after the reply. It may need
   a reboot after a count or pin change, which is logged and is not an error.
 - `POST /api/test-wifi` (AP setup mode too) answers 429 `{"error"}` when the

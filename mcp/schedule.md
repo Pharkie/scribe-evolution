@@ -8,7 +8,8 @@ printer. A Mac running the example below must be awake at delivery time.
 
 Open **Settings → Automations** on the printer and copy the print URL.
 In Apple Shortcuts, prepare the text first. Add **Get Contents of URL**,
-select POST, add the header `X-Scribe-Request` with value `1` and choose
+select POST, add your [access key](permissions.md) as `X-Scribe-Key` if the
+board needs one, add the header `X-Scribe-Request` with value `1` and choose
 a JSON request body. Set the text field `message` to the output variable.
 A successful empty HTTP 200 means queued. It cannot confirm paper output.
 Use a personal automation for specific times, for example 09:00 and 15:00

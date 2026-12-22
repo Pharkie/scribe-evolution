@@ -420,13 +420,6 @@ void handleConfigPost(AsyncWebServerRequest *request)
     String expectedRevision;
     if (!takeRevision(request, jsonObj, expectedRevision)) return;
     if (currentCaller().keyed && !checkClientSettings(request, jsonObj, expectedRevision)) return;
-    // Only a page that will still get in may turn this on, so an older page
-    // image, which does not say it is a page, cannot shut its owner out
-    if (jsonObj["access"]["keysRequired"] == true && !currentCaller().page)
-    {
-        sendErrorResponse(request, 403, "Turn this on from the Automations page");
-        return;
-    }
     dropEmptySecrets(jsonObj);
     String secretError = checkSecretsFollowTarget(jsonObj, currentConfig);
     if (secretError.length() > 0)
@@ -442,6 +435,15 @@ void handleConfigPost(AsyncWebServerRequest *request)
     if (!ConfigManager::applyJsonToConfig(*candidate, jsonObj, errorMsg))
     {
         sendValidationError(request, ValidationResult(false, errorMsg));
+        return;
+    }
+
+    // Only a page that will still get in may turn this on, so an older page
+    // image, which does not say it is a page, cannot shut its owner out. Checked
+    // on the result: a flat "access.keysRequired" key reaches the same setting.
+    if (candidate->accessKeysRequired && !currentKeysRequired && !currentCaller().page)
+    {
+        sendErrorResponse(request, 403, "Turn this on from the Automations page");
         return;
     }
 

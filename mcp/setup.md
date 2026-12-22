@@ -149,13 +149,35 @@ that uses it. A request the board has already accepted may still complete.
 | memos | Read and edit memo templates |
 | leds | Play or stop LED effects |
 | content | Generate built-in content, including online feeds |
+| access | List the board's access keys and revoke one. Needs an access key with this grant |
 
 Older profiles can still be loaded. The retired `paid` grant is ignored.
 
 Use a trusted network. Local permissions govern this managed MCP server.
-The board's HTTP API and other clients remain independently accessible.
+They do not limit other programs that call the board. An access key does.
 A process with local profile write access can change grants. See the
 [permission design](permissions.md) and [route coverage](operations.md).
+
+## Use an access key
+
+An [access key](permissions.md#access-keys) makes the board itself hold this
+client to what you allow, and is needed once the board refuses clients without
+one. On the board's Settings → Automations page, create a key with the same
+grants as the profile. Copy it, then run this with your board's URL. The key
+is read from standard input, so it stays out of your shell history. On macOS:
+
+```sh
+pbpaste | SCRIBE_PROFILE="$profile" node mcp/setup.js connect http://scribe-desk.local --key
+```
+
+Elsewhere, replace `pbpaste` with your clipboard command. This checks the key
+against the board and saves it in the profile, which only your account can
+read. It works for a new or an existing profile. `show` reports whether a key
+is saved, never the key. `node mcp/setup.js forget-key` removes it.
+
+Programs set up by environment variables, such as the
+[standalone listener](listener.md) and [build results](build-result.md), read
+the key from `SCRIBE_KEY`.
 
 ## Save a contact
 
