@@ -40,9 +40,13 @@ def _row(label, seconds):
 def checks(fast=False, reuse=False):
     """Every one fails the build. Returns (fails, notes). Prints each check's seconds and, at
     the end, the ten slowest (scb-rywx)."""
+    from check_pool import cores, occ_threads
+    occ_threads(cores())
     _CHECK_TIMES["rows"].clear()
     _CHECK_TIMES["last"] = t0 = time.time()
     r = _checks(fast, reuse)
+    # after the checks, the print files' slicechecks run beside this process: half each
+    occ_threads(cores() - cores() // 2)
     rows = sorted(_CHECK_TIMES["rows"], reverse=True)
     print(f"   checks phase: {time.time() - t0:.1f} s; the ten slowest:")
     for s_, label in rows[:10]:

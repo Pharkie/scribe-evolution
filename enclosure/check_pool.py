@@ -33,19 +33,37 @@ from itertools import zip_longest
 from pathlib import Path
 
 ENV = "SCRIBE_CHECK_WORKERS"
-MOST = 6                    # the Mac serves other fleets too
-CORES_EACH = 3              # OCC's booleans and meshing run threads
+CORES_ENV = "SCRIBE_CORES"
+CORES = 4                   # one build's share of this Mac: other fleets use it too
+MOST = 6
 GB_EACH = 4
 
 
+def _whole(name, default):
+    asked = os.environ.get(name)
+    if asked is None:
+        return default
+    if not asked.isdigit() or int(asked) < 1:
+        raise SystemExit(f"{name} must be a whole number of 1 or more, not {asked!r}")
+    return int(asked)
+
+
+def cores():
+    """The cores one run may use, workers times kernel threads: CORES, or SCRIBE_CORES for a run
+    that has the machine to itself. enclosure/py reads the same variable."""
+    return _whole(CORES_ENV, CORES)
+
+
 def workers():
-    asked = os.environ.get(ENV)
-    if asked is not None:
-        if not asked.isdigit() or int(asked) < 1:
-            raise SystemExit(f"{ENV} must be a whole number of 1 or more, not {asked!r}")
-        return int(asked)
     gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 2**30
-    return max(1, min(MOST, os.cpu_count() // CORES_EACH, gb // GB_EACH))
+    return min(_whole(ENV, max(1, min(MOST, gb // GB_EACH))), cores())
+
+
+def occ_threads(n):
+    """OCC's thread pool, which its booleans and meshing share, at n threads. (The pool's
+    "default threads to launch" leaves meshing on every core; re-making it does not.)"""
+    from nanocct.OSD import OSD_ThreadPool
+    OSD_ThreadPool.DefaultPool_s().Init(n)
 
 
 class _Miss(Exception):
@@ -75,8 +93,7 @@ def _start_order(names):
 
 class _Worker:
     def __init__(self, threads):
-        env = dict(os.environ, OMP_NUM_THREADS=str(threads), VECLIB_MAXIMUM_THREADS=str(threads))
-        self.proc = subprocess.Popen([sys.executable, str(Path(__file__)), str(threads)], env=env,
+        self.proc = subprocess.Popen([sys.executable, str(Path(__file__)), str(threads)],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.name = None
         self.buffer = b""
@@ -124,8 +141,8 @@ def pooled(groups, reuse, record):
             yield group, fails, notes
         return
 
-    threads = max(1, os.cpu_count() // count)
-    print(f"   checks in {count} worker processes, {threads} threads each ({ENV}=1 for serial)", flush=True)
+    threads = max(1, cores() // count)
+    print(f"   checks in {count} worker processes, {threads} thread(s) each ({ENV}=1 for serial)", flush=True)
 
     def _stop(signum, frame):
         raise SystemExit(128 + signum)
@@ -234,8 +251,7 @@ def _orphaned(parent):
 def _work(threads):
     threading.Thread(target=_orphaned, args=(os.getppid(),), daemon=True).start()
     replies = os.fdopen(os.dup(1), "w")     # fds 1 and 2 go to each group's log
-    from nanocct.OSD import OSD_ThreadPool
-    OSD_ThreadPool.DefaultPool_s().SetNbDefaultThreadsToLaunch(threads)
+    occ_threads(threads)
     _lock_shapes()
     import cad_groups
     from cad_cache import checked
