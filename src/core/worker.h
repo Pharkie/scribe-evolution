@@ -110,8 +110,9 @@ bool submitLedPowerCycleJob();
  * @brief Take a web job slot and queue the job. Never blocks.
  * @return the job id (never 0) for GET /api/jobs/{id}, or 0 when no slot is
  * free or the work queue is full (the slot is given back): answer 503
+ * @param owner the access key's tag, 0 when the caller has none
  */
-uint32_t submitWebJob(ContentActionType action, const String &customData);
+uint32_t submitWebJob(ContentActionType action, const String &customData, uint32_t owner);
 
 // A web job as GET /api/jobs/{id} reports it
 enum class WebJobState : uint8_t
@@ -132,9 +133,10 @@ struct WebJobView
 /**
  * @brief Copy a web job's state and result
  * @return false when the id is unknown, or the job ended more than
- * webJobResultTtlMs ago (404)
+ * webJobResultTtlMs ago (404), or an access key (reader, its tag) asks for a
+ * job it did not start. A reader of 0 sees every job.
  */
-bool getWebJob(uint32_t id, WebJobView &out);
+bool getWebJob(uint32_t id, uint32_t reader, WebJobView &out);
 
 // The types the worker keeps in stock
 static const int contentStockTypes = 4;

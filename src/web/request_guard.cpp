@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include "api_access_handlers.h"
 #include "http_access.h"
 #include "request_guard.h"
 #include "validation.h"
@@ -137,6 +138,25 @@ void guardedHandler(AsyncWebServerRequest *request,
     // The whole request reads one settings snapshot; a save in it moves the
     // scope to the new settings (ConfigManager::update)
     ConfigScope configScope;
+
+    switch (identifyCaller(request))
+    {
+    case HttpAccess::Verdict::Allow:
+        break;
+    case HttpAccess::Verdict::UnknownKey:
+        rejectRequest(request, 401, "Unknown or revoked access key");
+        return;
+    case HttpAccess::Verdict::KeyRequired:
+        rejectRequest(request, 401, "Access key required. Create one in Settings, Automations");
+        return;
+    case HttpAccess::Verdict::MissingGrant:
+        rejectRequest(request, 403, "This access key does not allow that");
+        return;
+    case HttpAccess::Verdict::PageOnly:
+        rejectRequest(request, 403, "Access keys are managed on the Automations page");
+        return;
+    }
+
     handler(request);
 
     // Free any body the handler did not consume (the library would free() it,

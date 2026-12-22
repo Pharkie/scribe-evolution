@@ -33,6 +33,10 @@ jobs:
       - name: Check HTTP access modes
         run: |
           for mode in DEFAULT SCRIBE_HTTP_READ_ONLY SCRIBE_HTTP_LOCAL_PRINT; do
-            c++ -std=c++11 -Wall -Wextra -Werror -D"$mode" scripts/tests/http_access.cpp -o /tmp/http-access
+            c++ -std=c++11 -Wall -Wextra -Werror -Isrc -D"$mode" scripts/tests/http_access.cpp -o /tmp/http-access
             /tmp/http-access
           done
+      - name: Check access keys (allow, deny, revoke, off by default, owner recovery)
+        run: |
+          c++ -std=c++11 -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc scripts/tests/access_keys.cpp -o /tmp/access-keys
+          /tmp/access-keys

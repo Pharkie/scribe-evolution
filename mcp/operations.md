@@ -36,6 +36,10 @@ The board itself still uses the trusted LAN model described in
 | `POST /api/print-ap-details` | Owner-only output that includes the setup AP password. |
 | `GET /api/diagnostics` | Owner-only board diagnostics. MCP exposes selected status and capability fields through its read tools. |
 | `GET /api/wifi-scan` | Owner-only network setup in both setup AP and normal modes. |
+| `GET /api/access` | `list_access_keys` with the `access` grant and an access key that has it. Shows names, grants and last use, never a key. |
+| `POST /api/access/create` | Owner-only. An agent cannot issue a key. |
+| `POST /api/access/grants` | Owner-only. An agent cannot widen a grant. |
+| `POST /api/access/revoke` | `revoke_access_key` with the `access` grant, an access key that has it, and confirmation. |
 | `GET /api/setup` | Owner-only captive portal setup. |
 | `POST /api/setup` | Owner-only captive portal setup and credential writes. |
 | `POST /api/test-wifi` | Owner-only captive portal Wi-Fi connection test. |

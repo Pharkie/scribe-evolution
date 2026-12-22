@@ -83,6 +83,9 @@ const ConfigFieldDef CONFIG_FIELDS[] = {
     // Brightness 1-255: the NVS loader resets 0 to the default, so 0 cannot be kept
     {"leds.brightness", ValidationType::RANGE_INT, offsetof(RuntimeConfig, ledBrightness), 1, 255, nullptr, 0, 0},
     // leds.refreshRate removed - hardcoded to 60 Hz
+
+    // Whether HTTP clients need an access key. The keys are /api/access, not settings here
+    {"access.keysRequired", ValidationType::BOOLEAN, offsetof(RuntimeConfig, accessKeysRequired), 0, 0, nullptr, 0, 0},
 };
 
 const int CONFIG_FIELDS_COUNT = sizeof(CONFIG_FIELDS) / sizeof(CONFIG_FIELDS[0]);

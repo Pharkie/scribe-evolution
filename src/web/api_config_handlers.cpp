@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "api_config_handlers.h"
+#include "api_access_handlers.h"
 #include "api_handlers.h"
 #include "config_field_registry.h"
 #include "validation.h"
@@ -33,6 +34,12 @@ void handleConfigGet(AsyncWebServerRequest *request)
         String errorString;
         serializeJson(errorResponse, errorString);
         request->send(429, "application/json", errorString);
+        return;
+    }
+
+    if (currentCaller().keyed)
+    {
+        sendClientConfig(request);
         return;
     }
 
@@ -238,6 +245,8 @@ void handleConfigGet(AsyncWebServerRequest *request)
     JsonArray knightRiderColors = knightRider["colors"].to<JsonArray>();
     knightRiderColors.add(config.ledEffects.knightRider.defaultColor);
 
+    configDoc["access"]["keysRequired"] = config.accessKeysRequired;
+
     // Every pin is hard-wired on this board: the pages show them as text and
     // POST refuses them
     configDoc["pinsFixed"] = true;
@@ -397,6 +406,7 @@ void handleConfigPost(AsyncWebServerRequest *request)
 
     // Capture current state values BEFORE mutation (for change detection)
     String currentTimezone = currentConfig.timezone;
+    bool currentKeysRequired = currentConfig.accessKeysRequired;
     bool currentMqttEnabled = currentConfig.mqttEnabled;
     String currentMqttServer = currentConfig.mqttServer;
     int currentMqttPort = currentConfig.mqttPort;
@@ -409,6 +419,14 @@ void handleConfigPost(AsyncWebServerRequest *request)
     JsonObject jsonObj = doc.as<JsonObject>();
     String expectedRevision;
     if (!takeRevision(request, jsonObj, expectedRevision)) return;
+    if (currentCaller().keyed && !checkClientSettings(request, jsonObj, expectedRevision)) return;
+    // Only a page that will still get in may turn this on, so an older page
+    // image, which does not say it is a page, cannot shut its owner out
+    if (jsonObj["access"]["keysRequired"] == true && !currentCaller().page)
+    {
+        sendErrorResponse(request, 403, "Turn this on from the Automations page");
+        return;
+    }
     dropEmptySecrets(jsonObj);
     String secretError = checkSecretsFollowTarget(jsonObj, currentConfig);
     if (secretError.length() > 0)
@@ -447,6 +465,11 @@ void handleConfigPost(AsyncWebServerRequest *request)
         LOG_NOTICE("WEB", "Time zone changed from %s to %s",
                    currentTimezone.c_str(), newConfig.timezone.c_str());
         updateTimezone(newConfig.timezone);
+    }
+
+    if (currentKeysRequired != newConfig.accessKeysRequired)
+    {
+        LOG_NOTICE("WEB", "Access keys %s", newConfig.accessKeysRequired ? "now required" : "no longer required");
     }
 
     // Check change states after the save (against the values captured before)
