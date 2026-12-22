@@ -40,3 +40,11 @@ jobs:
         run: |
           c++ -std=c++11 -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc scripts/tests/access_keys.cpp -o /tmp/access-keys
           /tmp/access-keys
+      - uses: actions/checkout@v4
+        with:
+          repository: bblanchon/ArduinoJson
+          ref: v7.4.2
+          path: .arduinojson
+          persist-credentials: false
+      - name: Check the settings save rules
+        run: ARDUINOJSON_INCLUDE="$PWD/.arduinojson/src" python3 scripts/tests/config_guards.py

@@ -50,7 +50,7 @@ if [ ! -e "$venv/.ready" ]; then
         trap 'rm -rf "$lock"' EXIT
         echo "enclosure/py: making $venv (Python $pyver; once per change to requirements.txt or .python-version)" >&2
         rm -rf "$venv"
-        uv venv --quiet --python "$pyver" "$venv"
+        uv venv --quiet --managed-python --python "$pyver" "$venv"
         touch "$venv/.metadata_never_index"
         uv pip install --quiet --compile-bytecode --python "$venv/bin/python" -r "$here/requirements.txt"
         touch "$venv/.ready"

@@ -487,7 +487,11 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
             String currentValue = prefs.getString(key, ""); \
             if (currentValue != newValue) { \
                 size_t written = prefs.putString(key, newValue); \
-                if (written == 0) { \
+                /* 0 is both a failure and the length of "": an empty value */ \
+                /* is saved only when it reads back empty */ \
+                bool saved = newValue.length() > 0 ? written > 0 \
+                                                   : prefs.getString(key, "?").length() == 0; \
+                if (!saved) { \
                     LOG_ERROR("CONFIG", "Failed to write '%s' to NVS (storage may be full)", key); \
                     keysFailed++; \
                 } else { \

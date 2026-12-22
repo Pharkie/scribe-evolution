@@ -440,7 +440,7 @@ void handleConfigPost(AsyncWebServerRequest *request)
 
     // Only a page that will still get in may turn this on, so an older page
     // image, which does not say it is a page, cannot shut its owner out. Checked
-    // on the result: a flat "access.keysRequired" key reaches the same setting.
+    // on the result, whatever shape the request had.
     if (candidate->accessKeysRequired && !currentKeysRequired && !currentCaller().page)
     {
         sendErrorResponse(request, 403, "Turn this on from the Automations page");

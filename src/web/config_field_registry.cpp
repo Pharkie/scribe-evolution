@@ -266,20 +266,31 @@ bool processConfigField(const char* jsonPath, JsonVariant value, RuntimeConfig& 
     return validateAndUpdateField(field, value, config, errorMsg);
 }
 
+// Every setting path is built here. A key is one segment of it: one holding a
+// '.' would name a nested setting that the checks on the JSON's shape never see
+// (a stored password must not follow a changed server), and one with a NUL
+// would read as a shorter name.
+static bool joinPath(const String& prefix, JsonString key, String& path, String& errorMsg) {
+    const char* name = key.c_str();
+    if (key.size() == 0 || strlen(name) != key.size() || strchr(name, '.')) {
+        errorMsg = String("Invalid setting name '") + name + "': send settings as nested objects";
+        return false;
+    }
+    path = prefix.length() > 0 ? prefix + "." + name : String(name);
+    return true;
+}
+
 bool processJsonObject(const String& pathPrefix, JsonObject jsonObj, RuntimeConfig& config, String& errorMsg) {
     // Use ArduinoJson's flat iteration to avoid stack overflow - no recursion!
     // Process each key-value pair at current level only
     
     for (JsonPair kv : jsonObj) {
-        const char* key = kv.key().c_str();
         JsonVariant value = kv.value();
         
         // Build path for this field
         String fieldPath;
-        if (pathPrefix.length() > 0) {
-            fieldPath = pathPrefix + "." + key;
-        } else {
-            fieldPath = key;
+        if (!joinPath(pathPrefix, kv.key(), fieldPath, errorMsg)) {
+            return false;
         }
         
         if (value.is<JsonObject>()) {
@@ -289,13 +300,19 @@ bool processJsonObject(const String& pathPrefix, JsonObject jsonObj, RuntimeConf
             
             // Process each nested key-value pair
             for (JsonPair nestedKv : nestedObj) {
-                String nestedPath = fieldPath + "." + nestedKv.key().c_str();
+                String nestedPath;
+                if (!joinPath(fieldPath, nestedKv.key(), nestedPath, errorMsg)) {
+                    return false;
+                }
                 
                 if (nestedKv.value().is<JsonObject>()) {
                     // Handle double-nesting (like buttons.button1.*)
                     JsonObject doubleNestedObj = nestedKv.value().as<JsonObject>();
                     for (JsonPair doubleNestedKv : doubleNestedObj) {
-                        String doublePath = nestedPath + "." + doubleNestedKv.key().c_str();
+                        String doublePath;
+                        if (!joinPath(nestedPath, doubleNestedKv.key(), doublePath, errorMsg)) {
+                            return false;
+                        }
                         if (!processConfigField(doublePath.c_str(), doubleNestedKv.value(), config, errorMsg)) {
                             return false;
                         }
