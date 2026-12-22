@@ -633,9 +633,13 @@ BALLAST_FLOOR = 0.6               # [decision, three layers] the pocket's floor 
                                   # foot's recess
 BALLAST_BOARD_CLEAR = 1.0         # [decision, scb-qog: the putty may conduct] the pockets' rim and the
                                   # filler under the board (0.5 until stage 19)
-ANTENNA_KEEPOUT = 15.0            # [guess, Espressif's advice for metal near the module's antenna]
-                                  # no filler within this of the ESP32-S3-MINI-1's antenna end in plan
-ANTENNA_L = 6.5                   # [guess, the module's drawing class] the antenna, at U5's +y end
+ANTENNA_KEEPOUT = 15.0            # [the maker's guidelines] no filler within this of the
+                                  # ESP32-S3-MINI-1's antenna end in plan: ESP32-S3 Hardware Design
+                                  # Guidelines, master of 14 Dec 2026, p. 29, "at least 15 mm ... in
+                                  # all directions" inside the housing
+ANTENNA_L = 6.5                   # [decision] the antenna, at U5's +y end: the maker's 5.05 (module
+                                  # datasheet v1.5, Figure 10-1) and 1.45 spare, which the printed
+                                  # lid's pockets were made with
 
 # --- cable and strip up the stem --------------------------------------------
 # J8 (PH 5-pin) + J9 (XH 2-pin) go to the printer; J7 (XH 3-pin) to the LEDs
