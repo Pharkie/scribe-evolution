@@ -40,6 +40,22 @@ across, printed side facing out.
 - A request refused with 401: its access key was revoked or mistyped, or the
   printer now refuses apps without one. Create a key on Settings → Automations
   and send it as `X-Scribe-Key`. The web pages never need a key.
+- Every page fails with 401 after flashing: the printer refuses apps without a
+  key, and its web pages are older than its firmware, so they don't say they
+  are pages. Upload the matching pages with `uploadfs`. If you can't, turn the
+  setting off with your printer's address:
+
+  ```sh
+  curl --fail-with-body --request POST http://scribe-desk.local/api/config \
+    --header 'X-Scribe-Request: 1' --header 'X-Scribe-Client: page' \
+    --header 'Content-Type: application/json' \
+    --data '{"access":{"keysRequired":false}}'
+  ```
+
+- “Disabled by board HTTP policy” on the settings pages: this is a
+  [restricted build](../mcp/permissions.md), which can't show or save
+  settings. If apps without a key were already refused, they still are. Flash
+  the standard build to manage keys or turn that off.
 
 ## Settings don't save
 
