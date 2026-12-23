@@ -5,7 +5,7 @@ import params as P
 import math
 from build123d import Box, Circle, Cylinder, FilletPolyline, Plane, Pos, RectangleRounded, Rot, loft, sweep
 from cad_common import HEAD_Z0, TILT, named
-from cad_head import HEAD_ASSEMBLY, head_inner, led_y
+from cad_head import HEAD_ASSEMBLY, head_inner, led_loop_gap, led_y, led_z_twist
 from cad_joints import bundle_d
 from cad_printer import head_box
 from cad_stem import led_link_points
@@ -184,20 +184,24 @@ def head_rocker_parts():
             named(rocker_plug().moved(TILT), "Rocker's XH-2 plug, mated (behind the printer)", "plate")]
 
 
-def rocker_light():
-    """Does the rocker shade the head's LED band? Rays from the strip's LEDs
-    round its loop (they face the wall, outwards), every 10 degrees within
-    LED_BEAM of the way each faces, to the head's outside: how many meet the
-    rocker's body or bezel. (rays, blocked), head frame."""
+def light_points():
+    """The strip's LEDs that the shade check looks from, by stretch: (where,
+    [(point, the way it faces)]), head frame, about every 2 mm and at three
+    places across the strip. The loop faces the wall, and has none in its gap
+    (led_loop_gap, as head_loop()); the bend down onto the floor and the
+    hairpin's leg face away from the bend's centre, left and down."""
     import numpy as np
     (cx, cy, cz), (w, d, h) = head_box()
     t = P.HEAD_WALL
     i = 0.05                                       # the LEDs' face, off the inside
     hw, hh, rr = w / 2 - t - i, h / 2 - t - i, P.HEAD_R - t - i
-    body, bezel = head_rocker()
-    boxes = [(np.array(tuple(b.bounding_box().min)), np.array(tuple(b.bounding_box().max))) for b in (body, bezel)]
-    pts = []                                       # (point, facing) round the loop in the plane y = led_y()
     yc = led_y()
+    g0, g1 = led_loop_gap()
+    loop, bend, leg = [], [], []
+
+    def put(where, x, z, nx, nz):
+        for dy in (-P.LED_STRIP_W / 4, 0.0, P.LED_STRIP_W / 4):
+            where.append((np.array([x, yc + dy, z]), np.array([nx, 0.0, nz])))
     for s in np.linspace(0, 1, 160, endpoint=False):
         a = 2 * math.pi * s
         dx, dz = math.cos(a), math.sin(a)
@@ -210,29 +214,68 @@ def rocker_light():
         if n < 1e-9:
             continue
         nx, nz = nx / n, nz / n
-        for dy in (-P.LED_STRIP_W / 4, 0.0, P.LED_STRIP_W / 4):
-            pts.append((np.array([cx + cxr + nx * rr, yc + dy, cz + czr + nz * rr]), np.array([nx, 0.0, nz])))
-    rays = blocked = 0
+        x = cx + cxr + nx * rr
+        if nz < 0 and g0 < x < g1:
+            continue
+        put(loop, x, cz + czr + nz * rr, nx, nz)
+    r, z_b = P.LED_FLOOR_BEND_R, HEAD_Z0 + t + i + P.LED_STRIP_T / 2 + P.LED_FLOOR_BEND_R
+    for a in np.radians(np.arange(180, 271, 15)):
+        c, s = math.cos(a), math.sin(a)
+        put(bend, g1 + (r + P.LED_STRIP_T / 2) * c, z_b + (r + P.LED_STRIP_T / 2) * s, c, s)
+    for z in np.arange(z_b + 2, led_z_twist() + P.LED_TWIST_L, 2.0):
+        put(leg, g1 - r - P.LED_STRIP_T / 2, z, -1.0, 0.0)
+    return [("loop", loop), ("bend", bend), ("leg", leg)]
+
+
+def rocker_light():
+    """Does the rocker shade the head's LED band? Rays from the strip's LEDs
+    (light_points), every 10 degrees within LED_BEAM of the way each faces, to
+    the head's outside: how many meet the rocker's body or bezel. All the
+    loop's count. The bend's and the leg's shine across the inside, so only
+    those that end on the band do: the shell the loop lights (LED_BEAM through
+    HEAD_WALL past the strip's edges), but not the floor's gap. (rays, blocked,
+    {where: (rays, blocked)}), head frame. Until scb-o7h4 the rays came from
+    all round the loop, its gap too, where there is no strip, and none from
+    the bend or the leg."""
+    import numpy as np
+    (cx, cy, cz), (w, d, h) = head_box()
+    t = P.HEAD_WALL
+    body, bezel = head_rocker()
+    boxes = [(np.array(tuple(b.bounding_box().min)), np.array(tuple(b.bounding_box().max))) for b in (body, bezel)]
+    inside = (np.array([cx - w / 2 + t, cy - d / 2 + t, cz - h / 2 + t]),
+              np.array([cx + w / 2 - t, cy + d / 2 - t, cz + h / 2 - t]))
     beam = math.radians(P.LED_BEAM)
-    for p, f in pts:
-        side = np.array([f[2], 0.0, -f[0]])
-        for a in np.arange(-beam, beam + 1e-9, math.radians(10)):
-            for b in np.arange(-beam, beam + 1e-9, math.radians(10)):
-                if a * a + b * b > beam * beam + 1e-9:
-                    continue
-                v = f * math.cos(math.hypot(a, b)) + side * math.sin(a) + np.array([0.0, 1.0, 0.0]) * math.sin(b)
-                v /= np.linalg.norm(v)
-                rays += 1
-                L = 60.0
-                for lo, hi in boxes:               # slab test, 0 < t < L
-                    with np.errstate(divide="ignore", invalid="ignore"):
-                        t1, t2 = (lo - p) / v, (hi - p) / v
-                    tmin = np.nanmax(np.where(v != 0, np.minimum(t1, t2), np.where((p >= lo) & (p <= hi), -np.inf, np.inf)))
-                    tmax = np.nanmin(np.where(v != 0, np.maximum(t1, t2), np.where((p >= lo) & (p <= hi), np.inf, -np.inf)))
-                    if tmax >= max(tmin, 0.0) and tmin < L:
-                        blocked += 1
-                        break
-    return rays, blocked
+    lit = P.LED_STRIP_W / 2 + t * math.tan(beam)
+    yc = led_y()
+    g0, g1 = led_loop_gap()
+
+    def way(p, v, box):
+        """How far along v from p the box starts and ends (no v is square to it)."""
+        t1, t2 = (box[0] - p) / v, (box[1] - p) / v
+        return max(np.minimum(t1, t2)), min(np.maximum(t1, t2))
+    out = {}
+    for where, pts in light_points():
+        rays = blocked = 0
+        for p, f in pts:
+            side = np.array([f[2], 0.0, -f[0]])
+            for a in np.arange(-beam, beam + 1e-9, math.radians(10)):
+                for b in np.arange(-beam, beam + 1e-9, math.radians(10)):
+                    if a * a + b * b > beam * beam + 1e-9:
+                        continue
+                    v = f * math.cos(math.hypot(a, b)) + side * math.sin(a) + np.array([0.0, 1.0, 0.0]) * math.sin(b)
+                    v = v / np.linalg.norm(v) + 1e-12          # never 0: way() divides by it
+                    if where != "loop":
+                        e = p + v * way(p, v, inside)[1]
+                        if abs(e[1] - yc) > lit or (e[2] < inside[0][2] + 0.01 and g0 < e[0] < g1):
+                            continue
+                    rays += 1
+                    for box in boxes:
+                        near, far = way(p, v, box)
+                        if far >= max(near, 0.0) and near < 60.0:
+                            blocked += 1
+                            break
+        out[where] = (rays, blocked)
+    return sum(r for r, _ in out.values()), sum(b for _, b in out.values()), out
 
 
 def rocker_finger(side, angle, travel):

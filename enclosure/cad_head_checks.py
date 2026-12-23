@@ -142,9 +142,10 @@ def rocker_checks(body_h, lid_h):
                      f"least gap {g:.2f} to {what}, {above:.1f} above keys.")
         if g <= 0 or above <= 0:
             fails.append(f"rocker finger blocked at {angle} degrees, {what} gap {g:.2f}, keys {above:.2f}")
-    n, blocked = rocker_light()
-    notes.append(f"the LED band: of {n} rays from the strip's LEDs (within {P.LED_BEAM:g} degrees of the wall they "
-                 f"face), {blocked} meet the rocker; it is {gap(rb + bz, strip):.1f} from the strip (up to {P.ROCKER_SHADE_MAX:.2%} accepted)")
+    n, blocked, by = rocker_light()
+    notes.append(f"the LED band: of {n} rays to it from the strip's LEDs (within {P.LED_BEAM:g} degrees of the way they "
+                 f"face), {blocked} meet the rocker (" + ", ".join(f"the {k} {b_} of {r_}" for k, (r_, b_) in by.items()) + ")"
+                 f"; it is {gap(rb + bz, strip):.1f} from the strip (up to {P.ROCKER_SHADE_MAX:.2%} accepted)")
     if blocked > P.ROCKER_SHADE_MAX * n:
         fails.append(f"the rocker shades the LED band: {blocked} of {n} rays, more than ROCKER_SHADE_MAX "
                      f"{P.ROCKER_SHADE_MAX:.2%}")

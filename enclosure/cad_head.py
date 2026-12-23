@@ -114,6 +114,13 @@ def led_floor_gap():
     return -(P.SPIGOT_R + P.FIT + P.SLEEVE_WALL + 0.5), 16.0
 
 
+def led_loop_gap():
+    """The floor's stretch the head's loop leaves out, x from and to: from its
+    end short of the socket to where the hairpin's bend is flat on the floor.
+    head_loop() cuts it and rocker_light() sends no rays from it."""
+    return led_floor_gap()[0], 2 * P.LED_HAIRPIN_R + P.LED_FLOOR_BEND_R
+
+
 def led_z_twist():
     """Where the strip starts its twist: 1.0 up the loop plane from where
     its second bend ends (stage 25b; stages 13 to 24: just out of the
@@ -145,8 +152,7 @@ def head_loop():
     half = P.LED_STRIP_W / 2
     loop = loop_skin([(h, .05 + d) for h, d in lens_rows()])
     loop -= led_prof(.05 + P.LED_STRIP_T, yc - half - 1, yc + half + 1)
-    g0, _ = led_floor_gap()
-    x = 2 * P.LED_HAIRPIN_R + P.LED_FLOOR_BEND_R
+    g0, x = led_loop_gap()
     return loop - Box(x - g0, 30, 30).moved(Pos((x + g0) / 2, yc, HEAD_Z0 + 15))
 
 
