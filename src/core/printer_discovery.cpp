@@ -313,7 +313,8 @@ std::vector<DiscoveredPrinter> getDiscoveredPrinters()
 ReceiptProtocol::Route remoteRouteFor(const String &printTopic)
 {
     ReceiptProtocol::Route route;
-    for (const DiscoveredPrinter &printer : getDiscoveredPrinters())
+    ManagerLock lock(discoveryMutex(), "DISCOVERY");
+    for (const DiscoveredPrinter &printer : discoveredPrinters)
     {
         if (MqttTopics::buildPrintTopic(printer.name) == printTopic)
         {
@@ -326,7 +327,8 @@ ReceiptProtocol::Route remoteRouteFor(const String &printTopic)
 
 String printerNameFor(const String &printerId)
 {
-    for (const DiscoveredPrinter &printer : getDiscoveredPrinters())
+    ManagerLock lock(discoveryMutex(), "DISCOVERY");
+    for (const DiscoveredPrinter &printer : discoveredPrinters)
     {
         if (printer.printerId == printerId)
         {

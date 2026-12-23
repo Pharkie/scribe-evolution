@@ -306,9 +306,9 @@ static void deliver(const WorkJob &job, JobResult &result)
         publishPrinterStatus();
         return;
     case Delivery::RECEIPTS:
-        receiptsJobQueued.store(false);
         if constexpr (mqttReceiptsEnabled)
         {
+            receiptsJobQueued.store(false);
             PrintReceipts::publishDue();
         }
         return;

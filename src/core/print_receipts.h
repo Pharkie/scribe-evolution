@@ -9,6 +9,7 @@
 // while it holds its queue lock.
 #pragma once
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <mqtt_client.h>
 #include <core/receipt_protocol.h>
 
@@ -16,7 +17,7 @@ namespace PrintReceipts {
 
 // Broker session. Ready once the broker granted both subscriptions; only then
 // does discovery advertise receipts, or this printer ask for one.
-void reset();                                        // esp-mqtt task: connected or disconnected
+void reset();                                        // esp-mqtt task: connected or disconnected. loop: client dropped
 void subscribe(esp_mqtt_client_handle_t handle);     // loop, under the MQTT mutex
 void onSubscribed(const esp_mqtt_event_handle_t event); // esp-mqtt task
 bool ready();
@@ -24,17 +25,22 @@ bool ready();
 // loop: time out sends, mark waiting slips held, ask the worker to send what is due
 void service();
 
-// Receiver (esp-mqtt task). Returns the tracking slot to enqueue with, or 0
-// when this request must not be queued.
-int admit(const char *sender, const char *id, const String &payload);
-void settle(int trackingSlot, bool queued);
+// esp-mqtt task, at a message's first part. False (logged): drop it. True for
+// topics that are not this protocol's.
+bool acceptsTopic(const char *topic, int topicLength, int payloadLength);
+
+// Receiver (esp-mqtt task). publisher is the device ID the job's topic proves.
+bool validJob(const JsonDocument &doc, const char *publisher);
+// Queues a valid job's slip once, however often the job arrives, and has the
+// result reported to the publisher
+void enqueue(const char *publisher, const char *id, const String &payload, const String &slip);
 // From finishTrackedPrint(), on the printer task and under its queue lock
 void finish(int trackingSlot, bool sent);
-// Worker: publish the receipts that are due, each once
+// Worker: publish the receipts that are due
 void publishDue();
 
 // Sender
-void onReceipt(const String &payload); // esp-mqtt task
+void onReceipt(const char *publisher, const String &payload); // esp-mqtt task
 // Worker: send with an ID to a printer that answers, by name to one that does
 // not, and not at all to one known to be offline. Never sends twice.
 bool send(const String &topic, const String &header, const String &body, int trackingSlot);

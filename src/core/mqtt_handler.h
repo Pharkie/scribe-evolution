@@ -136,8 +136,7 @@ private:
     void onMessageComplete(const String& topic, const String& payload);
     bool acceptInboundPrint();
 
-    void queueInboundPrint(const String& payload);
-    void queueReceiptedPrint(const String& payload);
+    void queueInboundPrint(const String& payload, const char* publisher);
 
     // Teardown of any client handle on its own task (never blocks the caller)
     static void destroyClientAsync(esp_mqtt_client_handle_t handle, MQTTTestContext* testContext);

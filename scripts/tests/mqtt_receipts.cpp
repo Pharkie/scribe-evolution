@@ -40,7 +40,7 @@ struct Receiver {
             ++enqueued;
             ledger.admitted(admission.slot, held);
         } else {
-            ledger.refused(admission.slot, now);
+            ledger.refused(admission.slot, true, now);
         }
         return admission.verdict;
     }
@@ -101,6 +101,71 @@ static void ids()
     formatUuid4(random, made);
     assert(strcmp(made, "ffffffff-ffff-4fff-bfff-ffffffffffff") == 0);
     assert(validRequestId(made, strlen(made)));
+}
+
+static Topic parse(const std::string &topic, std::string &publisher)
+{
+    char out[9] = "unset";
+    const Topic kind = parseTopic(topic.data(), topic.size(), receiver, out);
+    publisher = out;
+    return kind;
+}
+
+static void topics()
+{
+    char topic[topicSize];
+    std::string publisher;
+    makeTopic(topic, jobsKind, receiver, sender);
+    assert(strcmp(topic, "scribe-evolution/v1/jobs/d4e5f6/a1b2c3") == 0);
+    assert(parse(topic, publisher) == Topic::Job && publisher == sender);
+    makeTopic(topic, receiptsKind, receiver, sender);
+    assert(strcmp(topic, "scribe-evolution/v1/receipts/d4e5f6/a1b2c3") == 0);
+    assert(parse(topic, publisher) == Topic::Receipt && publisher == sender);
+    makeTopic(topic, jobsKind, receiver, anyPublisher);
+    assert(strcmp(topic, "scribe-evolution/v1/jobs/d4e5f6/+") == 0);
+    makeTopic(topic, receiptsKind, "ffffffff", "eeeeeeee"); // the longest fits
+    assert(strcmp(topic, "scribe-evolution/v1/receipts/ffffffff/eeeeeeee") == 0);
+    assert(strlen(topic) + 1 == topicSize);
+
+    // Another device's, a level too few or too many, and a publisher that is no ID
+    const std::string root = topicRoot;
+    for (const std::string &tail : {std::string("jobs/beef/a1b2c3"), std::string("receipts/a1b2c3/d4e5f6"),
+                                    std::string("jobs/d4e5f6"), std::string("jobs/d4e5f6/"),
+                                    std::string("jobs/d4e5f6a1b2c3"), std::string("jobs/d4e5f67/a1b2c3"),
+                                    std::string("jobs/d4e5f6/a1b2c3/"), std::string("jobs/d4e5f6/a1b2c3/x"),
+                                    std::string("jobs//d4e5f6/a1b2c3"), std::string("jobs/d4e5f6/a1b2c3d4e"),
+                                    std::string("jobs/d4e5f6/A1"), std::string("jobs/d4e5f6/+"),
+                                    std::string("jobs/d4e5f6/a\nb"), std::string("jobs/d4e5f6/a\0b", 15),
+                                    std::string("other/d4e5f6/a1b2c3"), std::string("d4e5f6/a1b2c3"),
+                                    std::string("jobs"), std::string()}) {
+        assert(parse(root + tail, publisher) == Topic::Refused);
+        assert(publisher == "unset");
+    }
+    for (const char *other : {"", "scribe-evolution/print/desk", "scribe-evolution/status/a1b2c3",
+                              "scribe-evolution/v1", "scribe-evolution/v2/jobs/d4e5f6/a1b2c3"})
+        assert(parse(other, publisher) == Topic::Other);
+    char out[9];
+    makeTopic(topic, jobsKind, receiver, "beef"); // the same topic, on the device it is not for
+    assert(parseTopic(topic, strlen(topic), sender, out) == Topic::Refused);
+    assert(parseTopic(nullptr, 0, receiver, out) == Topic::Other);
+}
+
+static Field field(const std::string &text) { return {text.data(), text.size()}; }
+
+static void envelopes()
+{
+    const std::string id = uuid(1), from = sender, to = receiver, longer = from + "0", other = "beef", empty;
+    assert(validEnvelope(field(id), field(from), field(to), sender, receiver));
+    // The body names another sender or receiver than the topic
+    for (const std::string &bad : {other, longer, empty, to}) assert(!validEnvelope(field(id), field(bad), field(to), sender, receiver));
+    for (const std::string &bad : {other, longer, empty, from}) assert(!validEnvelope(field(id), field(from), field(bad), sender, receiver));
+    assert(!validEnvelope(field(other), field(from), field(to), sender, receiver));
+    // Fields that are missing or not strings
+    const Field none = {nullptr, 0};
+    assert(!validEnvelope(none, field(from), field(to), sender, receiver));
+    assert(!validEnvelope(field(id), none, field(to), sender, receiver));
+    assert(!validEnvelope(field(id), field(from), none, sender, receiver));
+    assert(!validEnvelope(field(id), field(std::string("a1b2c3\0", 7)), field(to), sender, receiver));
 }
 
 static void discoveryStatus()
@@ -164,6 +229,18 @@ static void finishBeforeAdmitted()
     ledger.finish(0, true, 2);
     ledger.finish(capacity + 1, true, 2);
     assert(!ledger.receiptDue());
+}
+
+static void refusals()
+{
+    Ledger ledger;
+    const uint8_t digest[32] = {};
+    Receipt receipt;
+    ledger.refused(ledger.admit(sender, uuid(1).c_str(), digest, 0).slot, true, 0);
+    assert(ledger.takeReceipt(receipt) && receipt.state == State::Full);
+    // Out of memory, a safety stop or a slip too long: nothing to do with room
+    ledger.refused(ledger.admit(sender, uuid(2).c_str(), digest, 0).slot, false, 0);
+    assert(ledger.takeReceipt(receipt) && receipt.state == State::Failed);
 }
 
 static void queueFull()
@@ -306,26 +383,27 @@ static void senderMemory()
 static void routes()
 {
     Route unknown;
-    assert(unknown.kind() == Route::ByName);
+    assert(unknown.kind(true) == Route::ByName);
 
     Route current;
     current.add("a1b2c3", 6, true, 1);
-    assert(current.kind() == Route::WithReceipts && strcmp(current.receiver(), "a1b2c3") == 0);
+    assert(current.kind(true) == Route::WithReceipts && strcmp(current.receiver(), "a1b2c3") == 0);
+    assert(current.kind(false) == Route::ByName); // no way to hear the receipt
     current.add("beef", 4, false, 1); // an old, offline printer with the same name
-    assert(current.kind() == Route::WithReceipts && strcmp(current.receiver(), "a1b2c3") == 0);
+    assert(current.kind(true) == Route::WithReceipts && strcmp(current.receiver(), "a1b2c3") == 0);
     current.add("cafe", 4, true, 1); // a shared name
-    assert(current.kind() == Route::ByName);
+    assert(current.kind(true) == Route::ByName);
 
     Route older, newer, invalid;
     older.add("a1b2c3", 6, true, 0);
     newer.add("a1b2c3", 6, true, 2);
     invalid.add("a1b2c3d4e5", 10, true, 1);
-    for (const Route &route : {older, newer, invalid}) assert(route.kind() == Route::ByName);
+    for (const Route &route : {older, newer, invalid}) assert(route.kind(true) == Route::ByName);
 
     Route offline;
     offline.add("a1b2c3", 6, false, 1);
     offline.add("a name far too long for an ID", 29, false, 0);
-    assert(offline.kind() == Route::Offline);
+    assert(offline.kind(true) == Route::Offline && offline.kind(false) == Route::Offline);
 }
 
 static void subscriptions()
@@ -404,10 +482,13 @@ int main(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "--replay") == 0) return replay();
     ids();
+    topics();
+    envelopes();
     discoveryStatus();
     packets();
     receiverStates();
     finishBeforeAdmitted();
+    refusals();
     queueFull();
     ledgerFull();
     allPinned();

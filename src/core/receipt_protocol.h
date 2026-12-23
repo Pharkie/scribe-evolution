@@ -9,6 +9,7 @@
 #include <initializer_list>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace ReceiptProtocol {
@@ -75,6 +76,61 @@ inline bool validDeviceId(const char *id, size_t length)
     for (size_t i = 0; i < length; ++i)
         if (!((id[i] >= '0' && id[i] <= '9') || (id[i] >= 'a' && id[i] <= 'f'))) return false;
     return true;
+}
+
+// Topics: <root>jobs/<receiver>/<sender> and <root>receipts/<sender>/<receiver>.
+// The last level is always the publisher's own ID, so a broker's topic rules
+// can hold each device to its identity. A device subscribes to its own level.
+constexpr char topicRoot[] = "scribe-evolution/v1/"; // MqttTopics::NAMESPACE, version 1
+constexpr char jobsKind[] = "jobs/";
+constexpr char receiptsKind[] = "receipts/";
+constexpr char anyPublisher[] = "+"; // To subscribe
+constexpr size_t topicSize = sizeof(topicRoot) + sizeof(receiptsKind) + 2 * 8; // Both NULs: the slash and the end
+
+inline void makeTopic(char (&out)[topicSize], const char *kind, const char *addressee, const char *publisher)
+{
+    snprintf(out, sizeof(out), "%s%s%s/%s", topicRoot, kind, addressee, publisher);
+}
+
+enum class Topic : uint8_t {
+    Other,   // Not part of this protocol
+    Job,     // For this device
+    Receipt, // For this device
+    Refused  // Under the root, but not exactly one of the two
+};
+
+// publisher is written only for Job and Receipt
+inline Topic parseTopic(const char *topic, size_t length, const char *self, char (&publisher)[9])
+{
+    const auto take = [&](const char *text) {
+        const size_t size = strlen(text);
+        if (length < size || memcmp(topic, text, size) != 0) return false;
+        topic += size;
+        length -= size;
+        return true;
+    };
+    if (!take(topicRoot)) return Topic::Other;
+    const Topic kind = take(jobsKind) ? Topic::Job : take(receiptsKind) ? Topic::Receipt : Topic::Refused;
+    if (kind == Topic::Refused || !take(self) || !take("/") || !validDeviceId(topic, length)) return Topic::Refused;
+    memcpy(publisher, topic, length);
+    publisher[length] = '\0';
+    return kind;
+}
+
+// A string as JSON gives it: not trusted to be there, or to end at its first NUL
+struct Field {
+    const char *text;
+    size_t length;
+    bool is(const char *expected) const
+    {
+        return text && length == strlen(expected) && memcmp(text, expected, length) == 0;
+    }
+};
+
+// The IDs in a message must be the ones its topic proves
+inline bool validEnvelope(Field id, Field sender, Field receiver, const char *topicSender, const char *topicReceiver)
+{
+    return validRequestId(id.text, id.length) && sender.is(topicSender) && receiver.is(topicReceiver);
 }
 
 // What discovery says. A full queue alone is not offline: the receiver answers full.
@@ -150,8 +206,8 @@ public:
             if (record->receipt.state == State::Pending) set(*record, held ? State::Held : State::Accepted);
     }
 
-    // The print queue took nothing
-    void refused(int slot, uint32_t now) { end(slot, State::Full, now); }
+    // The print queue took nothing: it was full, or it could not take this slip
+    void refused(int slot, bool full, uint32_t now) { end(slot, full ? State::Full : State::Failed, now); }
 
     void finish(int slot, bool sent, uint32_t now) { end(slot, sent ? State::Sent : State::Failed, now); }
 
@@ -176,7 +232,7 @@ public:
         return false;
     }
 
-    // Takes one receipt to publish. It is offered once: a lost one is not repeated.
+    // Takes one receipt to publish. It is offered once: one lost on the way is not repeated.
     bool takeReceipt(Receipt &out)
     {
         for (Record &record : records) {
@@ -343,11 +399,12 @@ public:
         receipts = receiptVersion == version && validDeviceId(id, length);
         if (receipts) memcpy(device, id, length + 1);
     }
-    Kind kind() const
+    // subscribed: this printer can hear a receipt
+    Kind kind(bool subscribed) const
     {
         if (known && !onlineCount) return Offline;
         // A shared name still reaches every printer that uses it
-        return onlineCount == 1 && receipts ? WithReceipts : ByName;
+        return subscribed && onlineCount == 1 && receipts ? WithReceipts : ByName;
     }
     const char *receiver() const { return device; } // WithReceipts only
 

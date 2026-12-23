@@ -33,9 +33,12 @@ void reset()
 
 void subscribe(esp_mqtt_client_handle_t handle)
 {
-    const String id = getPrinterId();
-    const int jobs = esp_mqtt_client_subscribe(handle, MqttTopics::buildJobsTopic(id).c_str(), 0);
-    const int receipts = esp_mqtt_client_subscribe(handle, MqttTopics::buildReceiptsTopic(id).c_str(), 0);
+    const String self = getPrinterId();
+    char topic[topicSize];
+    makeTopic(topic, jobsKind, self.c_str(), anyPublisher);
+    const int jobs = esp_mqtt_client_subscribe(handle, topic, 0);
+    makeTopic(topic, receiptsKind, self.c_str(), anyPublisher);
+    const int receipts = esp_mqtt_client_subscribe(handle, topic, 0);
     portENTER_CRITICAL(&mux);
     subscriptions.requested(jobs, receipts);
     portEXIT_CRITICAL(&mux);
@@ -95,7 +98,30 @@ void service()
     }
 }
 
-int admit(const char *sender, const char *id, const String &payload)
+bool acceptsTopic(const char *topic, int topicLength, int payloadLength)
+{
+    char publisher[9];
+    const Topic kind = parseTopic(topic, topicLength, getPrinterId().c_str(), publisher);
+    if (kind != Topic::Refused && (kind != Topic::Receipt || payloadLength <= maxReceiptBytes)) return true;
+    LOG_WARNING("RECEIPT", "Ignoring %d bytes: %s", payloadLength,
+                kind == Topic::Refused ? "not a topic of this printer" : "too long for a receipt");
+    return false;
+}
+
+static Field field(JsonVariantConst value)
+{
+    const JsonString text = value.as<JsonString>();
+    return {text.c_str(), text.size()};
+}
+
+bool validJob(const JsonDocument &doc, const char *publisher)
+{
+    return doc.size() == 5 && validEnvelope(field(doc["id"]), field(doc["senderId"]), field(doc["receiverId"]),
+                                            publisher, getPrinterId().c_str());
+}
+
+// Returns the tracking slot to enqueue with, or 0 when nothing may be queued
+static int admit(const char *sender, const char *id, const String &payload)
 {
     uint8_t digest[32];
     if (mbedtls_sha256_ret((const unsigned char *)payload.c_str(), payload.length(), digest, 0) != 0)
@@ -114,13 +140,20 @@ int admit(const char *sender, const char *id, const String &payload)
     return 0;
 }
 
-void settle(int trackingSlot, bool queued)
+void enqueue(const char *publisher, const char *id, const String &payload, const String &slip)
 {
+    const int slot = admit(publisher, id, payload);
+    if (slot == 0) return; // Logged
+    // The printer task may finish the slip before the next line
+    const bool queued = enqueuePrint(slip, PrintSource::MQTT, slot);
+    const bool full = !queued && isQueueFull(printerBlockReason());
     const bool held = printQueuePaused();
     portENTER_CRITICAL(&mux);
-    if (queued) ledger.admitted(ledgerSlot(trackingSlot), held);
-    else ledger.refused(ledgerSlot(trackingSlot), millis());
+    if (queued) ledger.admitted(ledgerSlot(slot), held);
+    else ledger.refused(ledgerSlot(slot), full, millis());
     portEXIT_CRITICAL(&mux);
+    LOG_NOTICE("RECEIPT", "Print job %s from %s %s (%u chars)", id, publisher,
+               queued ? "queued" : full ? "refused: queue full" : "refused: printer cannot take it", slip.length());
 }
 
 void finish(int trackingSlot, bool sent)
@@ -128,6 +161,13 @@ void finish(int trackingSlot, bool sent)
     portENTER_CRITICAL(&mux);
     ledger.finish(ledgerSlot(trackingSlot), sent, millis());
     portEXIT_CRITICAL(&mux);
+}
+
+// False when memory ran out, which ArduinoJson and String otherwise hide
+static bool toText(const JsonDocument &doc, String &out)
+{
+    serializeJson(doc, out);
+    return !doc.overflowed() && out.length() == measureJson(doc);
 }
 
 void publishDue()
@@ -148,37 +188,35 @@ void publishDue()
         doc["receiverId"] = self;
         doc["state"] = stateName(receipt.state);
         String payload;
-        serializeJson(doc, payload);
-        if (!MQTTManager::instance().publishRawMessage(MqttTopics::buildReceiptsTopic(receipt.sender), payload))
+        char topic[topicSize];
+        makeTopic(topic, receiptsKind, receipt.sender, self.c_str());
+        if (!toText(doc, payload) || !MQTTManager::instance().publishRawMessage(topic, payload))
         {
-            LOG_WARNING("RECEIPT", "Receipt %s for %s lost", stateName(receipt.state), receipt.id);
+            LOG_WARNING("RECEIPT", "Receipt %s for %s lost", stateName(receipt.state),
+                        receipt.id);
             return;
         }
         LOG_NOTICE("RECEIPT", "Told %s that %s is %s", receipt.sender, receipt.id, stateName(receipt.state));
     }
 }
 
-void onReceipt(const String &payload)
+void onReceipt(const char *publisher, const String &payload)
 {
     JsonDocument doc;
-    if (payload.length() > (unsigned int)maxReceiptBytes || deserializeJson(doc, payload) || doc.size() != 4)
-    {
-        LOG_WARNING("RECEIPT", "Ignoring a malformed receipt (%u bytes)", payload.length());
-        return;
-    }
-    const JsonString id = doc["id"].as<JsonString>();
-    const JsonString receiver = doc["receiverId"].as<JsonString>();
     State state;
-    if (!validRequestId(id.c_str(), id.size()) || !validDeviceId(receiver.c_str(), receiver.size()) ||
-        doc["senderId"] != getPrinterId() || !parseReceiptState(doc["state"].as<const char *>(), state))
+    if (deserializeJson(doc, payload) || doc.size() != 4 ||
+        !validEnvelope(field(doc["id"]), field(doc["senderId"]), field(doc["receiverId"]), getPrinterId().c_str(),
+                       publisher) ||
+        !parseReceiptState(doc["state"].as<const char *>(), state))
     {
-        LOG_WARNING("RECEIPT", "Ignoring a receipt with invalid fields");
+        LOG_WARNING("RECEIPT", "Ignoring a malformed receipt from %s (%u bytes)", publisher, payload.length());
         return;
     }
+    const char *id = doc["id"].as<const char *>();
     portENTER_CRITICAL(&mux);
-    const bool changed = book.receipt(id.c_str(), receiver.c_str(), state);
+    const bool changed = book.receipt(id, publisher, state);
     portEXIT_CRITICAL(&mux);
-    if (changed) LOG_NOTICE("RECEIPT", "%s says %s is %s", receiver.c_str(), id.c_str(), stateName(state));
+    if (changed) LOG_NOTICE("RECEIPT", "%s says %s is %s", publisher, id, stateName(state));
 }
 
 static bool begin(const char *id, const char *receiver, bool online)
@@ -200,22 +238,28 @@ bool send(const String &topic, const String &header, const String &body, int tra
     }
 
     const Route route = remoteRouteFor(topic);
-    if (route.kind() == Route::Offline)
+    const Route::Kind kind = route.kind(ready());
+    if (kind == Route::Offline)
     {
         begin(id, "", false);
         LOG_WARNING("RECEIPT", "%s is offline: nothing sent", topic.c_str());
         return false;
     }
-    if (route.kind() == Route::ByName || !ready()) return publishMQTTMessage(topic, header, body);
+    if (kind == Route::ByName) return publishMQTTMessage(topic, header, body);
 
     JsonDocument doc;
     doc["id"] = id;
-    doc["senderId"] = getPrinterId();
+    const String self = getPrinterId();
+    doc["senderId"] = self;
     doc["receiverId"] = route.receiver();
     doc["header"] = header;
     doc["body"] = body;
     String payload;
-    serializeJson(doc, payload);
+    if (!toText(doc, payload))
+    {
+        LOG_ERROR("RECEIPT", "No memory to send %s: not sent", id);
+        return false;
+    }
     if (header.isEmpty() || payload.length() > (unsigned int)mqttMaxInboundPayloadBytes)
     {
         LOG_ERROR("RECEIPT", "Slip has no header or is over %d bytes (is %u): not sent", mqttMaxInboundPayloadBytes,
@@ -228,7 +272,9 @@ bool send(const String &topic, const String &header, const String &body, int tra
         LOG_WARNING("RECEIPT", "%s not sent: ID used before, or %d slips await a reply", id, capacity);
         return false;
     }
-    if (MQTTManager::instance().publishRawMessage(MqttTopics::buildJobsTopic(route.receiver()), payload)) return true;
+    char jobTopic[topicSize];
+    makeTopic(jobTopic, jobsKind, route.receiver(), self.c_str());
+    if (MQTTManager::instance().publishRawMessage(jobTopic, payload)) return true;
     portENTER_CRITICAL(&mux);
     book.abandon(id);
     portEXIT_CRITICAL(&mux);

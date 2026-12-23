@@ -12,6 +12,7 @@
 #include <core/logging.h>
 #include <core/network.h>
 #include <core/mqtt_handler.h>
+#include <core/print_receipts.h>
 #include <core/printer_discovery.h>
 #include <ArduinoJson.h>
 #include <LittleFS.h>
@@ -360,7 +361,7 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
     if constexpr (mqttReceiptsEnabled)
     {
         // After the duplicate check: a repeat of a slip already sent is not "nothing sent"
-        if (remoteRouteFor(topic).kind() == ReceiptProtocol::Route::Offline)
+        if (remoteRouteFor(topic).kind(PrintReceipts::ready()) == ReceiptProtocol::Route::Offline)
         {
             finishTrackedPrint(trackingSlot, PrintHistory::Unknown);
             sendErrorResponse(request, 503, "That printer is offline or cannot take slips. Nothing was sent");

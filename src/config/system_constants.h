@@ -257,18 +257,6 @@ namespace MqttTopics {
         return String(NAMESPACE) + "/" + STATUS_RESOURCE + "/+";
     }
 
-    // Print receipts, by device ID (docs/mqtt-receipts.md)
-    static const char* JOBS_RESOURCE = "v1/jobs";
-    static const char* RECEIPTS_RESOURCE = "v1/receipts";
-
-    inline String buildJobsTopic(const String& receiverId) {
-        return String(NAMESPACE) + "/" + JOBS_RESOURCE + "/" + receiverId;
-    }
-
-    inline String buildReceiptsTopic(const String& senderId) {
-        return String(NAMESPACE) + "/" + RECEIPTS_RESOURCE + "/" + senderId;
-    }
-
     inline String getStatusPrefix() {
         return String(NAMESPACE) + "/" + STATUS_RESOURCE + "/";
     }
