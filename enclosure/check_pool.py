@@ -25,7 +25,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import traceback
 from functools import wraps
@@ -102,6 +101,14 @@ class _Worker:
             pass                        # it died: reading its pipe says so
 
 
+def _guard(pids):
+    """A shell that kills the workers if this process dies without stopping them (SIGKILL). Outside
+    them, because a worker's own thread can't run while an OCC call holds its interpreter."""
+    return subprocess.Popen(["/bin/sh", "-c", 'while kill -0 "$0" 2>/dev/null; do sleep 1; done; kill -9 "$@" 2>/dev/null',
+                             str(os.getpid()), *map(str, pids)], stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def _text(path):
     return path.read_text(errors="replace") if path.exists() else ""
 
@@ -141,7 +148,7 @@ def pooled(groups, reuse, record):
     def _stop(signum, frame):
         raise SystemExit(128 + signum)
 
-    pool, shown = [], 0
+    pool, shown, guard = [], 0, None
     before = {s: signal.signal(s, _stop) for s in (signal.SIGTERM, signal.SIGHUP)}
     try:
         with tempfile.TemporaryDirectory(prefix="scribe-checks-") as tmp, selectors.DefaultSelector() as sel:
@@ -151,6 +158,7 @@ def pooled(groups, reuse, record):
                 pool.append(worker)
                 sel.register(worker.proc.stdout, selectors.EVENT_READ, worker)
                 worker.give(todo.pop(0), False, folder)
+            guard = _guard([w.proc.pid for w in pool])
             while True:
                 while shown < len(groups) and names[shown] in done:
                     said, secs, fails, notes = done[names[shown]]
@@ -186,6 +194,9 @@ def pooled(groups, reuse, record):
                         sel.unregister(worker.proc.stdout)
                         worker.proc.stdin.close()
     finally:
+        if guard:
+            guard.kill()                # first: once the workers are reaped their ids are free
+            guard.wait()
         for worker in pool:
             if worker.proc.poll() is None:
                 if worker.name is None and worker.proc.stdin.closed:
@@ -236,14 +247,7 @@ def _lock_shapes():
     cad_common.cached = lambda name, fn: _one_builder("brep", name, lambda: plain_cached(name, fn))
 
 
-def _orphaned(parent):
-    while os.getppid() == parent:
-        time.sleep(1)
-    os._exit(1)
-
-
 def _work(threads):
-    threading.Thread(target=_orphaned, args=(os.getppid(),), daemon=True).start()
     replies = os.fdopen(os.dup(1), "w")     # fds 1 and 2 go to each group's log
     occ_threads(threads)
     _lock_shapes()
