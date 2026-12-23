@@ -359,7 +359,7 @@ def write_test_pairs(folder):
 HOWTO_VIEW = {
     "A": (-0.55, 1.0, 0.35),        # from inside the head: A1 on the lid's inside, A2 on the rib's inner face
     "B": (0.45, -0.45, 0.77),       # down across the ring to B1 and B2 at its back left
-    "C": (0.0, -0.34, 0.94),        # almost straight down, from the front: C2 hides in the others
+    "C": (0.6, -0.2, 0.78),         # down from the right, so C1 and C2 sit side by side
     "D": (-0.95, -0.25, 0.17),      # low from the left, the one side D1 shows from, home and apart
     "E": (0.95, -0.25, 0.17),       # low from the right: E4 on the ladder shows home and apart
     "F": (1.0, 0.35, 0.35),         # from the key's side, where F1 is on the foot and F2 and F3 on the neck

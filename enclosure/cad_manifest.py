@@ -279,6 +279,10 @@ CLASH_OK = [
     ["^Lid with PCB bosses$", "^Base shell$"],
     # the lid's hooks press the board's edge down by HOOK_PRELOAD (stage 21; board_hold_checks gates it)
     ["^Lid with PCB bosses$", "^PCB RevA board$"],
+    # the stem's crush ribs bite STEM_RIB into the plate's foot and the head's sleeve, and its hooks
+    # bear on their grooves by STEM_PRELOAD (scb-ft4s; stem_overlap_checks gates the rest)
+    ["^Stem (front|back) half", "^Switch plate with stem foot$"],
+    ["^Stem (front|back) half", "^Head body$"],
     # the lid's hooks press the ribs' lips by HOOK_PRELOAD and its crush ribs bite the
     # opening's sides by LID_CRUSH (stage 17c; head_checks gates both)
     ["^Head lid", "^Head body$"],
