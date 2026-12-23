@@ -615,7 +615,8 @@ PRINT_TRUE = 0.05                 # [decision, stage 20, scb-7hy] the most a pri
 PRINT_SOLID = 0.66                # [estimate, sliced 22 Dec 2026] share of a printed part that is
                                   # plastic: Bambu Studio's CLI, 0.20 Standard (2 walls, 15% infill),
                                   # gave 222 g for parts whose solid PLA is 338 g
-# [measured] QR204 spare with nearly full roll, 115 g on 13 Dec 2026 (scb-8uv).
+# [measured] QR204 spare with nearly full roll, 115 g on 13 Dec 2026 (scb-8uv). The A4L's is not
+# needed: the tip check passes from 60 to 300 g.
 PRINTER_MASS = 130.0              # [decision] g, provisional for A4L until weighed
 BOARD_MASS = 25.0                 # [estimate] g, RevA with its parts: about 14 of FR4 (80 across with
                                   # a flat, 1.51 thick), the rest copper and parts
@@ -785,22 +786,27 @@ PRN_DOOR_NOTCH = (24.0, 14.0)     # [estimate, the drawing] the door's finger no
                                   # the door's bottom middle (the drawing's top: it is upside down)
 PRN_SEAM_L = 33.6                 # [estimate, QR204 photo, unconfirmed for A4L] the back cover's front edge behind the bezel's
                                   # back face (the drawing scales 34.1)
-PRN_GROOVE = (7.6, 3.8)           # [estimate, QR204 photo, unconfirmed for A4L] each side's groove: wide, deep (round-bottomed),
-                                  # at mid height (49% down the side in the square-on photo)
+PRN_GROOVE = (7.6, 6.9)           # [estimate, A4L arrival photo] each side's groove: wide, deep (round-bottomed),
+                                  # at mid height. The depth is the back face's notch in the
+                                  # square-on photo, 14.45 px a mm, +-0.7 (QR204 photo had 3.8);
+                                  # its width there, 6.6 inside the lips to 8.8, matches 7.6
 PRN_SCREW_IN = 2.0                # [guess] the screw's axis in from the body's side face
-PRN_SCREW = (3.0, 5.5, 2.0)       # [guess] an M3 (Phillips pan head, the QR204's): shaft, head across, tall
-PRN_SCREW_TIP = 4.0                # [guess] how far the screw's tip goes into the bracket's block. It
-                                  # is a jack screw (Adam: its head at the back, the bracket off the
-                                  # back once it is out): threaded into the back cover, its tip
-                                  # pushes the block forward, the wedge onto the panel
-PRN_SCREW_HEAD_Y = 3.0            # [estimate, QR204 photo, unconfirmed for A4L] the head's back face in front of the printer's
-                                  # back face, down in its round notch (rear-corner photos)
+PRN_SCREW = (2.0, 3.8, 1.5)       # [estimate, A4L arrival photo] shaft, head across, tall: a
+                                  # Phillips pan head 3.8 +-0.5 across in photos 2 and 3, so
+                                  # about an M2 (the QR204's was M3); shaft and height follow
+PRN_SCREW_TIP = 4.0               # [guess] how far the screw's tip goes past the wedge's narrow end
+PRN_SCREW_HEAD_Y = 13.0           # [estimate, A4L arrival photo] the head's back face in front of
+                                  # the printer's back face with the panel on: the head shows
+                                  # just behind the wedge's narrow end, mid-groove, not down at
+                                  # the back face (none shows in the notch square-on). Camera pose
+                                  # fitted to the body in photos 2 and 3: 25 +-3 behind the bezel
 PRN_BRACKET = (2.3, 29.4, 11.0, 22.8)  # [estimate, the drawing] the wedge: thick (out of the side to
                                   # the bezel's edge, the bottom view), tall at its wide end (the
                                   # panel's), tall at its narrow end, long (the side view). Stage 17
                                   # had the QR204 photo's 30.5, 10.0 and 25.5 (scb-j95: the drawing
-                                  # is the A4L's own)
-PRN_BRACKET_U = (12.0, 12.0)      # [estimate, QR204 photo, unconfirmed for A4L] the U cut into its wide end: tall, deep
+                                  # is the A4L's own). The delivered unit's photos agree: 29, 10 to 13
+                                  # and 22 to 25 (+-2); 1.8 to 2.8 thick and 28 to 31 tall pass
+PRN_BRACKET_U = (11.9, 9.8)       # [estimate, the drawing] the U cut into its wide end: tall, deep
 PRN_BRACKET_BLOCK = (7.0, 3.5, 13.0)  # [estimate, QR204 photo, unconfirmed for A4L] the clear block at its narrow end, round the
                                   # screw, in the groove: tall, into the groove, long
 PRN_BOSS = (12.0, 9.9)            # [estimate, the drawing] the side's solid front, inside the bracket's
@@ -809,6 +815,8 @@ PRN_PANEL_RANGE = (2.5, 11.0)     # [estimate, QR204 photo, unconfirmed for A4L]
                                   # 2.5 behind the bezel in the photo (is that as far forward as it
                                   # goes?), and wound back its block meets the screw's head at about
                                   # 11. Adam expects the actual brackets to grip HEAD_WALL (3 mm).
+                                  # The delivered A4L shows it 0 to 3 behind (+-1.5) as supplied: only
+                                  # whether it goes to 3 or less matters (A on drawing_printer.svg).
 # The back face, from the A4L manual's own back photo (p7, "5. PIN Defined Of Interfaces";
 # scb-j95: stage 17's plugs came from the QR204): its power socket at the bottom left, its
 # serial socket at the bottom right and the mini USB over it, as the page shows it. Turned 180
@@ -863,7 +871,8 @@ PRN_BEZEL_T = 2.0                 # [the drawing] 44.6 overall less 42.6
 PRN_BODY_WH = (77.0, 53.0)        # [measured] approx, white body behind the lip, brackets excluded
 PRN_BODY_L = 41.0                 # [measured] approx, lip to rear face, cables excluded
 PRN_DOOR = (74.0, 42.7, 1.5)      # [scaled] the paper door in the bezel: wide, tall, thick. Which
-                                  # edge it hinges on is not known: both are checked
+                                  # edge it hinges on is not known: both are checked, so no measure is
+                                  # needed (the drawing scales 73.5 x 43.4; 70 x 40 x 1 passes too)
 PRN_DOOR_OPEN = 100.0             # [decision] the door is checked open to this, degrees
 HEAD_BED_CHAMFER = 35.0           # [decision, 32-45] the front's edges on the bed: a chamfer this far
                                   # from the bed, tangent to the R14 round (it meets it 2.5 up and the

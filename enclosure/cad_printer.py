@@ -44,10 +44,11 @@ def bracket(s_, y_front):
     u = Cylinder(uh / 2, 3 * t).moved(Rot(0, 90, 0)).moved(Pos(bw / 2 + t / 2, y_front - ud + uh / 2, cz))
     u += Box(3 * t, ud - uh / 2 + 1.0, uh).moved(Pos(bw / 2 + t / 2, y_front - (ud - uh / 2) / 2 + 0.5, cz))
     bh_, bi, bl = P.PRN_BRACKET_BLOCK
-    # the block: the groove's round section FIT smaller, bh_ tall, from bi inside the side face
-    gw, gd = P.PRN_GROOVE
+    # the block: the groove's round section FIT smaller, bh_ tall, from bi inside the side face,
+    # its round centred on the side face (the groove itself may be deeper than the block)
+    gw = P.PRN_GROOVE[0]
     y0 = y_front - L
-    block = Cylinder(gw / 2 - P.FIT, bl).moved(Rot(90, 0, 0)).moved(Pos(bw / 2 - gd + gw / 2, y0 + bl / 2, cz))
+    block = Cylinder(gw / 2 - P.FIT, bl).moved(Rot(90, 0, 0)).moved(Pos(bw / 2, y0 + bl / 2, cz))
     block &= Box(bi + t, bl + 1, bh_).moved(Pos(bw / 2 - bi + (bi + t) / 2, y0 + bl / 2, cz))
     # the screw's tip goes into it from behind
     xs = bw / 2 - P.PRN_SCREW_IN
@@ -64,7 +65,7 @@ def printer_parts(bracket_back=0.0):
     right (seen from the front); the body, with a round-bottomed groove down
     the middle of each side from behind the boss at its front to its back,
     and the groove's round notch through the back cover; in each groove an
-    M3 screw, its head at the back, and a clear wedge bracket on it, its
+    small screw, its head at the back, and a clear wedge bracket on it, its
     wide end on the panel's back face (bracket_back: that far back along the
     screw, loosened); the routing volumes for the two seated plugs and their
     straight wire exits. Stage 13 had boxes and guessed spring clips."""
@@ -143,7 +144,7 @@ def ref_printer():
     kids = [named(p["body"].moved(TILT), "Printer body (CSN-A4L)", "white"),
             named(p["bezel"].moved(TILT), "Printer bezel and door", "white"),
             feed,
-            named(p["screws"].moved(TILT), "Printer mounting screws (2, M3)", "screw"),
+            named(p["screws"].moved(TILT), "Printer mounting screws (2)", "screw"),
             named(p["brackets"].moved(TILT), "Printer brackets (2, clear)", "bracket"),
             named(p["plugs"].moved(TILT), "Printer leads' plugs and wire clearance", "printer"),
             named(p["outlet"].moved(TILT), "Printer paper slot", "comp")]

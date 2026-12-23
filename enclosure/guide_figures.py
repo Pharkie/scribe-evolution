@@ -119,6 +119,10 @@ def scenes(folder):
             if name == "switch":
                 u, v = {"MX": (.69, .31), "2U": (.72, .57), "C1": (.28, .72)}[label]
                 idx = np.argmin((x-u*w)**2 + (y-v*h)**2)
+            if name == "rails":
+                # one bracket and the other side's screw, far enough apart for both tags
+                u, v = {"L": (.22, .45), "S": (.42, .90)}[label]
+                idx = np.argmin((x-u*w)**2 + (y-v*h)**2)
             if name == "foot":
                 # Label the collar and stem either side of the push arrow.
                 idx = np.argmin((x - w/2 - (23 if label == "F2" else -23))**2 +
@@ -215,7 +219,7 @@ def scenes(folder):
          [((0,100,m.HEAD_Z0+44),(0,55,m.HEAD_Z0+44))])
     # Remove the shell for a clear view down the two side grooves.
     draw("rails", (1,-.75,.38), [("",printer), ("L",shifted(brackets,(0,-56,-10))),
-         ("S",shifted(screws,(0,-56,-10)))])
+         ("S",shifted(screws,(0,-74,-10)))])
     draw("clamp", (.24,-1,.04), [("",head+printer+brackets+screws),
          ("PH1",item(m.screwdriver_look(1).moved(m.TILT), PURPLE))])
     draw("back", (1,-.85,.32), [("A2",head+printer), ("A1",fitting(cover,(0,-60,-11)))],
