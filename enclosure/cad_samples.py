@@ -6,7 +6,7 @@ from pathlib import Path
 import json
 import math
 import re
-import subprocess
+import plynth_plates
 import sys
 from build123d import (
     Box, Compound, Cylinder, Ellipse, Location, Plane, Polyline, Pos, Rot, Vector, export_gltf, extrude,
@@ -450,10 +450,11 @@ def test_howtos(folder, pieces):
     import numpy as np
     import howto
     fails, notes, sheets = [], [], []
-    r = subprocess.run(["plynth", "plates", str(folder), "--json", "--no-slice"], capture_output=True, text=True)
-    if r.returncode:
-        return [], [f"how-tos: plynth plates {folder} failed: {(r.stderr or r.stdout).strip()[-400:]}"], []
-    plates = [p for p in json.loads(r.stdout)["plates"] if p.get("test")]
+    try:
+        report = plynth_plates.plates(folder, "--no-slice")
+    except plynth_plates.PlatesError as e:
+        return [], [f"how-tos: {e}"], []
+    plates = [p for p in report["plates"] if p.get("test")]
     laid = dict(pieces)
     drawn = {}                                   # piece: (plate, vertices in the model's frame, faces)
     for p in plates:

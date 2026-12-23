@@ -1,6 +1,6 @@
 """scb-qn4. Two otherwise identical test caps, labelled by tenths of a mm.
 Run from the root with the enclosure requirements, then run
-plynth plates enclosure/out/cap_pair --json to prepare the slicer project.
+python3 enclosure/plynth_plates.py enclosure/out/cap_pair to prepare the slicer project.
 """
 import json
 import math
