@@ -146,6 +146,9 @@ prefix, and is read from there; it needs no NVS key or registry entry.
 - The event handler checks an inbound print (rate limit, JSON, lengths) and
   puts it on the print queue with `enqueuePrint()`, which never waits; it
   never prints or blocks.
+- Print receipts (`print_receipts.*`, `docs/mqtt-receipts.md`) are wired but
+  off: `mqttReceiptsEnabled`. Decisions go in `receipt_protocol.h`, with a
+  host test. Its spinlock is a leaf: never log, allocate or publish inside it.
 - `testConnection` uses its own short-lived client; the running one is left
   alone.
 - Publishes run only on the worker (`publishRawMessage`'s one caller chain
