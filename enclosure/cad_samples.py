@@ -148,7 +148,8 @@ def socket_ladder():
         label = f"{round(fit * 100):d}"
         txt = extrude(engraving(label, 7.0), 0.4)
         # centred: 0.8 of roof stays over the socket
-        b = engraved(f"test_socket_{label}", b, txt.moved(Pos(0, -0.2, h - 0.4)), label, 0.98)
+        txt = txt.moved(Pos(0, -0.2, h - 0.4))
+        b = engraved(f"test_socket_{label}", b, txt, label, 0.98 * vol(txt))
         out.append((f"test_socket_{label}", laid(b)))
     return out
 
@@ -291,16 +292,16 @@ def test_label(piece, solid, text, size, origin, x_dir, normal, deep=0.4, inside
     # the cutter stands 0.05 proud: one starting on a round face's tangent left a skin over H's stroke
     o3 = o + n * 0.05
     cutter = mark_on(text, size, (o3.X, o3.Y, o3.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), deep + 0.05)
-    return engraved(piece, solid, cutter, text, inside)
+    return engraved(piece, solid, cutter, text, inside * vol(mk))
 
 
-def engraved(piece, solid, mk, text, inside):
-    """solid less mk, having seen that the cut took at least inside of mk's volume out:
+def engraved(piece, solid, cutter, text, least):
+    """solid less cutter, having seen that the cut took at least least mm3 out:
     the kernel has dropped a whole letter without an error (scb-l1n2)."""
-    cut = solid - mk
+    cut = solid - cutter
     took = vol(solid) - vol(cut)
-    if took < inside * vol(mk):
-        sys.exit(f"test label: {piece}'s {text} did not all cut: {took:.1f} of {vol(mk):.1f} mm3 came out")
+    if took < least:
+        sys.exit(f"test label: {piece}'s {text} did not all cut: {took:.1f} mm3 came out, under {least:.1f}")
     return cut
 
 
@@ -707,7 +708,7 @@ def peg_ladder():
         held = vol(mk & copy.deepcopy(bar))
         if held < 0.98 * vol(mk):
             sys.exit(f"peg ladder: its {d:.2f} is only {held:.1f} of {vol(mk):.1f} mm3 in the bar")
-        bar = engraved(f"test_pegs_{round(d * 100)}", bar, mk, f"{d:.2f}", 0.98)
+        bar = engraved(f"test_pegs_{round(d * 100)}", bar, mk, f"{d:.2f}", 0.98 * vol(mk))
         name = f"test_pegs_{round(d * 100)}"         # stage 23 (scb-wmy): E1 to E5, past J10's relief
         bar = test_label(name, bar, f"E{len(out) + 1}", 6.0, (mx + 19.0 * math.cos(u), my + 19.0 * math.sin(u),
                                                               P.LID_FLOOR), (math.cos(u), math.sin(u), 0), (0, 0, 1))
