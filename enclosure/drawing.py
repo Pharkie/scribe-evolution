@@ -500,7 +500,8 @@ def stabiliser_sheet():
     rule(196, 41, 196, 253)
     txt(12, 48, "1    Lift off one keycap", 6.5, bold=True)
     txt(12, 58, "Look straight down. Choose either outer stabiliser.", 4.9)
-    cl, ct = P.STAB_CROSS
+    cl, ct = P.BK_CROSS
+    (sx, st), (tt, ty) = P.STAB_CROSS
     sw, sl, _, sa = P.STAB_HOUSING
     for i in (-1, 0, 1):
         x = 103 + i * P.STAB_OFFSET_2U * 4
@@ -510,7 +511,7 @@ def stabiliser_sheet():
         else:
             rect(x, 97, P.BK_FLANGE[1]*4, P.BK_FLANGE[0]*4, "#f2f4f6", grey, 2)
             rect(x, 97, 43, 43, "white", grey, 3)
-        cross(x, 97, cl*4, cl*4, ct*4, ct*4, ink)
+        cross(x, 97, *[v*4 for v in ((sx, ty, tt, st) if i else (cl, cl, ct, ct))], ink)
         txt(x, 138, "STABILISER" if i else "SWITCH", 4.4, blue if i else grey, "middle", True)
     rule(12, 146, 183, 146)
     txt(12, 159, "2    Turn the cap over", 6.5, bold=True)
@@ -528,7 +529,7 @@ def stabiliser_sheet():
     rect(295, 151, 118, 124, pale, blue, 4)
     rect(295, 151, 86, 86, "white")
     rect(295, 151, 56, 56, "#f0f3f6", grey, 1)
-    cross(295, 151, cl*11, cl*11, ct*11, ct*11, ink)
+    cross(295, 151, sx*11, ty*11, tt*11, st*11, ink)
     for x in (252, 338):
         rule(x, 108, x, 81, orange)
         rule(x, 108, x, 194, orange, 1.1)
