@@ -18,8 +18,8 @@ from cad_samples import biggest, lay, mark_on, test_label, tilted
 from cad_stem_options import option_parts
 
 STEM_PIECE_WORDS = {
-    "plate": "the key plate's disc, with what stands on it", "ring": "the loose ring",
-    "foot_front": "the stem's foot, front half", "foot_back": "the stem's foot, back half",
+    "plate": "the key plate's disc, with the stem's foot", "ring": "the loose ring",
+    "foot_front": "the stem's bottom end, front half", "foot_back": "the stem's bottom end, back half",
     "head_front": "the stem's top, front half", "head_back": "the stem's top, back half",
     "sleeve": "the head's sleeve"}
 # each piece's label: the joint's letter and the piece's number; the second pair of halves runs on

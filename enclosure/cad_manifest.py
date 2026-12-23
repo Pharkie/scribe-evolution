@@ -199,22 +199,23 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
                f"(the two nearest its flat, 64.1 apart) down over both pegs: the size to keep goes "
                f"on with a firm push, stays put and comes off by hand") for i_, d_ in enumerate(P.PEG_LADDER)) + (
     )]
-_HALF = ("Upright, as the stem, the seam face vertical, with a brim. ", {"settings": STEM_BRIM})
 TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Stem joints",
                  "filament": {"material": "PLA", "colour": "white"}, "note": note, **more} for n, lab, note, more in (
     ("test_stem_plate", "F1: joint F, the key plate's disc with the stem's foot",
-     "Bottom down, as the plate, the foot up.", {}),
-    ("test_stem_foot_front", "F2: joint F, the stem's foot, front half", _HALF[0], _HALF[1]),
-    ("test_stem_foot_back", "F3: joint F, the stem's foot, back half",
-     _HALF[0] + "Clip F2 onto F3 along the seam, two clicks. Push them down into F1 together, the key in its slot, "
-     "until both hooks click. Try to pull the halves apart at the bottom, and to turn them; then pull the joint "
-     "apart, firmly: the hooks' 45 degree release faces let go.", _HALF[1]),
-    ("test_stem_head_front", "G1: joint G, the stem's top, front half", _HALF[0], _HALF[1]),
+     "F1 prints bottom down, as the key plate.", {}),
+    ("test_stem_foot_front", "F2: joint F, the stem's bottom end, front half",
+     "F2 and F3 print upright with a brim, as the stem.", {"settings": STEM_BRIM}),
+    ("test_stem_foot_back", "F3: joint F, the stem's bottom end, back half",
+     "Clip F2 onto F3 along the seam, two clicks. Push them down into F1 together, the key in its slot, until both "
+     "hooks click. Try to pull the halves apart at the bottom, and to turn them. Then pull the joint apart, "
+     "firmly: the hooks' 45 degree release faces let go.", {"settings": STEM_BRIM}),
+    ("test_stem_head_front", "G1: joint G, the stem's top, front half",
+     "G1 and G2 print upright with a brim, as the stem.", {"settings": STEM_BRIM}),
     ("test_stem_head_back", "G2: joint G, the stem's top, back half",
-     _HALF[0] + "Clip G1 onto G2 along the seam, two clicks.", _HALF[1]),
+     "Clip G1 onto G2 along the seam, two clicks.", {"settings": STEM_BRIM}),
     ("test_stem_sleeve", "G3: joint G, the head's sleeve",
-     "On its side, as the head body. Push the stem's top up into it, the key in its slot, until both hooks click. "
-     "Try to turn it; then pull them apart, firmly: the hooks' 35 degree release faces let go.", {}),
+     "G3 prints on its side, as the head body. Push the stem's top up into it, the key in its slot, until both "
+     "hooks click. Try to turn it. Then pull them apart, firmly: the hooks' 35 degree release faces let go.", {}),
     )]
 # placed by hand: Plynth's packing does not count a brim (PART_PLATES)
 TEST_PLATES += [{"name": "Stem joints", "filament": {"material": "PLA", "colour": "white"},
