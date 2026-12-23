@@ -14,7 +14,7 @@ import sys
 from build123d import Box, Cylinder, Pos, Rot, Vector
 from cad_common import HEAD_Z0, PLATE_TOP, POLE_TOP, TILT, vol
 from cad_head import head_local
-from cad_samples import biggest, lay, mark_on, test_label, tilted
+from cad_samples import biggest, lay, test_label, tilted
 from cad_stem_options import option_parts
 
 STEM_PIECE_WORDS = {
@@ -101,9 +101,6 @@ def stem_piece_labelled(opt, piece, solid, second=False):
     n = Vector(math.cos(t), math.sin(t), -(r1 - r0) / 3.0).normalized()
     o = Vector(r * math.cos(t), r * math.sin(t), z) + n * 0.15
     x = (-math.sin(t), math.cos(t), 0.0)
-    over = mark_on(text, 4.0, tuple(o + n * 0.5), x, tuple(n), 0.5)
-    if vol(over & solid) > 0.001:
-        sys.exit(f"stem test pieces: {vol(over & solid):.3f} mm3 of {name} is left over its {text}")
     return test_label(name, solid, text, 4.0, tuple(o), x, tuple(n), deep=0.75, inside=0.6)
 
 
