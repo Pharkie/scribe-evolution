@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import params as P
 from pathlib import Path
+import copy
 import json
 import math
 import re
@@ -146,7 +147,8 @@ def socket_ladder():
             b -= Box(bx + fit, by + fit, P.STEM_DEPTH + 0.01).moved(Pos(0, 0, P.STEM_DEPTH / 2 - 0.01))
         label = f"{round(fit * 100):d}"
         txt = extrude(engraving(label, 7.0), 0.4)
-        b -= txt.moved(Pos(0, -0.2, h - 0.4))      # centred: 0.8 of roof stays over the socket
+        # centred: 0.8 of roof stays over the socket
+        b = engraved(f"test_socket_{label}", b, txt.moved(Pos(0, -0.2, h - 0.4)), label, 0.98)
         out.append((f"test_socket_{label}", laid(b)))
     return out
 
@@ -276,15 +278,27 @@ def test_label(piece, solid, text, size, origin, x_dir, normal, deep=0.4, inside
     n, x = Vector(*normal).normalized(), Vector(*x_dir).normalized()
     o = Vector(*origin)
     mk = mark_on(text, size, (o.X, o.Y, o.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), deep)
-    if vol(mk & solid) < inside * vol(mk):
-        sys.exit(f"test label: {piece}'s {text} is only {vol(mk & solid):.1f} of {vol(mk):.1f} mm3 in it")
+    held = vol(mk & copy.deepcopy(solid))           # a copy: a boolean can alter its arguments (scb-l1n2)
+    if held < inside * vol(mk):
+        sys.exit(f"test label: {piece}'s {text} is only {held:.1f} of {vol(mk):.1f} mm3 in it")
     o2 = o + n * 0.5                                # the 0.45 over it, off the face: nothing may stand there
     over = mark_on(text, size, (o2.X, o2.Y, o2.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), 0.45)
-    if vol(over & solid) > (1.0 - inside + 0.02) * vol(over):
-        sys.exit(f"test label: {piece}'s {text} is covered: {vol(over & solid):.1f} of the {vol(over):.1f} mm3 "
+    hidden = vol(over & copy.deepcopy(solid))
+    if hidden > (1.0 - inside + 0.02) * vol(over):
+        sys.exit(f"test label: {piece}'s {text} is covered: {hidden:.1f} of the {vol(over):.1f} mm3 "
                  "over it is solid")
     TEST_LABELS.setdefault(piece, []).append((text, o, n.cross(x), n))
-    return solid - mk
+    return engraved(piece, solid, mk, text, inside)
+
+
+def engraved(piece, solid, mk, text, inside):
+    """solid less mk, having seen that the cut took at least inside of mk out:
+    the kernel has dropped a whole letter without an error (scb-l1n2)."""
+    cut = solid - mk
+    took = vol(solid) - vol(cut)
+    if took < inside * vol(mk):
+        sys.exit(f"test label: {piece}'s {text} did not all cut: {took:.1f} of {vol(mk):.1f} mm3 came out")
+    return cut
 
 
 def lay(piece, solid, *turns):
@@ -687,9 +701,10 @@ def peg_ladder():
             bar = bar - g + pg
         u = math.radians(ang)                        # J10's pins' relief is the bar's middle
         mk = mark(f"{d:.2f}", 6.0, mx - 19.0 * math.cos(u), my - 19.0 * math.sin(u), P.LID_FLOOR, ang)
-        if vol(mk & bar) < 0.98 * vol(mk):
-            sys.exit(f"peg ladder: its {d:.2f} is only {vol(mk & bar):.1f} of {vol(mk):.1f} mm3 in the bar")
-        bar -= mk
+        held = vol(mk & copy.deepcopy(bar))
+        if held < 0.98 * vol(mk):
+            sys.exit(f"peg ladder: its {d:.2f} is only {held:.1f} of {vol(mk):.1f} mm3 in the bar")
+        bar = engraved(f"test_pegs_{round(d * 100)}", bar, mk, f"{d:.2f}", 0.98)
         name = f"test_pegs_{round(d * 100)}"         # stage 23 (scb-wmy): E1 to E5, past J10's relief
         bar = test_label(name, bar, f"E{len(out) + 1}", 6.0, (mx + 19.0 * math.cos(u), my + 19.0 * math.sin(u),
                                                               P.LID_FLOOR), (math.cos(u), math.sin(u), 0), (0, 0, 1))
