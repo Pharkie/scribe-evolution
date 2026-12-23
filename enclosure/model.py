@@ -215,6 +215,7 @@ def sc_fail(sc, skip=()):
 
 
 def main():
+    from sitecustomize import beside_slicechecks             # occ_share/, set up by enclosure/py
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", choices=sorted(BUILDERS))
     ap.add_argument("--fast", action="store_true", help="skip the slow geometric checks")
@@ -239,6 +240,7 @@ def main():
         print(f"{said[tag]}:", ", ".join(names))
     if fails:
         sys.exit(1)
+    beside_slicechecks()                                    # the export phase (scb-bz4f)
     OUT.mkdir(exist_ok=True)
     if a.only == "test":
         T = OUT / "test"
