@@ -1071,8 +1071,10 @@ STEM_PRELOAD = 0.1                # [decision, as HOOK_PRELOAD] a stem snap arm 
                                   # it pulls the joint onto its seat
 STEM_END_SEAM = 0.05              # [decision] the gap between the halves inside each joint (SEAM_FIT along
                                   # the rest), so squeezing them does not use up the ribs
-STEM_SEAT_R = 14.0                # [decision, 13.5-15] A: where the stem meets the foot on the flare: 3.0 of
-                                  # wall round the socket's mouth (SLEEVE_WALL)
+STEM_SEAT_R = 13.98               # [decision, 13.5-15] A: where the stem meets the foot on the flare: 3.0 of
+                                  # wall round the socket's mouth (SLEEVE_WALL). 13.98 stands the stem's
+                                  # end a whole number of 0.2 layers under today's, so the seam prints
+                                  # in the same layers (at 14.0 a 0.4 mm2 speck started in mid-air)
 STEM_RING = (22.6, 10.0, 0.6)     # [decision] B, C and D: the ring's inside r (its outside is POLE_R, so the
                                   # caps keep their gap), its height, its flat top's width
 STEM_RING_FIT = 0.15              # [decision, 0.1-0.2] the foot inside the ring, a side; its ribs take it up

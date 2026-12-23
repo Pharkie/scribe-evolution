@@ -182,7 +182,8 @@ def option_stem(opt, led=True, ribs=True, preload=True):
 @fresh_shape
 def option_halves(opt, ribs=True, preload=True):
     """Option opt's stem in its two halves, [front, back]."""
-    front, back = split_halves(option_stem(opt, True, ribs, preload))
+    s = option_stem(opt, True, ribs, preload)
+    front, back = split_halves(s)
     L = P.STEM_SPIGOT_L
     back += end_seam_pad(8.3, 10.2, HEAD_Z0 + 0.3, HEAD_Z0 + L).moved(TILT)
     if opt == "A":
@@ -193,7 +194,7 @@ def option_halves(opt, ribs=True, preload=True):
         back += end_seam_pad(14.5, 21.0, PLATE_TOP, PLATE_TOP + h)
         if opt in ("B", "D"):                  # the key slot's end wall, as in stem_halves()
             ys, r = P.SEAM_Y - P.SEAM_FIT / 2, P.SPIGOT_R + P.FIT
-            back += seam_box(r - 0.1, r + 1.7, ys - 0.2, ys + 0.1, PLATE_TOP + 2.8, PLATE_TOP + L + 0.49)
+            back += seam_box(r - 0.4, r + 1.7, ys - 0.2, ys + 0.1, PLATE_TOP - 1, PLATE_TOP + L + 0.49) & s
     return [named(front, "Stem front half (H1)", "white"), named(back, "Stem back half (H2)", "white")]
 
 

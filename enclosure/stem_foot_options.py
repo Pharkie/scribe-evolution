@@ -99,6 +99,7 @@ def grid(path, title, rows, w, h, subtitle="", keys=()):
         d.text((side, y + 12), words, fill=GREY_INK, font=font(22))
         for i, p in enumerate(pics):
             im.paste(p, (side + i * w, y + 44))
+            d.rectangle((side + (i + 1) * w - 14, y + 44, side + (i + 1) * w, y + 44 + h_), fill="white")
         y += h_ + 54
     x = side
     for rgb, words in keys:
@@ -132,8 +133,8 @@ def draw():
                            (near, 440, "The foot, closer, the same scale again")):
         pics = [render(whole + [(*m, WHITE) for m in M[o].values()], view, w, h_, fit=fit)[0] for o in OPTIONS]
         rows.append((words, pics, h_))
-    grid(FOLDER / "1-assembled.png", "The stem's foot: today and three options", rows, w, 0,
-         "All white, as printed. Dark lines are the joins between parts.")
+    grid(FOLDER / "1-assembled.png", "The stem's foot: today and four options", rows, w, 0,
+         "All white, as printed. Dark lines are the joins between parts. B, C and D look like today: the keys hide the ring.")
     # 2: cut through the foot
     f1, f2 = box_points((0, 0), (-30, 30), (18, 58)), box_points((-28, 28), (-28, 28), (20, 20))
     up = [render([(*m, COLOUR[k]) for k, m in M[o + " upright"].items()], (1.0, 0.0, 0.0), w, 420, fit=f1)[0]
@@ -144,7 +145,7 @@ def draw():
     grid(FOLDER / "2-cut-through.png", "Cut through the foot: what holds the two halves together",
          [("Cut down the middle, front of the printer to the right", up, 420),
           ("Cut level through the joint, seen from above, front of the printer at the top", lev, 520)], w, 0,
-         "Look for grey or green outside the orange and blue: that is what stops the halves opening.", keys)
+         "Look for grey or green outside the orange and blue: that is what stops the halves opening. The keys hide the gap above the ring.", keys)
     # 3: apart, in the order they go together
     pics = []
     h_ = 1120
