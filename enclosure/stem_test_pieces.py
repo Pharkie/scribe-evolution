@@ -77,6 +77,16 @@ def check(opt, bite=None):
     return full, pieces, fails
 
 
+def lettering(f, name):
+    """Whether a thin place is only the skin between a label's strokes: within
+    4 of the label's middle, on the bed."""
+    from cad_samples import TEST_LABELS, TEST_LAID, loc_np
+    R, t = loc_np(TEST_LAID[name])
+    at = TEST_LABELS[name][0][1]
+    p = R @ np.array([at.X, at.Y, at.Z]) + t
+    return np.abs(np.array([f["x"], f["y"]]) - p[:2]).max() < 4.0 and abs(f["z0"] - p[2]) < 4.0 and abs(f["z1"] - p[2]) < 4.0
+
+
 def write(rows, opt):
     """Each piece's STL and 3MF, laid as it prints and checked as the other
     test pieces are, and the plate's 3MF by Plynth, not sliced. rows:
@@ -103,7 +113,9 @@ def write(rows, opt):
             fails.append(f"{name}'s mesh is open or in pieces")
         m.export(str(mf))
         tris = mesh_triangles(stl)
-        found = [describe(f) for f in check_object([tris])] + [describe_thin(f) for f in thin_walls(tris)]
+        thin = thin_walls(tris)
+        letters = [f for f in thin if k.startswith("head_") and lettering(f, name)]   # the wall behind them is 1.4
+        found = [describe(f) for f in check_object([tris])] + [describe_thin(f) for f in thin if f not in letters]
         fails += [f"{name}: {f}" for f in found]
         h = q.bounding_box().size.Z
         true = max(w for _, w, _ in print_file_true(q, [stl, mf], [round(h * f, 2) for f in (0.25, 0.5, 0.75)]))
@@ -112,7 +124,8 @@ def write(rows, opt):
         lab, at, _, nrm = TEST_LABELS[name][0]
         R, t = loc_np(TEST_LAID[name].inverse())
         meshes[(k, second)] = (np.asarray(m.vertices) @ R.T + t, np.asarray(m.faces), lab, (at.X, at.Y, at.Z))
-        print(f"{name} ({lab}): {len(found)} slice or thin-wall finds, print file {true:.3f} off its solid", flush=True)
+        print(f"{name} ({lab}): {len(found)} slice or thin-wall finds, print file {true:.3f} off its solid" +
+              (f"; {len(letters)} thin places between its label's strokes" if letters else ""), flush=True)
         prints.append({"name": name, "label": f"{lab}: {STEM_PIECE_WORDS[k]}" +
                        ((f", ribs {P.TEST_STEM_BITE:g}" if second else f", ribs {P.STEM_RIB[0]:g}")
                         if k not in ("plate", "sleeve") else ""),

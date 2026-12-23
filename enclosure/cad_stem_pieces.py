@@ -32,10 +32,13 @@ def stem_piece_windows():
     z_f, z_h = P.TEST_STEM_CUT
     foot = Box(80, 80, z_f).moved(Pos(0, 0, z_f / 2))
     top = Box(80, 80, 60).moved(Pos(0, 0, z_h + 30))
-    # the sleeve's: as joint G's piece in cad_samples.joint_coupons, its floor just past the stem's seat (r 14.7)
+    # the sleeve's: as joint G's piece in cad_samples.joint_coupons, but its floor runs 0.8 past the
+    # stem's seat (x 14.0, y -14.7); over the floor it stops at the sleeve, short of the light strip's lip
     r = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
-    z0, z1 = HEAD_Z0 - 1, HEAD_Z0 + P.STEM_SPIGOT_L + 3
-    sleeve = Box(2 * (r + 0.4), 2 * (r + 1), z1 - z0).moved(Pos(0, 0, (z0 + z1) / 2)).moved(TILT)
+    z0, zf, z1 = HEAD_Z0 - 1, HEAD_Z0 + P.HEAD_WALL, HEAD_Z0 + P.STEM_SPIGOT_L + 3
+    sleeve = Box(2 * (r + 1), 2 * (r + 1) + 0.5, zf - z0).moved(Pos(0, -0.25, (z0 + zf) / 2)) + \
+        Box(2 * (r + 0.4), 2 * (r + 1) + 0.5, z1 - zf).moved(Pos(0, -0.25, (z1 + zf) / 2))
+    sleeve = sleeve.moved(TILT)
     return {"plate": Cylinder(P.TEST_STEM_DISC, 80).moved(Pos(0, 0, PLATE_TOP + 30)), "ring": foot,
             "foot_front": foot, "foot_back": foot, "head_front": top, "head_back": top, "sleeve": sleeve}
 
@@ -81,14 +84,13 @@ def stem_piece_labelled(piece, solid, second=False):
     if piece in ("foot_front", "foot_back"):   # on the pole, over the ring
         z = (PLATE_TOP + h + POLE_TOP) / 2 + 0.1
         return round_z(seam + (10.5 if piece == "foot_front" else -10.5), P.POLE_R, z, 3.3, 0.85)
-    if piece == "sleeve":                      # its flat side at the key, reading up it
+    if piece == "sleeve":                      # its flat side at the key, reading along it
         r = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
-        return test_label(name, solid, text, 4.5, (TILT * Pos(r, 8.75, HEAD_Z0 + P.HEAD_WALL + 6.3)).position,
-                          tilted((0, 0, 1)), tilted((1, 0, 0)))
-    t = math.radians(38.0 if piece == "head_front" else -4.0)      # up the neck, either side of the seam (18)
-    n, r = (math.cos(t), math.sin(t), 0.0), P.STEM_D / 2
-    return test_label(name, solid, text, 3.5, (r * n[0], r * n[1], P.TEST_STEM_CUT[1] + 5.0), (0, 0, 1), n, deep=0.6,
-                      inside=0.7)
+        return test_label(name, solid, text, 5.0, (TILT * Pos(r, 7.5, HEAD_Z0 + P.HEAD_WALL + 6.3)).position,
+                          tilted((0, 1, 0)), tilted((1, 0, 0)))
+    # on the flare's foot, over where its loft starts (108.6: across that edge the mesh came out
+    # open), either side of the seam (18 degrees)
+    return round_z(42.0 if piece == "head_front" else -8.0, P.STEM_D / 2, P.TEST_STEM_CUT[1] + 6.7, 4.0, 0.6)
 
 
 def stem_piece_laid(piece, solid, second=False):
@@ -147,7 +149,10 @@ def stem_piece_true_checks(sources, pieces):
                 d, _ = cKDTree(pts[m]).query(pts[k])
                 near_ = d <= 0.35 if near_ is None else near_ | (d <= 0.35)
         touch = pts[k][near_]
-        gone = surface_points(sources[k] - piece)
+        rest = sources[k] - piece
+        if vol(rest) < 1e-6:                   # B's ring is kept whole
+            continue
+        gone = surface_points(rest)
         d, _ = cKDTree(gone).query(touch)
         # a point on the real part's own skin that the cut took away is on the cut-away piece too
         notes.append(f"{k}: {len(touch) * 0.25 ** 2:.0f} mm2 touches in the joint, all kept; the nearest plastic left out is "
