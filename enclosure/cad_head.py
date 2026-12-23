@@ -338,7 +338,7 @@ HEAD_ASSEMBLY = [
     "The rocker: solder a 2-pin XH header on two wires {rocker_wires} mm long to its tabs, heat-shrink over each; feed the "
     "header and wires up through the opening in the pod under the head's floor, behind the socket, "
     "and leave the rocker hanging below the pod on its wires: it is clipped in only after the strip is pressed "
-    "in, since its body would block the pencil beside the lower-left lid rib.",
+    "in, since its body would block the tool beside the lower-left lid rib.",
     "Cut the stem's leads first, each from the board plug's crimp to its far end, counting the "
     "{slack} mm of slack past the printer's plug and the {service} mm for the lid to come down: J8's five wires "
     "{J8} mm, J9's two {J9} mm, J2's two {J2} mm (they stop at the rocker's plug, no slack), and the LED link "
@@ -357,8 +357,8 @@ HEAD_ASSEMBLY = [
     "From behind: twist the strip at the riser and over in a hairpin, down onto the floor; push the "
     "hairpin's leg forward into its slot in the guide on the floor, between the two fins and against the "
     "slot's end, the bend under the outer fin; then lower the strip into the open seat, "
-    "lens towards the shell, with a pencil's blunt end (a finger is too fat past the back's 45 degree "
-    "closing), and a fingernail or a spudger beside each of the lid's ribs and by the socket.",
+    "lens towards the shell, pressing it in all round with a thin flat plastic tool about 3 mm across, such "
+    "as a spudger (a finger or a pencil's end is too fat past the back's 45 degree closing).",
     "Bring J2 up between the sleeve and switch. With the back open, connect it to the switch "
     "harness and lay the mated pair across the rear cavity behind the hairpin's guide. Loop the "
     "switch wires up and back over the pair, then down to the tabs. Keep the lid arms and screw paths clear. Then pull the rocker up by its wires and push it in from "
