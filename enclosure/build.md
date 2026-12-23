@@ -14,6 +14,11 @@ enclosure/py enclosure/test_slicecheck.py
 (fleet `scribe`, waiting its turn like every other project) when run bare; a caller that still wraps queue around
 them takes no second place.
 
+A local run keeps to its share of the cores: `SCRIBE_CORES`, else the queue's
+`QUEUE_CORES`, else 4; CI sets none. `enclosure/py` decides it and
+`occ_share/sitecustomize.py` holds OCC's thread pool to it, halved in the export phase
+while the slicechecks run beside it (a share of 1 runs both, so 2 processes).
+
 A full run goes to GitHub Actions, not the local queue: `scripts/ci-build enclosure
 [--ref BRANCH] [--download DIR]` waits for the push or pull-request run of the pushed
 branch's head commit (it fails with "push first" if the commit is not on origin) and,
