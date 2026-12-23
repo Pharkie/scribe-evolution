@@ -243,6 +243,33 @@ static void refusals()
     assert(ledger.takeReceipt(receipt) && receipt.state == State::Failed);
 }
 
+static void receiptNotPublished()
+{
+    Receiver r;
+    Receipt receipt;
+    r.receive(uuid(1), 1, 0);
+    assert(r.ledger.takeReceipt(receipt) && receipt.state == State::Accepted);
+    r.ledger.notPublished(receipt);
+    assert(r.say() == "accepted" && r.enqueued == 1);
+    // The slip printed meanwhile, so the state then is what it says
+    r.ledger.notPublished(receipt);
+    r.finish(true, 1);
+    assert(r.say() == "sent");
+    // A conflict stays one
+    r.receive(uuid(1), 2, 2);
+    assert(r.ledger.takeReceipt(receipt) && receipt.state == State::Conflict);
+    r.ledger.notPublished(receipt);
+    assert(r.say() == "conflict");
+    // Another sender's record, or one that has expired, is left alone
+    strcpy(receipt.sender, "beef");
+    r.ledger.notPublished(receipt);
+    assert(!r.ledger.receiptDue());
+    strcpy(receipt.sender, sender);
+    r.ledger.expire(60001);
+    r.ledger.notPublished(receipt);
+    assert(!r.ledger.receiptDue());
+}
+
 static void queueFull()
 {
     Receiver r;
@@ -494,6 +521,7 @@ int main(int argc, char **argv)
     receiverStates();
     finishBeforeAdmitted();
     refusals();
+    receiptNotPublished();
     queueFull();
     ledgerFull();
     allPinned();

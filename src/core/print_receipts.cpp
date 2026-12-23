@@ -193,7 +193,10 @@ void publishDue()
         makeTopic(topic, receiptsKind, receipt.sender, self.c_str());
         if (!toText(doc, payload) || !MQTTManager::instance().publishRawMessage(topic, payload))
         {
-            LOG_WARNING("RECEIPT", "Receipt %s for %s lost", stateName(receipt.state),
+            portENTER_CRITICAL(&mux);
+            ledger.notPublished(receipt);
+            portEXIT_CRITICAL(&mux);
+            LOG_WARNING("RECEIPT", "Receipt %s for %s not published: will try again", stateName(receipt.state),
                         receipt.id);
             return;
         }

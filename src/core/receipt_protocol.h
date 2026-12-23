@@ -249,6 +249,18 @@ public:
         return false;
     }
 
+    // That receipt never left this device. Offer it again, with the state of that moment.
+    void notPublished(const Receipt &receipt)
+    {
+        for (Record &record : records) {
+            if (!record.used || strcmp(record.receipt.id, receipt.id) != 0 ||
+                strcmp(record.receipt.sender, receipt.sender) != 0)
+                continue;
+            // A record is never in conflict itself: the request that clashed was
+            (receipt.state == State::Conflict ? record.conflictDue : record.due) = true;
+        }
+    }
+
 private:
     struct Record {
         Receipt receipt;
