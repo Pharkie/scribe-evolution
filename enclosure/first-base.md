@@ -37,7 +37,7 @@ These lengths are starting estimates per wire. Lay out the actual tails before t
 ### Pass the leads through C1
 
 <!-- cut-list -->
-Cut each lead to its whole length, from the board plug's crimp to its far end: J8's five wires 296 mm, J9's two 334 mm, J2's two 236 mm and the LED link 123 mm. J8 and J9 include 45 mm of slack past the printer's plug, and J8, J9 and J2 include 40 mm for the lid to come down. The rocker's own two wires, from its plug to its tabs, are 65 mm.
+Cut each lead to its whole length, from the board plug's crimp to its far end: J8's five wires 296 mm, J9's two 334 mm, J2's two 235 mm and the LED link 123 mm. J8 and J9 include 45 mm of slack past the printer's plug, and J8, J9 and J2 include 40 mm for the lid to come down. The rocker's own two wires, from its plug to its tabs, are 65 mm.
 <!-- /cut-list -->
 
 1. Keep USB and DC disconnected. Seat the ring in the base. Pass the head end of the joined strip **up** through the centre of the loose plate until only the flexible three-wire link crosses the hole. Leave slack to lift the stem onto F1.
