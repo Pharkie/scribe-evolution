@@ -16,8 +16,9 @@ import numpy as np
 
 FOLDER = Path(__file__).parent / "out" / "review-stem-foot"
 MESHES = FOLDER / "meshes.pickle"
-OPTIONS = ("today", "A", "B", "C")
-TITLES = {"today": "Today", "A": "A  Foot on the key plate", "B": "B  Separate ring", "C": "C  Ring on the key plate"}
+OPTIONS = ("today", "A", "B", "C", "D")
+TITLES = {"today": "Today", "A": "A  Foot on the key plate", "B": "B  Separate ring", "C": "C  Ring on plate, catches turned",
+          "D": "D  Ring on plate, catches as now"}
 WHITE, SHELL = (0.97, 0.96, 0.92), (0.88, 0.88, 0.86)
 FRONT, BACK, PLATE, RING = (0.95, 0.62, 0.25), (0.40, 0.62, 0.88), (0.72, 0.74, 0.76), (0.35, 0.72, 0.45)
 COLOUR = {"front": FRONT, "back": BACK, "plate": PLATE, "ring": RING}
@@ -35,7 +36,7 @@ def build(which):
     from cad_common import clearance, mesh_afresh, vol
     from cad_exports import laid
     from cad_head import head
-    from cad_stem_options import option_parts, seat_root
+    from cad_stem_options import foot_on_plate, option_parts, ring_solid, seat_root
     from cad_stem_play import stem_foot_report, stem_push_forces
     FOLDER.mkdir(parents=True, exist_ok=True)
     out = pickle.loads(MESHES.read_bytes()) if MESHES.exists() else {}
@@ -56,16 +57,17 @@ def build(which):
                 v = vol(around[a] & around[b])
                 if v > 0.01:
                     print(f"{opt} OVERLAP without ribs: {a} and {b} share {v:.2f} mm3")
-        gap = min(clearance(c.moved(Pos(0, 0, -dz)), v) for c in cs for v in parts.values() if v is not None
-                  for dz in (0.0, P.REST_GAP - 0.01)) if opt != "today" else None
-        print(f"{opt} caps, up and pressed, to the stem and plate: {gap}")
+        still = [parts["front"], parts["back"]]
+        still += [foot_on_plate()] if opt == "A" else [] if opt == "today" else [ring_solid()]
+        gap = min(clearance(c.moved(Pos(0, 0, -dz)), v) for c in cs for v in still for dz in (0.0, P.REST_GAP))
+        print(f"{opt} caps, up and pressed, to the stem's foot: {gap:.2f} (need {P.CAP_CLEAR})")
         fails, notes = stem_foot_report(opt, body)
         for n in notes:
             print(f"{opt}   {n}")
         for f in fails:
             print(f"{opt} FAIL {f}")
         z_cut = seat_root() - 7.0 if opt == "A" else 27.6
-        x_half = Box(100, 200, 400).moved(Pos(-50, 0, 0))
+        x_half = Box(100, 200, 400).moved(Pos(-49.87, 0, 0))    # just off the middle: a cut on it came out empty
         low = Box(200, 200, 100).moved(Pos(0, 0, z_cut - 50))
         out[opt] = {k: as_mesh(v) for k, v in parts.items()}
         out[opt + " upright"] = {k: as_mesh(v & x_half) for k, v in parts.items()}
@@ -119,7 +121,7 @@ def draw():
     from PIL import ImageDraw
     from howto import arrow, render
     M = pickle.loads(MESHES.read_bytes())
-    w = 560
+    w = 500
     # 1: assembled, as it would look, from the photos' side
     view = (1.0, 0.35, 0.42)
     whole = [(*M["base"], WHITE), (*M["head"], WHITE), (*M["head_lid"], WHITE)] + [(*c, WHITE) for c in M["caps"]]

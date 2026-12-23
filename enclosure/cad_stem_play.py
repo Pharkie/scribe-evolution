@@ -24,10 +24,11 @@ def first_stop(half, way, others, frame=None):
     def meets(d):
         step = Pos(0, way * d, 0)
         q = half.moved(step if frame is None else frame * step * frame.inverse())
-        return sum(vol(q & o) for o in others)
+        return [vol(q & o) for o in others]
+    # each part round it on its own: a rib inside lets go as one outside bites
     home = meets(0.0)
     for d in HALF_STEPS:
-        if meets(d) - home > 0.02:
+        if max(v - h for v, h in zip(meets(d), home)) > 0.02:
             return d
     return None
 
@@ -123,7 +124,7 @@ def joint_play(where, opt="today", err=0.0, clips=True):
         if new and (male or opt == "B"):
             for d in ribs:
                 add(u(half, at(P.SPIGOT_R, d, dn * z_rib), (1 if male else -1) * out(d)), snug)
-        if where == "foot" and opt in ("B", "C"):
+        if where == "foot" and opt in ("B", "C", "D"):
             ri, h, land = P.STEM_RING
             for d in degs:
                 for z in (0.6, h - 1.5):

@@ -1060,8 +1060,8 @@ SEAM_TONGUE = (1.6, 2.0)          # [decision] the tongue's thickness (x) and le
 # How the stem's halves are held at the foot (scb-ft4s; Adam, 23 Dec 2026: "the two halves of the stem do
 # separate"). "today" is main's design. The options, until he picks: "A" the sloped foot printed on the
 # switch plate, the stem's end clicking down into it; "B" today's stem with a loose ring round its foot;
-# "C" that ring printed on the plate, and the plate's snap arms turned to press along the seam. Every
-# option also tightens both stem joints. FIT and the joints he calls solid stay as they are.
+# "C" that ring printed on the plate, and the plate's snap arms turned to press along the seam; "D" as C
+# with the arms left where they are. Every option also tightens both stem joints. FIT and the joints he calls solid stay as they are.
 STEM_FOOT = "today"               # [decision, open: Adam's pick]
 STEM_RIB = (0.1, 0.5, 1.5)        # [decision, as LID_CRUSH, which holds the head lid he calls solid] a stem
                                   # joint's crush ribs: into the other part past its fit, round, long
@@ -1073,7 +1073,7 @@ STEM_END_SEAM = 0.05              # [decision] the gap between the halves inside
                                   # the rest), so squeezing them does not use up the ribs
 STEM_SEAT_R = 14.0                # [decision, 13.5-15] A: where the stem meets the foot on the flare: 3.0 of
                                   # wall round the socket's mouth (SLEEVE_WALL)
-STEM_RING = (22.6, 10.0, 0.6)     # [decision] B and C: the ring's inside r (its outside is POLE_R, so the
+STEM_RING = (22.6, 10.0, 0.6)     # [decision] B, C and D: the ring's inside r (its outside is POLE_R, so the
                                   # caps keep their gap), its height, its flat top's width
 STEM_RING_FIT = 0.15              # [decision, 0.1-0.2] the foot inside the ring, a side; its ribs take it up
 STEM_TURNED = ((343.0, 163.0), 270.0)  # [decision] C: the plate's snap arms, so both hooks bear on the back

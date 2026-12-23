@@ -7,6 +7,7 @@ the stem, so nothing goes round it. params.STEM_FOOT picks one of:
     A  the sloped foot is part of the switch plate; the stem's end clicks down into it
     B  today's stem and plate, with a loose ring round both halves
     C  the ring is part of the switch plate, and the plate's arms press along the seam
+    D  as C, with the plate's arms where they are today, so each half is clicked down
 
 Each option has the same tighter joints: crush ribs that take up FIT, arms still
 bent when home, and the halves touching inside each joint. The head's own socket
@@ -103,8 +104,8 @@ def seat_root():
 def under_seat():
     """A: everything under the seat: a 45 degree cone up and out through the
     flare. The stem's underside prints on it; it presses the halves together."""
-    z, zr, R = seat_z(), seat_root(), P.STEM_SEAT_R
-    return turned([(0, zr), (P.SPIGOT_R, zr), (R, z), (R + 20, z + 20), (60, z + 20), (60, 0), (0, 0)])
+    zr, r = seat_root(), P.SPIGOT_R
+    return turned([(0, 0), (60, 0), (60, zr + 60 - r), (r, zr), (0, zr)])
 
 
 def pointing_down(part, z0):
@@ -122,9 +123,9 @@ def foot_on_plate():
     return foot - Cylinder(P.CABLE_BORE / 2, 80).moved(Pos(0, 0, PLATE_TOP))
 
 
-# ---------------------------------------------------------------- B and C: a ring round the foot
+# ---------------------------------------------------------------- B, C and D: a ring round the foot
 def ring_solid():
-    """B's and C's ring, from the plate up: its inside top edge leans out at 45
+    """The ring of B, C and D, from the plate up: its inside top edge leans out at 45
     degrees, so the foot's shoulder drops in and centres."""
     ri, h, land = P.STEM_RING
     zt = PLATE_TOP + h
@@ -133,7 +134,7 @@ def ring_solid():
 
 
 def ring_room():
-    """What B's and C's stem gives up for the ring: the pole's outside, up to a 45 degree shoulder."""
+    """What the stem of B, C and D gives up for the ring: the pole's outside, up to a 45 degree shoulder."""
     ri, h, land = P.STEM_RING
     rf = ri - P.STEM_RING_FIT
     z1 = PLATE_TOP + h - (P.POLE_R - land - ri) + P.FIT * math.sqrt(2) - P.STEM_RING_FIT
@@ -190,7 +191,7 @@ def option_halves(opt, ribs=True, preload=True):
     else:
         ri, h, land = P.STEM_RING
         back += end_seam_pad(14.5, 21.0, PLATE_TOP, PLATE_TOP + h)
-        if opt == "B":                         # the key slot's end wall, as in stem_halves()
+        if opt in ("B", "D"):                  # the key slot's end wall, as in stem_halves()
             ys, r = P.SEAM_Y - P.SEAM_FIT / 2, P.SPIGOT_R + P.FIT
             back += seam_box(r - 0.1, r + 1.7, ys - 0.2, ys + 0.1, PLATE_TOP + 2.8, PLATE_TOP + L + 0.49)
     return [named(front, "Stem front half (H1)", "white"), named(back, "Stem back half (H2)", "white")]
@@ -202,7 +203,7 @@ def option_plate(opt, with_arrows=True):
     L = P.STEM_SPIGOT_L
     if opt == "A":
         joint = foot_on_plate()
-    elif opt == "B":
+    elif opt in ("B", "D"):
         joint = spigot(PLATE_TOP, L, back=P.STEM_RELEASE[0], collar=True)
     else:
         angles, key = P.STEM_TURNED
@@ -210,7 +211,7 @@ def option_plate(opt, with_arrows=True):
     p = plate_with(joint)
     if with_arrows and opt == "B":
         p = cut_arrows(p, "plate")
-    if opt == "C":
+    if opt in ("C", "D"):
         p += ring_solid()
     return p
 
