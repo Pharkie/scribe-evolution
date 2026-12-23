@@ -200,7 +200,7 @@ def option_halves(opt, ribs=True, preload=True):
 
 @fresh_shape
 def option_plate(opt, with_arrows=True):
-    """Option opt's switch plate. Its underside is flat on the bed in all three."""
+    """Option opt's switch plate. Its underside is flat on the bed in all of them."""
     L = P.STEM_SPIGOT_L
     if opt == "A":
         joint = foot_on_plate()
