@@ -121,13 +121,150 @@
         <ol class="mt-3 list-decimal space-y-2 pl-5 max-w-prose">
           <li>Add <strong>Get Contents of URL</strong> and paste the print URL above.</li>
           <li>Choose <strong>POST</strong>. Set the headers <code>X-Scribe-Request</code> to <code>1</code> and
-            <code>Content-Type</code> to <code>application/json</code>.</li>
+            <code>Content-Type</code> to <code>application/json</code>. If you use an access key, set
+            <code>X-Scribe-Key</code> to it too.</li>
           <li>Set <strong>Request Body</strong> to <strong>JSON</strong>, then add a text field named
             <code>message</code>. Enter the slip text or choose a Shortcut variable.</li>
         </ol>
         <p class="mt-3">
           <a href="https://support.apple.com/guide/shortcuts/apd58d46713f/ios" class="text-(--accent) underline underline-offset-2">Apple’s guide to HTTP requests in Shortcuts</a>
         </p>
+      </section>
+
+      <section aria-labelledby="access-heading" class="card p-5 sm:p-8" x-data x-init="$store.access.load()">
+        <h2 id="access-heading" class="card-title">Access keys</h2>
+        <p class="mt-2 max-w-prose">
+          Give each app or script its own key and choose what it may do. An app that uses a key
+          can do only that, and you can revoke one key without touching the others.
+        </p>
+
+        <template x-if="$store.access.error">
+          <p role="alert" class="mt-3 max-w-prose font-semibold text-red-700 dark:text-red-300" x-text="$store.access.error"></p>
+        </template>
+
+        <template x-if="$store.access.created">
+          <div class="mt-5 rounded-2xl border-2 border-(--accent) p-4">
+            <label for="new-key" class="block font-semibold" x-text="'Key for ' + $store.access.created.name"></label>
+            <p class="my-2 max-w-prose">Copy it now. The printer keeps only a fingerprint, so it can’t show the key again.</p>
+            <textarea id="new-key" readonly rows="1" spellcheck="false"
+              :value="$store.access.created.key" @focus="$event.target.select()"
+              class="field block w-full px-3 py-2.5 font-mono text-sm [field-sizing:content]"></textarea>
+            <p class="mt-3 max-w-prose">
+              In Shortcuts, Home Assistant or a script, add a header named <code>X-Scribe-Key</code> with the key as its value.
+              For an AI assistant, see
+              <a href="https://github.com/Pharkie/scribe-evolution/blob/main/mcp/setup.md#use-an-access-key" class="text-(--accent) underline underline-offset-2">adding a key to MCP</a>.
+            </p>
+            <button type="button" class="btn-soft mt-3 px-4 py-2" @click="$store.access.created = null">I’ve copied it</button>
+          </div>
+        </template>
+
+        <template x-if="$store.access.state">
+          <div>
+            <ul class="mt-5 divide-y-2 divide-(--line)" x-show="$store.access.state.clients.length">
+              <template x-for="client in $store.access.state.clients" :key="client.name">
+                <li class="py-4">
+                  <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="min-w-0 flex-1 basis-60">
+                      <h3 class="font-semibold" x-text="client.name"></h3>
+                      <p class="text-gray-700 dark:text-gray-300" x-show="!client.damaged" x-text="$store.access.summary(client.grants)"></p>
+                      <p class="max-w-prose font-semibold text-red-700 dark:text-red-300" x-show="client.damaged">
+                        The printer can’t read its record of this key, so the key no longer works. Revoke it, then create a new one.
+                      </p>
+                      <p class="text-sm text-gray-600 dark:text-gray-400" x-show="!client.damaged"
+                        x-text="client.usedMsAgo === null ? 'Not used since the printer started' : 'Last used ' + $store.access.ago(client.usedMsAgo)"></p>
+                    </div>
+                    <div class="flex gap-2" x-show="!['edit ' + client.name, 'revoke ' + client.name].includes($store.access.open)">
+                      <button type="button" class="btn-soft px-4 py-2" :aria-label="'Change ' + client.name" x-show="!client.damaged"
+                        @click="$store.access.edit(client)">Change</button>
+                      <button type="button" class="btn-soft px-4 py-2" :aria-label="'Revoke ' + client.name"
+                        @click="$store.access.show('revoke ' + client.name)">Revoke</button>
+                    </div>
+                  </div>
+                  <template x-if="$store.access.open === 'revoke ' + client.name">
+                    <div class="mt-3">
+                      <p class="max-w-prose" x-text="client.name + ' stops working at once. To use it again you’ll need a new key.'"></p>
+                      <div class="mt-3 flex flex-wrap gap-2">
+                        <button type="button" class="btn-main px-4 py-2 text-base" :disabled="$store.access.busy"
+                          @click="$store.access.revoke(client.name)">Revoke key</button>
+                        <button type="button" class="btn-soft px-4 py-2" @click="$store.access.show('')">Keep it</button>
+                      </div>
+                    </div>
+                  </template>
+                  <template x-if="$store.access.open === 'edit ' + client.name">
+                    <form class="mt-3" @submit.prevent="$store.access.save(client.name)">
+                      <fieldset>
+                        <legend class="mb-2 font-semibold" x-text="client.name + ' may'"></legend>
+                        <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                          <template x-for="grant in $store.access.state.grants" :key="grant">
+                            <label class="flex min-h-10 cursor-pointer items-center gap-3">
+                              <input type="checkbox" class="h-5 w-5 flex-none accent-(--accent)" :value="grant" x-model="$store.access.editGrants" />
+                              <span x-text="$store.access.label(grant)"></span>
+                            </label>
+                          </template>
+                        </div>
+                      </fieldset>
+                      <div class="mt-3 flex flex-wrap gap-2">
+                        <button type="submit" class="btn-main px-4 py-2 text-base" :disabled="$store.access.busy">Save</button>
+                        <button type="button" class="btn-soft px-4 py-2" @click="$store.access.show('')">Cancel</button>
+                      </div>
+                    </form>
+                  </template>
+                </li>
+              </template>
+            </ul>
+
+            <p class="mt-5" x-show="$store.access.full">Every key is in use. Revoke one to make another.</p>
+            <button type="button" class="btn-main mt-5 px-6 py-3" x-show="!$store.access.full && $store.access.open !== 'new'"
+              @click="$store.access.show('new')">New key</button>
+            <form class="mt-5" x-show="!$store.access.full && $store.access.open === 'new'" @submit.prevent="$store.access.create()">
+              <label for="key-name" class="mb-2 block font-semibold">New key for</label>
+              <input id="key-name" type="text" required maxlength="24" autocomplete="off" placeholder="Shortcuts"
+                pattern="[A-Za-z0-9 ._\-]+" title="Letters, digits, spaces, full stops, hyphens and underscores"
+                x-model="$store.access.name" class="field block w-full max-w-sm px-3 py-2.5" />
+              <fieldset class="mt-4">
+                <legend class="mb-2 font-semibold">It may</legend>
+                <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                  <template x-for="grant in $store.access.state.grants" :key="grant">
+                    <label class="flex min-h-10 cursor-pointer items-center gap-3">
+                      <input type="checkbox" class="h-5 w-5 flex-none accent-(--accent)" :value="grant" x-model="$store.access.grants" />
+                      <span x-text="$store.access.label(grant)"></span>
+                    </label>
+                  </template>
+                </div>
+              </fieldset>
+              <p class="mt-2 max-w-prose text-sm text-gray-600 dark:text-gray-400">Any key can also read the printer’s name and status.</p>
+              <div class="mt-4 flex flex-wrap items-center gap-2">
+                <button type="submit" class="btn-main px-6 py-3" :disabled="$store.access.busy || !$store.access.name.trim()">Create key</button>
+                <button type="button" class="btn-soft px-6 py-3" @click="$store.access.show('')">Cancel</button>
+              </div>
+            </form>
+
+            <div class="mt-8 border-t-2 border-(--line) pt-6">
+              <label class="flex cursor-pointer items-center gap-3 font-semibold">
+                <input type="checkbox" class="h-5 w-5 flex-none accent-(--accent)" :disabled="$store.access.busy"
+                  :checked="$store.access.state.keysRequired"
+                  @change="$store.access.setRequired($event.target.checked).then(() => $event.target.checked = $store.access.state.keysRequired)" />
+                Refuse apps and scripts without a key
+              </label>
+              <p class="mt-2 max-w-prose">
+                These pages keep working without one. Give every app you use a key first, or it stops working when you turn this on.
+              </p>
+              <p class="mt-2 max-w-prose">
+                This limits the apps you give keys to. There is no password on these pages, so it can’t stop someone on
+                your network who sets out to imitate them.
+              </p>
+              <div class="mt-4" x-show="$store.access.state.withoutKey.length">
+                <h3 class="font-semibold" x-text="$store.access.state.keysRequired ? 'Recent requests without a key' : 'Still calling without a key'"></h3>
+                <ul class="mt-1">
+                  <template x-for="caller in $store.access.state.withoutKey" :key="caller.ip">
+                    <li class="break-words"><span x-text="caller.ip"></span>, <code x-text="caller.path"></code>,
+                      <span x-text="$store.access.ago(caller.msAgo)"></span></li>
+                  </template>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </template>
       </section>
 
       <section aria-labelledby="schedule-heading" class="space-y-3">

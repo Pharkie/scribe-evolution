@@ -4,6 +4,7 @@
 #include "memo_handler.h"
 #include <web/validation.h>
 #include <web/web_server.h>
+#include <web/api_access_handlers.h>
 #include <config/config.h>
 #include <core/config_loader.h>
 #include <core/config_utils.h>
@@ -40,7 +41,7 @@ enum ContentType
 static void startContentJob(AsyncWebServerRequest *request, ContentActionType actionType,
                             const String &customData, const char *typeName)
 {
-    uint32_t jobId = submitWebJob(actionType, customData);
+    uint32_t jobId = submitWebJob(actionType, customData, currentCaller().tag);
     if (jobId == 0)
     {
         sendErrorResponse(request, 503, "Busy: too many requests waiting, try again shortly");

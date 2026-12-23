@@ -38,6 +38,8 @@ incidents: `docs/core-notes.md`.
   the button keys built in a loop (`btn1_short_act` and so on).
 - On load, a missing key is written with its default and an out-of-range
   number is replaced by its default; an over-long string is kept as stored.
+- An access key record that can't be read keeps its slot as a `damaged` client
+  that no key matches; saves leave the record alone until the owner revokes it.
 - Pins are not settings: the loader puts the board's pins in every slot
   and removes pin keys older firmware stored (`NVS_LEGACY_PIN_KEYS`).
 

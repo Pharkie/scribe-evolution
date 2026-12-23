@@ -5,7 +5,9 @@ info:
   description: >
     LAN interface for printing, settings and button events. Send X-Scribe-Request: 1 on every request and use the board's
     IP address or registered mDNS hostname. The request header is a same-origin
-    guard and provides no authentication or permissions. JSON bodies are limited
+    guard and provides no authentication. A client may also send X-Scribe-Key,
+    which limits it to the grants the owner gave that key. The board can be set
+    to refuse clients without one. Any route can answer 401. JSON bodies are limited
     to 8192 bytes. See agent-api.md for workflow and UI route coverage.
 servers:
   - url: http://{host}
@@ -15,12 +17,16 @@ servers:
         description: The target board's IP address or registered mDNS hostname.
 security:
   - ScribeRequest: []
+  - ScribeRequest: []
+    AccessKey: []
 paths:
   /api/capabilities:
     get:
       operationId: getCapabilities
       summary: Read device identity and limits without loading owner settings
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: Current HTTP policy and feature flags
           content:
@@ -46,7 +52,11 @@ paths:
                       printQueue:
                         type: boolean
                         description: This firmware and HTTP policy allow reading private queued slips.
-                      httpAccess: { type: string, enum: [trusted-lan, read-only, local-print] }
+                      httpAccess: { type: string, enum: [trusted-lan, read-only, local-print, access-key] }
+                      keyGrants:
+                        type: array
+                        description: The grants of the access key on this request. Absent without one.
+                        items: { $ref: '#/components/schemas/Grant' }
                       settingsRevisionChecks: { type: boolean }
                       memoRevisionChecks: { type: boolean }
                   mqtt:
@@ -92,6 +102,8 @@ paths:
                         press: { type: string, enum: [short, long] }
                         uptimeMs:
                           $ref: '#/components/schemas/Uint32'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
   /api/print-local:
@@ -115,6 +127,8 @@ paths:
           $ref: '#/components/responses/PrintAccepted'
         '400':
           $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
@@ -160,6 +174,8 @@ paths:
           $ref: '#/components/responses/PrintAccepted'
         '400':
           $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
@@ -207,6 +223,8 @@ paths:
                       printer delivery confirmation.
         '400':
           $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -257,6 +275,8 @@ paths:
                   printBlockedReason:
                     type: [string, 'null']
                     description: Reason local print admission is blocked, or null.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
   /api/printer/check:
@@ -279,6 +299,8 @@ paths:
           description: Empty body. The board accepted the check.
         '400':
           $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
@@ -295,7 +317,7 @@ paths:
     get:
       operationId: listWaitingPrintJobs
       summary: Read the source and private text of waiting local jobs
-      description: Available in trusted-LAN mode when device.printQueue is true.
+      description: Available when device.printQueue is true. An access key needs the queue grant.
       responses:
         '200':
           description: Snapshot of local jobs awaiting transmission.
@@ -313,6 +335,8 @@ paths:
                       properties:
                         source: { type: string }
                         text: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '503':
@@ -339,13 +363,20 @@ paths:
                     minimum: 0
                   ourPrinterId:
                     type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
   /api/config:
     get:
       operationId: getConfig
       summary: Read current settings and agent capabilities
-      description: Stored credentials appear as presence flags.
+      description: >
+        Stored credentials appear as presence flags. With an access key the
+        answer holds only device.printerId, printerName, firmwareVersion,
+        maxCharacters, printTracking, memoRevisionChecks and settingsRevision,
+        plus leds.brightness and each button's actions, effects and
+        shortMqttConfigured/longMqttConfigured with the settings or buttons grant.
       responses:
         '200':
           description: Settings and runtime metadata
@@ -353,6 +384,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Config'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '429':
@@ -368,7 +401,10 @@ paths:
         Omitted fields retain their values. Empty or absent credentials retain
         stored values, and a changed WiFi or MQTT destination requires fresh
         credentials. Use wifi.openNetwork with an open SSID to clear the stored
-        WiFi password. GPIO pins are fixed on RevA.
+        WiFi password. GPIO pins are fixed on RevA. A request with an access key
+        must carry ifSettingsRevision and may change only leds.brightness
+        (settings grant) or the action and effect of a press with no MQTT topic
+        (buttons grant).
       requestBody:
         required: true
         content:
@@ -388,6 +424,8 @@ paths:
                   reason: { const: wifi_change }
         '400':
           $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
@@ -406,8 +444,94 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/access:
+    get:
+      operationId: listAccessKeys
+      summary: List access keys by name, never the keys themselves
+      description: Needs a key with the access grant, or the board's own page.
+      responses:
+        '200':
+          description: Whether keys are compulsory, the clients and recent callers without a key
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [keysRequired, maxClients, grants, clients, withoutKey]
+                properties:
+                  keysRequired: { type: boolean }
+                  maxClients: { type: integer, minimum: 1 }
+                  grants:
+                    type: array
+                    description: Every grant this firmware knows.
+                    items: { $ref: '#/components/schemas/Grant' }
+                  clients:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, grants, usedMsAgo]
+                      properties:
+                        name: { $ref: '#/components/schemas/ClientName' }
+                        grants:
+                          type: array
+                          items: { $ref: '#/components/schemas/Grant' }
+                        usedMsAgo:
+                          type: [integer, 'null']
+                          minimum: 0
+                          description: Null when not used since the board started.
+                        damaged:
+                          const: true
+                          description: The board cannot read this record. Its key is refused. Revoke it to free the slot.
+                  withoutKey:
+                    type: array
+                    maxItems: 4
+                    items:
+                      type: object
+                      required: [ip, path, msAgo]
+                      properties:
+                        ip: { type: string }
+                        path: { type: string, maxLength: 31 }
+                        msAgo: { type: integer, minimum: 0 }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/access/revoke:
+    post:
+      operationId: revokeAccessKey
+      summary: Stop one client's key at once
+      description: Needs a key with the access grant, or the board's own page.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { $ref: '#/components/schemas/ClientName' }
+      responses:
+        '200':
+          description: Empty body. The key no longer works.
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
 components:
   securitySchemes:
+    AccessKey:
+      type: apiKey
+      in: header
+      name: X-Scribe-Key
+      description: This client's key, `scr_` and 32 hex digits. Limits the request to the key's grants.
     ScribeRequest:
       type: apiKey
       in: header
@@ -428,8 +552,14 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: The access key is unknown or revoked, or the board requires one and none was sent
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     Forbidden:
-      description: The request failed the Host, same-origin or required-header guard
+      description: The request failed the Host, same-origin or required-header guard, or its access key does not allow it
       content:
         application/json:
           schema:
@@ -484,6 +614,12 @@ components:
       type: string
       format: uuid
       pattern: '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+    ClientName:
+      type: string
+      pattern: '^(?! )[A-Za-z0-9 ._-]{1,24}(?<! )$'
+    Grant:
+      type: string
+      enum: [local, mqtt, settings, buttons, events, content, leds, memos, paper-check, queue, access]
     PrintRequestId:
       $ref: '#/components/schemas/Uuid'
       description: >
@@ -501,7 +637,8 @@ components:
         or lid open. error means the check failed. unknown means no known reading.
     DiscoveredPrinter:
       type: object
-      required: [printerId, name, firmwareVersion, chipModel, mdns, ipAddress, status, lastPowerOn, timezone, paper]
+      required: [printerId, name, status, paper]
+      description: A restricted build, or a request with an access key, gets only the required fields and printerFault.
       properties:
         printerId: { type: string }
         name: { type: string }
@@ -517,7 +654,7 @@ components:
           description: Older peers may report lidOpen or omit paper state, represented as null.
     Config:
       type: object
-      required: [device, mqtt, buttons, leds, pinsFixed]
+      required: [device]
       properties:
         device:
           type: object
@@ -591,12 +728,21 @@ components:
             count: { type: integer }
             brightness: { type: integer }
             effectDefaults: { type: object }
+        access:
+          type: object
+          properties:
+            keysRequired: { type: boolean }
         pinsFixed: { const: true }
     ConfigUpdate:
       type: object
       additionalProperties: false
       properties:
         ifSettingsRevision: { type: string }
+        access:
+          type: object
+          additionalProperties: false
+          properties:
+            keysRequired: { type: boolean, description: Refuse clients without a key. The board's own page alone can turn this on. }
         device:
           type: object
           additionalProperties: false

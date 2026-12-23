@@ -10,6 +10,7 @@
 #include <esp_err.h>
 #include <atomic>
 #include <web/config_field_registry.h>
+#include <web/http_access.h>
 
 #include "led_config_loader.h"
 
@@ -385,6 +386,21 @@ bool ConfigManager::loadNVSConfigInternal(RuntimeConfig &config)
     config.memos[2] = getNVSString(prefs, NVS_MEMO_3, defaultMemo3, MEMO_MAX_LENGTH);
     config.memos[3] = getNVSString(prefs, NVS_MEMO_4, defaultMemo4, MEMO_MAX_LENGTH);
 
+    // Load access keys. A record that can't be read opens nothing, but keeps its
+    // slot and stays in NVS until the owner revokes it
+    config.accessKeysRequired = getNVSBool(prefs, NVS_ACCESS_REQUIRED, defaultAccessKeysRequired);
+    for (int i = 0; i < accessClientMax; i++)
+    {
+        config.accessClients[i] = AccessClient();
+        const String key = NVS_ACCESS_KEY_PREFIX + String(i + 1);
+        if (prefs.isKey(key.c_str()) &&
+            !AccessKeys::decode(prefs.getString(key.c_str()).c_str(), HttpAccess::allGrants, config.accessClients[i]))
+        {
+            LOG_ERROR("CONFIG", "NVS key '%s' is not a valid access key record: refusing that key", key.c_str());
+            config.accessClients[i] = AccessKeys::damagedClient(i);
+        }
+    }
+
     prefs.end();
     return true;
 }
@@ -429,6 +445,12 @@ static void fillDefaultConfig(RuntimeConfig &config)
         // LED effects from defaultButtonActions
         config.buttonShortLedEffects[i] = defaultButtonActions[i].shortLedEffect;
         config.buttonLongLedEffects[i] = defaultButtonActions[i].longLedEffect;
+    }
+
+    config.accessKeysRequired = defaultAccessKeysRequired;
+    for (AccessClient &client : config.accessClients)
+    {
+        client = AccessClient();
     }
 
     // Load default LED configuration
@@ -553,6 +575,36 @@ bool ConfigManager::saveNVSConfigInternal(const RuntimeConfig &config)
     WRITE_IF_CHANGED_STRING(NVS_MEMO_2, config.memos[1]);
     WRITE_IF_CHANGED_STRING(NVS_MEMO_3, config.memos[2]);
     WRITE_IF_CHANGED_STRING(NVS_MEMO_4, config.memos[3]);
+
+    // Save access keys (only if changed). A revoked client's record is removed,
+    // so it cannot come back at the next boot
+    WRITE_IF_CHANGED_BOOL(NVS_ACCESS_REQUIRED, config.accessKeysRequired);
+    for (int i = 0; i < accessClientMax; i++)
+    {
+        const String key = NVS_ACCESS_KEY_PREFIX + String(i + 1);
+        if (config.accessClients[i].damaged)
+        {
+            continue; // Only a revoke may remove what could not be read
+        }
+        if (config.accessClients[i].used())
+        {
+            char record[accessRecordMax + 1];
+            AccessKeys::encode(config.accessClients[i], record);
+            WRITE_IF_CHANGED_STRING(key.c_str(), String(record));
+        }
+        else if (prefs.isKey(key.c_str()))
+        {
+            if (prefs.remove(key.c_str()))
+            {
+                keysWritten++;
+            }
+            else
+            {
+                LOG_ERROR("CONFIG", "Failed to remove '%s' from NVS", key.c_str());
+                keysFailed++;
+            }
+        }
+    }
 
     #undef WRITE_IF_CHANGED_STRING
     #undef WRITE_IF_CHANGED_INT

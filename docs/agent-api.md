@@ -8,14 +8,47 @@ Address the board by IP or its registered mDNS hostname. Send
 `X-Scribe-Request: 1` on every API request and use
 `Content-Type: application/json` for JSON bodies. Request bodies can be at
 most 8 KiB. The board checks the Host header and, when supplied, Origin and
-Sec-Fetch-Site. The header is public and the firmware has no login or roles.
-Anyone who can reach the board and satisfy the guard can use the HTTP API.
-The MCP bridge enables discovery and previews by default. Its `local` and
+Sec-Fetch-Site. The header is public and the web pages have no login. By
+default anyone who can reach the board and satisfy the guard can use the HTTP
+API. A client can carry an [access key](#access-keys), which limits it to what
+the owner chose. The MCP bridge enables discovery and previews by default. Its `local` and
 `mqtt` grants independently enable the corresponding print tools.
 
 Use `device.httpAccess` to check the board's [HTTP limits](../mcp/permissions.md).
 A 404 on the capabilities route indicates older firmware. Only in that case
 does the bridge request the full settings document to obtain this metadata.
+
+## Access keys
+
+The owner creates a key for each client on Settings → Automations and picks
+its grants. Send it on every request:
+
+```sh
+curl --fail-with-body --request POST http://scribe-desk.local/api/print-local \
+  --header 'X-Scribe-Request: 1' \
+  --header 'X-Scribe-Key: scr_...' \
+  --header 'Content-Type: application/json' \
+  --data '{"message":"Milk and bread"}'
+```
+
+- A key is always held to its grants, even while keys are optional. Try a
+  client with its key before the owner makes keys compulsory.
+- Without a key, everything works as before until the owner turns on “Refuse
+  apps and scripts without a key”. After that such a request gets 401.
+- 401 means the key is missing, unknown or revoked. 403 means the key does
+  not have the grant. Don't retry either, and never retry without the key.
+- With a key, `GET /api/capabilities` reports `httpAccess: "access-key"` and
+  its `keyGrants`. `GET /api/config` answers a short view: the revision, and
+  brightness and button bindings with the `settings` or `buttons` grant. MQTT
+  topics appear only as `shortMqttConfigured` and `longMqttConfigured`.
+- `POST /api/config` with a key must carry `ifSettingsRevision`.
+- `POST /api/print-mqtt` with a key reaches only one online printer whose name
+  no other printer shares.
+- A content job can be read only with the key that started it.
+
+[What each grant opens, and what keys do not stop](../mcp/permissions.md).
+Keep a key out of URLs, logs and shared files. HTTP is not encrypted, so
+someone who can read your network traffic can copy it.
 
 ## Print and verify
 
@@ -82,7 +115,7 @@ job, request each replacement print explicitly.
 
 When `device.printQueue` is true, `GET /api/printer/queue` lists the source
 and text of local jobs awaiting transmission. This is a private snapshot
-available only under trusted-LAN HTTP policy. Use `GET /api/printer` for the
+refused by restricted builds and to an access key without `queue`. Use `GET /api/printer` for the
 count. The MCP bridge exposes `list_print_queue` with the separate `queue`
 grant. Handle job text as private data.
 
@@ -126,6 +159,16 @@ When `device.memoRevisionChecks` is true, a `POST /api/memos` can carry
 the current `ifSettingsRevision` alongside the changed memo template.
 The writer checks the revision under the same lock as the update. A stale
 request returns 409. The MCP editor requires this capability.
+
+## Manage access keys
+
+`GET /api/access` lists clients by name with their grants, milliseconds since
+last use (null if not since the board started) and up to four recent addresses
+that called without a key. It never returns a key. `POST /api/access/revoke`
+with `{"name":"Shortcuts"}` stops that client at once. Both need a key with the
+`access` grant. Creating a key, changing grants and making keys compulsory are
+for the owner, on the Automations page. A slip the board had already queued
+when a key was revoked still prints.
 
 ## Other routes used by the UI
 

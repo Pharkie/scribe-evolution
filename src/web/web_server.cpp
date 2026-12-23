@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include "api_access_handlers.h"
 #include "http_access.h"
 #include <web/print_tracking.h>
 #include "web_server.h"
@@ -305,6 +306,20 @@ void setupAPIRoutes()
         guardedHandler(request, handleWiFiScanThrottled);
     });
 
+    // Access keys. The library also matches "<path>/...", so these come first
+    server.on("/api/access/create", HTTP_POST, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handleAccessCreate);
+    }, NULL, handleChunkedUpload);
+    server.on("/api/access/grants", HTTP_POST, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handleAccessGrants);
+    }, NULL, handleChunkedUpload);
+    server.on("/api/access/revoke", HTTP_POST, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handleAccessRevoke);
+    }, NULL, handleChunkedUpload);
+    server.on("/api/access", HTTP_GET, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handleAccessGet);
+    });
+
     // MQTT endpoints
     server.on("/api/print-mqtt", HTTP_POST, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handlePrintMQTT);
@@ -341,7 +356,7 @@ void handleJobGet(AsyncWebServerRequest *request)
 {
     uint32_t id = (uint32_t)strtoul(request->pathArg(0).c_str(), nullptr, 10);
     WebJobView job;
-    if (!getWebJob(id, job))
+    if (!getWebJob(id, currentCaller().tag, job))
     {
         sendErrorResponse(request, 404, "Job not found or expired");
         return;
@@ -416,7 +431,7 @@ String getDiscoveredPrintersJson()
             printerObj["printerId"] = printer.printerId;
             printerObj["name"] = printer.name;
             printerObj["status"] = printer.status;
-            if (HttpAccess::selected == HttpAccess::Mode::TrustedLan)
+            if (currentCaller().seesAll())
             {
                 printerObj["firmwareVersion"] = printer.firmwareVersion;
                 printerObj["chipModel"] = printer.chipModel;

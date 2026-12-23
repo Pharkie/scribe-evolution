@@ -2,7 +2,7 @@
 
 The MCP server exposes bounded workflows over the Scribe Evolution firmware
 API. Grants in the local owner profile control which tools it registers.
-The board itself still uses the trusted LAN model described in
+With an access key the board enforces the same grants itself. See
 [permissions.md](permissions.md).
 
 | Firmware route | MCP coverage or owner exception |
@@ -12,7 +12,7 @@ The board itself still uses the trusted LAN model described in
 | `POST /api/config` | `apply_settings` and `undo_settings` can update one approved button binding or LED brightness with the matching grant. General configuration, credentials and network changes stay in the owner interface. |
 | `GET /api/printer` | `get_status` reads cached local printer state. |
 | `POST /api/printer/check` | `check_printer` runs a sensor check with the `paper-check` grant and confirmation that waiting jobs may resume. |
-| `GET /api/printer/queue` | `list_print_queue` reads private waiting slip contents with the `queue` grant and trusted-LAN HTTP policy. |
+| `GET /api/printer/queue` | `list_print_queue` reads private waiting slip contents with the `queue` grant. A restricted build refuses it. |
 | `GET /api/printers` | `list_printers`, `get_status` and MQTT recipient resolution. |
 | `GET /api/print-status` | `get_print_status` checks a print tracked by this MCP session. |
 | `POST /api/print-local` | `print_local` requires the `local` grant and a reviewed preview. |
@@ -36,6 +36,10 @@ The board itself still uses the trusted LAN model described in
 | `POST /api/print-ap-details` | Owner-only output that includes the setup AP password. |
 | `GET /api/diagnostics` | Owner-only board diagnostics. MCP exposes selected status and capability fields through its read tools. |
 | `GET /api/wifi-scan` | Owner-only network setup in both setup AP and normal modes. |
+| `GET /api/access` | `list_access_keys` with the `access` grant and an access key that has it. Shows names, grants and last use, never a key. |
+| `POST /api/access/create` | Owner-only. An agent cannot issue a key. |
+| `POST /api/access/grants` | Owner-only. An agent cannot widen a grant. |
+| `POST /api/access/revoke` | `revoke_access_key` with the `access` grant, an access key that has it, and confirmation. |
 | `GET /api/setup` | Owner-only captive portal setup. |
 | `POST /api/setup` | Owner-only captive portal setup and credential writes. |
 | `POST /api/test-wifi` | Owner-only captive portal Wi-Fi connection test. |

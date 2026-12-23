@@ -32,6 +32,7 @@ async function main() {
         configs++;
         return route.fulfill({ json:fixture });
       }
+      if (path === "/api/access") return route.fulfill({ json:{ keysRequired:false, maxClients:8, grants:[], clients:[], withoutKey:[] } });
       if (path === "/resources/timezones.json") await zones;
       const file = "data" + path;
       const bytes = fs.existsSync(file+".gz") ? gunzipSync(fs.readFileSync(file+".gz")) : fs.readFileSync(file);

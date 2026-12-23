@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { boardAddress } from "./address.js";
+import { boardHeaders } from "./key.js";
 import { defaultPath, loadProfile } from "./profile.js";
 
 const printerIdSchema = z.string().regex(/^[a-f0-9]{1,8}$/);
@@ -19,7 +20,7 @@ const snapshotSchema = z.object({
 });
 const exampleSlip = "Scribe Evolution button check\n\nExample slip for a verified button event.";
 
-export async function checkButton({ url, printerId, button, press, timeoutMs },
+export async function checkButton({ url, printerId, button, press, timeoutMs, key },
   { fetchBoard = fetch, resolveAddress = boardAddress, onReady = () => {}, pollMs = 500 } = {}) {
   const origin = new URL(url);
   if (!["http:", "https:"].includes(origin.protocol) || origin.href !== origin.origin + "/")
@@ -36,7 +37,7 @@ export async function checkButton({ url, printerId, button, press, timeoutMs },
   async function get(path) {
     deadline.throwIfAborted();
     const response = await fetchBoard(new URL("/api/" + path, address), {
-      method: "GET", headers: { "X-Scribe-Request": "1" },
+      method: "GET", headers: boardHeaders(key),
       signal: AbortSignal.any([deadline, AbortSignal.timeout(5_000)]),
       cache: "no-store", redirect: "error"
     });
@@ -53,7 +54,7 @@ export async function checkButton({ url, printerId, button, press, timeoutMs },
     const data = await get("config");
     if (data?.device?.printerId !== printerId) throw Error("The printer ID differs from the saved profile.");
     const binding = data.buttons?.["button" + button];
-    if (binding?.[press + "Action"] !== "AGENT_EVENT" || binding?.[press + "MqttTopic"] !== "")
+    if (binding?.[press + "Action"] !== "AGENT_EVENT" || (binding[press + "MqttConfigured"] ?? binding[press + "MqttTopic"] !== ""))
       throw Error("Set the selected gesture to Agent event and leave its MQTT topic blank.");
   }
 
@@ -118,9 +119,9 @@ async function main() {
       !/^[1-9][0-9]{0,2}$/.test(values["timeout-seconds"]) || Number(values["timeout-seconds"]) > 300)
     throw Error("Use --button 1–4 --press short|long [--timeout-seconds 1–300].");
 
-  const { url, printerId } = loadProfile(defaultPath);
+  const { url, printerId, key } = loadProfile(defaultPath);
   const { event, slips } = await checkButton({
-    url, printerId, button: Number(values.button), press: values.press,
+    url, printerId, key, button: Number(values.button), press: values.press,
     timeoutMs: Number(values["timeout-seconds"]) * 1000
   }, { onReady: () => console.log("Ready. Perform the selected gesture once.") });
   console.log("Verified button " + event.button + " " + event.press + " (event " + event.sequence + ").");

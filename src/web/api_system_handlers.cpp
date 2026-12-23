@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include "api_access_handlers.h"
 #include "http_access.h"
 #include <web/print_tracking.h>
 #include "api_system_handlers.h"
@@ -41,7 +42,8 @@ static void addPaperState(JsonDocument &doc)
     const uint32_t checked = paperCheckedAtMs();
     if (checked) doc["paperCheckedAtMs"] = checked;
     else doc["paperCheckedAtMs"] = nullptr;
-    doc["paperCheck"] = paperCheckAvailable() && HttpAccess::selected != HttpAccess::Mode::ReadOnly;
+    doc["paperCheck"] = paperCheckAvailable() && HttpAccess::selected != HttpAccess::Mode::ReadOnly &&
+                        currentCaller().may(HttpAccess::PaperCheck);
     const char *reason = printerBlockReason();
     doc["leftOff"] = reason != nullptr;
     doc["printBlockedReason"] = reason;
@@ -116,19 +118,30 @@ void handlePrinterGet(AsyncWebServerRequest *request)
 void handleCapabilities(AsyncWebServerRequest *request)
 {
     const RuntimeConfig &config = getRuntimeConfig();
+    const RequestCaller &caller = currentCaller();
+    const bool trusted = HttpAccess::selected == HttpAccess::Mode::TrustedLan;
     JsonDocument doc;
     JsonObject device = doc["device"].to<JsonObject>();
     device["printerId"] = getPrinterId();
     device["printerName"] = getLocalPrinterName().c_str();
     device["firmwareVersion"] = getFirmwareVersion();
     device["maxCharacters"] = config.maxCharacters;
-    device["printQueue"] = HttpAccess::selected == HttpAccess::Mode::TrustedLan;
+    device["printQueue"] = trusted && caller.may(HttpAccess::Queue);
     device["printTracking"] = true;
-    device["paperCheck"] = paperCheckAvailable() && HttpAccess::selected != HttpAccess::Mode::ReadOnly;
-    device["httpAccess"] = HttpAccess::name(HttpAccess::selected);
-    const bool editable = HttpAccess::selected == HttpAccess::Mode::TrustedLan;
-    device["settingsRevisionChecks"] = editable;
-    device["memoRevisionChecks"] = editable;
+    device["paperCheck"] = paperCheckAvailable() && HttpAccess::selected != HttpAccess::Mode::ReadOnly &&
+                        currentCaller().may(HttpAccess::PaperCheck);
+    // A restricted build's name wins: it limits a key further
+    device["httpAccess"] = trusted && caller.keyed ? "access-key" : HttpAccess::name(HttpAccess::selected);
+    device["settingsRevisionChecks"] = trusted && (caller.may(HttpAccess::Settings) || caller.may(HttpAccess::Buttons));
+    device["memoRevisionChecks"] = trusted && caller.may(HttpAccess::Memos);
+    if (caller.keyed)
+    {
+        JsonArray grants = device["keyGrants"].to<JsonArray>();
+        for (const HttpAccess::GrantName &grant : HttpAccess::grantNames)
+        {
+            if (caller.may(static_cast<HttpAccess::Grant>(grant.bit))) grants.add(grant.name);
+        }
+    }
     JsonObject mqtt = doc["mqtt"].to<JsonObject>();
     mqtt["enabled"] = config.mqttEnabled;
     mqtt["connected"] = config.mqttEnabled && MQTTManager::instance().isConnected();
@@ -331,6 +344,12 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
     if (!topicValidation.isValid)
     {
         sendValidationError(request, topicValidation);
+        return;
+    }
+
+    if (currentCaller().keyed && !isOneRemotePrinter(topic))
+    {
+        sendErrorResponse(request, 403, "This access key can send only to one online printer with its own name");
         return;
     }
 

@@ -1,9 +1,10 @@
 // Every /api request goes through apiFetch(): the device's same-origin guard
 // refuses a request without the X-Scribe-Request header. There is no login
-// and no session (see src/web/CLAUDE.md).
+// and no session (see src/web/CLAUDE.md). X-Scribe-Client says the request is
+// from one of the board's own pages, which need no access key.
 
 /**
- * fetch() with the X-Scribe-Request header added
+ * fetch() with the X-Scribe-Request and X-Scribe-Client headers added
  * @param {string} url - API URL
  * @param {RequestInit} options - fetch options
  * @returns {Promise<Response>}
@@ -11,7 +12,11 @@
 export function apiFetch(url, options = {}) {
   return fetch(url, {
     ...options,
-    headers: { ...(options.headers || {}), "X-Scribe-Request": "1" },
+    headers: {
+      ...(options.headers || {}),
+      "X-Scribe-Request": "1",
+      "X-Scribe-Client": "page",
+    },
   });
 }
 
