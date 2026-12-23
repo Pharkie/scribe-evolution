@@ -1,8 +1,9 @@
 """Build the seven-part base plate from the current enclosure exports."""
 import json
 import shutil
-import subprocess
 from pathlib import Path
+
+import plynth_plates
 
 OUT = Path(__file__).resolve().parent / "out"
 # X1C bed, centres in mm from front left. Keep the four caps in two pairs.
@@ -32,7 +33,7 @@ def build(src=OUT, dest=OUT / "first-base"):
     shutil.copy2(src.parent / "plynth.json", dest / "plynth.json")
     (dest / "viewer.json").write_text(json.dumps(viewer, indent=2) + "\n")
     # Plynth checks the convex outlines, bed margins and keep-outs before slicing.
-    result = json.loads(subprocess.check_output(["plynth", "plates", str(dest), "--json"]))
+    result = plynth_plates.plates(dest)
     if result["errors"] or result["unplaced"] or len(result["plates"]) != 1:
         raise ValueError(f"Expected one complete plate. {result['errors']} {result['unplaced']}")
     built = result["plates"][0]

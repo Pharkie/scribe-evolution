@@ -1,6 +1,9 @@
 """Fast regression checks for the modular enclosure build. Run with enclosure/py."""
+import json
+import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,6 +17,7 @@ import cad_groups
 import cad_pcb
 import cad_rocker
 import model as m
+import plynth_plates
 
 
 class BuildTests(unittest.TestCase):
@@ -197,6 +201,31 @@ class BuildTests(unittest.TestCase):
         text = (Path(__file__).parent / "first-base.md").read_text()
         block = text.split("<!-- cut-list -->\n")[1].split("\n<!-- /cut-list -->")[0]
         self.assertEqual(block, cad_rocker.lead_cut_markdown())
+
+    def test_plates_refused_without_project_settings(self):
+        # scb-t2tt: plynth exits 0 with its own defaults when it misses plynth.json.
+        settings = plynth_plates.SETTINGS
+        (self.root / "plates").mkdir()
+
+        def run(exists=True, project=True, extra=None):
+            for old in (self.root / "plates").iterdir():
+                old.unlink()
+            with zipfile.ZipFile(self.root / "plates/a.3mf", "w") as z:
+                z.writestr("Metadata/project_settings.config" if project else "3D/3dmodel.model", "{}")
+            if extra:
+                (self.root / "plates" / extra).touch()
+            report = {"settings_file": str(settings if exists else self.root / "plynth.json"),
+                      "settings_exist": exists, "errors": [],
+                      "plates": [{"name": "a", "file": "plates/a.3mf", "parts": [1]}]}
+            done = subprocess.CompletedProcess([], 0, json.dumps(report), "")
+            with patch.object(plynth_plates.subprocess, "run", return_value=done):
+                plynth_plates.plates(self.root)
+
+        run()
+        for why, kwargs in (("did not use", {"exists": False}), ("no printer", {"project": False}),
+                            ("earlier build", {"extra": "old.3mf"})):
+            with self.assertRaisesRegex(plynth_plates.PlatesError, why):
+                run(**kwargs)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Loaded switch plate, scb-q3s. From the repo root, with the enclosure pins:
 
     enclosure/py enclosure/plate_fit.py
-    plynth plates enclosure/out/plate_fit --json
+    python3 enclosure/plynth_plates.py enclosure/out/plate_fit
     plynth --no-open enclosure/out/plate_fit
 
 C1 and C2 only. Keep the original Test prints 10 layout and shallow band.
