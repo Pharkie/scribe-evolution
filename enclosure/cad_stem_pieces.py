@@ -13,7 +13,7 @@ import math
 from build123d import Box, Cylinder, Pos, Rot
 from cad_common import HEAD_Z0, PLATE_TOP, POLE_TOP, TILT, vol
 from cad_head import head_local
-from cad_samples import biggest, lay, test_label, tilted
+from cad_samples import biggest, flare_r, lay, test_label, tilted
 from cad_stem_options import option_parts
 
 STEM_PIECE_WORDS = {
@@ -93,7 +93,8 @@ def stem_piece_labelled(opt, piece, solid, second=False):
                           tilted((0, 1, 0)), tilted((1, 0, 0)))
     # on the flare's foot, over where its loft starts (108.6: across that edge the mesh came out
     # open), either side of the seam (18 degrees)
-    return round_z(42.0 if piece == "head_front" else -8.0, P.STEM_D / 2, P.TEST_STEM_CUT[1] + 6.7, 4.0, 0.6)
+    z = P.TEST_STEM_CUT[1] + 6.7
+    return round_z(42.0 if piece == "head_front" else -8.0, flare_r(z) - 0.05, z, 4.0, 0.7)
 
 
 def stem_piece_laid(piece, solid, second=False):

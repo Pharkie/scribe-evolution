@@ -21,6 +21,10 @@ import numpy as np
 FOLDER = Path(__file__).parent / "out" / "review-stem-test-pieces"
 MESHES = FOLDER / "meshes.pickle"
 PLATE_NAME = "Stem joints"
+# each piece's place on the bed, its middle: the halves far enough apart that no brim meets another
+BED = {("plate", False): (40, 170), ("sleeve", False): (40, 100),
+       **{(f"{end}_{half}", second): (92 + 44 * (i + 2 * second), y) for end, y in (("foot", 170), ("head", 100))
+          for i, half in enumerate(("front", "back")) for second in (False, True)}}
 FRONT, BACK, KEY_PLATE, HEAD = (0.95, 0.62, 0.25), (0.40, 0.62, 0.88), (0.72, 0.74, 0.76), (0.86, 0.86, 0.82)
 RGB = {"plate": KEY_PLATE, "sleeve": HEAD, "foot_front": FRONT, "head_front": FRONT, "foot_back": BACK, "head_back": BACK}
 
@@ -131,12 +135,15 @@ def write(rows, opt):
                         if k not in ("plate", "sleeve") else ""),
                        "file": mf.name, "test": True, "plate": PLATE_NAME, "filament": {"material": "PLA", "colour": "white"},
                        "note": "On its side, as the head body prints" if k == "sleeve" else
-                       "Flat, the post up, as the key plate prints" if k == "plate" else "Upright, as the stem prints"})
+                       "Flat, as the key plate prints" if k == "plate" else "Upright with a brim, as the stem prints"})
+        if k not in ("plate", "sleeve"):
+            prints[-1]["settings"] = {"brim_type": "outer_only", "brim_width": f"{P.TEST_STEM_BRIM:g}"}
     shutil.copyfile(Path(__file__).parent / "plynth.json", FOLDER / "plynth.json")
     (FOLDER / "viewer.json").write_text(json.dumps({
         "title": "Scribe Evolution stem joint test pieces", "prints": prints, "plates": [{
             "name": PLATE_NAME, "filament": {"material": "PLA", "colour": "white"},
-            "note": f"Option {opt}. No supports."}]}, indent=1))
+            "note": f"Option {opt}. No supports.", "parts": [
+                {"print": stem_piece_name(k, s), "x": x, "y": y, "rot": 0} for (k, s), (x, y) in BED.items()]}]}, indent=1))
     shutil.rmtree(FOLDER / "plates", ignore_errors=True)
     report = plynth_plates.plates(FOLDER, "--no-slice")
     for p in report["plates"]:

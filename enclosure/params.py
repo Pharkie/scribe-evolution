@@ -1088,6 +1088,7 @@ TEST_STEM_CUT = (60.0, 104.92)    # [decision] the foot's pieces end 2.0 over th
                                   # seat, 418 layers over the plate, so they slice in the real stem's layers
 TEST_STEM_DISC = 26.0             # [decision, 25.5-26.5] the key plate's disc, r: past the ring (POLE_R), short of
                                   # the stabilisers' wire slots (r 26.7)
+TEST_STEM_BRIM = 8.0              # [decision, 5-10] round each half: A's stand on as little here as the full stem's do
 TEST_STEM_BITE = 0.2              # [decision, 0.15-0.25] the second pair of halves' ribs, against STEM_RIB's 0.1:
                                   # still tight if a joint prints 0.2 loose a side
 
