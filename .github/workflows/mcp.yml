@@ -29,6 +29,7 @@ jobs:
           python3 scripts/tests/printer_session.py
           python3 scripts/tests/dtr_report.py
           python3 scripts/tests/mqtt_receipts.py
+          c++ -std=c++11 -Wall -Wextra -Werror scripts/tests/mqtt_receipts.cpp -o /tmp/mqtt-receipts && /tmp/mqtt-receipts
           c++ -std=c++11 -Wall -Wextra -Werror scripts/tests/printer_safety.cpp -o /tmp/printer-safety && /tmp/printer-safety
       - name: Check HTTP access modes
         run: |

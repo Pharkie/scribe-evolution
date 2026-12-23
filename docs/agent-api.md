@@ -38,7 +38,7 @@ does the bridge request the full settings document to obtain this metadata.
    means the local write completed, `published` means the MQTT publish
    succeeded, and `failed` means the asynchronous operation failed.
    Physical printing and remote delivery remain unverified. See the
-   [proposed receipt protocol](mqtt-receipts.md) for the offline simulation.
+   [proposed receipt protocol](mqtt-receipts.md), which no firmware uses yet.
 
 On boards with the fresh paper check, each local job runs a sensor check
 before writing print data. The board waits at least one second after the
