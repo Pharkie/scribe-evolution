@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import params as P
 import math
+import numpy as np
 from build123d import Axis, Box, Polyline, Pos, Rot, make_face, revolve
 from cad_caps import caps
 from cad_channel import strip_bend_inside
@@ -206,42 +207,65 @@ def hand_reach(r, reach, step=5.0, rocker=False):
         boxes.append((rbb.min.X, rbb.max.X, rbb.min.Y, rbb.max.Y, rbb.min.Z, rbb.max.Z))
     boxes = [(min(b[0], b[1]), max(b[0], b[1]), b[2], b[3], min(b[4], b[5]), max(b[4], b[5])) for b in boxes]
 
+    Bx0, Bx1, By0, By1, Bz0, Bz1 = np.array(boxes).T
+
     def inner_sdf(x, y, z):
         """The inside's, open at the back (band() does the back's closing)."""
-        qx, qy, qz = abs(x - cx) - (A - ri), max(y - cy, 0.0) - (B_ - ri), abs(z - cz) - (C - ri)
-        o = math.sqrt(max(qx, 0) ** 2 + max(qy, 0) ** 2 + max(qz, 0) ** 2)
-        return o + min(max(qx, qy, qz), 0.0) - ri
+        qx, qy = np.abs(x - cx) - (A - ri), np.maximum(y - cy, 0.0) - (B_ - ri)
+        qz = np.abs(z - cz) - (C - ri)
+        o = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2 + np.maximum(qz, 0) ** 2)
+        return o + np.minimum(np.maximum(np.maximum(qx, qy), qz), 0.0) - ri
 
     y_c = y_out + t                                   # where the closing starts
 
-    def band(u, half):
+    def band(u, half, y):
         """Signed clearance in one of the back's two directions (u = |x| or
         |z| from the middle): to the opening's straight side up to y_c, then
         the 45 degree closing out to the full inside; less than 0 outside."""
         pts_ = [(half, y_out - 10.0), (half, y_c), (half + R - t, y_c + R - t)]
-        dmin = 1e9
+        dmin = np.full(u.shape, 1e9)
         for (ua, ya), (ub, yb) in zip(pts_, pts_[1:]):
             du, dy_ = ub - ua, yb - ya
-            k_ = max(0.0, min(1.0, ((u - ua) * du + (y - ya) * dy_) / (du * du + dy_ * dy_)))
-            dmin = min(dmin, math.hypot(u - ua - k_ * du, y - ya - k_ * dy_))
-        inside = u < half + max(0.0, min(y - y_c, R - t))
-        return dmin if inside else -dmin
+            k_ = np.clip(((u - ua) * du + (y - ya) * dy_) / (du * du + dy_ * dy_), 0.0, 1.0)
+            dmin = np.minimum(dmin, np.hypot(u - ua - k_ * du, y - ya - k_ * dy_))
+        inside = u < half + np.clip(y - y_c, 0.0, R - t)
+        return np.where(inside, dmin, -dmin)
 
-    def clear(x, y_, z):
-        nonlocal y
-        y = y_
-        if y < y_out + R + r:
-            if band(abs(x - cx), hx) < r - 1e-6 or band(abs(z - cz), hz) < r - 1e-6:
-                return False
-        if y > y_out + t and inner_sdf(x, y, z) > -r + 1e-6:
-            return False
-        for b in boxes:
-            x0, x1, y0, y1, z0, z1 = b
-            dx, dy, dz = max(x0 - x, 0, x - x1), max(y0 - y, 0, y - y1), max(z0 - z, 0, z - z1)
-            if dx * dx + dy * dy + dz * dz < r * r:
-                return False
-        return True
-    y = 0.0
+    def clear(x, y, z):
+        """Whether the tip's round is clear at each of the points (arrays)."""
+        ok = np.ones(x.shape, bool)
+        i = np.flatnonzero(y < y_out + R + r)
+        ok[i] = ~((band(np.abs(x[i] - cx), hx, y[i]) < r - 1e-6) | (band(np.abs(z[i] - cz), hz, y[i]) < r - 1e-6))
+        i = np.flatnonzero(ok & (y > y_out + t))
+        ok[i] = ~(inner_sdf(x[i], y[i], z[i]) > -r + 1e-6)
+        i = np.flatnonzero(ok)
+        x, y, z = x[i, None], y[i, None], z[i, None]
+        dx = np.maximum(np.maximum(Bx0 - x, 0), x - Bx1)
+        dy = np.maximum(np.maximum(By0 - y, 0), y - By1)
+        dz = np.maximum(np.maximum(Bz0 - z, 0), z - Bz1)
+        ok[i] = ~(dx * dx + dy * dy + dz * dz < r * r).any(axis=1)
+        return ok
+
+    def first_clear(lines, tx, tz):
+        """The length of the first of lines ((x0, z0) on the opening, in order)
+        to (tx, y_t, tz) that is clear every 1 or so along it, else None. In
+        batches, small first: a reached point mostly goes by one of the first."""
+        start, size = 0, 1
+        while start < len(lines):
+            batch = lines[start:start + size]
+            start, size = start + size, size * 8
+            Ls = [math.dist((x0, y_e, z0), (tx, y_t, tz)) for x0, z0 in batch]
+            n = np.array([max(int(L / 1.0), 2) for L in Ls])
+            of = np.repeat(np.arange(len(batch)), n + 1)      # each sample's line
+            first = np.cumsum(n + 1) - (n + 1)                # and each line's first sample
+            i = np.arange(len(of)) - first[of]
+            x0, z0 = np.array(batch).T
+            x0, z0, ns = x0[of], z0[of], n[of]
+            ok = np.logical_and.reduceat(clear(x0 + (tx - x0) * i / ns, y_e + (y_t - y_e) * i / ns,
+                                               z0 + (tz - z0) * i / ns), first)
+            if ok.any():
+                return Ls[int(ok.argmax())]
+        return None
 
     # the points pressed: the pocket's mouth round the loop, the straights every step and the
     # rounds every 10 degrees, but the floor's gap round the socket; the tip's centre r in from
@@ -266,17 +290,9 @@ def hand_reach(r, reach, step=5.0, rocker=False):
     missed, worst = [], 0.0
     for (px_, pz_), (nx, nz) in pts:
         tx, tz = px_ + nx * r, pz_ + nz * r
-        best = None
-        for x0 in sorted(ex, key=lambda v: abs(v - tx)):
-            for z0 in sorted(ez, key=lambda v: abs(v - tz)):
-                L = math.dist((x0, y_e, z0), (tx, y_t, tz))
-                n = max(int(L / 1.0), 2)
-                if all(clear(x0 + (tx - x0) * i / n, y_e + (y_t - y_e) * i / n, z0 + (tz - z0) * i / n)
-                       for i in range(n + 1)):
-                    best = L * (y_t - y_out) / (y_t - y_e)
-                    break
-            if best is not None:
-                break
+        zs = sorted(ez, key=lambda v: abs(v - tz))
+        L = first_clear([(x0, z0) for x0 in sorted(ex, key=lambda v: abs(v - tx)) for z0 in zs], tx, tz)
+        best = None if L is None else L * (y_t - y_out) / (y_t - y_e)
         if best is None or best > reach:
             missed.append((round(px_, 1), round(pz_ - HEAD_Z0, 1)))
         else:
