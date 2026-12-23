@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
+//
+// The decisions of docs/mqtt-receipts.md: IDs, the receiver's ledger and the
+// sender's book. Fixed RAM, no Arduino, no clock and no transport, so
+// scripts/tests/mqtt_receipts.cpp runs this file on the host. The caller
+// serialises access, and reads the clock inside its lock: a time older than
+// a record's own would look 49 days old.
+#pragma once
+#include <initializer_list>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+namespace ReceiptProtocol {
+
+constexpr int version = 1;
+constexpr int capacity = 16;
+constexpr uint32_t retentionMs = 60000;
+constexpr uint32_t replyTimeoutMs = 10000;
+
+enum class State : uint8_t {
+    Pending, // Sender: published, no reply yet. Receiver: place reserved, not queued yet.
+    Offline,
+    Unconfirmed,
+    Accepted,
+    Held,
+    Full,
+    Sent,
+    Failed,
+    Conflict
+};
+
+inline const char *stateName(State state)
+{
+    static const char *const names[] = {"pending", "offline", "unconfirmed", "accepted", "held",
+                                        "full", "sent", "failed", "conflict"};
+    return names[uint8_t(state)];
+}
+
+// Only what a receiver may say. The other states are the sender's own.
+inline bool parseReceiptState(const char *text, State &out)
+{
+    if (!text) return false;
+    for (State state : {State::Accepted, State::Held, State::Full, State::Sent, State::Failed, State::Conflict}) {
+        if (strcmp(text, stateName(state)) == 0) {
+            out = state;
+            return true;
+        }
+    }
+    return false;
+}
+
+inline bool isTerminal(State state)
+{
+    return state == State::Full || state == State::Sent || state == State::Failed || state == State::Conflict;
+}
+
+// Any UUID, as /api/print-mqtt takes. Compared byte for byte, never folded.
+inline bool validRequestId(const char *id, size_t length)
+{
+    if (!id || length != 36) return false;
+    for (int i = 0; i < 36; ++i) {
+        const char c = id[i];
+        const bool dash = i == 8 || i == 13 || i == 18 || i == 23;
+        const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        if (dash ? c != '-' : !hex) return false;
+    }
+    return true;
+}
+
+// As getPrinterId() makes them: 32 bits in lower-case hex, no leading zeros.
+inline bool validDeviceId(const char *id, size_t length)
+{
+    if (!id || length < 1 || length > 8 || (id[0] == '0' && length > 1)) return false;
+    for (size_t i = 0; i < length; ++i)
+        if (!((id[i] >= '0' && id[i] <= '9') || (id[i] >= 'a' && id[i] <= 'f'))) return false;
+    return true;
+}
+
+// A retained print is a replay, and DUP marks a possible one.
+inline bool freshPacket(bool retained, bool duplicate) { return !retained && !duplicate; }
+
+// A UUIDv4 for an action that brought no ID of its own
+inline void formatUuid4(const uint8_t (&random)[16], char (&out)[37])
+{
+    static const char hex[] = "0123456789abcdef";
+    int at = 0;
+    for (int i = 0; i < 16; ++i) {
+        uint8_t byte = random[i];
+        if (i == 6) byte = (byte & 0x0f) | 0x40;
+        if (i == 8) byte = (byte & 0x3f) | 0x80;
+        if (i == 4 || i == 6 || i == 8 || i == 10) out[at++] = '-';
+        out[at++] = hex[byte >> 4];
+        out[at++] = hex[byte & 0x0f];
+    }
+    out[at] = '\0';
+}
+
+struct Receipt {
+    char sender[9];
+    char id[37];
+    State state;
+};
+
+// The receiver's records, keyed by sender and ID. A job that may still print
+// pins its record. Slots count from 1.
+class Ledger {
+public:
+    enum class Verdict : uint8_t { Reserved, Known, Conflict, Dropped };
+    struct Admission {
+        Verdict verdict;
+        int slot; // Reserved only
+    };
+
+    // IDs already validated. Only Reserved allows the caller to enqueue, once,
+    // and it must then call admitted() or refused().
+    Admission admit(const char *sender, const char *id, const uint8_t (&digest)[32], uint32_t now)
+    {
+        expire(now);
+        Record *free = nullptr;
+        for (Record &record : records) {
+            if (!record.used) {
+                if (!free) free = &record;
+                continue;
+            }
+            if (strcmp(record.receipt.id, id) != 0 || strcmp(record.receipt.sender, sender) != 0) continue;
+            if (memcmp(record.digest, digest, sizeof(digest)) != 0) {
+                record.conflictDue = true;
+                return {Verdict::Conflict, 0};
+            }
+            record.due = true;
+            return {Verdict::Known, 0};
+        }
+        if (!free) return {Verdict::Dropped, 0};
+        *free = Record();
+        strcpy(free->receipt.sender, sender);
+        strcpy(free->receipt.id, id);
+        memcpy(free->digest, digest, sizeof(digest));
+        free->used = true;
+        return {Verdict::Reserved, int(free - records) + 1};
+    }
+
+    // The job is in the print queue. It may already have finished.
+    void admitted(int slot, bool held)
+    {
+        if (Record *record = at(slot))
+            if (record->receipt.state == State::Pending) set(*record, held ? State::Held : State::Accepted);
+    }
+
+    // The print queue took nothing
+    void refused(int slot, uint32_t now) { end(slot, State::Full, now); }
+
+    void finish(int slot, bool sent, uint32_t now) { end(slot, sent ? State::Sent : State::Failed, now); }
+
+    // The printer is waiting. One way: a held job next reports sent or failed.
+    void hold()
+    {
+        for (Record &record : records)
+            if (record.used && record.receipt.state == State::Accepted) set(record, State::Held);
+    }
+
+    void expire(uint32_t now)
+    {
+        for (Record &record : records)
+            if (record.used && isTerminal(record.receipt.state) && now - record.endedAt >= retentionMs)
+                record.used = false;
+    }
+
+    bool receiptDue() const
+    {
+        for (const Record &record : records)
+            if (record.used && (record.due || record.conflictDue)) return true;
+        return false;
+    }
+
+    // Takes one receipt to publish. It is offered once: a lost one is not repeated.
+    bool takeReceipt(Receipt &out)
+    {
+        for (Record &record : records) {
+            if (!record.used || !(record.due || record.conflictDue)) continue;
+            out = record.receipt;
+            if (record.due) {
+                record.due = false;
+            } else {
+                record.conflictDue = false;
+                out.state = State::Conflict;
+            }
+            return true;
+        }
+        return false;
+    }
+
+private:
+    struct Record {
+        Receipt receipt;
+        uint8_t digest[32];
+        uint32_t endedAt;
+        bool used;
+        bool due;
+        bool conflictDue;
+    };
+
+    Record *at(int slot)
+    {
+        return slot > 0 && slot <= capacity && records[slot - 1].used ? &records[slot - 1] : nullptr;
+    }
+    static void set(Record &record, State state)
+    {
+        record.receipt.state = state;
+        record.due = true;
+    }
+    void end(int slot, State state, uint32_t now)
+    {
+        Record *record = at(slot);
+        if (!record || isTerminal(record->receipt.state)) return;
+        set(*record, state);
+        record->endedAt = now;
+    }
+
+    Record records[capacity] = {};
+};
+
+// What a matching receipt does to the state shown. An older state never
+// follows a terminal one, and a late acceptance never clears a hold.
+inline State afterReceipt(State current, State receipt)
+{
+    if (isTerminal(current) || current == State::Offline) return current;
+    if (isTerminal(receipt) || receipt == State::Held) return receipt;
+    if (receipt == State::Accepted && (current == State::Pending || current == State::Unconfirmed)) return receipt;
+    return current;
+}
+
+// The sender's side: what is known of each slip sent. It never sends.
+class SendBook {
+public:
+    // Call before publishing. False: do not publish. The ID was used already,
+    // or every record still waits for its first reply.
+    bool begin(const char *id, const char *receiver, bool online, uint32_t now)
+    {
+        Entry *chosen = nullptr;
+        for (Entry &entry : entries) {
+            if (entry.used && strcmp(entry.id, id) == 0) return false;
+            if (entry.used && entry.state == State::Pending) continue;
+            if (!chosen || rank(entry) < rank(*chosen) ||
+                (rank(entry) == rank(*chosen) && entry.order < chosen->order))
+                chosen = &entry;
+        }
+        if (!chosen) return false;
+        strcpy(chosen->id, id);
+        strcpy(chosen->receiver, receiver);
+        chosen->state = online ? State::Pending : State::Offline;
+        chosen->sentAt = now;
+        chosen->order = ++sequence;
+        chosen->used = true;
+        return online;
+    }
+
+    // The publish failed here, so there is nothing to confirm
+    void abandon(const char *id)
+    {
+        Entry *entry = find(id);
+        if (entry && (entry->state == State::Pending || entry->state == State::Unconfirmed)) entry->used = false;
+    }
+
+    // Returns true when the state shown changed
+    bool receipt(const char *id, const char *receiver, State state)
+    {
+        Entry *entry = find(id);
+        if (!entry || strcmp(entry->receiver, receiver) != 0) return false;
+        const State next = afterReceipt(entry->state, state);
+        const bool changed = next != entry->state;
+        entry->state = next;
+        return changed;
+    }
+
+    // Returns how many just became unconfirmed
+    int tick(uint32_t now)
+    {
+        int count = 0;
+        for (Entry &entry : entries) {
+            if (!entry.used || entry.state != State::Pending || now - entry.sentAt < replyTimeoutMs) continue;
+            entry.state = State::Unconfirmed;
+            ++count;
+        }
+        return count;
+    }
+
+    bool lookup(const char *id, State &out) const
+    {
+        for (const Entry &entry : entries) {
+            if (!entry.used || strcmp(entry.id, id) != 0) continue;
+            out = entry.state;
+            return true;
+        }
+        return false;
+    }
+
+private:
+    struct Entry {
+        char id[37];
+        char receiver[9];
+        State state;
+        bool used;
+        uint32_t sentAt;
+        uint64_t order;
+    };
+
+    // Reuse a free record first, then a settled one, then one still open
+    static int rank(const Entry &entry)
+    {
+        if (!entry.used) return 0;
+        return isTerminal(entry.state) || entry.state == State::Offline ? 1 : 2;
+    }
+    Entry *find(const char *id)
+    {
+        for (Entry &entry : entries)
+            if (entry.used && strcmp(entry.id, id) == 0) return &entry;
+        return nullptr;
+    }
+
+    Entry entries[capacity] = {};
+    uint64_t sequence = 0;
+};
+
+} // namespace ReceiptProtocol
