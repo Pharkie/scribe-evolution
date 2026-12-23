@@ -289,7 +289,9 @@ def hand_unreached(rocker):
     tool reaches (hand_reach in turn), with the rocker clipped in or not."""
     missed, _, _ = hand_reach(P.HAND_FINGER[0] / 2, P.HAND_FINGER[1], rocker=rocker)
     for size in (P.HAND_STICK, P.HAND_TOOL):
-        missed = [m_ for m_ in missed if m_ in hand_reach(size[0] / 2, size[1], rocker=rocker)[0]] if missed else []
+        if missed:
+            still = hand_reach(size[0] / 2, size[1], rocker=rocker)[0]     # once, not once a point
+            missed = [m_ for m_ in missed if m_ in still]
     return missed
 
 
