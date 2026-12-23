@@ -739,7 +739,7 @@ HEAD_BOX = (107.6, 64.0, 83.0)    # [decision, scb-o7h4] W x D x H. Until then 1
                                   # check, but the rocker's pod then stands 0.8 out past the back;
                                   # at 61 the printer's leads meet the lid. Height: at 82 the
                                   # bezel's top edge is level with the front's flat's
-HEAD_R = 11.5                     # [decision, scb-o7h4] its rounds (was 14; the original has about 10 at
+HEAD_R = 12.0                     # [decision, scb-o7h4] its rounds (was 14; the original has about 10 at
                                   # the front, 18 at the back). Under 12.8 the lid's opening is
                                   # wider than the brackets, so they slide straight out at the back
 HEAD_PRN_Z = 44.4                 # [decision, scb-o7h4] the printer's middle over the floor's outside: its
@@ -906,8 +906,6 @@ LID_RIB = (4.0, 0.5, 1.0)         # [decision] each rib: wide (x), its gap over 
                                   # LED rib it joins the wall. 0.5 past each end of its hook (HOOK_W),
                                   # not HOOK_CATCH_W's 1.0: wider, a flat tool from behind no longer
                                   # reaches the strip's pocket beside it
-LID_LIP_IN = 0.5                  # [decision, scb-o7h4] each rib's lip (and its arm) this much nearer the
-                                  # printer's middle, so the hooks clear the opening's edge as they go in
 LID_CRUSH = (0.1, 0.5)            # [decision] two crush ribs on each of the lid's side edges: into the
                                   # opening's side past FIT, and round; from 1.0 under the face, unseen
 LID_PRY = (12.0, 1.5)             # [decision] the pry notch in the body under the lid's bottom edge,
@@ -928,7 +926,7 @@ HAND_TOOL = (3.0, 150.0)          # [guess] a flat spudger's or a fingernail's e
 # Keep the seat, opening and clip relief. The tabs rise behind the printer. The
 # centred seat clears the lid catches and leaves the base and stem alone.
 # Provisional wire routes assume insulated leads and a mated XH pair.
-PRINTER_RISE_AT = ((-5.2, -15.0), (4.9, -15.0))  # [trial, scb-o7h4] data and power, x and y where they turn
+PRINTER_RISE_AT = ((-5.2, -14.0), (4.9, -14.0))  # [trial, scb-o7h4] data and power, x and y where they turn
                                   # up beside the strip's riser, ahead of the rocker
 LEAD_CROSS_Z = (33.0, 35.0)       # [trial] over the floor, where each runs out sideways behind the printer
 ROCKER_LANE = (8.9, -11.0)        # [trial] the rocker's leads (J2) go back beside its body from here
@@ -938,7 +936,7 @@ ROCKER_FLOOR_AT = (0.0, -22.8)    # [decision, scb-g6k9; scb-o7h4: was -25.6] ce
 ROCKER_TURNED = False             # long axis across the head
 ROCKER_POD = 0.35                 # [approved, scb-g6k9] seat drop below the floor tangent
 ROCKER_POD_WALL = 2.2             # [approved, scb-g6k9] extra material around the clip recess
-ROCKER_PLUG = (15.0, -22.0, 27.5)  # [trial] left end of mated XH-2, running along x
+ROCKER_PLUG = (15.0, -21.0, 27.5)  # [trial] left end of mated XH-2, running along x
 ROCKER_LEAD_UP = ROCKER_PLUG[2]
 LED_BEAM = 60.0                   # [guess, 50-70] a strip LED's light, degrees off the way it faces
 LED_RIB = (1.2, 3.8)              # [decision] front rib with a 45 degree gusset, prints front down
@@ -1032,8 +1030,9 @@ LED_UNDER_Z = 15.6                # [decision, Adam 13 Dec: "accept the 0.7 mm b
 LED_BEND_R = 4.5                  # [decision] the strip's two 90 degree bends, to its middle (3.2
                                   # inside, LED_BEND_MIN 3.0), out of the bore's front wall and up
                                   # behind the printer
-LED_LOOP_GAP = 5.0                # [decision, as stages 13 to 22 had it] the strip's loop plane (the
-                                  # head's inside) from the drawing's rear face, its middle
+LED_LOOP_GAP = 4.0                # [decision, scb-o7h4: 5.0 since stage 13] the strip's loop plane (the
+                                  # head's inside) from the drawing's rear face, its middle. At 5.0 no
+                                  # finger or tool reaches its side runs in a head 64 deep
 SLEEVE_OVER = 0.6                 # [decision, stage 25b] the head socket's sleeve stands this far over
                                   # the stem's top spigot (13.2): 13.8 over the floor, so the leads
                                   # and strip pass over it, under the printer
