@@ -539,6 +539,10 @@ HOOK_HELD = 0.3                   # [the guide] the overlap left after the float
 # nothing holding them square, and slid off (scb-fa4)
 TEST_BOARD_MARGIN = 4.0           # [decision] Test prints 10, D: the lid's floor kept this far past
                                   # the board's edge, round its hooks' slots (2.6 past it)
+LABEL_STROKE = 0.14               # [decision, scb-l1n2] an engraved label's stroke, of its size:
+                                  # 0.49 at the smallest (3.5), about Arial Bold's
+LABEL_SCALE = 0.85                # [decision, scb-l1n2] Relief SingleLine's size, of the label's, so
+                                  # that with its stroke it stands as tall as Arial Bold did
 TEST_RIM = 11.0                   # [decision] the base's lid test: its floor kept whole this far in
                                   # from the base's outside, past each arm's slot and post
 TEST_WEB = 0.6                    # [decision] its floor inside that: three layers, so the rim stays

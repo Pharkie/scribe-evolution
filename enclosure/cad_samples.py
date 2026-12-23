@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import params as P
 from pathlib import Path
+import copy
 import json
 import math
 import re
@@ -137,7 +138,6 @@ def socket_ladder():
     way the cap does, underside down, so the socket's mouth is the first
     layer. The fit is cut 0.4 into its top face ("25" is 0.25), so it reads
     from above. Returns [(name, laid solid)]."""
-    from build123d import FontStyle, Text
     w, roof = P.TEST_SOCKET_BLOCK
     h = P.STEM_DEPTH + roof
     out = []
@@ -146,8 +146,10 @@ def socket_ladder():
         for bx, by in P.STEM_CROSS:                  # as cap(): each bar plus the fit
             b -= Box(bx + fit, by + fit, P.STEM_DEPTH + 0.01).moved(Pos(0, 0, P.STEM_DEPTH / 2 - 0.01))
         label = f"{round(fit * 100):d}"
-        txt = extrude(Text(label, font_size=7.0, font_style=FontStyle.BOLD), 0.4)
-        b -= txt.moved(Pos(0, -0.2, h - 0.4))      # centred: 0.8 of roof stays over the socket
+        txt = extrude(engraving(label, 7.0), 0.4)
+        # centred: 0.8 of roof stays over the socket
+        txt = txt.moved(Pos(0, -0.2, h - 0.4))
+        b = engraved(f"test_socket_{label}", b, txt, label, 0.98 * vol(txt))
         out.append((f"test_socket_{label}", laid(b)))
     return out
 
@@ -227,11 +229,24 @@ def flare_r(z):
     sys.exit(f"flare_r: z {z:.2f} is off the head's flare ({pts[0][0]:.2f} to {pts[-1][0]:.2f})")
 
 
+def engraving(text, size):
+    """The flat shape of text as test pieces are engraved, about as tall as
+    Arial Bold at size. Relief SingleLine (OFL), a one-stroke font that comes
+    with build123d, its strokes drawn LABEL_STROKE of size wide: the same file
+    on every machine. A font asked for by name is whatever the machine has, and
+    GitHub's runners drew labels wider than the Mac (scb-l1n2)."""
+    from build123d import Text
+    txt = Text(text, font_size=P.LABEL_SCALE * size, font="Relief SingleLine Clean",
+               single_line_width=P.LABEL_STROKE * size)
+    if txt.font != "Relief SingleLine Clean":        # OCC takes another in its place, silently
+        sys.exit(f"test label: build123d's Relief SingleLine font is missing, got {txt.font}")
+    return txt
+
+
 def mark(text, size, x, y, z, turn=0.0, deep=0.4):
     """A mark to cut into a test piece's top face at z (stage 21): text, size
     tall, bold, centred on (x, y), turned turn degrees, deep into it."""
-    from build123d import FontStyle, Text
-    txt = extrude(Text(text, font_size=size, font_style=FontStyle.BOLD), deep)
+    txt = extrude(engraving(text, size), deep)
     return txt.moved(Rot(0, 0, turn)).moved(Pos(x, y, z - deep))
 
 
@@ -264,15 +279,30 @@ def test_label(piece, solid, text, size, origin, x_dir, normal, deep=0.4, inside
     n, x = Vector(*normal).normalized(), Vector(*x_dir).normalized()
     o = Vector(*origin)
     mk = mark_on(text, size, (o.X, o.Y, o.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), deep)
-    if vol(mk & solid) < inside * vol(mk):
-        sys.exit(f"test label: {piece}'s {text} is only {vol(mk & solid):.1f} of {vol(mk):.1f} mm3 in it")
+    held = vol(mk & copy.deepcopy(solid))           # a copy: a boolean can alter its arguments (scb-l1n2)
+    if held < inside * vol(mk):
+        sys.exit(f"test label: {piece}'s {text} is only {held:.1f} of {vol(mk):.1f} mm3 in it")
     o2 = o + n * 0.5                                # the 0.45 over it, off the face: nothing may stand there
     over = mark_on(text, size, (o2.X, o2.Y, o2.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), 0.45)
-    if vol(over & solid) > (1.0 - inside + 0.02) * vol(over):
-        sys.exit(f"test label: {piece}'s {text} is covered: {vol(over & solid):.1f} of the {vol(over):.1f} mm3 "
+    hidden = vol(over & copy.deepcopy(solid))
+    if hidden > (1.0 - inside + 0.02) * vol(over):
+        sys.exit(f"test label: {piece}'s {text} is covered: {hidden:.1f} of the {vol(over):.1f} mm3 "
                  "over it is solid")
     TEST_LABELS.setdefault(piece, []).append((text, o, n.cross(x), n))
-    return solid - mk
+    # the cutter stands 0.05 proud: one starting on a round face's tangent left a skin over H's stroke
+    o3 = o + n * 0.05
+    cutter = mark_on(text, size, (o3.X, o3.Y, o3.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), deep + 0.05)
+    return engraved(piece, solid, cutter, text, inside * vol(mk))
+
+
+def engraved(piece, solid, cutter, text, least):
+    """solid less cutter, having seen that the cut took at least least mm3 out:
+    the kernel has dropped a whole letter without an error (scb-l1n2)."""
+    cut = solid - cutter
+    took = vol(solid) - vol(cut)
+    if took < least:
+        sys.exit(f"test label: {piece}'s {text} did not all cut: {took:.1f} mm3 came out, under {least:.1f}")
+    return cut
 
 
 def lay(piece, solid, *turns):
@@ -540,9 +570,8 @@ def test_howtos(folder, pieces):
 def mark_on(text, size, origin, x_dir, normal, deep=0.4):
     """A mark cut deep into a face whose outward normal is normal, centred
     on origin, its text running along x_dir (stage 21)."""
-    from build123d import FontStyle, Text
     pl = Plane(origin=origin, x_dir=x_dir, z_dir=normal)
-    txt = pl * Text(text, font_size=size, font_style=FontStyle.BOLD)
+    txt = pl * engraving(text, size)
     return extrude(txt, amount=deep, dir=tuple(-c for c in normal))
 
 
@@ -676,9 +705,10 @@ def peg_ladder():
             bar = bar - g + pg
         u = math.radians(ang)                        # J10's pins' relief is the bar's middle
         mk = mark(f"{d:.2f}", 6.0, mx - 19.0 * math.cos(u), my - 19.0 * math.sin(u), P.LID_FLOOR, ang)
-        if vol(mk & bar) < 0.98 * vol(mk):
-            sys.exit(f"peg ladder: its {d:.2f} is only {vol(mk & bar):.1f} of {vol(mk):.1f} mm3 in the bar")
-        bar -= mk
+        held = vol(mk & copy.deepcopy(bar))
+        if held < 0.98 * vol(mk):
+            sys.exit(f"peg ladder: its {d:.2f} is only {held:.1f} of {vol(mk):.1f} mm3 in the bar")
+        bar = engraved(f"test_pegs_{round(d * 100)}", bar, mk, f"{d:.2f}", 0.98 * vol(mk))
         name = f"test_pegs_{round(d * 100)}"         # stage 23 (scb-wmy): E1 to E5, past J10's relief
         bar = test_label(name, bar, f"E{len(out) + 1}", 6.0, (mx + 19.0 * math.cos(u), my + 19.0 * math.sin(u),
                                                               P.LID_FLOOR), (math.cos(u), math.sin(u), 0), (0, 0, 1))
