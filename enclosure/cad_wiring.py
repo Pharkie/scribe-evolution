@@ -7,7 +7,7 @@ from build123d import Box, Circle, Cylinder, FilletPolyline, Location, Plane, Po
 from cad_common import BOARD_TOP, HEAD_Z0, KEY_PLUG, PLATE_TOP, TILT, cap_frame, named
 from cad_joints import bundle_d
 from cad_pcb import pcb_box
-from cad_printer import head_box
+from cad_printer import head_box, prn_z
 from cad_stem import led_link_points, mitred
 
 
@@ -213,15 +213,16 @@ LEAD_AT = {"data": (-4.4, -2.4), "power": (3.6, -2.4), "rocker": (5.6, -1.6)}
 
 def lead_paths():
     """The printer's two leads, each from the stem's bore beside the strip,
-    back in the band under the printer in its lane (LEAD_AT; the sleeve
-    trimmed, the strip beside them), up behind the printer's plugs
-    (LEAD_BACK_Y) and into its plug from behind, every bend WIRE_BEND_MIN
+    back in the band under the printer (the sleeve trimmed, the strip beside
+    them) and out to PRINTER_RISE_AT, up between the strip's riser and the
+    rocker, back behind the printer's plugs (LEAD_BACK_Y), out sideways at
+    LEAD_CROSS_Z and up into its plug from behind, every bend WIRE_BEND_MIN
     (stage 17: to the real sockets, the data's at the top left seen from
     behind and the power's at the top right). The power lead rises at x 30,
-    clear of the right screw's screwdriver, and 5 behind the data's
-    rise, so the rocker's leads (J2, at the rise before it) pass in front of
-    it. [(points, wires)], head frame."""
-    (cx, cy, cz), (w, d, h) = head_box()
+    clear of the right screw's screwdriver, and crosses 2 over the data's
+    height, over the rocker's connector. [(points, wires)], head frame."""
+    (_, cy, _), (_, d, _) = head_box()
+    cz = prn_z()
     y_plug = cy + d / 2 - P.PRN_BODY_L - P.PRN_PLUG_OUT
     yb = P.LEAD_BACK_Y
     sx, sz = P.PRN_SERIAL[:2]
@@ -229,11 +230,12 @@ def lead_paths():
     (xd, yd), (xp, yp) = LEAD_AT["data"], LEAD_AT["power"]
     zb = HEAD_Z0 + P.LED_UNDER_Z
     z0 = HEAD_Z0 + 1
-    yd_up, yp_up = P.PRINTER_RISE_Y
-    return [([(xd, yd, z0), (xd, yd, zb), (xd, yd_up, zb), (xd, yd_up, HEAD_Z0 + 25), (xd, yb, HEAD_Z0 + 32), (sx, yb, HEAD_Z0 + 32), (sx, yb, cz + sz),
+    (xd2, yd_up), (xp2, yp_up) = P.PRINTER_RISE_AT
+    zd, zp = (HEAD_Z0 + z for z in P.LEAD_CROSS_Z)
+    return [([(xd, yd, z0), (xd, yd, zb), (xd2, yd_up, zb), (xd2, yd_up, HEAD_Z0 + 25), (xd2, yb, zd), (sx, yb, zd), (sx, yb, cz + sz),
               (sx, y_plug, cz + sz)], 5),
-            ([(xp, yp, z0), (xp, yp, zb), (xp, yp_up, zb), (xp, yp_up, HEAD_Z0 + 25), (xp, yb - 5, HEAD_Z0 + 32), (30.0, yb - 5, HEAD_Z0 + 32),
-              (30.0, yb - 5, cz + pz), (px, y_plug, cz + pz)], 2)]
+            ([(xp, yp, z0), (xp, yp, zb), (xp2, yp_up, zb), (xp2, yp_up, HEAD_Z0 + 25), (xp2, yb, zp), (30.0, yb, zp),
+              (30.0, yb, cz + pz), (px, y_plug, cz + pz)], 2)]
 
 
 def head_leads_local():

@@ -26,7 +26,7 @@ from cad_lid import base_lid_arms, base_pry_notch, base_snap_rooms, boss, lid, l
 from cad_lighting import led_path
 from cad_pcb import pcb_xy, pin_field, ref_pcb
 from cad_plate import plate, plate_hook_sizes, plate_slots
-from cad_printer import head_box
+from cad_printer import head_box, prn_z
 from cad_stem import head_flare_z, stem
 from cad_stem_halves import stem_halves
 from cad_switches import switch_dummies
@@ -701,7 +701,8 @@ def head_lid_test():
     the socket's sleeve left out over the floor; front down (its cut face on
     the bed) as the body prints. Each hook's rib is held by the back it
     joins, as in the body. Stage 23 (scb-wmy): A1 is cut into the lid's
-    inside, bottom right seen from behind, and A2 into the bottom right
+    inside, bottom right seen from behind (5 in from the rib, so a wider
+    font stays on the thinned part), and A2 into the bottom right
     rib's inner face, so A1 stands over A2 home (until then an A on each,
     the frame's on its right side's outside). Returns [(name, laid solid)]."""
     (cx, cy, cz), (w, d, h) = head_box()
@@ -722,9 +723,9 @@ def head_lid_test():
     # A1 on the lid's thinned inside, A2 on the bottom right rib's inner face (from behind: x
     # +; A's arrow on the real parts is on the left), each reading from the front, its top up
     x_r = P.LID_SNAP_X - P.LID_RIB[0] / 2
-    lid_ = test_label("test_head_lid", lid_, "A1", 12.0, (x_r - 2.0, y_p - thin, cz - a_out + P.HOOK_T + 13.0),
+    lid_ = test_label("test_head_lid", lid_, "A1", 12.0, (x_r - 5.0, y_p - thin, prn_z() - a_out + P.HOOK_T + 13.0),
                       (-1, 0, 0), (0, 1, 0))
-    frame = test_label("test_head_lid_frame", frame, "A2", 6.0, (x_r, y_g - 4.0, cz - A - 0.9 - 3.0),
+    frame = test_label("test_head_lid_frame", frame, "A2", 6.0, (x_r, y_g - 4.0, prn_z() - A - 0.9 - 3.0),
                        (0, -1, 0), (-1, 0, 0))
     TEST_MATED["A"] = [("test_head_lid", "the lid", lid_, (0, -40, 0)),
                        ("test_head_lid_frame", "the body's back", frame, (0, 0, 0))]

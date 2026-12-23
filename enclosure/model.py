@@ -112,7 +112,7 @@ from cad_plate import (
     stem_hook_span, stop_ribs, tongue_angles,
 )
 from cad_printer import (
-    PRINTER_KEYS, bracket, head_box, head_port, printer_parts, printer_solid, ref_printer, screw_axes,
+    PRINTER_KEYS, bracket, head_box, head_port, printer_parts, printer_solid, prn_z, ref_printer, screw_axes,
     screwdriver_look, screwdriver_paths,
 )
 from cad_rocker import (

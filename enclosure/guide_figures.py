@@ -177,9 +177,9 @@ def scenes(folder):
         draw("part-"+code, direction, [("", parts)], size=(420, 315))
     complete = base + pole + head + cover + printer + rocker
     # A short paper tail through the reference slot identifies the paper exit.
-    (_, cy, cz), (_, depth, _) = m.head_box()
+    (_, cy, _), (_, depth, _) = m.head_box()
     end = cy + depth/2 + m.P.PRN_BEZEL_T
-    z = cz + m.P.PRN_BODY[1]/2 - m.P.PRN_TEAR[1]
+    z = m.prn_z() + m.P.PRN_BODY[1]/2 - m.P.PRN_TEAR[1]
     paper = Box(m.P.PAPER_W, 16, .18).moved(Pos(0, end+7.9, z)).moved(m.TILT)
     draw("desk", FRONT, [("", complete + item(paper, (.97, .98, 1.)))], size=(660, 1050))
     draw("feet", (.15, -.35, -1), [("B1", lid), ("", feet)])

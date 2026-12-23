@@ -15,18 +15,24 @@ def head_box():
     return (0.0, P.HEAD_FWD, HEAD_Z0 + h / 2), (w, d, h)
 
 
+def prn_z():
+    """The printer's middle, z: HEAD_PRN_UP over the head's middle (scb-o7h4).
+    Head frame."""
+    return head_box()[0][2] + P.HEAD_PRN_UP
+
+
 def head_port():
     """The printer's port, wide and tall, and its middle z, in the head frame
     (stage 13: the body as the drawing has it, PRN_PORT_FIT round it)."""
     bw, bh = P.PRN_DRAWING_WH
-    return bw + 2 * P.PRN_PORT_FIT, bh + 2 * P.PRN_PORT_FIT, head_box()[0][2]
+    return bw + 2 * P.PRN_PORT_FIT, bh + 2 * P.PRN_PORT_FIT, prn_z()
 
 
 def screw_axes():
     """Each side's screw axis, head frame: [(x, z)] from -x, and the panel's
     back face (y), where each bracket's wide end presses (stage 17, scb-c8g)."""
     (cx, cy, cz), (w, d, h) = head_box()
-    x = P.PRN_BODY_WH[0] / 2 - P.PRN_SCREW_IN
+    x, cz = P.PRN_BODY_WH[0] / 2 - P.PRN_SCREW_IN, prn_z()
     return [(-x, cz), (x, cz)], cy + d / 2 - P.HEAD_WALL
 
 
@@ -34,7 +40,7 @@ def bracket(s_, y_front):
     """One side's clear wedge bracket (s_ -1 or 1), its wide end at y_front:
     the trapezoid lying on the body's side, the U cut into its wide end, and
     the block at its narrow end, in the groove round the screw. Head frame."""
-    (cx, cy, cz), _ = head_box()
+    cz = prn_z()
     bw = P.PRN_BODY_WH[0]
     t, h0, h1, L = P.PRN_BRACKET
     uh, ud = P.PRN_BRACKET_U
@@ -70,7 +76,7 @@ def printer_parts(bracket_back=0.0):
     screw, loosened); the routing volumes for the two seated plugs and their
     straight wire exits. Stage 13 had boxes and guessed spring clips."""
     (cx, cy, cz), (w, d, h) = head_box()
-    front = cy + d / 2
+    front, cz = cy + d / 2, prn_z()
     bw, bh = P.PRN_BODY_WH
     L = P.PRN_BODY_L
     zw, zh = P.PRN_BODY[0], P.PRN_BODY[1]
