@@ -257,7 +257,7 @@ def draw():
                                  pad=60)
             dr = ImageDraw.Draw(im)
             callouts(dr, vw, (w * 0.3, h / 2),
-                     [(M[(k, False)][2], RGB[k], np.array(M[(k, False)][3]) + s) for k, s in st])
+                     [(M[(k, False)][2], RGB[k], np.array(M[(k, False)][3]) + s - (0, 0, 3.2)) for k, s in st])
             if i == 0:
                 z = np.array(M[(joint + "_front", False)][3]) + lift + (0, 0, 12)
                 for sgn in (1, -1):
