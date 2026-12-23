@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
 #include "print_tracking.h"
+#include <config/config.h>
+#include <core/print_receipts.h>
 #include <mbedtls/sha256.h>
 #include <utils/json_helpers.h>
 
@@ -44,9 +46,24 @@ bool beginTrackedPrint(AsyncWebServerRequest *request, JsonDocument &doc,
 void finishTrackedPrint(int slot, PrintHistory::State state)
 {
     if (!slot) return;
+    if constexpr (mqttReceiptsEnabled) {
+        if (slot < 0) { // A slip from another printer, which wants a receipt
+            PrintReceipts::finish(slot, state == PrintHistory::Sent);
+            return;
+        }
+    }
     portENTER_CRITICAL(&historyMux);
     history.finish(slot, state);
     portEXIT_CRITICAL(&historyMux);
+}
+
+bool trackedPrintId(int slot, char (&id)[37])
+{
+    portENTER_CRITICAL(&historyMux);
+    const char *held = history.idAt(slot);
+    if (held) memcpy(id, held, sizeof(id));
+    portEXIT_CRITICAL(&historyMux);
+    return held != nullptr;
 }
 
 void handlePrintStatus(AsyncWebServerRequest *request)
@@ -57,6 +74,15 @@ void handlePrintStatus(AsyncWebServerRequest *request)
         return;
     }
     const char *id = param->value().c_str();
+    if constexpr (mqttReceiptsEnabled) {
+        // Until the other printer answers, the history below says queued or published
+        ReceiptProtocol::State remote;
+        if (PrintReceipts::lookup(id, remote) && remote != ReceiptProtocol::State::Pending) {
+            request->send(200, "application/json",
+                          String("{\"state\":\"") + ReceiptProtocol::stateName(remote) + "\"}");
+            return;
+        }
+    }
     portENTER_CRITICAL(&historyMux);
     auto state = history.lookup(id);
     portEXIT_CRITICAL(&historyMux);

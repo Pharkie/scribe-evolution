@@ -16,6 +16,7 @@
 #include <WiFi.h>
 #include <esp_task_wdt.h>
 #include "worker.h"
+#include "print_receipts.h"
 
 struct MQTTTestContext
 {
@@ -231,6 +232,11 @@ void MQTTManager::subscribeInternal(esp_mqtt_client_handle_t handle)
         }
     }
 
+    if constexpr (mqttReceiptsEnabled)
+    {
+        PrintReceipts::subscribe(handle);
+    }
+
     String statusSubscription = MqttTopics::buildStatusSubscription();
     bool statusOk = esp_mqtt_client_subscribe(handle, statusSubscription.c_str(), 0) != -1;
     if (!statusOk)
@@ -337,11 +343,26 @@ void MQTTManager::onEvent(esp_mqtt_event_handle_t event)
     case MQTT_EVENT_CONNECTED:
         LOG_NOTICE("MQTT", "Connected to MQTT broker");
         connected = true;
+        if constexpr (mqttReceiptsEnabled)
+        {
+            PrintReceipts::reset(); // Before loop() subscribes
+        }
         needSubscribe = true;      // loop() subscribes (clean session: every connect)
         needPublishStatus = true;  // ...then publishes our online status
         break;
 
+    case MQTT_EVENT_SUBSCRIBED:
+        if constexpr (mqttReceiptsEnabled)
+        {
+            PrintReceipts::onSubscribed(event);
+        }
+        break;
+
     case MQTT_EVENT_DISCONNECTED:
+        if constexpr (mqttReceiptsEnabled)
+        {
+            PrintReceipts::reset();
+        }
         if (connected.exchange(false))
         {
             LOG_WARNING("MQTT", "Disconnected from MQTT broker; esp-mqtt will reconnect");
@@ -379,7 +400,7 @@ void MQTTManager::onEvent(esp_mqtt_event_handle_t event)
                 LOG_WARNING("MQTT", "Dropping %d-byte message on %s (limit %d bytes)",
                             event->total_data_len, rxTopic.c_str(), mqttMaxInboundPayloadBytes);
             }
-            else if ((event->retain || event->dup) && !MqttTopics::isStatusTopic(rxTopic))
+            else if (!ReceiptProtocol::freshPacket(event->retain, event->dup) && !MqttTopics::isStatusTopic(rxTopic))
             {
                 rxDiscard = true;
                 LOG_WARNING("MQTT", "Ignoring retained or duplicate print delivery");
@@ -439,6 +460,15 @@ void MQTTManager::onMessageComplete(const String& topic, const String& payload)
         return;
     }
 
+    if constexpr (mqttReceiptsEnabled)
+    {
+        if (topic == MqttTopics::buildReceiptsTopic(getPrinterId()))
+        {
+            PrintReceipts::onReceipt(payload);
+            return;
+        }
+    }
+
     if (!acceptInboundPrint())
     {
         LOG_WARNING("MQTT", "Inbound print limit (%d per minute) reached; message dropped",
@@ -446,7 +476,66 @@ void MQTTManager::onMessageComplete(const String& topic, const String& payload)
         return;
     }
 
+    if constexpr (mqttReceiptsEnabled)
+    {
+        if (topic == MqttTopics::buildJobsTopic(getPrinterId()))
+        {
+            queueReceiptedPrint(payload);
+            return;
+        }
+    }
+
     queueInboundPrint(payload);
+}
+
+// Checks an inbound message's header and body and builds the slip. Logs why not.
+static bool buildInboundSlip(JsonDocument &doc, String senderName, String &printMessage)
+{
+    if (!doc["header"].is<const char*>() || !doc["body"].is<const char*>())
+    {
+        LOG_ERROR("MQTT", "MQTT JSON must contain string 'header' and 'body' fields");
+        return false;
+    }
+
+    String header = doc["header"].as<String>();
+    String body = doc["body"].as<String>();
+
+    ValidationResult headerCheck = validateMessage(header, maxRemoteParameterLength);
+    if (!headerCheck.isValid)
+    {
+        LOG_ERROR("MQTT", "Rejected MQTT message header: %s", headerCheck.errorMessage.c_str());
+        return false;
+    }
+    if (body.length() > 0)
+    {
+        ValidationResult bodyCheck = validateMessage(body, maxCharacters);
+        if (!bodyCheck.isValid)
+        {
+            LOG_ERROR("MQTT", "Rejected MQTT message body: %s", bodyCheck.errorMessage.c_str());
+            return false;
+        }
+    }
+    if (senderName.length() > (unsigned int)maxRemoteParameterLength)
+    {
+        LOG_ERROR("MQTT", "Rejected MQTT message: sender longer than %d characters", maxRemoteParameterLength);
+        return false;
+    }
+
+    if (header.startsWith("MEMO"))
+    {
+        body = processMemoPlaceholders(body);
+    }
+
+    // The receiving board owns the attribution, including for third-party publishers.
+    printMessage = cleanString(header);
+    senderName = cleanString(senderName);
+    if (!RemoteHeading::format(printMessage, senderName) ||
+        (body.length() && (!printMessage.concat("\n\n") || !printMessage.concat(body))))
+    {
+        LOG_ERROR("MQTT", "Could not assemble attributed remote slip");
+        return false;
+    }
+    return true;
 }
 
 // Validates an inbound print message and puts it on the print queue. Runs on
@@ -461,50 +550,11 @@ void MQTTManager::queueInboundPrint(const String& payload)
         return;
     }
 
-    if (!doc["header"].is<const char*>() || !doc["body"].is<const char*>())
-    {
-        LOG_ERROR("MQTT", "MQTT JSON must contain string 'header' and 'body' fields");
-        return;
-    }
-
-    String header = doc["header"].as<String>();
-    String body = doc["body"].as<String>();
     // sender is optional (Home Assistant and scripts may leave it out)
     String senderName = doc["sender"].is<const char*>() ? doc["sender"].as<String>() : String("");
-
-    ValidationResult headerCheck = validateMessage(header, maxRemoteParameterLength);
-    if (!headerCheck.isValid)
+    String printMessage;
+    if (!buildInboundSlip(doc, senderName, printMessage))
     {
-        LOG_ERROR("MQTT", "Rejected MQTT message header: %s", headerCheck.errorMessage.c_str());
-        return;
-    }
-    if (body.length() > 0)
-    {
-        ValidationResult bodyCheck = validateMessage(body, maxCharacters);
-        if (!bodyCheck.isValid)
-        {
-            LOG_ERROR("MQTT", "Rejected MQTT message body: %s", bodyCheck.errorMessage.c_str());
-            return;
-        }
-    }
-    if (senderName.length() > (unsigned int)maxRemoteParameterLength)
-    {
-        LOG_ERROR("MQTT", "Rejected MQTT message: sender longer than %d characters", maxRemoteParameterLength);
-        return;
-    }
-
-    if (header.startsWith("MEMO"))
-    {
-        body = processMemoPlaceholders(body);
-    }
-
-    // The receiving board owns the attribution, including for third-party publishers.
-    String printMessage = cleanString(header);
-    senderName = cleanString(senderName);
-    if (!RemoteHeading::format(printMessage, senderName) ||
-        (body.length() && (!printMessage.concat("\n\n") || !printMessage.concat(body))))
-    {
-        LOG_ERROR("MQTT", "Could not assemble attributed remote slip");
         return;
     }
 
@@ -517,6 +567,42 @@ void MQTTManager::queueInboundPrint(const String& payload)
 
     // Length only: messages can be private
     LOG_NOTICE("MQTT", "Queued message from MQTT (%u chars)", printMessage.length());
+}
+
+// The same for a job addressed to this device's ID, which gets a receipt
+// (docs/mqtt-receipts.md). An invalid one is dropped without a receipt.
+void MQTTManager::queueReceiptedPrint(const String& payload)
+{
+    JsonDocument doc;
+    if (deserializeJson(doc, payload) || doc.size() != 5)
+    {
+        LOG_ERROR("MQTT", "Rejected print job: not the five expected JSON fields");
+        return;
+    }
+    const JsonString id = doc["id"].as<JsonString>();
+    const JsonString sender = doc["senderId"].as<JsonString>();
+    if (!ReceiptProtocol::validRequestId(id.c_str(), id.size()) ||
+        !ReceiptProtocol::validDeviceId(sender.c_str(), sender.size()) ||
+        doc["receiverId"] != getPrinterId())
+    {
+        LOG_ERROR("MQTT", "Rejected print job: invalid id, senderId or receiverId");
+        return;
+    }
+    String printMessage;
+    if (!buildInboundSlip(doc, printerNameFor(sender.c_str()), printMessage))
+    {
+        return;
+    }
+
+    const int slot = PrintReceipts::admit(sender.c_str(), id.c_str(), payload);
+    if (slot == 0)
+    {
+        return; // Logged. Nothing is queued twice.
+    }
+    const bool queued = enqueuePrint(printMessage, PrintSource::MQTT, slot);
+    PrintReceipts::settle(slot, queued);
+    LOG_NOTICE("MQTT", "Print job %s %s (%u chars)", id.c_str(), queued ? "queued" : "refused",
+               printMessage.length());
 }
 
 void MQTTManager::handleConnection()

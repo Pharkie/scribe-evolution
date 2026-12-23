@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include "print_receipts.h"
+#include "logging.h"
+#include "mqtt_handler.h"
+#include "print_queue.h"
+#include "printer_discovery.h"
+#include "worker.h"
+#include <config/config.h>
+#include <web/print_tracking.h>
+#include <esp_system.h>
+#include <mbedtls/sha256.h>
+
+using namespace ReceiptProtocol;
+
+namespace PrintReceipts {
+
+static Ledger ledger;
+static SendBook book;
+static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+
+// A job that carries a ledger slot uses negative tracking slots; positive
+// ones belong to PrintHistory
+static int ledgerSlot(int trackingSlot) { return -trackingSlot; }
+
+static Subscriptions subscriptions;
+
+void reset()
+{
+    portENTER_CRITICAL(&mux);
+    subscriptions = Subscriptions();
+    portEXIT_CRITICAL(&mux);
+}
+
+void subscribe(esp_mqtt_client_handle_t handle)
+{
+    const String id = getPrinterId();
+    const int jobs = esp_mqtt_client_subscribe(handle, MqttTopics::buildJobsTopic(id).c_str(), 0);
+    const int receipts = esp_mqtt_client_subscribe(handle, MqttTopics::buildReceiptsTopic(id).c_str(), 0);
+    portENTER_CRITICAL(&mux);
+    subscriptions.requested(jobs, receipts);
+    portEXIT_CRITICAL(&mux);
+}
+
+void onSubscribed(const esp_mqtt_event_handle_t event)
+{
+    // One topic per request, so one return code
+    const int code = event->data && event->data_len == 1 ? uint8_t(event->data[0]) : -1;
+    portENTER_CRITICAL(&mux);
+    const bool granted = subscriptions.answered(event->msg_id, code);
+    portEXIT_CRITICAL(&mux);
+    if (!granted) LOG_WARNING("RECEIPT", "Broker did not grant subscription %d (code %d)", event->msg_id, code);
+}
+
+bool ready()
+{
+    portENTER_CRITICAL(&mux);
+    const bool granted = subscriptions.ready();
+    portEXIT_CRITICAL(&mux);
+    return granted;
+}
+
+static void timeOutSends()
+{
+    portENTER_CRITICAL(&mux);
+    const int count = book.tick(millis());
+    portEXIT_CRITICAL(&mux);
+    if (count)
+        LOG_WARNING("RECEIPT", "%d slip(s) unconfirmed after %u ms: may still print, not sent again", count,
+                    (unsigned)replyTimeoutMs);
+}
+
+void service()
+{
+    static bool wasReady = false;
+    if (ready() != wasReady)
+    {
+        wasReady = !wasReady;
+        LOG_NOTICE("RECEIPT", "Print receipts %s", wasReady ? "ready" : "stopped");
+        if (wasReady) submitStatusJob(); // Advertise them
+    }
+    timeOutSends();
+
+    const bool held = printQueuePaused();
+    portENTER_CRITICAL(&mux);
+    ledger.expire(millis());
+    if (held) ledger.hold();
+    const bool due = ledger.receiptDue();
+    portEXIT_CRITICAL(&mux);
+
+    static unsigned long lastAsked = 0;
+    if (due && MQTTManager::instance().isConnected() && millis() - lastAsked >= receiptSubmitIntervalMs)
+    {
+        lastAsked = millis();
+        submitReceiptsJob();
+    }
+}
+
+int admit(const char *sender, const char *id, const String &payload)
+{
+    uint8_t digest[32];
+    if (mbedtls_sha256_ret((const unsigned char *)payload.c_str(), payload.length(), digest, 0) != 0)
+    {
+        LOG_ERROR("RECEIPT", "Cannot fingerprint print job %s: dropped", id);
+        return 0;
+    }
+    portENTER_CRITICAL(&mux);
+    const auto admission = ledger.admit(sender, id, digest, millis());
+    portEXIT_CRITICAL(&mux);
+    if (admission.verdict == Ledger::Verdict::Reserved) return -admission.slot;
+    LOG_WARNING("RECEIPT", "Print job %s not queued: %s", id,
+                admission.verdict == Ledger::Verdict::Known      ? "already known"
+                : admission.verdict == Ledger::Verdict::Conflict ? "ID reused with other content"
+                                                                 : "all receipt records in use");
+    return 0;
+}
+
+void settle(int trackingSlot, bool queued)
+{
+    const bool held = printQueuePaused();
+    portENTER_CRITICAL(&mux);
+    if (queued) ledger.admitted(ledgerSlot(trackingSlot), held);
+    else ledger.refused(ledgerSlot(trackingSlot), millis());
+    portEXIT_CRITICAL(&mux);
+}
+
+void finish(int trackingSlot, bool sent)
+{
+    portENTER_CRITICAL(&mux);
+    ledger.finish(ledgerSlot(trackingSlot), sent, millis());
+    portEXIT_CRITICAL(&mux);
+}
+
+void publishDue()
+{
+    const String self = getPrinterId();
+    // A few per job: each publish can wait mqttNetworkTimeoutMs. service() asks again.
+    for (int i = 0; i < receiptsPerJob; ++i)
+    {
+        Receipt receipt;
+        portENTER_CRITICAL(&mux);
+        const bool found = ledger.takeReceipt(receipt);
+        portEXIT_CRITICAL(&mux);
+        if (!found) return;
+
+        JsonDocument doc;
+        doc["id"] = receipt.id;
+        doc["senderId"] = receipt.sender;
+        doc["receiverId"] = self;
+        doc["state"] = stateName(receipt.state);
+        String payload;
+        serializeJson(doc, payload);
+        if (!MQTTManager::instance().publishRawMessage(MqttTopics::buildReceiptsTopic(receipt.sender), payload))
+        {
+            LOG_WARNING("RECEIPT", "Receipt %s for %s lost", stateName(receipt.state), receipt.id);
+            return;
+        }
+        LOG_NOTICE("RECEIPT", "Told %s that %s is %s", receipt.sender, receipt.id, stateName(receipt.state));
+    }
+}
+
+void onReceipt(const String &payload)
+{
+    JsonDocument doc;
+    if (payload.length() > (unsigned int)maxReceiptBytes || deserializeJson(doc, payload) || doc.size() != 4)
+    {
+        LOG_WARNING("RECEIPT", "Ignoring a malformed receipt (%u bytes)", payload.length());
+        return;
+    }
+    const JsonString id = doc["id"].as<JsonString>();
+    const JsonString receiver = doc["receiverId"].as<JsonString>();
+    State state;
+    if (!validRequestId(id.c_str(), id.size()) || !validDeviceId(receiver.c_str(), receiver.size()) ||
+        doc["senderId"] != getPrinterId() || !parseReceiptState(doc["state"].as<const char *>(), state))
+    {
+        LOG_WARNING("RECEIPT", "Ignoring a receipt with invalid fields");
+        return;
+    }
+    portENTER_CRITICAL(&mux);
+    const bool changed = book.receipt(id.c_str(), receiver.c_str(), state);
+    portEXIT_CRITICAL(&mux);
+    if (changed) LOG_NOTICE("RECEIPT", "%s says %s is %s", receiver.c_str(), id.c_str(), stateName(state));
+}
+
+static bool begin(const char *id, const char *receiver, bool online)
+{
+    portENTER_CRITICAL(&mux);
+    const bool started = book.begin(id, receiver, online, millis());
+    portEXIT_CRITICAL(&mux);
+    return started;
+}
+
+bool send(const String &topic, const String &header, const String &body, int trackingSlot)
+{
+    char id[37];
+    if (!trackedPrintId(trackingSlot, id))
+    {
+        uint8_t random[16];
+        esp_fill_random(random, sizeof(random));
+        formatUuid4(random, id);
+    }
+
+    const Route route = remoteRouteFor(topic);
+    if (route.kind() == Route::Offline)
+    {
+        begin(id, "", false);
+        LOG_WARNING("RECEIPT", "%s is offline: nothing sent", topic.c_str());
+        return false;
+    }
+    if (route.kind() == Route::ByName || !ready()) return publishMQTTMessage(topic, header, body);
+
+    JsonDocument doc;
+    doc["id"] = id;
+    doc["senderId"] = getPrinterId();
+    doc["receiverId"] = route.receiver();
+    doc["header"] = header;
+    doc["body"] = body;
+    String payload;
+    serializeJson(doc, payload);
+    if (header.isEmpty() || payload.length() > (unsigned int)mqttMaxInboundPayloadBytes)
+    {
+        LOG_ERROR("RECEIPT", "Slip has no header or is over %d bytes (is %u): not sent", mqttMaxInboundPayloadBytes,
+                  payload.length());
+        return false;
+    }
+    // Before the publish: the reply can come before it returns
+    if (!begin(id, route.receiver(), true))
+    {
+        LOG_WARNING("RECEIPT", "%s not sent: ID used before, or %d slips await a reply", id, capacity);
+        return false;
+    }
+    if (MQTTManager::instance().publishRawMessage(MqttTopics::buildJobsTopic(route.receiver()), payload)) return true;
+    portENTER_CRITICAL(&mux);
+    book.abandon(id);
+    portEXIT_CRITICAL(&mux);
+    return false;
+}
+
+bool lookup(const char *id, State &out)
+{
+    timeOutSends();
+    portENTER_CRITICAL(&mux);
+    const bool found = book.lookup(id, out);
+    portEXIT_CRITICAL(&mux);
+    return found;
+}
+
+} // namespace PrintReceipts

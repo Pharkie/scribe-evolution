@@ -12,6 +12,7 @@
 #include <WiFi.h>
 #include <esp_chip_info.h>
 #include <core/worker.h>
+#include <core/print_receipts.h>
 #include <core/system_health.h>
 #include <hardware/printer.h>
 #include <core/print_queue.h>
@@ -97,6 +98,14 @@ void publishPrinterStatus()
     doc["resetReason"] = getResetReasonName();
     doc["restartCulprit"] = getRestartCulprit();
 
+    if constexpr (mqttReceiptsEnabled)
+    {
+        if (PrintReceipts::ready())
+        {
+            doc["receiptVersion"] = ReceiptProtocol::version;
+        }
+    }
+
     String payload;
     serializeJson(doc, payload);
 
@@ -162,6 +171,10 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
                 printer.timezone = boundedField(doc["timezone"], printer.timezone);
                 printer.paper = boundedField(doc["paper"], "");
                 printer.printerFault = boundedField(doc["printerFault"], "");
+                if constexpr (mqttReceiptsEnabled)
+                {
+                    printer.receiptVersion = doc["receiptVersion"].as<int>();
+                }
             }
             printer.lastSeen = now;
             return;
@@ -206,6 +219,10 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     newPrinter.timezone = boundedField(doc["timezone"], "");
     newPrinter.paper = boundedField(doc["paper"], "");
     newPrinter.printerFault = boundedField(doc["printerFault"], "");
+    if constexpr (mqttReceiptsEnabled)
+    {
+        newPrinter.receiptVersion = doc["receiptVersion"].as<int>();
+    }
     newPrinter.lastSeen = now;
     discoveredPrinters.push_back(newPrinter);
 
@@ -281,4 +298,30 @@ std::vector<DiscoveredPrinter> getDiscoveredPrinters()
         return {};
     }
     return discoveredPrinters; // Copy made under the lock
+}
+
+ReceiptProtocol::Route remoteRouteFor(const String &printTopic)
+{
+    ReceiptProtocol::Route route;
+    for (const DiscoveredPrinter &printer : getDiscoveredPrinters())
+    {
+        if (MqttTopics::buildPrintTopic(printer.name) == printTopic)
+        {
+            route.add(printer.printerId.c_str(), printer.printerId.length(), printer.status == "online",
+                      printer.receiptVersion);
+        }
+    }
+    return route;
+}
+
+String printerNameFor(const String &printerId)
+{
+    for (const DiscoveredPrinter &printer : getDiscoveredPrinters())
+    {
+        if (printer.printerId == printerId)
+        {
+            return printer.name;
+        }
+    }
+    return String();
 }

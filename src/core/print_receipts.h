@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: CC-BY-NC-SA-4.0
+//
+// Print receipts between two printers (docs/mqtt-receipts.md), joined to the
+// broker, the print queue and the worker. The decisions are in
+// receipt_protocol.h. Callers reach this only behind mqttReceiptsEnabled.
+//
+// One spinlock guards both the ledger and the book. It is a leaf: nothing is
+// logged, allocated or published inside it, so the printer task may take it
+// while it holds its queue lock.
+#pragma once
+#include <Arduino.h>
+#include <mqtt_client.h>
+#include <core/receipt_protocol.h>
+
+namespace PrintReceipts {
+
+// Broker session. Ready once the broker granted both subscriptions; only then
+// does discovery advertise receipts, or this printer ask for one.
+void reset();                                        // esp-mqtt task: connected or disconnected
+void subscribe(esp_mqtt_client_handle_t handle);     // loop, under the MQTT mutex
+void onSubscribed(const esp_mqtt_event_handle_t event); // esp-mqtt task
+bool ready();
+
+// loop: time out sends, mark waiting slips held, ask the worker to send what is due
+void service();
+
+// Receiver (esp-mqtt task). Returns the tracking slot to enqueue with, or 0
+// when this request must not be queued.
+int admit(const char *sender, const char *id, const String &payload);
+void settle(int trackingSlot, bool queued);
+// From finishTrackedPrint(), on the printer task and under its queue lock
+void finish(int trackingSlot, bool sent);
+// Worker: publish the receipts that are due, each once
+void publishDue();
+
+// Sender
+void onReceipt(const String &payload); // esp-mqtt task
+// Worker: send with an ID to a printer that answers, by name to one that does
+// not, and not at all to one known to be offline. Never sends twice.
+bool send(const String &topic, const String &header, const String &body, int trackingSlot);
+bool lookup(const char *id, ReceiptProtocol::State &out);
+
+} // namespace PrintReceipts

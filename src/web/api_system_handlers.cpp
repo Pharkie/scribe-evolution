@@ -357,6 +357,16 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
     // queued; a publish that then fails is logged by the worker.
     int trackingSlot;
     if (!beginTrackedPrint(request, doc, body, true, trackingSlot)) return;
+    if constexpr (mqttReceiptsEnabled)
+    {
+        // After the duplicate check: a repeat of a slip already sent is not "nothing sent"
+        if (remoteRouteFor(topic).kind() == ReceiptProtocol::Route::Offline)
+        {
+            finishTrackedPrint(trackingSlot, PrintHistory::Unknown);
+            sendErrorResponse(request, 503, "That printer is offline or cannot take slips. Nothing was sent");
+            return;
+        }
+    }
     if (!submitPublishJob(topic, header, bodyContent, trackingSlot))
     {
         finishTrackedPrint(trackingSlot, PrintHistory::Unknown);
