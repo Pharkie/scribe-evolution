@@ -236,24 +236,29 @@ def test_label(piece, solid, text, size, origin, x_dir, normal, deep=0.4, inside
     """solid with piece's label cut in (stage 23, scb-wmy): text, size tall,
     bold, deep into the face whose outward normal is normal, centred on
     origin and reading along x_dir, model frame. At least inside of it must
-    be in the solid (less on a round face). Kept in TEST_LABELS."""
+    be in the solid (less on a round face), and whatever inside is, no more
+    than LABEL_COVER of plastic may be left over the letters after the cut
+    (scb-l9ys). Kept in TEST_LABELS."""
     n, x = Vector(*normal).normalized(), Vector(*x_dir).normalized()
     o = Vector(*origin)
     mk = mark_on(text, size, (o.X, o.Y, o.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), deep)
     held = vol(mk & copy.deepcopy(solid))           # a copy: a boolean can alter its arguments (scb-l1n2)
     if held < inside * vol(mk):
         sys.exit(f"test label: {piece}'s {text} is only {held:.1f} of {vol(mk):.1f} mm3 in it")
-    o2 = o + n * 0.5                                # the 0.45 over it, off the face: nothing may stand there
-    over = mark_on(text, size, (o2.X, o2.Y, o2.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), 0.45)
-    hidden = vol(over & copy.deepcopy(solid))
-    if hidden > (1.0 - inside + 0.02) * vol(over):
-        sys.exit(f"test label: {piece}'s {text} is covered: {hidden:.1f} of the {vol(over):.1f} mm3 "
-                 "over it is solid")
-    TEST_LABELS.setdefault(piece, []).append((text, o, n.cross(x), n))
     # the cutter stands 0.05 proud: one starting on a round face's tangent left a skin over H's stroke
     o3 = o + n * 0.05
     cutter = mark_on(text, size, (o3.X, o3.Y, o3.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), deep + 0.05)
-    return engraved(piece, solid, cutter, text, inside * vol(mk))
+    cut = engraved(piece, solid, cutter, text, inside * vol(mk))
+    # from the cutter's proud face to 0.5 off the label's: a face that leans from the label leaves
+    # a skin over part of a letter, and nothing else may stand there either
+    o4 = o + n * 0.5
+    over = mark_on(text, size, (o4.X, o4.Y, o4.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), 0.45)
+    left = vol(over & copy.deepcopy(cut))
+    if left > P.LABEL_COVER:
+        sys.exit(f"test label: {piece}'s {text} is covered: {left:.3f} mm3 of plastic is left over its "
+                 f"letters after the cut, over LABEL_COVER {P.LABEL_COVER:g}")
+    TEST_LABELS.setdefault(piece, []).append((text, o, n.cross(x), n))
+    return cut
 
 
 def engraved(piece, solid, cutter, text, least):

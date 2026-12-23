@@ -543,6 +543,8 @@ LABEL_STROKE = 0.14               # [decision, scb-l1n2] an engraved label's str
                                   # 0.49 at the smallest (3.5), about Arial Bold's
 LABEL_SCALE = 0.85                # [decision, scb-l1n2] Relief SingleLine's size, of the label's, so
                                   # that with its stroke it stands as tall as Arial Bold did
+LABEL_COVER = 0.001               # [decision, scb-l9ys] mm3 of plastic a label may leave over its
+                                  # letters, the kernel's noise: every label measured 0.000000
 TEST_RIM = 11.0                   # [decision] the base's lid test: its floor kept whole this far in
                                   # from the base's outside, past each arm's slot and post
 TEST_WEB = 0.6                    # [decision] its floor inside that: three layers, so the rim stays
