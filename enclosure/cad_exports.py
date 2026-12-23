@@ -229,7 +229,7 @@ def write_prints(folder=OUT, only=None):
         export_stl(part, str(stl), tolerance=tol, angular_tolerance=ang)
         mesh = trimesh.load(str(stl))
         if name == "head_body":
-            # STL float rounding collapses a few triangles at the R14 tangencies.
+            # STL float rounding collapses a few triangles at the HEAD_R tangencies.
             # Remove only zero-area faces and verify the closed shell.
             mesh.update_faces(mesh.area_faces > 0)
             mesh.remove_unreferenced_vertices()

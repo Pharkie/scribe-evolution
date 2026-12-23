@@ -13,12 +13,12 @@ from cad_head import (
     led_y, led_z_twist, sleeve_solid, socket_side_cut,
 )
 from cad_head_lid import (
-    lid_arms, lid_crush_ribs, lid_hooks, lid_snap_at, lid_snap_forces, lid_snap_sizes, pry_notch, snap_ribs,
+    lid_arms, lid_crush_ribs, lid_hooks, lid_snap_at, lid_snap_forces, lid_snap_sizes, pry_notch, snap_ribs, snap_wall,
 )
 from cad_joints import bundle_d, groove_floor, socket_cut
 from cad_lighting import head_strip_local
 from cad_printer import (
-    PRINTER_KEYS, head_box, head_port, printer_parts, printer_solid, screw_axes, screwdriver_paths,
+    PRINTER_KEYS, head_box, head_port, printer_parts, printer_solid, prn_z, screw_axes, screwdriver_paths,
 )
 from cad_rocker import (
     head_rocker, lead_cut_list, rocker_at, rocker_dims, rocker_finger, rocker_handover, rocker_lead_lengths,
@@ -177,22 +177,24 @@ def hand_reach(r, reach, step=5.0, rocker=False):
     # gusset short of the skin, in front of it up to the wall
     y_p, y_top, A_, B, a_out, y_g = lid_snap_sizes()
     rw = P.LID_RIB[0]
-    S = C - P.LED_SKIN[0] - P.LED_SKIN[1] - P.LID_RIB[2]
+    pz_ = prn_z()                                     # the printer's middle, which the snaps go by
     y_j = yc + P.LED_STRIP_W / 2 + P.LED_CHANNEL_FIT / 2 + P.LED_RIB[0] + P.LED_RIB[1] + 0.5
     boxes = []
     for sx, sz, xh, xr, xt in lid_snap_at():
-        boxes.append((xh - rw / 2, xh + rw / 2, y_p, y_j, cz + sz * A_, cz + sz * S))
-        boxes.append((xh - rw / 2, xh + rw / 2, y_j, cy + d / 2, cz + sz * B, cz + sz * (C + 1)))
+        W_ = snap_wall(sz)
+        S = W_ - P.LED_SKIN[0] - P.LED_SKIN[1] - P.LID_RIB[2]
+        boxes.append((xh - rw / 2, xh + rw / 2, y_p, y_j, pz_ + sz * A_, pz_ + sz * S))
+        boxes.append((xh - rw / 2, xh + rw / 2, y_j, cy + d / 2, pz_ + sz * B, pz_ + sz * (W_ + 1)))
     r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
     boxes.append((-r_sl, r_sl, -r_sl, r_sl + P.STEM_SPIGOT_L + P.SLEEVE_OVER, HEAD_Z0, HEAD_Z0 + P.STEM_SPIGOT_L + P.SLEEVE_OVER))
     bw, bh = P.PRN_BODY_WH
     front = cy + d / 2
     y_back = front - P.PRN_BODY_L
-    boxes.append((-bw / 2, bw / 2, y_back, front, cz - bh / 2, cz + bh / 2))
+    boxes.append((-bw / 2, bw / 2, y_back, front, pz_ - bh / 2, pz_ + bh / 2))
     for px, pz, pw, ph in (P.PRN_POWER, P.PRN_SERIAL):
-        boxes.append((px - pw / 2, px + pw / 2, y_back - P.PRN_PLUG_OUT, y_back, cz + pz - ph / 2, cz + pz + ph / 2))
+        boxes.append((px - pw / 2, px + pw / 2, y_back - P.PRN_PLUG_OUT, y_back, pz_ + pz - ph / 2, pz_ + pz + ph / 2))
     b_t = P.PRN_BRACKET[0]
-    boxes += [(sg * bw / 2, sg * (bw / 2 + b_t), y_back, front, cz - 16, cz + 16) for sg in (1, -1)]
+    boxes += [(sg * bw / 2, sg * (bw / 2 + b_t), y_back, front, pz_ - 16, pz_ + 16) for sg in (1, -1)]
     x_leg = 2 * P.LED_HAIRPIN_R
     hp_top = led_z_twist() + P.LED_TWIST_L + P.LED_HAIRPIN_R + P.LED_STRIP_T / 2
     boxes.append((-P.LED_STRIP_W / 2 - 0.1, x_leg + P.LED_STRIP_T / 2 + 0.1, yc - P.LED_STRIP_W / 2 - 0.1,
@@ -338,7 +340,7 @@ def head_checks():
     pfails, pnotes = printer_fit_checks()
     fails.extend(pfails)
     notes.extend(pnotes)
-    path = Box(bw, P.PRN_BODY_L + 60, bh).moved(Pos(0, front - P.PRN_BODY_L + (P.PRN_BODY_L + 60) / 2, cz))
+    path = Box(bw, P.PRN_BODY_L + 60, bh).moved(Pos(0, front - P.PRN_BODY_L + (P.PRN_BODY_L + 60) / 2, prn_z()))
     for what, part in pieces:
         v = vol(path & part)
         if v > 0.01:
@@ -379,7 +381,7 @@ def head_checks():
         fails.append(f"the brackets: put on from behind, they meet the head ({worst:.2f} mm3)")
     # its paper door opens to PRN_DOOR_OPEN, hinged on its top edge or its bottom
     dw, dh, dt = P.PRN_DOOR
-    for edge, zh in (("top", cz + dh / 2), ("bottom", cz - dh / 2)):
+    for edge, zh in (("top", prn_z() + dh / 2), ("bottom", prn_z() - dh / 2)):
         sgn = -1 if edge == "bottom" else 1      # outwards (+y) about the hinge
         worst = 0.0
         for a in range(0, int(P.PRN_DOOR_OPEN) + 1, 10):
@@ -430,7 +432,7 @@ def head_checks():
     for sx, sz, xh, xr, xt in lid_snap_at():
         o0 = a_out - P.HOOK_T - (P.HOOK_PROUD - P.HOOK_FIT + 0.1)
         bk = Box(abs(xt - xr), y_top - y_p - P.SNAP_SLIT, a_out - P.HOOK_T - o0).moved(
-            Pos((xr + xt) / 2, (y_top + y_p + P.SNAP_SLIT) / 2, cz + sz * (o0 + a_out - P.HOOK_T) / 2))
+            Pos((xr + xt) / 2, (y_top + y_p + P.SNAP_SLIT) / 2, prn_z() + sz * (o0 + a_out - P.HOOK_T) / 2))
         back = bk if back is None else back + bk
     worst, worst_b = 0.0, 0.0
     for dy in (0.0, 0.5, 2, 5, 10, 13, 20, 40):

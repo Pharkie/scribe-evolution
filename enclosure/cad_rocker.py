@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import params as P
 import math
-from build123d import Box, Circle, Cylinder, FilletPolyline, Plane, Pos, RectangleRounded, Rot, loft, sweep
+from build123d import (
+    Box, Circle, Cylinder, FilletPolyline, Plane, Polyline, Pos, RectangleRounded, Rot, extrude, loft, make_face, sweep,
+)
 from cad_common import HEAD_Z0, TILT, named
 from cad_head import HEAD_ASSEMBLY, head_inner, led_loop_gap, led_y, led_z_twist
 from cad_joints import bundle_d
@@ -20,7 +22,7 @@ def rocker_at():
 
 def rocker_pod():
     """Rear saddle. The small flat sits just below the floor tangent.
-    Grow the cheeks into the R14 round, keeping the leading edge printable
+    Grow the cheeks into the HEAD_R round, keeping the leading edge printable
     front down. The rear edge runs into the shell below the lid seam."""
     x, y, z = rocker_at()
     (bw, bh), (fw, fh), _ = rocker_dims()
@@ -29,7 +31,13 @@ def rocker_pod():
     sections = [Pos(x,y+shift,z+dz) * RectangleRounded(w+2*side,h+2*grow,r)
                 for dz,side,grow,shift,r in [(0,0,0,0,3.6), (1,1,0.6,0.4,4.5),
                                              (4,3.5,1.8,1.1,6), (10,6,3,2,7)]]
-    return loft(sections, ruled=True) - head_inner()
+    # Its leading edge stops ROCKER_PAD_MARGIN past the bezel, 45 degrees up to the floor's
+    # outside, so the stem's flare keeps its 1.0 (scb-o7h4); over that it is inside the floor.
+    y_f = y + rocker_dims()[2][1] / 2 + P.ROCKER_PAD_MARGIN
+    prof = [(0, y_f - 1, z - 1), (0, y_f + P.ROCKER_POD, HEAD_Z0), (0, y_f + P.ROCKER_POD, HEAD_Z0 + P.HEAD_WALL),
+            (0, y_f + 30, HEAD_Z0 + P.HEAD_WALL), (0, y_f + 30, z - 1)]
+    lead = extrude(make_face(Polyline(*prof, close=True)), amount=60, both=True, dir=(1, 0, 0))
+    return loft(sections, ruled=True) - head_inner() - lead
 
 
 def head_rocker_cuts():
@@ -77,25 +85,29 @@ def rocker_handover():
 
 
 def rocker_lead_path():
-    """Rise ahead of the switch. Cross the rear cavity through the inline
-    connector, then return above the switch and turn down onto its tabs."""
+    """Back beside the switch's body in the band under the printer
+    (ROCKER_LANE), up behind the hairpin's guide and across the rear cavity
+    through the inline connector, then up and back over it (ROCKER_RETURN_Z)
+    and down onto the switch's tabs (scb-o7h4: until then it returned behind
+    the connector, which took 11 more depth)."""
     hx,hy = LEAD_AT["rocker"]
     px,py,pz = P.ROCKER_PLUG
     x,y,z = rocker_at()
     high = HEAD_Z0+pz
     zb = HEAD_Z0+P.LED_UNDER_Z
-    back = P.ROCKER_RETURN_Y
+    over = HEAD_Z0+P.ROCKER_RETURN_Z
+    lx,ly = P.ROCKER_LANE
     turn = px+P.XH_PLUG_L+P.WIRE_BEND_MIN+0.5
-    return [(hx,hy,HEAD_Z0+1),(hx,hy,zb),(hx,py,zb),(hx,py,high),
-            (turn,py,high),(turn,back,high),(x,back,high),
-            (x,back,z+P.ROCKER_PANEL+P.ROCKER_DEPTH)]
+    return [(hx,hy,HEAD_Z0+1),(hx,hy,zb),(lx,ly,zb),(lx,py,zb),(lx,py,high),
+            (turn,py,high),(turn,py,over),(x,y,over),
+            (x,y,z+P.ROCKER_PANEL+P.ROCKER_DEPTH)]
 
 
 def rocker_lead_lengths():
     """Lengths to each end of the mated connector along the rounded route."""
     pts = rocker_lead_path()
     px,py,pz = P.ROCKER_PLUG
-    up = FilletPolyline(*pts[:4], (px,py,HEAD_Z0+pz), radius=P.WIRE_BEND_MIN).length
+    up = FilletPolyline(*pts[:5], (px,py,HEAD_Z0+pz), radius=P.WIRE_BEND_MIN).length
     return up, FilletPolyline(*pts,radius=P.WIRE_BEND_MIN).length-up-P.XH_PLUG_L
 
 

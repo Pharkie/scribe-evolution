@@ -733,18 +733,18 @@ PRN_OPENING = (77.3, 53.3)        # [the drawing] installation port, rev 2018052
 PRN_DEPTH = 43.0                  # [the drawing] insert depth
 PAPER_W = 57.5                    # [the drawing] +-0.5
 ROLL_D = 30.0                     # [the drawing] max
-HEAD_BOX = (107.6, 73.8, 88.8)    # [3MF] Urban Circles head bbox: W x D x H. As it lies
-                                  # in the 3MF it already stands upright, its open face
-                                  # towards -y (rays from -y go 19 deep, every other side
-                                  # is closed): the earlier 90 degree turn about x was
-                                  # wrong. Turned 180 about z so it faces +y, the front
-                                  # (USB, barrel and rocker are on -y, the back)
-HEAD_R = 14.0                     # [3MF, read off the front view] its corner radius
-# Stage 13 found HEAD_BOX is the bounding box of the head mesh as it lies in the
-# 3MF, TILTED 9.8 degrees (its flat faces' normals). Levelled, the original is
-# 107.5 x 65.2 x 83.6, 1.8 thick, rounds about R10 at the front and R18 at the
-# back. Kept as the brief has it, for Adam to decide (a decision bead): the
-# smaller box leaves 19 mm behind the printer for its leads and the LED loop.
+HEAD_BOX = (107.6, 64.0, 83.0)    # [decision, scb-o7h4] W x D x H. Until then 107.6 x 73.8 x 88.8,
+                                  # Urban Circles' head's bounding box as it leans in the 3MF
+                                  # (HEAD_ORIGINAL is it levelled). Its front is +y. Depth: 62 still passes every
+                                  # check, but the rocker's pod then stands 0.8 out past the back;
+                                  # at 61 the printer's leads meet the lid. Height: at 82 the
+                                  # bezel's top edge is level with the front's flat's
+HEAD_R = 11.5                     # [decision, scb-o7h4] its rounds (was 14; the original has about 10 at
+                                  # the front, 18 at the back). Under 12.8 the lid's opening is
+                                  # wider than the brackets, so they slide straight out at the back
+HEAD_PRN_Z = 44.4                 # [decision, scb-o7h4] the printer's middle over the floor's outside: its
+                                  # underside 17.7, over the socket and the strip's band (LED_UNDER_Z)
+HEAD_PRN_UP = HEAD_PRN_Z - HEAD_BOX[2] / 2    # DERIVED 2.9: ...and over the head's middle (was 0)
 HEAD_ORIGINAL = (107.5, 65.2, 83.6)   # [3MF, levelled by stage 13] the original head, W x D x H
 
 # --- the CSN-A4L as it really mounts (stage 17, scb-c8g) ----------------------------
@@ -850,7 +850,7 @@ LEAD_SLACK = 45.0                 # [decision, 40-60] each lead, past where it p
 #     face's flat (the seam); printed FRONT DOWN, the port on the bed, every wall rising
 #     straight from it, with no supports: inside, the back's rounds close at 45 degrees to the
 #     opening; the socket prints on its side; the LED channel is a J pocket open to the back;
-#   the head lid: the back face's flat, 79.6 x 60.8 less FIT round, in the opening flush, the
+#   the head lid: the back face's flat, 84.6 x 60.0 less FIT round, in the opening flush, the
 #     rocker in it; printed outside face down; it snaps in, four hooks on the stem's arms
 #     clicking behind four ribs in the body (LID_SNAP_*, below).
 # The front's edges meet the bed: rounds would start flat over air, so each is a chamfer
@@ -875,15 +875,15 @@ PRN_DOOR = (74.0, 42.7, 1.5)      # [scaled] the paper door in the bezel: wide, 
                                   # needed (the drawing scales 73.5 x 43.4; 70 x 40 x 1 passes too)
 PRN_DOOR_OPEN = 100.0             # [decision] the door is checked open to this, degrees
 HEAD_BED_CHAMFER = 35.0           # [decision, 32-45] the front's edges on the bed: a chamfer this far
-                                  # from the bed, tangent to the R14 round (it meets it 2.5 up and the
-                                  # bed 9.6 in from the box's side). Rounds fail slicecheck there (over
-                                  # 0.333 a layer up to 2.5); 45 would show a bigger flat (4.1 x 8.2)
+                                  # from the bed, tangent to the HEAD_R round (it meets it 2.1 up and the
+                                  # bed 7.9 in from the box's side). Rounds fail slicecheck there (over
+                                  # 0.333 a layer up to 2.1); 45 would show a bigger flat (4.1 x 8.2)
 # The seam (scb-2aw: "where it shows least"): where the back's rounds meet the back face's
-# flat, |x| = 39.8 and |z - cz| = 30.4, a tangent line, so the lid is the flat itself and the
+# flat, |x| = 42.3 and |z - cz| = 30.0, a tangent line, so the lid is the flat itself and the
 # rounds stay whole on the body; from the sides and three-quarters nothing of it shows. (The
 # other place, where the rounds meet the sides, would run a line round all four sides.)
 # Inside, the body's back rounds would be ceilings as it prints, so its inside closes at 45
-# degrees from the full inside 14 in (y_out + 14) to the opening 3 in (y_out + 3).
+# degrees from the full inside HEAD_R in (y_out + 11.5) to the opening 3 in (y_out + 3).
 # The lid snaps on (Adam, 9 Dec: "some version of that push fit ... rather than magnets and
 # screws ... if the whole thing could just fit together without fixtures"; the stem's joints
 # passed Test prints 6). Four arms with the one hook (HOOK_*; until stage 21 the stem's arms,
@@ -897,14 +897,17 @@ HEAD_BED_CHAMFER = 35.0           # [decision, 32-45] the front's edges on the b
 # wall through the strip's pocket. The hook's back face and the lip's are 45 degrees (the
 # lip's is an overhang as the body prints), so a firm pull, a coin in the pry notch, takes
 # the lid off without breaking anything; the ribs' back ends are the lid's stop.
-LID_SNAP_X = 24.0                 # [decision, 24-30] each hook's middle, x from the lid's middle: its
-                                  # rib clear of the strip's hairpin and bend (x up to 22); the arm
+LID_SNAP_X = 34.0                 # [decision, scb-o7h4, was 24] each hook's middle, x from the lid's
+                                  # middle: the bottom right arm and its post outside the hairpin's
+                                  # guide (x up to 19.7), which it now stands level with; the arm
                                   # runs outwards from its root
 LID_RIB = (4.0, 0.5, 1.0)         # [decision] each rib: wide (x), its gap over (under) the printer's
                                   # body, and its gap under the strip pocket's skin; in front of the
                                   # LED rib it joins the wall. 0.5 past each end of its hook (HOOK_W),
                                   # not HOOK_CATCH_W's 1.0: wider, a flat tool from behind no longer
                                   # reaches the strip's pocket beside it
+LID_LIP_IN = 0.5                  # [decision, scb-o7h4] each rib's lip (and its arm) this much nearer the
+                                  # printer's middle, so the hooks clear the opening's edge as they go in
 LID_CRUSH = (0.1, 0.5)            # [decision] two crush ribs on each of the lid's side edges: into the
                                   # opening's side past FIT, and round; from 1.0 under the face, unseen
 LID_PRY = (12.0, 1.5)             # [decision] the pry notch in the body under the lid's bottom edge,
@@ -925,13 +928,17 @@ HAND_TOOL = (3.0, 150.0)          # [guess] a flat spudger's or a fingernail's e
 # Keep the seat, opening and clip relief. The tabs rise behind the printer. The
 # centred seat clears the lid catches and leaves the base and stem alone.
 # Provisional wire routes assume insulated leads and a mated XH pair.
-PRINTER_RISE_Y = (-17.6, -18.4)  # [trial] data and power turn up ahead of the rocker
-ROCKER_RETURN_Y = -29.0           # [trial] switch harness returns behind the connector
-ROCKER_FLOOR_AT = (0.0, -25.6)    # [decision, scb-g6k9] centred under the rear round
+PRINTER_RISE_AT = ((-5.2, -15.0), (4.9, -15.0))  # [trial, scb-o7h4] data and power, x and y where they turn
+                                  # up beside the strip's riser, ahead of the rocker
+LEAD_CROSS_Z = (33.0, 35.0)       # [trial] over the floor, where each runs out sideways behind the printer
+ROCKER_LANE = (8.9, -11.0)        # [trial] the rocker's leads (J2) go back beside its body from here
+ROCKER_RETURN_Z = 39.0            # [trial] the switch's own wires come back over the connector
+ROCKER_FLOOR_AT = (0.0, -22.8)    # [decision, scb-g6k9; scb-o7h4: was -25.6] centred under the rear
+                                  # round, the pod 1.0 behind the stem's flare
 ROCKER_TURNED = False             # long axis across the head
 ROCKER_POD = 0.35                 # [approved, scb-g6k9] seat drop below the floor tangent
 ROCKER_POD_WALL = 2.2             # [approved, scb-g6k9] extra material around the clip recess
-ROCKER_PLUG = (13.0, -17.6, 27.5)  # [trial] left end of mated XH-2, running along x
+ROCKER_PLUG = (15.0, -22.0, 27.5)  # [trial] left end of mated XH-2, running along x
 ROCKER_LEAD_UP = ROCKER_PLUG[2]
 LED_BEAM = 60.0                   # [guess, 50-70] a strip LED's light, degrees off the way it faces
 LED_RIB = (1.2, 3.8)              # [decision] front rib with a 45 degree gusset, prints front down
@@ -1033,7 +1040,7 @@ SLEEVE_OVER = 0.6                 # [decision, stage 25b] the head socket's slee
 LEAD_LANE = 4.6                   # [decision, stage 25b] the printer's data leads (to -x) and the
                                   # power and rocker leads (to +x) leave beside the strip: their
                                   # middles at x -LEAD_LANE and +LEAD_LANE
-LEAD_BACK_Y = -24.7               # [decision, stage 25b] the leads rise behind the printer's plugs at this y
+LEAD_BACK_Y = -25.2               # [decision, scb-o7h4] the leads rise behind the printer's plugs at this y
 
 # The split stem (stage 25b, scb-4zi): two halves, front and back, along a seam on the sides (y = SEAM_Y
 # in the stem's frame; the bore's 8.6 across the ribs 3.0 deep, the neck's outside stays 18.6)

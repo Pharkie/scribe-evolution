@@ -11,7 +11,7 @@ from cad_cache import fresh_shape
 from cad_channel import cradle, lens_rows
 from cad_common import HEAD_Z0, STEM_WIRING_NOTE, TILT, named
 from cad_joints import groove_floor, socket_cut
-from cad_printer import head_box, head_port
+from cad_printer import head_box, head_port, prn_z
 from cad_stem import led_stem_section
 
 
@@ -19,10 +19,10 @@ from cad_stem import led_stem_section
 # Everything here is in the head frame (untilted); head(), led_path() and
 # head_leads() lean it back with TILT.
 def head_outer():
-    """The original's box and R14 rounds. The body prints front down (stage
+    """The original's box with HEAD_R rounds. The body prints front down (stage
     17c, scb-2aw), so the front's edges meet the bed: each is a chamfer
     HEAD_BED_CHAMFER from the bed, tangent to the round, up to where the
-    round is that steep (stages 13 to 17: 45 degree teardrops on the floor's
+    round is that steep (sizes below at R14; stages 13 to 17: 45 degree teardrops on the floor's
     and the top's edges, printed down then)."""
     (cx, cy, cz), (w, d, h) = head_box()
     R = P.HEAD_R
@@ -270,7 +270,7 @@ def hairpin_guide():
     z0 = HEAD_Z0 + P.HEAD_WALL - 0.5                               # into the floor
     y_b = yc - W / 2 - P.LED_GUIDE_BACK
     y_pr = cy + d / 2 - P.PRN_DRAWING_L                            # the drawing's back face
-    z_pr = cz - P.PRN_DRAWING_WH[1] / 2                            # ...and its bottom
+    z_pr = prn_z() - P.PRN_DRAWING_WH[1] / 2                            # ...and its bottom
     k = y_pr + z_pr - P.LED_GUIDE_CLEAR * math.sqrt(2)
     prof = [(0, y_b, z0), (0, y_b, k - y_b), (0, k - z0, z0)]
     wedge = extrude(make_face(Polyline(*prof, close=True)), amount=x1 - x0, dir=(1, 0, 0)).moved(Pos(x0, 0, 0))
@@ -327,7 +327,7 @@ def bracket_seats():
     t, h0, _, _ = P.PRN_BRACKET
     y_f = cy + d / 2 - P.HEAD_WALL
     x0, x1 = bw / 2, bw / 2 + t + P.FIT
-    s = Box(x1 - x0, 0.5, h0 + 2 * P.FIT).moved(Pos((x0 + x1) / 2, y_f - 0.25, cz))
+    s = Box(x1 - x0, 0.5, h0 + 2 * P.FIT).moved(Pos((x0 + x1) / 2, y_f - 0.25, prn_z()))
     return s + s.mirror(Plane.YZ)
 
 
@@ -360,8 +360,8 @@ HEAD_ASSEMBLY = [
     "lens towards the shell, with a pencil's blunt end (a finger is too fat past the back's 45 degree "
     "closing), and a fingernail or a spudger beside each of the lid's ribs and by the socket.",
     "Bring J2 up between the sleeve and switch. With the back open, connect it to the switch "
-    "harness and lay the mated pair across the rear cavity above the right lower lid rib. Loop the "
-    "switch wires back above the tabs. Keep the lid arms and screw paths clear. Then pull the rocker up by its wires and push it in from "
+    "harness and lay the mated pair across the rear cavity behind the hairpin's guide. Loop the "
+    "switch wires up and back over the pair, then down to the tabs. Keep the lid arms and screw paths clear. Then pull the rocker up by its wires and push it in from "
     "below, body first, its long side across, until its clips snap over the panel.",
     "Keep both printer leads disconnected pending docs/a4l-commissioning.md. Identify power and data "
     "on the actual printer label. Insulate and park both ends clear of the brackets.",

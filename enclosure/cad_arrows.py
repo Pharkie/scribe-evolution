@@ -6,7 +6,7 @@ import math
 from build123d import Cylinder, Plane, Polyline, Pos, Vector, extrude, make_face
 from cad_base import base, corbel_rs, corbel_xy
 from cad_common import HEAD_Z0, PLATE_BOT, PLATE_TOP, POLE_TOP, TILT, vol
-from cad_printer import head_box
+from cad_printer import head_box, prn_z
 
 
 # ---------------------------------------------------------------- which way round (stage 23)
@@ -43,10 +43,10 @@ def arrows():
     up = (0.0, 0.0, 1.0)
     W, H = "world", "head"
     return [
-        ("A", "head_lid", H, 14.0, 9.0, (x_r, y_p, cz - a_out + P.HOOK_T + 10.0), up, (0.0, 1.0, 0.0), D, None,
+        ("A", "head_lid", H, 14.0, 9.0, (x_r, y_p, prn_z() - a_out + P.HOOK_T + 10.0), up, (0.0, 1.0, 0.0), D, None,
          "on the lid's inside face, bottom left seen from behind, over the bottom left arm, pointing up; "
          "inside the head once the lid is on"),
-        ("A", "head", H, 8.5, 6.0, (x_r, y_g - 3.5, cz - A - 0.9 - 4.25), up, (1.0, 0.0, 0.0), D, None,
+        ("A", "head", H, 8.5, 6.0, (x_r, y_g - 3.5, prn_z() - A - 0.9 - 4.25), up, (1.0, 0.0, 0.0), D, None,
          "on the bottom left rib's inner face, just in from the opening, pointing up; under the printer"),
         ("B", "lid", W, 7.4, 6.5, at(32.5, 0.0, ballast_top()), u, up, D, None,
          "on the lid's front ballast rim, in front of the board's flat, pointing out at the front corbel's "
