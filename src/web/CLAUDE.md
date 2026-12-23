@@ -147,7 +147,7 @@ after the save (`updateTimezone()`), in setup mode too.
 
 ## Homepage verification
 
-Run `~/.claude/bin/heavy scribe verify npm run verify:homepage` from the
+Run `~/.claude/bin/queue scribe verify npm run verify:homepage` from the
 repository root, with HEAVY_WORK set to the bead. This builds web assets
 and exercises the printer cards in Playwright Chromium with mocked APIs.
 It uses the local or globally installed Playwright package. Set SCRIBE_SHOTS
