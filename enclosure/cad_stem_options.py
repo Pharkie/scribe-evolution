@@ -156,10 +156,11 @@ def ring_ribs(bite=None):
 
 
 # ---------------------------------------------------------------- the parts, per option
-def option_stem(opt, led=True, ribs=True, preload=True, bite=None):
+def option_stem(opt, led=True, ribs=True, preload=True, bite=None, foot_arrow=True):
     """The whole stem for option opt, before it is split. ribs, preload: off for
     the checks that ask whether the parts fit without crushing anything.
-    bite: the ribs' other size (rib_bite)."""
+    bite: the ribs' other size (rib_bite). foot_arrow False: A's test pieces, which
+    have a label where the plate's arrow is, go without joint F's arrows."""
     L = P.STEM_SPIGOT_L
     back1, back2 = P.STEM_RELEASE
     d1, d2 = (preload_drop(back1), preload_drop(back2)) if preload else (0.0, 0.0)
@@ -183,14 +184,14 @@ def option_stem(opt, led=True, ribs=True, preload=True, bite=None):
         top += male_ribs(HEAD_Z0, bite=bite)
     s += top.moved(TILT)
     s -= bore_path(P.CABLE_BORE / 2)
-    s = cut_arrows(s, "stem", joints="G" if opt == "A" else "GH")
+    s = cut_arrows(s, "stem", joints=("FG" if foot_arrow else "G") if opt == "A" else "GH")
     return s + led_housing() if led else s
 
 
 @fresh_shape
-def option_halves(opt, ribs=True, preload=True, bite=None):
+def option_halves(opt, ribs=True, preload=True, bite=None, foot_arrow=True):
     """Option opt's stem in its two halves, [front, back]."""
-    s = option_stem(opt, True, ribs, preload, bite)
+    s = option_stem(opt, True, ribs, preload, bite, foot_arrow)
     front, back = split_halves(s)
     L = P.STEM_SPIGOT_L
     back += end_seam_pad(8.3, 10.2, HEAD_Z0 + 0.3, HEAD_Z0 + L).moved(TILT)
@@ -207,7 +208,7 @@ def option_halves(opt, ribs=True, preload=True, bite=None):
 
 
 @fresh_shape
-def option_plate(opt, with_arrows=True):
+def option_plate(opt, with_arrows=True, foot_arrow=True):
     """Option opt's switch plate. Its underside is flat on the bed in all of them."""
     L = P.STEM_SPIGOT_L
     if opt == "A":
@@ -218,14 +219,14 @@ def option_plate(opt, with_arrows=True):
         angles, key = P.STEM_TURNED
         joint = spigot(PLATE_TOP, L, back=P.STEM_RELEASE[0], collar=True, angles=angles, key=key)
     p = plate_with(joint)
-    if with_arrows and opt == "B":
-        p = cut_arrows(p, "plate")
+    if with_arrows and opt in ("A", "B"):
+        p = cut_arrows(p, "plate", joints="CF" if foot_arrow else "C")
     if opt in ("C", "D"):
         p += ring_solid()
     return p
 
 
-def option_parts(opt, ribs=True, preload=True, bite=None):
+def option_parts(opt, ribs=True, preload=True, bite=None, foot_arrow=True):
     """Every printed part round the stem's foot for opt ("today" too): {what: solid}."""
     from cad_plate import plate
     from cad_stem_halves import stem_halves
@@ -234,8 +235,8 @@ def option_parts(opt, ribs=True, preload=True, bite=None):
             raise ValueError("today's parts need STEM_FOOT today")
         front, back = stem_halves()
         return {"front": front, "back": back, "plate": plate()[0]}
-    front, back = option_halves(opt, ribs, preload, bite)
-    out = {"front": front, "back": back, "plate": option_plate(opt)}
+    front, back = option_halves(opt, ribs, preload, bite, foot_arrow)
+    out = {"front": front, "back": back, "plate": option_plate(opt, foot_arrow=foot_arrow)}
     if opt == "B":
         out["ring"] = named(ring_solid(), "Foot ring", "white")
     return out

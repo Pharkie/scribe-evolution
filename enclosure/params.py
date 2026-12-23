@@ -1062,11 +1062,11 @@ SEAM_TONGUE = (1.6, 2.0)          # [decision] the tongue's thickness (x) and le
                                   # half's rib, into the back half's groove; FIT a side
 
 # How the stem's halves are held at the foot (scb-ft4s; Adam, 23 Dec 2026: "the two halves of the stem do
-# separate"). "today" is main's design. The options, until he picks: "A" the sloped foot printed on the
-# switch plate, the stem's end clicking down into it; "B" today's stem with a loose ring round its foot;
+# separate"). He picked "A": the sloped foot printed on the switch plate, the stem's end clicking down into
+# it. The others stay in the code until A's test pieces pass: "today", main's design until then; "B" today's stem with a loose ring round its foot;
 # "C" that ring printed on the plate, and the plate's snap arms turned to press along the seam; "D" as C
 # with the arms left where they are. Every option also tightens both stem joints. FIT and the joints he calls solid stay as they are.
-STEM_FOOT = "today"               # [decision, open: Adam's pick]
+STEM_FOOT = "A"                   # [decision, Adam 23 Dec 2026, scb-7k9g]
 STEM_RIB = (0.1, 0.5, 1.5)        # [decision, as LID_CRUSH, which holds the head lid he calls solid] a stem
                                   # joint's crush ribs: into the other part past its fit, round, long
 STEM_RIB_ANGLES = (40.0, 140.0, 220.0, 320.0)  # [decision] round the joint: two on each half, clear of the
@@ -1092,7 +1092,7 @@ TEST_STEM_CUT = (60.0, 104.92)    # [decision] the foot's pieces end 2.0 over th
                                   # seat, 418 layers over the plate, so they slice in the real stem's layers
 TEST_STEM_DISC = 26.0             # [decision, 25.5-26.5] the key plate's disc, r: past the ring (POLE_R), short of
                                   # the stabilisers' wire slots (r 26.7)
-TEST_STEM_BRIM = 8.0              # [decision, 5-10] round each half: A's stand on as little here as the full stem's do
+STEM_BRIM = 8.0               # [decision, 5-10] round each half: A's stand on as little here as the full stem's do
 TEST_STEM_BITE = 0.2              # [decision, 0.15-0.25] the second pair of halves' ribs, against STEM_RIB's 0.1:
                                   # still tight if a joint prints 0.2 loose a side
 

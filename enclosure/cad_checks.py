@@ -212,7 +212,16 @@ def base_snap_checks(b, ld):
 
 def plate_collar_checks(pl):
     """Joint F (scb-ln4). Continuous stock under both slits, but a clear
-    way out through the collar above it, even at each lowest step."""
+    way out through the collar above it, even at each lowest step. Option A has no
+    spigot on the plate: its foot is solid under the socket's floor, the pole's whole
+    width, so there it asks for that: no gap from the bore out to the pole, the plate up to the floor."""
+    if P.STEM_FOOT == "A":
+        from cad_stem_options import seat_root
+        floor = seat_root() - P.STEM_SPIGOT_L - 0.5
+        want = Cylinder(P.POLE_R - 0.01, floor - PLATE_BOT - 0.02).moved(Pos(0, 0, (floor + PLATE_BOT) / 2)) - \
+            Cylinder(P.CABLE_BORE / 2 + 0.01, 80)
+        missing = vol(want - pl)
+        return [f"joint F: {missing:.2f} mm3 missing from the foot under its socket"] if missing > 0.01 else []
     r, h = P.SPIGOT_R, P.SNAP_FLOOR
     band = Cylinder(r + P.PLATE_COLLAR_LAND, h) - Cylinder(r, h + 1)
     missing = vol(band.moved(Pos(0, 0, PLATE_TOP + h / 2)) - pl)

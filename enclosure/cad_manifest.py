@@ -37,6 +37,10 @@ NOT_GATED = {
 }
 
 
+# The stem's halves stand about 120 tall on 70 (H1) and 118 mm2 (H2): this brim, round the outside only,
+# makes it 692 and 935 (scb-qt32). Plynth writes it into each plate's 3MF, for that part alone.
+STEM_BRIM = {"brim_type": "outer_only", "brim_width": f"{P.STEM_BRIM:g}"}
+
 PART_PRINTS = [
     {"name": "base", "label": "Base shell", "file": "base.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down, the collar up; no supports and no pause (stage 19: the magnets went). The lid snaps "
@@ -44,11 +48,13 @@ PART_PRINTS = [
              "corbels"},
     {"name": "stem_h1", "label": "Stem, front half (H1)", "file": "stem_h1.3mf",
      "filament": {"material": "PLA", "colour": "white"},
-     "note": "Upright on its foot, the seam face vertical, a brim; the tilted top and its spigot up. Lay the "
+     "settings": STEM_BRIM,
+     "note": "Upright on its bottom end, the seam face vertical, an 8 mm brim round the outside; the tilted top up. Lay the "
              "LED strip in H1 with lenses towards the front shell and the flat back towards H2"},
     {"name": "stem_h2", "label": "Stem, back half (H2)", "file": "stem_h2.3mf",
      "filament": {"material": "PLA", "colour": "white"},
-     "note": "Upright on its foot, the seam face vertical, a brim; the tilted top and its spigot up. "
+     "settings": STEM_BRIM,
+     "note": "Upright on its bottom end, the seam face vertical, an 8 mm brim round the outside; the tilted top up. "
              + STEM_WIRING_NOTE + " Check the seam is clear before clipping H1 onto H2."},
     {"name": "lid", "label": "Lid", "file": "lid.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Underside down, the board's bosses and pegs up, its eight snap arms standing on the bed in their "
@@ -65,7 +71,7 @@ PART_PRINTS = [
              "coin in the notch under its bottom edge levers it out"},
     {"name": "switch_plate", "label": "Switch plate", "file": "switch_plate.3mf",
      "filament": {"material": "PLA", "colour": "white"},
-     "note": "Bottom down, the spigot and the stop ribs up, its six snap arms standing on the bed in their "
+     "note": "Bottom down, the stem's sloped foot and the stop ribs up, its six snap arms standing on the bed in their "
              "slots; no supports. Four switches and eight stabilisers clip in from above. Look down into the base "
              "and turn the arrow on top of the front support to 12 o'clock. Point the plate's arrow the same "
              "way. Tilt the plate in back first, slide both tongues into their slots, then press down at each "

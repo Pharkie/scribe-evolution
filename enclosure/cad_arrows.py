@@ -42,7 +42,39 @@ def arrows():
     r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
     up = (0.0, 0.0, 1.0)
     W, H = "world", "head"
-    return [
+    pole = (P.POLE_R * k[0], P.POLE_R * k[1], (PLATE_TOP + POLE_TOP) / 2)
+    if P.STEM_FOOT == "A":
+        # The foot is on the plate, so C's moves out from under it, and F's change places: the plate's is on
+        # the pole, where the stem's was, and the stem's on its own key. No H: a half's end is a ring 3.5
+        # wide, too narrow for one, and its 45 degree seat has no flat.
+        from cad_stem_options import seat_root
+        foot = [
+            ("C", "plate", W, 7.4, 6.0, at(33.0, 0.0, PLATE_TOP), u, up, d, None,
+             "on the plate's top on the front split, out from the stem's foot, pointing at the front corbel "
+             "(12 o'clock); under the caps"),
+            ("F", "plate", W, 9.0, 5.0, pole, up, k, D, P.POLE_R,
+             "on the foot's upright side under its socket's key slot, pointing up; behind the caps, which go "
+             "on after the stem"),
+            ("F", "stem", W, 10.0, 2.8, (rk * k[0], rk * k[1], seat_root() - L / 2), up, k, d, None,
+             "on the key of the stem's bottom end, pointing up; in the foot's socket")]
+    else:
+        foot = [
+            ("C", "plate", W, 7.4, 6.0, at(20.3, 0.0, PLATE_TOP), u, up, d, None,
+             "on the plate's top on the front split, from the spigot out, pointing at the front corbel "
+             "(12 o'clock); under the stem's pole"),
+            ("F", "plate", W, 10.0, 2.8, (rk * k[0], rk * k[1], PLATE_TOP + L / 2), up, k, d, None,
+             "on the plate's spigot's key, pointing up; in the stem's socket"),
+            ("F", "stem", W, 9.0, 5.0, pole, up, k, D,
+             P.POLE_R, "on the stem's pole over its socket's key slot, pointing up; behind the caps (5 wide: the "
+             "stem's seam is at y 3, so the arrow stays whole on the back half)"),
+            # joint H, the stem's two halves (stage 25c): on the foot's flat underside, hidden once the stem is on the
+            # plate, each half's arrow pointing at the seam, the tips 1.0 apart (the build cuts both into the whole
+            # stem; the seam, 0.2 wide, falls between them)
+            ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y + 0.8 + 3.0, PLATE_TOP), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0), D,
+             None, "on the front half's underside, 18 out at +x, pointing at the seam; hidden by the plate"),
+            ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y - 0.8 - 3.0, PLATE_TOP), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0), D,
+             None, "on the back half's underside, 18 out at +x, pointing at the seam; hidden by the plate")]
+    return foot + [
         ("A", "head_lid", H, 14.0, 9.0, (x_r, y_p, prn_z() - a_out + P.HOOK_T + 10.0), up, (0.0, 1.0, 0.0), D, None,
          "on the lid's inside face, bottom left seen from behind, over the bottom left arm, pointing up; "
          "inside the head once the lid is on"),
@@ -54,31 +86,16 @@ def arrows():
         ("B", "base", W, 6.5, 5.5, at(r_c, -P.CORBEL_W / 2, z_c), u, (-v[0], -v[1], 0.0), D, None,
          "on the front corbel's right side (from above, the front away), low, pointing out (12 o'clock); inside "
          "the base, between the lid and the switch plate"),
-        ("C", "plate", W, 7.4, 6.0, at(20.3, 0.0, PLATE_TOP), u, up, d, None,
-         "on the plate's top on the front split, from the spigot out, pointing at the front corbel "
-         "(12 o'clock); under the stem's pole"),
         # scb-xyet: read this from above before inserting the plate. The
         # 4 x 6 support keeps 0.85 at each end and is hidden once seated.
         ("C", "base", W, 2.3, 3.0, (*corbel_xy(90.0 + P.SPLIT_TURN), PLATE_BOT), u, up, D, None,
          "on top of the front switch plate support, pointing out at 12 o'clock; covered by the plate"),
-        ("F", "plate", W, 10.0, 2.8, (rk * k[0], rk * k[1], PLATE_TOP + L / 2), up, k, d, None,
-         "on the plate's spigot's key, pointing up; in the stem's socket"),
-        ("F", "stem", W, 9.0, 5.0, (P.POLE_R * k[0], P.POLE_R * k[1], (PLATE_TOP + POLE_TOP) / 2), up, k, D,
-         P.POLE_R, "on the stem's pole over its socket's key slot, pointing up; behind the caps (5 wide: the "
-         "stem's seam is at y 3, so the arrow stays whole on the back half)"),
         ("G", "stem", H, 10.0, 2.8, (rk * k[0], rk * k[1], HEAD_Z0 + L / 2), up, k, d, None,
          "on the stem's top spigot's key, pointing up; in the head's sleeve"),
         ("G", "head", H, 8.0, 3.6, (r_sl, -0.5, HEAD_Z0 + P.HEAD_WALL + 1.1 + 4.0), up, (1.0, 0.0, 0.0), D,
          r_sl, "on the sleeve's outside beside its key slot (stage 25c: the hairpin's guide slot now runs where "
          "it was, y 2 to 5, and the sleeve is trimmed to 13.8 over the spigot), inside the head, pointing up; "
          "seen through the open back while the head goes on, under the printer once it is in"),
-        # joint H, the stem's two halves (stage 25c): on the foot's flat underside, hidden once the stem is on the
-        # plate, each half's arrow pointing at the seam, the tips 1.0 apart (the build cuts both into the whole
-        # stem; the seam, 0.2 wide, falls between them)
-        ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y + 0.8 + 3.0, PLATE_TOP), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0), D,
-         None, "on the front half's underside, 18 out at +x, pointing at the seam; hidden by the plate"),
-        ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y - 0.8 - 3.0, PLATE_TOP), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0), D,
-         None, "on the back half's underside, 18 out at +x, pointing at the seam; hidden by the plate"),
     ]
 
 
@@ -94,9 +111,12 @@ def arrow_axes():
     def tilt(v):
         return (TILT * Pos(*v)).position - o.position
     z = Vector(0, 0, 1)
-    return {"A": ((TILT * Pos(cx, 0, cz)).position, tilt((0, 1, 0))), "B": (Vector(0, 0, 0), z),
+    axes = {"A": ((TILT * Pos(cx, 0, cz)).position, tilt((0, 1, 0))), "B": (Vector(0, 0, 0), z),
             "C": (Vector(0, 0, 0), z), "F": (Vector(0, 0, 0), z), "H": (Vector(0, 0, 0), Vector(0, -1, 0)),
             "G": ((TILT * Pos(0, 0, HEAD_Z0)).position, tilt((0, 0, 1)))}
+    if P.STEM_FOOT == "A":                     # no H: see arrows()
+        del axes["H"]
+    return axes
 
 
 def arrow_cut(length, width, origin, along, normal, deep, r=None, out=0.5, inn=None):

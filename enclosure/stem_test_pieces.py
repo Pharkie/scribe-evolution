@@ -137,7 +137,7 @@ def write(rows, opt):
                        "note": "On its side, as the head body prints" if k == "sleeve" else
                        "Flat, as the key plate prints" if k == "plate" else "Upright with a brim, as the stem prints"})
         if k not in ("plate", "sleeve"):
-            prints[-1]["settings"] = {"brim_type": "outer_only", "brim_width": f"{P.TEST_STEM_BRIM:g}"}
+            prints[-1]["settings"] = {"brim_type": "outer_only", "brim_width": f"{P.STEM_BRIM:g}"}
     shutil.copyfile(Path(__file__).parent / "plynth.json", FOLDER / "plynth.json")
     (FOLDER / "viewer.json").write_text(json.dumps({
         "title": "Scribe Evolution stem joint test pieces", "prints": prints, "plates": [{

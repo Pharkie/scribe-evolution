@@ -29,6 +29,8 @@ from cad_plate import (
 )
 from cad_stem import foot_wall, stem, stem_top_gap
 from cad_stem_halves import seam_checks
+from cad_stem_options import option_parts, option_stem, seat_root
+from cad_stem_play import stem_held_checks, stem_keyed_checks
 from cad_switches import bk_moving, switch_dummies
 from cad_wiring import LEAD_ROUTES
 
@@ -206,12 +208,20 @@ def stem_overlap_checks():
     fails, notes = [], []
     # each spigot seats in its socket: nothing of one inside the other
     # (stage 2's hooks sat 0.7 below their groove; seen to fail before the fix)
+    # Since scb-ft4s the stem's crush ribs bite STEM_RIB into each socket and its hooks bear on their
+    # grooves STEM_PRELOAD early, by design: so the same limit is asked of the stem drawn without
+    # those two, and what they bite is told apart from it.
     st = stem()[0]
+    bare = option_stem(P.STEM_FOOT, True, ribs=False, preload=False) if P.STEM_FOOT != "today" else st
     hp = head()
+    bites = []
     for other, what in ((hp[0], "the head body"), (hp[1], "the head lid"), (plate()[0], "the switch plate")):
-        v = vol(st & other)
+        v = vol(bare & other)
         if v > 0.01:
             fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
+        bites.append(f"{what} {vol(st & other):.2f}")
+    notes.append("the stem home, its ribs and sprung hooks aside, is clear of every part; with them it bites "
+                 + ", ".join(bites) + " mm3")
     return fails, notes
 
 
@@ -228,9 +238,11 @@ def stem_clearance_checks():
     # the foot's wall over its socket (scb-ah0: the flare is squeezed down
     # onto it), and the caps at rest clear the real stem, not just the pole
     w = foot_wall()
+    where = f"on the plate, the stem's end down into it to z {seat_root() - P.STEM_SPIGOT_L:.2f}" \
+        if P.STEM_FOOT == "A" else f"its roof to z " \
+        f"{PLATE_TOP + P.STEM_SPIGOT_L + 0.5 + P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2:.2f}"
     notes.append(f"the stem's foot: pole to z {POLE_TOP:.2f}, flare {P.STEM_FLARE_H:g} to the neck at z "
-                 f"{POLE_TOP + P.STEM_FLARE_H:.2f}; socket {P.STEM_SPIGOT_L:.1f} deep, its roof to z "
-                 f"{PLATE_TOP + P.STEM_SPIGOT_L + 0.5 + P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2:.2f}; least wall {w:.2f}")
+                 f"{POLE_TOP + P.STEM_FLARE_H:.2f}; socket {P.STEM_SPIGOT_L:.1f} deep, {where}; least wall {w:.2f}")
     if w < P.SLEEVE_WALL - 1e-6:
         fails.append(f"the stem's foot is {w:.2f} thick over its socket (need {P.SLEEVE_WALL})")
     cs0 = min(clearance(cap(k), st) for k in range(4))
@@ -427,6 +439,7 @@ def check_groups(fast=False):
     yield check_base_snap
     yield check_plate_hook
     yield check_stem_joint
+    yield check_stem_halves
     yield seam_checks
     yield check_leads
     yield check_fast_arrows if fast else check_arrows
@@ -470,6 +483,15 @@ def check_plate_hook():
 
 def check_stem_joint():
     return stem_joint_checks(base()[0], lid()[0], plate()[0], stem()[0])
+
+
+def check_stem_halves():
+    """Each half of the stem is held at the foot and the head, and the stem cannot go home off its
+    key (scb-ft4s, scb-j382): on the split halves, as they print, never the whole stem."""
+    parts = option_parts(P.STEM_FOOT)
+    fails, notes = stem_held_checks(parts, head()[0])
+    f2, n2, _ = stem_keyed_checks(parts, P.STEM_FOOT)
+    return fails + f2, notes + n2
 
 
 def check_leads():

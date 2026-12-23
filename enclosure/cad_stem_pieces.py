@@ -46,7 +46,7 @@ def stem_piece_windows():
 
 def stem_piece_sources(opt, ribs=True, preload=True, bite=None):
     """The real parts each piece is cut from: {piece: solid}, model frame."""
-    parts = option_parts(opt, ribs, preload, bite)
+    parts = option_parts(opt, ribs, preload, bite, foot_arrow=False)
     # without the light strip's guide, a fin off the sleeve's outside that the window would cut through
     out = {"plate": parts["plate"], "foot_front": parts["front"], "foot_back": parts["back"],
            "head_front": parts["front"], "head_back": parts["back"], "sleeve": head_local(guide=False)[0].moved(TILT)}

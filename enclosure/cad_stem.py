@@ -45,11 +45,19 @@ def foot_wall():
     45 degree roof, up to where the roof meets the bore) and the stem's
     outside, measured on the profile, which both are turned from (the key's
     slot stays under the pole's top). Past the roof the bore has the neck's
-    own wall, NECK_WALL."""
+    own wall, NECK_WALL. Option A: the plate's foot, round the socket the stem's
+    end goes down into, from its mouth (where the 45 degree seat starts) to its floor."""
     flare = stem_profile_pts()
     outside = [Line((P.POLE_R, 0, PLATE_TOP), (P.POLE_R, 0, POLE_TOP)), Spline(*[(r, 0, z) for r, z in flare]),
                Line((flare[-1][0], 0, flare[-1][1]), (P.STEM_D / 2, 0, flare[-1][1] + 5))]
     r = P.SPIGOT_R + P.FIT
+    if P.STEM_FOOT == "A":
+        from cad_stem_options import seat_root
+        mouth = seat_root() + P.FIT             # the seat's cone meets the socket's side here
+        floor = seat_root() - P.STEM_SPIGOT_L - 0.5
+        rg = r + P.SNAP_HOOK + 0.2
+        socket = Polyline((r, 0, mouth), (r, 0, floor + 5.0), (rg, 0, floor + 5.0), (rg, 0, floor), (0, 0, floor))
+        return min(socket.distance_to(e) for e in outside)
     top = PLATE_TOP + P.STEM_SPIGOT_L
     rg, g_lo = r + P.SNAP_HOOK + 0.2, top - 2.9
     rb = P.CABLE_BORE / 2
