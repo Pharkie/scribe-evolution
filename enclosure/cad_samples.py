@@ -155,63 +155,24 @@ def socket_ladder():
 
 
 def joint_coupons():
-    """Test prints 6 (scb-sjo): the stem's two snap joints, each as two short
-    pieces cut from the real parts, as little plastic as tests the click.
-    Joint F (joint 1 until stage 23), stem to base: the switch plate's spigot
-    on a disc of the plate (it prints as the plate does, flat, the spigot
-    up), and the stem's foot cut to a ring round its socket, SLEEVE_WALL past
-    its groove and over its roof (it prints as the stem does, upright, the
-    socket's mouth on the bed). Joint G (joint 2), stem to head: the stem's
-    top from under its tilted face (upright, as the stem), and the head's
-    sleeve on a square of its floor, on its side as the head body prints
-    (stage 17c; until then the socket's mouth was on the bed, and that piece
-    passed Test prints 6). Stage 23 (scb-wmy): each piece is labelled, F1
-    and F2, G1 and G2, side by side when home: F1 on the disc, now wide
-    enough to show beside the foot's ring, reading in towards it, and F2
-    on from it up the ring's side (its top, on the flare, is 4.7 wide);
-    G1 up the stem's flank, which goes 10 further down for it, G2 up the
-    sleeve's flat, both over the key. The plate's spigot, the stem's top
-    and the sleeve carry their joint's arrows, as the real parts do; the
-    foot's is on the pole, outside the ring. Returns [(name, laid
-    solid)]."""
-    L = P.STEM_SPIGOT_L
-    roof_top = L + 0.5 + P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2       # above the socket's mouth
-    z_top = PLATE_TOP + roof_top + P.SLEEVE_WALL
-    r_ring = P.SPIGOT_R + P.FIT + P.SNAP_HOOK + 0.2 + P.SLEEVE_WALL + 0.2
-    r_disc = r_ring + 6.4                                           # stage 23: was SPIGOT_R + 5.2
-    a1 = biggest(plate(with_arrows=False)[0] & Cylinder(r_disc, L + 10).moved(Pos(0, 0, PLATE_TOP + (L + 10) / 2 - 3)))
-    a1 = cut_arrows(a1, "plate", joints="F")
-    a1 = test_label("test_joint1_plate", a1, "F1", 4.5, (-(r_ring + r_disc + 0.5) / 2, 0, PLATE_TOP), (1, 0, 0),
-                    (0, 0, 1))
-    a2 = stem(led=False)[0] & Cylinder(r_ring, z_top - PLATE_TOP + 1).moved(Pos(0, 0, (z_top + PLATE_TOP - 1) / 2))
-    a2 = test_label("test_joint1_foot", a2, "F2", 6.0, (-r_ring, 0, PLATE_TOP + 7.5), (0, 0, 1), (-1, 0, 0),
-                    deep=0.6, inside=0.8)                  # round (r 15): 0.45 deep at its edges
-    z_b1 = HEAD_Z0 - 15.0                                           # stage 23: was 4.6 under HEAD_Z0
-    b1 = stem(led=False)[0] & Box(80, 80, 60).moved(Pos(0, 0, z_b1 + 30))
-    zg = z_b1 + 5.0                                                 # G1's middle, up the flare at +x
-    rg, slope = flare_r(zg), (flare_r(zg + 0.5) - flare_r(zg - 0.5))
-    nrm = Vector(1.0, 0.0, -slope).normalized()
-    b1 = test_label("test_joint2_stem", b1, "G1", 3.5, (rg, 0, zg), Vector(slope, 0.0, 1.0).normalized(), nrm,
-                    deep=0.6, inside=0.75)
-    sl_top = HEAD_Z0 + L + 2
-    r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
-    # stage 17c (scb-2aw): the head body prints front down, so its sleeve prints on its side; the
-    # piece is the sleeve, its buttress and a square of the floor, laid as the body, standing on
-    # the buttress's cut (the window stops short of the strip's pocket on the floor)
-    win = Box(2 * (r_sl + 0.4), 2 * (r_sl + 1), sl_top + 1 - (HEAD_Z0 - 1)).moved(Pos(0, 0, (sl_top + HEAD_Z0) / 2))
-    b2 = head_local(guide=False, rim=False)[0] & win     # its inner fin would come 0.9 into the window
-    # G2 on the sleeve's flat at +x (sleeve_solid), beside G's arrow, reading up the sleeve
-    b2 = test_label("test_joint2_head", b2.moved(TILT), "G2", 4.5,
-                    (TILT * Pos(r_sl, 8.75, HEAD_Z0 + P.HEAD_WALL + 6.3)).position, tilted((0, 0, 1)),
-                    tilted((1, 0, 0)))
+    """The stem's two snap joints as short pieces, cut from its two halves, the
+    switch plate and the head (scb-j382, cad_stem_pieces): until 23 Dec 2026 they
+    were cut from the whole stem, so a test print could not show its halves
+    coming apart. Joint F, the foot: F1 the plate's disc with the sloped foot,
+    F2 and F3 the front and back half's end. Joint G, the head: G1 and G2 the
+    halves' tops, G3 the head's sleeve. Each prints as its real part does. Joint
+    F's arrows are left off: F1 is where the foot's would be. For the foot
+    params.STEM_FOOT names; "today" and "B" have no labels. Returns [(name, laid solid)]."""
+    from cad_stem_pieces import STEM_PIECE_WORDS, stem_piece_labelled, stem_piece_laid, stem_piece_name, \
+        stem_piece_solids, stem_piece_sources
+    opt = P.STEM_FOOT
+    cut = {k: stem_piece_labelled(opt, k, q) for k, q in stem_piece_solids(stem_piece_sources(opt)).items()}
     up = tilted((0, 0, 30))
-    TEST_MATED["F"] = [("test_joint1_plate", "the plate's spigot", a1, (0, 0, -30)),
-                       ("test_joint1_foot", "the stem's foot", a2, (0, 0, 0))]
-    TEST_MATED["G"] = [("test_joint2_stem", "the stem's top", b1, (-up.X, -up.Y, -up.Z)),
-                       ("test_joint2_head", "the head's sleeve", b2, (0, 0, 0))]
-    return [("test_joint1_plate", lay("test_joint1_plate", a1)), ("test_joint1_foot", lay("test_joint1_foot", a2)),
-            ("test_joint2_stem", lay("test_joint2_stem", b1)),
-            ("test_joint2_head", lay("test_joint2_head", b2, TILT.inverse(), Rot(-90, 0, 0)))]
+    pull = {"plate": (0, 0, 0), "foot_front": (0, 0, 30), "foot_back": (0, 0, 30),
+            "head_front": (-up.X, -up.Y, -up.Z), "head_back": (-up.X, -up.Y, -up.Z), "sleeve": (0, 0, 0)}
+    for joint, ks in (("F", ("plate", "foot_front", "foot_back")), ("G", ("head_front", "head_back", "sleeve"))):
+        TEST_MATED[joint] = [(stem_piece_name(k), STEM_PIECE_WORDS[k], cut[k], pull[k]) for k in ks]
+    return [(stem_piece_name(k), stem_piece_laid(k, q)) for k, q in cut.items()]
 
 
 def tilted(v):
@@ -401,8 +362,8 @@ HOWTO_VIEW = {
     "C": (0.0, -0.34, 0.94),        # almost straight down, from the front: C2 hides in the others
     "D": (-0.95, -0.25, 0.17),      # low from the left, the one side D1 shows from, home and apart
     "E": (0.95, -0.25, 0.17),       # low from the right: E4 on the ladder shows home and apart
-    "F": (-0.6, -0.45, 0.75),       # from the left, over F1 on the disc and F2 on the foot's ring
-    "G": (1.0, 0.45, 0.3),          # from the key's side, where G1 and G2 are
+    "F": (1.0, 0.35, 0.35),         # from the key's side, where F1 is on the foot and F2 and F3 on the neck
+    "G": (1.0, 0.45, 0.3),          # from the key's side, where G1, G2 and G3 are
     "H": (1.0, 0.0, 0.35),          # from the right: H1 on the front half's side, H2 on the back half's
 }
 

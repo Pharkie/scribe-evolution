@@ -41,17 +41,25 @@ NOT_GATED = {
 # makes it 692 and 935 (scb-qt32). Plynth writes it into each plate's 3MF, for that part alone.
 STEM_BRIM = {"brim_type": "outer_only", "brim_width": f"{P.STEM_BRIM:g}"}
 
+# The halves' own plate: Plynth's packing leaves 6 between parts and does not count a brim, so two brims
+# would meet, or run under another part.
+PART_PLATES = [{"name": "Stem halves", "filament": {"material": "PLA", "colour": "white"},
+                "note": f"Tall and narrow, so each stands in a {P.STEM_BRIM:g} mm brim. Peel the brims off before "
+                        "clipping the halves together.",
+                "parts": [{"print": "stem_h1", "x": 98, "y": 128, "rot": 0},
+                          {"print": "stem_h2", "x": 158, "y": 128, "rot": 0}]}]
+
 PART_PRINTS = [
     {"name": "base", "label": "Base shell", "file": "base.3mf", "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down, the collar up; no supports and no pause (stage 19: the magnets went). The lid snaps "
              "up into it over the four catches at its foot, and the switch plate down onto the three at its "
              "corbels"},
-    {"name": "stem_h1", "label": "Stem, front half (H1)", "file": "stem_h1.3mf",
+    {"name": "stem_h1", "label": "Stem, front half (H1)", "file": "stem_h1.3mf", "plate": "Stem halves",
      "filament": {"material": "PLA", "colour": "white"},
      "settings": STEM_BRIM,
      "note": "Upright on its bottom end, the seam face vertical, an 8 mm brim round the outside; the tilted top up. Lay the "
              "LED strip in H1 with lenses towards the front shell and the flat back towards H2"},
-    {"name": "stem_h2", "label": "Stem, back half (H2)", "file": "stem_h2.3mf",
+    {"name": "stem_h2", "label": "Stem, back half (H2)", "file": "stem_h2.3mf", "plate": "Stem halves",
      "filament": {"material": "PLA", "colour": "white"},
      "settings": STEM_BRIM,
      "note": "Upright on its bottom end, the seam face vertical, an 8 mm brim round the outside; the tilted top up. "
@@ -190,20 +198,31 @@ TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "pla
                f"Underside down, as the lid; {d_:.2f} and E{i_ + 1} on its top. Press the real board's H1 and H2 holes "
                f"(the two nearest its flat, 64.1 apart) down over both pegs: the size to keep goes "
                f"on with a firm push, stays put and comes off by hand") for i_, d_ in enumerate(P.PEG_LADDER)) + (
-    ("test_joint1_plate", "F1: joint F, the plate's spigot",
-     "Bottom down, as the plate, the spigot up; F1 on its disc, F's arrow up the key. Made afresh: its "
-     "hooks now have release faces"),
-    ("test_joint1_foot", "F2: joint F, the stem's foot",
-     "Upright, the socket's mouth on the bed, as the stem; F2 up its side. Push the spigot up into it, "
-     "F1 by F2, the key in its slot, until both hooks click; then pull them apart, firmly: the hooks' 45 "
-     "degree release faces let go"),
-    ("test_joint2_stem", "G1: joint G, the stem's top",
-     "Upright, as the stem; G1 up its side over the key, G's arrow up the key"),
-    ("test_joint2_head", "G2: joint G, the head's sleeve",
-     "On its side, as the head body; G2 and G's arrow up the sleeve's flat side. Push the stem's top "
-     "into the sleeve, G1 by G2, the key in its slot, until both hooks click; then pull them apart, "
-     "firmly: the hooks' 35 degree release faces let go"),
     )]
+_HALF = ("Upright, as the stem, the seam face vertical, with a brim. ", {"settings": STEM_BRIM})
+TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Stem joints",
+                 "filament": {"material": "PLA", "colour": "white"}, "note": note, **more} for n, lab, note, more in (
+    ("test_stem_plate", "F1: joint F, the key plate's disc with the stem's foot",
+     "Bottom down, as the plate, the foot up.", {}),
+    ("test_stem_foot_front", "F2: joint F, the stem's foot, front half", _HALF[0], _HALF[1]),
+    ("test_stem_foot_back", "F3: joint F, the stem's foot, back half",
+     _HALF[0] + "Clip F2 onto F3 along the seam, two clicks. Push them down into F1 together, the key in its slot, "
+     "until both hooks click. Try to pull the halves apart at the bottom, and to turn them; then pull the joint "
+     "apart, firmly: the hooks' 45 degree release faces let go.", _HALF[1]),
+    ("test_stem_head_front", "G1: joint G, the stem's top, front half", _HALF[0], _HALF[1]),
+    ("test_stem_head_back", "G2: joint G, the stem's top, back half",
+     _HALF[0] + "Clip G1 onto G2 along the seam, two clicks.", _HALF[1]),
+    ("test_stem_sleeve", "G3: joint G, the head's sleeve",
+     "On its side, as the head body. Push the stem's top up into it, the key in its slot, until both hooks click. "
+     "Try to turn it; then pull them apart, firmly: the hooks' 35 degree release faces let go.", {}),
+    )]
+# placed by hand: Plynth's packing does not count a brim (PART_PLATES)
+TEST_PLATES += [{"name": "Stem joints", "filament": {"material": "PLA", "colour": "white"},
+                 "note": "F and G, the stem's two joints, cut from its two halves (scb-ft4s). Do the halves stay "
+                         "shut at the foot and at the head, and does each joint sit without turning or rocking?",
+                 "parts": [{"print": n, "x": x, "y": y, "rot": 0} for n, x, y in (
+                     ("test_stem_plate", 40, 170), ("test_stem_foot_front", 92, 170), ("test_stem_foot_back", 136, 170),
+                     ("test_stem_sleeve", 40, 100), ("test_stem_head_front", 92, 100), ("test_stem_head_back", 136, 100))]}]
 TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 11",
                  "filament": BLACK, "note": note} for n, lab, note in (
     ("test_seam_front", "H1: the stem's front half, a length",
@@ -226,12 +245,10 @@ TEST_PLATES += [{"name": "Test prints 10", "filament": BLACK,
                          "scb-fa4): does each lid push on with four clicks, sit without rattling, hold when "
                          "pulled, and release without breaking (B by hand or with a coin)? C, the switch plate whole in a "
                          "band of the base (scb-aeh): does it click home at all three catches, hold when "
-                         "pulled up by its spigot, and come out again with a fingernail? D, the board on the "
+                         "pulled up by the stem's foot, and come out again with a fingernail? D, the board on the "
                          "lid's floor (scb-aeh): does it press on with four clicks, sit without rattle, and lift "
                          "off with the hooks pushed out? E, the pegs 3.00 to 3.20: which goes into the board's "
-                         "holes with a firm push and holds? That size becomes PEG_D. F and G (1 and 2 "
-                         "until stage 23), the stem's joints afresh (scb-z2i): do they still click, sit without wobble, and now pull apart "
-                         "with a firm pull?"}]
+                         "holes with a firm push and holds? That size becomes PEG_D."}]
 
 
 # Pairs of parts that overlap by design, as viewer.json's clash_ok: [pattern,

@@ -97,7 +97,7 @@ from cad_lid import (
 )
 from cad_lighting import head_strip_local, led_path, strip_arc, strip_run_local
 from cad_manifest import (
-    BLACK, CLASH_OK, NOT_GATED, OPEN, PART_PRINTS, RETIRED, TEAL, TEST_HELD, TEST_PLATES, TEST_PRINTS, test_group,
+    BLACK, CLASH_OK, NOT_GATED, OPEN, PART_PLATES, PART_PRINTS, RETIRED, TEAL, TEST_HELD, TEST_PLATES, TEST_PRINTS, test_group,
     waiting_checks,
 )
 from cad_pcb import (
@@ -366,7 +366,7 @@ def main():
               # (stage 16, scb-sjd)
               "clash_ok": CLASH_OK,
               "prints": TEST_PRINTS + PART_PRINTS,
-              "plates": TEST_PLATES,
+              "plates": PART_PLATES + TEST_PLATES,
               "drawings": DRAWINGS,
               "motions": [key_press_motion(k) for k in range(4)]}
     (OUT / "viewer.json").write_text(json.dumps(viewer, indent=1))

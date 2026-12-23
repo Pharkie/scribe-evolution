@@ -159,7 +159,7 @@ def cap_pocket_checks():
     for what, ok, note in bore_passes():
         notes.append(note)
         if not ok:
-            fails.append(f"the openings into the base (the plate's spigot hole) and the head (its sleeve), both the "
+            fails.append(f"the openings into the base (the switch plate's hole) and the head (its sleeve), both the "
                          f"bore's {P.CABLE_BORE} round, do not pass {what}")
     opts, bore, wall = rocker_bore_options()
     notes.append("the rocker's leads the other ways (scb-d5u): " + "; ".join(

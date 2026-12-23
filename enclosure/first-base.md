@@ -40,7 +40,7 @@ These lengths are starting estimates per wire. Lay out the actual tails before t
 Cut each lead to its whole length, from the board plug's crimp to its far end: J8's five wires 296 mm, J9's two 334 mm, J2's two 235 mm and the LED link 123 mm. J8 and J9 include 45 mm of slack past the printer's plug, and J8, J9 and J2 include 40 mm for the lid to come down. The rocker's own two wires, from its plug to its tabs, are 65 mm.
 <!-- /cut-list -->
 
-1. Keep USB and DC disconnected. Seat the ring in the base. Pass the head end of the joined strip **up** through the centre of the loose plate until only the flexible three-wire link crosses the hole. Leave slack to lift the stem onto F1.
+1. Keep USB and DC disconnected. Seat the ring in the base. Pass the head end of the joined strip **up** through the centre of the loose plate until only the flexible three-wire link crosses the hole. Leave slack to lift the stem into F1, the sloped foot on the plate.
 2. Pass the small **board ends down** through the same hole from above, one at a time. Start with J8 (five-pin PRINTER DATA), then J9 (two-pin PRINTER PWR), then the small J2 rocker plug. Keep the larger printer plugs above C1. The switch body stays at the head. Do not force a housing or pull on its wires.
 3. Support B1 as you lower it from below on the service slack (allow 40 mm). Connect the four keys, LED input J7 and rocker J2. Leave the labelled printer leads disconnected and insulated until [commissioning](../docs/a4l-commissioning.md). To access their board headers later, lower B1 again with power disconnected.
 4. Match the B arrows and refit B1. Keep leads off clips, supports and moving parts. Aim for at most 3 mm of rise above the XH housings. The plate leaves 3.16 mm. Stop if it presses on the wires or lifts a plug.
@@ -49,9 +49,9 @@ For the full build, follow the [split stem wiring order](../docs/hardware.md#rou
 
 ## Close and test
 
-Match both C arrows at 12. Tilt the front up slightly, slide both rear tongues into their slots, then lower the plate. Press beside each of the three catches. Verify all six arms engage and the plate sits level. Fit the caps, engaging the centre and both stabilisers together. Press each at the centre and both ends. Check for full travel, free return and no neighbouring movement. Check the lid can still lower without pulling on the connectors.
+Match both C arrows at 12. Tilt the front up slightly, slide both rear tongues into their slots, then lower the plate. Press beside each of the three catches. Verify all six arms engage and the plate sits level. For the full build, fit the stem before the caps: they hide the F arrow on the foot. Fit the caps, engaging the centre and both stabilisers together. Press each at the centre and both ends. Check for full travel, free return and no neighbouring movement. Check the lid can still lower without pulling on the connectors.
 
-To release the plate, remove the caps, ease the front pair of arms inward, lift the front, release the other arms and draw the plate forward. Avoid pulling on the centre spigot.
+To release the plate, remove the caps, ease the front pair of arms inward, lift the front, release the other arms and draw the plate forward. Avoid pulling on the sloped foot in the middle.
 
 ## Check the electronics after fitting
 

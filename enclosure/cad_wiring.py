@@ -152,7 +152,7 @@ def bore_wire_centres():
 
 def bore_leads():
     """The leads at rest up the stem's bore (stage 18; stage 25b: in the back
-    half beside the seam's ribs), each WIRE_OD round, from the plate's spigot
+    half beside the seam's ribs), each WIRE_OD round, from the switch plate's hole
     to just over the tilt plane, where the head's leads take them (lead_paths,
     from LEAD_AT), bent as the bore is: J8's five at the bore's back left,
     J9's two at the back right and the rocker's two (J2) beside them, the
