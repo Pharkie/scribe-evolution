@@ -1,7 +1,7 @@
 """`plynth plates`, refused unless it made the plates of this project (scb-t2tt).
 
-Plynth exits 0 when it cannot find plynth.json (a tree outside the home folder) and
-then writes plates on its own defaults, with no printer, process or filament.
+Plynth exits 0 when it finds no plynth.json (until its PR 2, any tree outside the home
+folder) and then writes plates on its own defaults, with no printer, process or filament.
 
     python3 enclosure/plynth_plates.py FOLDER [--no-slice]    # make FOLDER's plates and check them
 """
@@ -33,8 +33,8 @@ def plates(folder, *flags):
     # Some builds copy plynth.json into their own folder: the same bytes are the same settings.
     if not report["settings_exist"] or used.read_bytes() != SETTINGS.read_bytes():
         fail(f"did not use {SETTINGS} (it names {used}, which "
-             f"{'differs from it' if report['settings_exist'] else 'does not exist'}). Plynth looks no higher "
-             "than the folder itself for a tree outside the home folder: build from one under it")
+             f"{'differs from it' if report['settings_exist'] else 'does not exist'}). Plynth looks for it "
+             "in the folder and a few levels above it: build in a folder inside enclosure/")
     if report["errors"]:
         fail(f"reported {report['errors']}")
     written = set()
