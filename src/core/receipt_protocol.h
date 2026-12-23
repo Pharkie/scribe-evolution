@@ -77,6 +77,9 @@ inline bool validDeviceId(const char *id, size_t length)
     return true;
 }
 
+// What discovery says. A full queue alone is not offline: the receiver answers full.
+inline bool reportsOffline(bool blocked, bool onlyQueueFull) { return blocked && !onlyQueueFull; }
+
 // A retained print is a replay, and DUP marks a possible one.
 inline bool freshPacket(bool retained, bool duplicate) { return !retained && !duplicate; }
 

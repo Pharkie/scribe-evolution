@@ -11,6 +11,8 @@ const char *printerFaultName();
 struct WaitingSlip { String text; const char *source; };
 int snapshotPrintQueue(WaitingSlip (&jobs)[pairedQueueDepth]);
 const char *printerBlockReason();
+// Whether that reason is only a full queue
+bool isQueueFull(const char *blockReason);
 void confirmPrinterJob(const char *line);
 
 // Where a job came from, for the log lines

@@ -100,6 +100,9 @@ bool paperCheckAvailable()
 bool paperCheckRunning() { return checking.load(); }
 uint32_t paperCheckedAtMs() { return checkedAt.load(); }
 
+static const char queueFullReason[] = "Printer queue full";
+bool isQueueFull(const char *blockReason) { return blockReason == queueFullReason; }
+
 const char *printerBlockReason()
 {
     if (!paired && !PrinterSafety::revA.verified()) return "Local printing locked pending A4L hardware verification";
@@ -107,7 +110,7 @@ const char *printerBlockReason()
     switch (phase.load())
     {
     case Phase::Available:
-        if (paired && depth.load() >= pairedQueueDepth) return "Printer queue full";
+        if (paired && depth.load() >= pairedQueueDepth) return queueFullReason;
         return nullptr;
     case Phase::Pending: return "One job awaits local USB confirmation";
     case Phase::Running: return "Printer session in progress";

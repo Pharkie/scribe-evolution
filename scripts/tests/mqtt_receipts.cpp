@@ -103,6 +103,13 @@ static void ids()
     assert(validRequestId(made, strlen(made)));
 }
 
+static void discoveryStatus()
+{
+    assert(!reportsOffline(false, false));
+    assert(!reportsOffline(true, true)); // a full queue answers full
+    assert(reportsOffline(true, false));
+}
+
 static void packets()
 {
     assert(freshPacket(false, false));
@@ -397,6 +404,7 @@ int main(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "--replay") == 0) return replay();
     ids();
+    discoveryStatus();
     packets();
     receiverStates();
     finishBeforeAdmitted();

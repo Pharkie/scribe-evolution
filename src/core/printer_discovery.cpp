@@ -70,6 +70,16 @@ String createOfflinePayload()
     return payload;
 }
 
+static bool reportsOffline()
+{
+    const char *reason = printerBlockReason();
+    if constexpr (mqttReceiptsEnabled)
+    {
+        return ReceiptProtocol::reportsOffline(reason != nullptr, isQueueFull(reason));
+    }
+    return reason != nullptr;
+}
+
 void publishPrinterStatus()
 {
     if (!MQTTManager::instance().isConnected())
@@ -88,7 +98,7 @@ void publishPrinterStatus()
     doc["chipModel"] = ESP.getChipModel();
     doc["mdns"] = String(getMdnsHostname().c_str()) + ".local";
     doc["ipAddress"] = WiFi.localIP().toString();
-    doc["status"] = printerBlockReason() ? "offline" : "online";
+    doc["status"] = reportsOffline() ? "offline" : "online";
     doc["lastPowerOn"] = getDeviceBootTime();
     doc["timezone"] = getRuntimeConfig().timezone; // The zone the owner set, not the build default
     doc["paper"] = PrinterManager::paperStateName(printerManager.paperState());
@@ -265,7 +275,7 @@ void handlePrinterDiscovery()
     static PaperState lastPaper = PaperState::UNKNOWN;
     PaperState paper = printerManager.paperState();
     static bool lastBlocked = true;
-    const bool blocked = printerBlockReason() != nullptr;
+    const bool blocked = reportsOffline();
     static const char *lastFault = nullptr;
     const char *fault = printerFaultName(); // Stable string literals or nullptr.
     if (paper != lastPaper || blocked != lastBlocked || fault != lastFault)
