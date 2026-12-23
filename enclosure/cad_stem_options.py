@@ -219,8 +219,8 @@ def option_plate(opt, with_arrows=True, foot_arrow=True):
         angles, key = P.STEM_TURNED
         joint = spigot(PLATE_TOP, L, back=P.STEM_RELEASE[0], collar=True, angles=angles, key=key)
     p = plate_with(joint)
-    if with_arrows and opt in ("A", "B"):
-        p = cut_arrows(p, "plate", joints="CF" if foot_arrow else "C")
+    if with_arrows and opt in ("A", "B") and foot_arrow:       # the test piece's disc would cut through C's
+        p = cut_arrows(p, "plate")
     if opt in ("C", "D"):
         p += ring_solid()
     return p
