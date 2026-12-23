@@ -288,11 +288,14 @@ def test_label(piece, solid, text, size, origin, x_dir, normal, deep=0.4, inside
         sys.exit(f"test label: {piece}'s {text} is covered: {hidden:.1f} of the {vol(over):.1f} mm3 "
                  "over it is solid")
     TEST_LABELS.setdefault(piece, []).append((text, o, n.cross(x), n))
-    return engraved(piece, solid, mk, text, inside)
+    # the cutter stands 0.05 proud: one starting on a round face's tangent left a skin over H's stroke
+    o3 = o + n * 0.05
+    cutter = mark_on(text, size, (o3.X, o3.Y, o3.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), deep + 0.05)
+    return engraved(piece, solid, cutter, text, inside)
 
 
 def engraved(piece, solid, mk, text, inside):
-    """solid less mk, having seen that the cut took at least inside of mk out:
+    """solid less mk, having seen that the cut took at least inside of mk's volume out:
     the kernel has dropped a whole letter without an error (scb-l1n2)."""
     cut = solid - mk
     took = vol(solid) - vol(cut)
