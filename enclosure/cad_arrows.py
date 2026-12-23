@@ -69,7 +69,7 @@ def arrows():
         ("G", "stem", H, 10.0, 2.8, (rk * k[0], rk * k[1], HEAD_Z0 + L / 2), up, k, d, None,
          "on the stem's top spigot's key, pointing up; in the head's sleeve"),
         ("G", "head", H, 8.0, 3.6, (r_sl, -0.5, HEAD_Z0 + P.HEAD_WALL + 1.1 + 4.0), up, (1.0, 0.0, 0.0), D,
-         None, "on the sleeve's outside beside its key slot (stage 25c: the hairpin's guide slot now runs where "
+         r_sl, "on the sleeve's outside beside its key slot (stage 25c: the hairpin's guide slot now runs where "
          "it was, y 2 to 5, and the sleeve is trimmed to 13.8 over the spigot), inside the head, pointing up; "
          "seen through the open back while the head goes on, under the printer once it is in"),
         # joint H, the stem's two halves (stage 25c): on the foot's flat underside, hidden once the stem is on the
