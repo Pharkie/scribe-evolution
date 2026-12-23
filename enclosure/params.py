@@ -195,15 +195,29 @@ STAB_SLOT = (3.25, 8.0)           # [the sofa] wire-side slot: width, reach from
 STAB_LUG = (8.4, -0.35, 2.45)     # [the sofa] wedge notches: across, from, to
 STAB_CHANNEL = 5.1                # [the sofa: fitted] the wire's slot, across
 STAB_OFFSET_2U = 11.938           # [standard] each stab housing from the switch
-STAB_WIRE = (-8.0, -3.47, 0.8)    # [the sofa, from the model] wire pivot y, z, radius
+STAB_WIRE = (-8.0, -3.47, 0.8)    # [the sofa, from the model] wire pivot y, z, radius. Radius
+                                  # [the drawing]: ⌀1.60 +0 -0.05 (Gateron Stabilizer Assembly
+                                  # Specification Manual, 11 Nov 2025, section 4, KS-51). Its plan
+                                  # view, scaled, puts the wire 8.0 from the stem. z is not
+                                  # dimensioned: its side view scales to 2.9 to 3.5. The stab check
+                                  # passes at z -4.0 and y -8.4; at z -2.9, y -7.6 or radius 0.85
+                                  # the wire enters the switch's clip (BK_CLIP, an estimate)
 STAB_WIRE_END = (1.2, 2.36)       # [the sofa, from the model] each arm's end in its stem, y and z
                                   # above the plate's top at rest; it goes down with the stem, the
-                                  # arm turning about the pivot (stage 15: the wire was a box)
-STAB_CROSS = BK_CROSS             # [estimate] the stabiliser's stem cross, taken as the switch's
-                                  # (Adam's socket ladder fitted both at 0.25); not measured
+                                  # arm turning about the pivot (stage 15: the wire was a box).
+                                  # The checks pass from (0.7, 1.86) to (1.7, 2.86)
+STAB_CROSS = ((4.0, 1.25), (1.08, 3.95))  # [the drawing] the stabiliser's stem cross as two
+                                  # bars, x by y (Gateron's manual, section 4, KS-51): 4.00 by 1.25
+                                  # along the wire, 1.08 by 3.95 across it
 STAB_SLIDER = 5.0                 # [estimate] the stabiliser's slider under its cross, square;
-                                  # its top is the shoulder the cap's boss sits on (CAP_SEAT)
-STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [guess] housing: wide, long, below plate, above plate
+                                  # its top is the shoulder the cap's boss sits on (CAP_SEAT).
+                                  # Gateron's views scale to about 4.4 wide; 4.4 to 5.6 pass
+STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [scaled] housing: wide, long, below plate, above plate. Width
+                                  # 6.70 +-0.1 [the drawing] (7.90 over the side wedges); length the
+                                  # plate cutout's 12.2 [the drawing]; the heights are not
+                                  # dimensioned, and the side view scales to about 4.7 below and 6.1
+                                  # above. Up to (7.2, 12.6, 5.0, 6.4) passes the checks, as does
+                                  # 5.5 below; 6.5 below meets the base and a lead
 STEM_BOSS_D = 5.5                 # [decision] central MX boss through the 5.8 opening
 STAB_BOSS_D = 5.9                 # [decision, scb-qn4] both outer bosses, 59 passed the physical
                                   # comparison with 55 on 13 Dec 2026. Keep the cross fit unchanged.
@@ -598,13 +612,16 @@ PRINT_MESH = (0.01, 0.03)         # [decision, stage 20, scb-7hy] a print file's
 TEST_BAND_MESH = (0.005, 0.02)    # [decision] B2's closed port patch changes the mesh on the long
                                   # ring. At PRINT_MESH the quarter-height error reached 0.086 mm.
 PRINT_TRUE = 0.05                 # [decision, stage 20, scb-7hy] the most a print file's mesh may be off its solid
-PRINT_SOLID = 0.8                 # [guess] share of a printed part that is plastic: its 3 mm walls
-                                  # are mostly perimeters
+PRINT_SOLID = 0.66                # [estimate, sliced 22 Dec 2026] share of a printed part that is
+                                  # plastic: Bambu Studio's CLI, 0.20 Standard (2 walls, 15% infill),
+                                  # gave 222 g for parts whose solid PLA is 338 g
 # [measured] QR204 spare with nearly full roll, 115 g on 13 Dec 2026 (scb-8uv). The A4L's is not
 # needed: the tip check passes from 60 to 300 g.
 PRINTER_MASS = 130.0              # [decision] g, provisional for A4L until weighed
-BOARD_MASS = 25.0                 # [guess] g, RevA with its parts
-KEY_MASS = 6.0                    # [guess] g, a switch and its stabilisers, each of four keys
+BOARD_MASS = 25.0                 # [estimate] g, RevA with its parts: about 14 of FR4 (80 across with
+                                  # a flat, 1.51 thick), the rest copper and parts
+KEY_MASS = 6.0                    # [estimate] g, a switch and its stabilisers, each of four keys; no
+                                  # published figure found. The tip check passes from 0 to 100
 
 # --- ballast (stage 18, scb-apk; stage 19, scb-qog) -------------------------------------
 # Pockets on the lid's top face, open upwards as the lid prints (underside down), filled level
@@ -620,9 +637,13 @@ BALLAST_FLOOR = 0.6               # [decision, three layers] the pocket's floor 
                                   # foot's recess
 BALLAST_BOARD_CLEAR = 1.0         # [decision, scb-qog: the putty may conduct] the pockets' rim and the
                                   # filler under the board (0.5 until stage 19)
-ANTENNA_KEEPOUT = 15.0            # [guess, Espressif's advice for metal near the module's antenna]
-                                  # no filler within this of the ESP32-S3-MINI-1's antenna end in plan
-ANTENNA_L = 6.5                   # [guess, the module's drawing class] the antenna, at U5's +y end
+ANTENNA_KEEPOUT = 15.0            # [the maker's guidelines] no filler within this of the
+                                  # ESP32-S3-MINI-1's antenna end in plan: ESP32-S3 Hardware Design
+                                  # Guidelines, master of 14 Dec 2026, p. 29, "at least 15 mm ... in
+                                  # all directions" inside the housing
+ANTENNA_L = 6.5                   # [decision] the antenna, at U5's +y end: the maker's 5.05 (module
+                                  # datasheet v1.5, Figure 10-1) and 1.45 spare, which the printed
+                                  # lid's pockets were made with
 
 # --- cable and strip up the stem --------------------------------------------
 # J8 (PH 5-pin) + J9 (XH 2-pin) go to the printer; J7 (XH 3-pin) to the LEDs
@@ -915,7 +936,9 @@ ROCKER_LEAD_UP = ROCKER_PLUG[2]
 LED_BEAM = 60.0                   # [guess, 50-70] a strip LED's light, degrees off the way it faces
 LED_RIB = (1.2, 3.8)              # [decision] front rib with a 45 degree gusset, prints front down
 LED_SKIN = (3.0, 0.8)             # [decision] F backing inset and thickness, open at the rear
-LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to twist 90 degrees
+LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to twist 90 degrees.
+                                  # Its edges stretch about 1.2% (0.6% at 35). No figure published
+                                  # for this strip; the checks pass from 20 to 40
 LED_HAIRPIN_R = 8.5               # [decision] the hairpin over to the floor's right run, to the
                                   # strip's middle (7.2 inside)
 LED_FLOOR_BEND_R = 5.0            # [decision] the bend down onto the floor, to the strip's middle
@@ -924,7 +947,9 @@ LED_GUIDE_T = 1.2                 # [decision, stage 20, scb-dp1] the hairpin gu
 LED_GUIDE_BACK = 0.5              # [decision, stage 20] the guide's back face behind the strip's back edge
 LED_GUIDE_CLEAR = 0.5             # [decision, stage 20] the guide's 45 degree top from the printer's
                                   # back bottom edge
-LED_BEND_MIN = 3.0                # [guess, 2-5] the least inside radius the strip bends flat round
+LED_BEND_MIN = 3.0                # [guess, 2-5] the least inside radius the strip bends flat round.
+                                  # No figure published for this strip. led_bend_fail passes to 3.7
+                                  # (the floor bend); it does not look at LED_BEND_R's bends (3.2)
 WIRE_BEND_MIN = 5.5               # [guess] the leads' least bend radius: 5 x a 26 AWG lead's 1.1
 # The power rocker (on J2, in series with the barrel jack's DC), Adam's calipers
 # 7 Dec 2026 (~/.claude/parts-stock.md). Stages 5 to 17: it sat on a flat pad on the
