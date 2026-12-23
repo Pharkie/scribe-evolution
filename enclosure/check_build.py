@@ -179,6 +179,18 @@ class BuildTests(unittest.TestCase):
         fault = cad.Pos(x, y, 80) * cad.Box(.2, .2, .2)
         self.assertTrue(m.bore_blocked(fault, True, lanes=True)[1])
 
+    def test_strip_bends_checked(self):
+        self.assertIsNone(cad_checks.led_bend_fail())
+        with patch.object(m.P, "LED_BEND_MIN", 3.3):
+            fail = cad_checks.led_bend_fail()
+        self.assertIn("out of the bore 3.20 (LED_BEND_R)", fail)
+        self.assertIn("up behind the printer 3.20 (LED_BEND_R)", fail)
+        self.assertNotIn("hairpin", fail)
+        for field, name in (("LED_HAIRPIN_R", "hairpin"), ("LED_FLOOR_BEND_R", "down onto the floor"),
+                            ("HEAD_R", "round the head's corners")):
+            with patch.object(m.P, field, 4.0):
+                self.assertIn(name, cad_checks.led_bend_fail())
+
     def test_only_head(self):
         with patch.object(cad_exports, "base", side_effect=AssertionError), \
                 patch.object(cad_exports, "head_local", return_value=(cad.Box(1, 2, 3), cad.Box(3, 2, 1))):

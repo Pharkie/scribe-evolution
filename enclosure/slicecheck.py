@@ -78,7 +78,18 @@ more than BIG x BIG = 100 mm2 in one piece in one layer is now a finding,
 size for an overhang it calls big, and "large overhangs" is in its message
 table, though it never says it. The pieces known to print well stay under
 it: the rocker panel's opening top is 25 mm2, the switch plate has none.
-A smaller ledge held on one side, under 3.0, is still not seen.
+
+*** STRICTER THAN BAMBU: A ONE-SIDED LEDGE (scb-gxj, 23 Dec 2026). *** A small
+ledge held on one side, under 3.0, was still not seen. Now an overhang pixel
+more than LEDGE from the layer below must be held on two opposite sides
+(one_sided), and LEDGE_AREA of pixels that are not is a finding, "one-sided
+ledge". LEDGE comes from the printed pieces, reaches as this file measures them:
+  badly: the LED channel's shelf (be7188c, scb-bni.2; 2.6 wide, 3.0 here);
+  well: test_joint2_head's 16 mm2 reaching 1.8 (Test prints 10), and the rocker
+      panel's opening top, a bridge (Test prints 3);
+  well, further out: the rocker panel's corner at z 3.4, 2.7 but one line wide,
+      0.54 mm2 past LEDGE: hence LEDGE_AREA.
+Nothing printed lies between 1.8 and 2.6, so LEDGE is 2.0.
 """
 from __future__ import annotations
 
@@ -99,6 +110,11 @@ WARN_CANTILEVER = 6.0           # ...and is WARNED about over this
 BIG = 10.0                      # thresh_big_overhang
 LARGE = BIG * BIG               # ours: an overhang over this, mm2, is a finding
 SMALL_R = 2.5 * LINE            # radius_thresh_small_overhang
+LEDGE = 2.0                     # ours: a one-sided ledge reaching more is a finding
+LEDGE_AREA = 1.0                # mm2 of it that far out: less is a raster speck
+SPAN = 15.0                     # mm: the longest straight bridge the second walk takes
+ANGLES = 36                     # its directions, every 5 degrees
+SLIVER = 0.3                    # mm from a held pixel: the walks' rounding
 # --- ours -------------------------------------------------------------------
 RES = 0.05                      # the raster's pixel, mm
 PAD = 8.0                       # the window round what is new in a layer:
@@ -386,6 +402,60 @@ def _layer(cur, below, below2, new, li, x0, y0) -> list[dict]:
     return out
 
 
+def _walk(p: np.ndarray, u: np.ndarray, ov: np.ndarray, supp: np.ndarray, limit: int) -> np.ndarray:
+    """From each pixel p (n, 2) along the unit step u (n, 2), in (row, col):
+    how many pixels on the first supported one is, through overhang only;
+    -1 if air (or the window's edge, or limit) comes first."""
+    out = np.full(len(p), -1)
+    live = np.arange(len(p))
+    h, w = ov.shape
+    for k in range(1, limit + 1):
+        q = np.rint(p[live] + k * u[live]).astype(np.int64)
+        inside = (q[:, 0] >= 0) & (q[:, 0] < h) & (q[:, 1] >= 0) & (q[:, 1] < w)
+        live, q = live[inside], q[inside]
+        held = supp[q[:, 0], q[:, 1]]
+        out[live[held]] = k
+        live = live[~held & ov[q[:, 0], q[:, 1]]]
+        if len(live) == 0:
+            break
+    return out
+
+
+def one_sided(far: np.ndarray, ov: np.ndarray, supp: np.ndarray) -> np.ndarray:
+    """*** WHICH OF AN OVERHANG'S FAR PIXELS ARE HELD ON ONE SIDE ONLY ***
+    (scb-gxj). A pixel is held on both sides if walking straight on AWAY from
+    its nearest supported pixel reaches support again: a bridge of any length,
+    between walls at any angle, and a ledge along a curved wall is walked
+    across, not along its chord. Failing that, if a straight line through it,
+    at one of ANGLES directions, ends on support both ways within SPAN (a
+    ceiling held on three sides). The rest are returned, as a mask. `ov` is
+    one overhang, `supp` the rest of the layer. Only support it TOUCHES holds
+    it: a wall the nearest across a gap of air does not."""
+    out = np.zeros_like(far)
+    p = np.argwhere(far)
+    supp = supp & ndimage.binary_dilation(ov, _EIGHT)
+    if len(p) == 0 or not supp.any():
+        out[far] = True
+        return out
+    _, ind = ndimage.distance_transform_edt(~supp, return_indices=True)
+    away = p - ind[:, p[:, 0], p[:, 1]].T
+    u = away / np.hypot(away[:, 0], away[:, 1])[:, None]
+    left = p[_walk(p, u, ov, supp, int(max(ov.shape) * 1.5)) < 0]
+    span = int(round(SPAN / RES))
+    for i in range(ANGLES):
+        if len(left) == 0:
+            break
+        a = math.pi * i / ANGLES
+        v = np.tile([math.sin(a), math.cos(a)], (len(left), 1))
+        t1, t2 = _walk(left, v, ov, supp, span), _walk(left, -v, ov, supp, span)
+        left = left[~((t1 >= 0) & (t2 >= 0) & (t1 + t2 <= span))]
+    out[left[:, 0], left[:, 1]] = True
+    # a sliver beside held pixels is the walks' rounding, not a ledge (a bridge
+    # a few degrees off a walked direction leaves wedges along its sides)
+    held = far & ~out
+    return out & ~grow(held, SLIVER) if held.any() else out
+
+
 def _window(cur, below, below2, core) -> list[dict]:
     out = []
     ex, ex_b = extrudable(cur), extrudable(below)
@@ -469,6 +539,9 @@ def _window(cur, below, below2, core) -> list[dict]:
             dd = np.sqrt(((ov_v[:, None, :] - sv[None, :, :]) ** 2).sum(-1)).min(1)
             reach = float(dd.max())
             if reach <= CANTILEVER:
+                f = _ledge(comp, s0, s1, d_b, ov, ex, a_px)
+                if f:
+                    out.append(f)
                 continue
         cy, cx = ndimage.center_of_mass(comp)
         out.append({"kind": "floating cantilever" if reach > WARN_CANTILEVER else "cantilever",
@@ -476,6 +549,23 @@ def _window(cur, below, below2, core) -> list[dict]:
                     "area": float(comp.sum() * a_px), "reach": reach,
                     "floating": floating})
     return out
+
+
+def _ledge(comp, s0, s1, d_b, ov, ex, a_px) -> dict | None:
+    """The one-sided ledge in one overhang that nothing above reports, if any."""
+    far = comp & (d_b[s0, s1] > LEDGE + RES / 2)
+    if far.sum() * a_px < LEDGE_AREA:
+        return None
+    whole = np.zeros_like(ov)
+    whole[s0, s1] = far
+    this = np.zeros_like(ov)
+    this[s0, s1] = comp
+    alone = one_sided(whole, this, ex & ~ov)
+    if alone.sum() * a_px < LEDGE_AREA:
+        return None
+    cy, cx = ndimage.center_of_mass(alone)
+    return {"kind": "one-sided ledge", "row": cy, "col": cx,
+            "area": float(comp.sum() * a_px), "reach": float(d_b[alone].max())}
 
 
 # --- thin walls (scb-byb, stage 20): not Bambu's, ours ------------------------
@@ -640,6 +730,9 @@ def describe(f: dict) -> str:
         return (f"a large overhang (Bambu bridges it without a warning; ours fails it over "
                 f"{LARGE:.0f} mm2) {where}: {f['area']:.1f} mm2 in one piece standing out past "
                 f"the layer below, up to {f['reach']:.1f} from it")
+    if f["kind"] == "one-sided ledge":
+        return (f"a ledge held on one side only {where}: {f['area']:.1f} mm2, reaching {f['reach']:.1f} "
+                f"(ours fails it over {LEDGE:g}; Bambu says nothing)")
     if f["kind"] == "floating region":
         return (f"a floating region (Bambu warns) {where}: {f['area']:.1f} mm2 touching nothing "
                 "in the two layers below")

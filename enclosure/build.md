@@ -7,10 +7,11 @@ first run needs the normal reference files, RevA STEP and Plynth setup.
 enclosure/py enclosure/model.py
 enclosure/py enclosure/model.py --only head
 enclosure/py enclosure/check_build.py
+enclosure/py enclosure/test_slicecheck.py
 ```
 
-`enclosure/py` and `plate_fit.py` queue themselves through `~/.claude/bin/heavy`
-(fleet `scribe`, waiting its turn like every other project) when run bare; a caller that still wraps heavy around
+`enclosure/py` and `plate_fit.py` queue themselves through `~/.claude/bin/queue`
+(fleet `scribe`, waiting its turn like every other project) when run bare; a caller that still wraps queue around
 them takes no second place.
 
 A full run goes to GitHub Actions, not the local queue: `scripts/ci-build enclosure
