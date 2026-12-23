@@ -3,7 +3,7 @@
 Plynth exits 0 when it cannot find plynth.json (a tree outside the home folder) and
 then writes plates on its own defaults, with no printer, process or filament.
 
-    python3 enclosure/plynth_plates.py FOLDER    # make FOLDER's plates and check them
+    python3 enclosure/plynth_plates.py FOLDER [--no-slice]    # make FOLDER's plates and check them
 """
 import json
 import subprocess
@@ -54,10 +54,10 @@ def plates(folder, *flags):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("usage: plynth_plates.py FOLDER")
+    if not 2 <= len(sys.argv) <= 3:
+        sys.exit("usage: plynth_plates.py FOLDER [--no-slice]")
     try:
-        for p in plates(sys.argv[1])["plates"]:
+        for p in plates(*sys.argv[1:])["plates"]:
             print(p["file"])
     except PlatesError as e:
         sys.exit(str(e))
