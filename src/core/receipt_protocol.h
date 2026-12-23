@@ -322,4 +322,75 @@ private:
     uint64_t sequence = 0;
 };
 
+// Which way to a print topic, from the printers discovery knows by that name.
+// Add each of them, then choose.
+class Route {
+public:
+    enum Kind : uint8_t {
+        ByName,       // Unknown, older or sharing its name: the print topic, no receipt
+        WithReceipts, // One online printer that sends receipts: by its ID
+        Offline       // Every printer known by that name is offline
+    };
+
+    void add(const char *id, size_t length, bool online, int receiptVersion)
+    {
+        known = true;
+        if (!online) return;
+        ++onlineCount;
+        receipts = receiptVersion == version && validDeviceId(id, length);
+        if (receipts) memcpy(device, id, length + 1);
+    }
+    Kind kind() const
+    {
+        if (known && !onlineCount) return Offline;
+        // A shared name still reaches every printer that uses it
+        return onlineCount == 1 && receipts ? WithReceipts : ByName;
+    }
+    const char *receiver() const { return device; } // WithReceipts only
+
+private:
+    char device[9] = {};
+    int onlineCount = 0;
+    bool known = false;
+    bool receipts = false;
+};
+
+// Whether the broker granted both subscriptions of this session. Its answer
+// can come before the caller learns the request's number, so every grant is
+// kept until the two are known.
+class Subscriptions {
+public:
+    void requested(int jobs, int receipts)
+    {
+        jobsRequest = jobs;
+        receiptsRequest = receipts;
+    }
+    // code: the broker's return code, 0 to 2 for the QoS it granted, 0x80 for a refusal
+    bool answered(int request, int code)
+    {
+        if (code < 0 || code > 2) return false;
+        log[count++ % 8] = request;
+        return true;
+    }
+    bool ready()
+    {
+        granted = granted || (has(jobsRequest) && has(receiptsRequest));
+        return granted;
+    }
+
+private:
+    bool has(int request) const
+    {
+        if (request <= 0) return false; // Not asked, or the client refused
+        for (int entry : log)
+            if (entry == request) return true;
+        return false;
+    }
+    int jobsRequest = 0;
+    int receiptsRequest = 0;
+    int log[8] = {};
+    unsigned count = 0;
+    bool granted = false;
+};
+
 } // namespace ReceiptProtocol

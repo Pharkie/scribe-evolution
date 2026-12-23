@@ -296,6 +296,57 @@ static void senderMemory()
     assert(shown(book, uuid(17)) == State::Accepted);
 }
 
+static void routes()
+{
+    Route unknown;
+    assert(unknown.kind() == Route::ByName);
+
+    Route current;
+    current.add("a1b2c3", 6, true, 1);
+    assert(current.kind() == Route::WithReceipts && strcmp(current.receiver(), "a1b2c3") == 0);
+    current.add("beef", 4, false, 1); // an old, offline printer with the same name
+    assert(current.kind() == Route::WithReceipts && strcmp(current.receiver(), "a1b2c3") == 0);
+    current.add("cafe", 4, true, 1); // a shared name
+    assert(current.kind() == Route::ByName);
+
+    Route older, newer, invalid;
+    older.add("a1b2c3", 6, true, 0);
+    newer.add("a1b2c3", 6, true, 2);
+    invalid.add("a1b2c3d4e5", 10, true, 1);
+    for (const Route &route : {older, newer, invalid}) assert(route.kind() == Route::ByName);
+
+    Route offline;
+    offline.add("a1b2c3", 6, false, 1);
+    offline.add("a name far too long for an ID", 29, false, 0);
+    assert(offline.kind() == Route::Offline);
+}
+
+static void subscriptions()
+{
+    Subscriptions both;
+    assert(!both.ready());
+    assert(both.answered(7, 0)); // before the request's number is known
+    both.requested(7, 9);
+    assert(!both.ready());
+    assert(both.answered(9, 0));
+    assert(both.ready());
+    for (int i = 20; i < 40; ++i) both.answered(i, 0); // later requests don't undo it
+    assert(both.ready());
+    both = Subscriptions(); // a new session starts again
+    assert(!both.ready());
+
+    Subscriptions refused;
+    refused.requested(7, 9);
+    refused.answered(7, 0);
+    assert(!refused.answered(9, 0x80) && !refused.answered(9, -1));
+    assert(!refused.ready());
+
+    Subscriptions failed;
+    failed.requested(-1, -1);
+    failed.answered(-1, 0);
+    assert(!failed.ready());
+}
+
 // "recv <n> <content> <held> <retained> <dup> <ms>", "finish <sent> <ms>",
 // "send <online>", "tick <ms>", "receipt <own id> <right receiver> <state>"
 static int replay()
@@ -356,5 +407,7 @@ int main(int argc, char **argv)
     receiverRestart();
     senderStates();
     senderMemory();
+    routes();
+    subscriptions();
     puts("mqtt receipts: ok");
 }
