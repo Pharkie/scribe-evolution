@@ -137,7 +137,6 @@ def socket_ladder():
     way the cap does, underside down, so the socket's mouth is the first
     layer. The fit is cut 0.4 into its top face ("25" is 0.25), so it reads
     from above. Returns [(name, laid solid)]."""
-    from build123d import FontStyle, Text
     w, roof = P.TEST_SOCKET_BLOCK
     h = P.STEM_DEPTH + roof
     out = []
@@ -146,7 +145,7 @@ def socket_ladder():
         for bx, by in P.STEM_CROSS:                  # as cap(): each bar plus the fit
             b -= Box(bx + fit, by + fit, P.STEM_DEPTH + 0.01).moved(Pos(0, 0, P.STEM_DEPTH / 2 - 0.01))
         label = f"{round(fit * 100):d}"
-        txt = extrude(Text(label, font_size=7.0, font_style=FontStyle.BOLD), 0.4)
+        txt = extrude(engraving(label, 7.0), 0.4)
         b -= txt.moved(Pos(0, -0.2, h - 0.4))      # centred: 0.8 of roof stays over the socket
         out.append((f"test_socket_{label}", laid(b)))
     return out
@@ -227,11 +226,24 @@ def flare_r(z):
     sys.exit(f"flare_r: z {z:.2f} is off the head's flare ({pts[0][0]:.2f} to {pts[-1][0]:.2f})")
 
 
+def engraving(text, size):
+    """The flat shape of text as test pieces are engraved, about as tall as
+    Arial Bold at size. Relief SingleLine (OFL), a one-stroke font that comes
+    with build123d, its strokes drawn LABEL_STROKE of size wide: the same file
+    on every machine. A font asked for by name is whatever the machine has, and
+    GitHub's runners drew labels wider than the Mac (scb-l1n2)."""
+    from build123d import Text
+    txt = Text(text, font_size=P.LABEL_SCALE * size, font="Relief SingleLine Clean",
+               single_line_width=P.LABEL_STROKE * size)
+    if txt.font != "Relief SingleLine Clean":        # OCC takes another in its place, silently
+        sys.exit(f"test label: build123d's Relief SingleLine font is missing, got {txt.font}")
+    return txt
+
+
 def mark(text, size, x, y, z, turn=0.0, deep=0.4):
     """A mark to cut into a test piece's top face at z (stage 21): text, size
     tall, bold, centred on (x, y), turned turn degrees, deep into it."""
-    from build123d import FontStyle, Text
-    txt = extrude(Text(text, font_size=size, font_style=FontStyle.BOLD), deep)
+    txt = extrude(engraving(text, size), deep)
     return txt.moved(Rot(0, 0, turn)).moved(Pos(x, y, z - deep))
 
 
@@ -540,9 +552,8 @@ def test_howtos(folder, pieces):
 def mark_on(text, size, origin, x_dir, normal, deep=0.4):
     """A mark cut deep into a face whose outward normal is normal, centred
     on origin, its text running along x_dir (stage 21)."""
-    from build123d import FontStyle, Text
     pl = Plane(origin=origin, x_dir=x_dir, z_dir=normal)
-    txt = pl * Text(text, font_size=size, font_style=FontStyle.BOLD)
+    txt = pl * engraving(text, size)
     return extrude(txt, amount=deep, dir=tuple(-c for c in normal))
 
 
