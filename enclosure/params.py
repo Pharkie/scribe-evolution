@@ -948,8 +948,8 @@ LED_GUIDE_BACK = 0.5              # [decision, stage 20] the guide's back face b
 LED_GUIDE_CLEAR = 0.5             # [decision, stage 20] the guide's 45 degree top from the printer's
                                   # back bottom edge
 LED_BEND_MIN = 3.0                # [guess, 2-5] the least inside radius the strip bends flat round.
-                                  # No figure published for this strip. led_bend_fail passes to 3.7
-                                  # (the floor bend); it does not look at LED_BEND_R's bends (3.2)
+                                  # No figure published for this strip. led_bend_fail looks at every
+                                  # bend (cad_channel.strip_bends); it passes to 3.2, LED_BEND_R's two
 WIRE_BEND_MIN = 5.5               # [guess] the leads' least bend radius: 5 x a 26 AWG lead's 1.1
 # The power rocker (on J2, in series with the barrel jack's DC), Adam's calipers
 # 7 Dec 2026 (~/.claude/parts-stock.md). Stages 5 to 17: it sat on a flat pad on the

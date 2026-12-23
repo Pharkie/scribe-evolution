@@ -5,6 +5,7 @@ import params as P
 import math
 from build123d import Axis, Box, Polyline, Pos, Rot, make_face, revolve
 from cad_caps import caps
+from cad_channel import strip_bend_inside
 from cad_checks import LEAD_GAP, fastener_contacts, join_checks
 from cad_common import HEAD_Z0, TILT, clearance, vol
 from cad_head import (
@@ -562,9 +563,9 @@ def head_checks():
     notes.append(f"the printer's leads: data ({bundle_d(5):.2f} round) and power ({bundle_d(2):.2f}), to the A4L "
                  f"manual's sockets (data x {P.PRN_SERIAL[0]:g}, {P.PRN_SERIAL[1]:g} up; power x {P.PRN_POWER[0]:g}, "
                  f"{P.PRN_POWER[1]:g} up), bends {P.WIRE_BEND_MIN} inside the head, {P.LEAD_SLACK:g} spare past "
-                 f"the plugs to plug in outside the port; the strip's bends: twist {P.LED_TWIST_L:g}, hairpin "
-                 f"{P.LED_HAIRPIN_R - P.LED_STRIP_T / 2:.1f}, floor {P.LED_FLOOR_BEND_R - P.LED_STRIP_T / 2:.1f}, rounds "
-                 f"{P.HEAD_R - P.HEAD_WALL - P.LED_STRIP_T - 0.05:.1f} inside (least {P.LED_BEND_MIN})")
+                 f"the plugs to plug in outside the port; the strip's twist over {P.LED_TWIST_L:g}, its bends inside: "
+                 + ", ".join(f"{name} {r:.2f}" for name, r in strip_bend_inside().items())
+                 + f" (least {P.LED_BEND_MIN})")
     # nothing of the head in the stem, its spigot or the bore
     bore = bore_path(P.CABLE_BORE / 2).moved(TILT.inverse())
     for what, part in pieces:

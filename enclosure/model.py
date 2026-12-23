@@ -1,7 +1,7 @@
 """Scribe Evolution enclosure: the base with its MX buttons and lid, the stem,
 and the head round the CSN-A4L printer, on the original's curves.
 
-    ~/.claude/bin/heavy scribe build enclosure/py enclosure/model.py
+    ~/.claude/bin/queue scribe build enclosure/py enclosure/model.py
     ... enclosure/py enclosure/model.py --fast         (skips the travel, clash and deviation checks)
     ... enclosure/py enclosure/model.py --only test    (just the test prints)
 (enclosure/py runs one persistent environment from requirements.txt: scb-ctpv)

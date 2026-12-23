@@ -7,8 +7,8 @@ import math
 import re
 import sys
 from build123d import Box, Cylinder, Location, Plane, Pos, Rot, Vector, extrude
-from cad_channel import bow, lens_drop
-from cad_base import band_window
+from cad_channel import bow, lens_drop, strip_bend_inside, strip_bends
+from cad_base import band_bend_inside, band_window
 from cad_base import (
     CORBEL_ANGLES, base, board_boxes, corbel_rs, corbel_xy, ell_r, led_positions, lip_rs, lip_top,
     outside_r, oval, plate_outline, port_sector, ring_summary, wall_cuts,
@@ -89,18 +89,23 @@ def join_checks():
 
 
 def led_bend_fail():
-    """The strip's tightest bend in the head (the hairpin's, the floor's), or
-    None when both are at least LED_BEND_MIN inside. checks() runs it before
+    """Every bend the strip makes (strip_bends, and the base's ring): None when
+    each is at least LED_BEND_MIN inside, else which are not. checks() runs it before
     anything builds the strip (scb-1kd: with LED_HAIRPIN_R 3 the hairpin's
     geometry raised in build123d before its check could say why)."""
     if abs(2 * P.LED_F_RADIUS - P.LED_STRIP_W) > 1e-6 or P.LED_F_RADIUS >= P.LED_STRIP_T:
         return "F seat needs a semicircular lens within the strip thickness, with a flat substrate"
     if P.LED_F_GAP <= P.LED_CHANNEL_FIT / 2:
         return "F seat needs more radial allowance than the lateral play at the seated edge"
-    least = min(P.LED_HAIRPIN_R, P.LED_FLOOR_BEND_R) - P.LED_STRIP_T / 2
-    if least < P.LED_BEND_MIN:
-        return f"the LED strip bends {least:.1f} inside, under LED_BEND_MIN {P.LED_BEND_MIN} (LED_HAIRPIN_R " \
-               f"{P.LED_HAIRPIN_R}, LED_FLOOR_BEND_R {P.LED_FLOOR_BEND_R}): nothing else is checked until it is"
+    bends = strip_bends()
+    tight = [f"{name} {r:.2f} ({bends[name][0]})" for name, r in strip_bend_inside().items()
+             if r < P.LED_BEND_MIN - 1e-6]
+    ring = band_bend_inside()
+    if ring < P.LED_BEND_MIN:
+        tight.append(f"round the base {ring:.2f} (the base's ellipse, LED_F_COVER)")
+    if tight:
+        return f"the LED strip bends under LED_BEND_MIN {P.LED_BEND_MIN} inside: {', '.join(tight)}: " \
+               "nothing else is checked until it does not"
     return None
 
 

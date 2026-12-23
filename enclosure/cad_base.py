@@ -146,16 +146,37 @@ def band_reliefs(band):
     return c if out is None else out + c
 
 
+def band_point(a, b, inset, t):
+    """The base strip's ring at angle t: the ellipse a, b taken in by inset, less the bow."""
+    d = inset - bow(t)
+    return ((a - d) * math.cos(t), (b - d) * math.sin(t))
+
+
+def band_face():
+    """The base strip's inset: its seated face."""
+    return P.LED_F_COVER + P.LED_F_GAP - .08
+
+
+def band_bend_inside(n=720):
+    """The tightest radius inside the strip round the base: along its back, the
+    least circle through three neighbouring points of the curve base_tape draws."""
+    a, b = ell_ab(P.LED_BAND_Z[0] + P.LED_STRIP_W / 2)
+    pts = [band_point(a, b, band_face() + P.LED_STRIP_T, 2 * math.pi * i / n) for i in range(n)]
+    least = math.inf
+    for i in range(n):
+        p, q, r = pts[i - 2], pts[i - 1], pts[i]
+        area2 = abs((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]))
+        if area2 > 1e-12:
+            least = min(least, math.dist(p, q) * math.dist(q, r) * math.dist(r, p) / (2 * area2))
+    return least
+
+
 def band_skin(rows):
     """Ruled sections with a common angular datum, independent of the shell taper."""
     a, b = ell_ab(P.LED_BAND_Z[0] + P.LED_STRIP_W / 2)
     sections = []
     for z, inset in rows:
-        pts = []
-        for i in range(60):
-            t = 2 * math.pi * i / 60
-            d = inset - bow(t)
-            pts.append(((a - d) * math.cos(t), (b - d) * math.sin(t), z))
+        pts = [(*band_point(a, b, inset, 2 * math.pi * i / 60), z) for i in range(60)]
         sections.append(make_face(Edge.make_spline(pts, periodic=True, parameters=list(range(len(pts) + 1)))))
     return loft(sections, ruled=True)
 
@@ -196,7 +217,7 @@ def led_band(blank=False):
 
 def base_tape():
     lo = P.LED_BAND_Z[0]
-    face = P.LED_F_COVER + P.LED_F_GAP - .08
+    face = band_face()
     strip = band_skin([(lo + h + .025, face + d) for h, d in lens_rows()])
     back = face + P.LED_STRIP_T
     return strip - band_skin([(lo - 1, back), (lo + P.LED_STRIP_W + 1, back)]) - port_sector()
