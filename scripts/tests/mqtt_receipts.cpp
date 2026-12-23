@@ -412,13 +412,18 @@ static void subscriptions()
     assert(!both.ready());
     assert(both.answered(7, 0)); // before the request's number is known
     both.requested(7, 9);
-    assert(!both.ready());
+    assert(!both.ready() && !both.becameReady());
     assert(both.answered(9, 0));
     assert(both.ready());
+    assert(both.becameReady() && !both.becameReady()); // advertised once
     for (int i = 20; i < 40; ++i) both.answered(i, 0); // later requests don't undo it
     assert(both.ready());
     both = Subscriptions(); // a new session starts again
     assert(!both.ready());
+    both.requested(1, 2);
+    both.answered(1, 0);
+    both.answered(2, 0);
+    assert(both.becameReady()); // and is advertised again
 
     Subscriptions refused;
     refused.requested(7, 9);

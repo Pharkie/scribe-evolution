@@ -437,6 +437,13 @@ public:
         granted = granted || (has(jobsRequest) && has(receiptsRequest));
         return granted;
     }
+    // True once in each session: time to advertise receipts
+    bool becameReady()
+    {
+        if (announced || !ready()) return false;
+        announced = true;
+        return true;
+    }
 
 private:
     bool has(int request) const
@@ -451,6 +458,7 @@ private:
     int log[8] = {};
     unsigned count = 0;
     bool granted = false;
+    bool announced = false;
 };
 
 } // namespace ReceiptProtocol

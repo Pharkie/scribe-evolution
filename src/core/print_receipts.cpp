@@ -74,12 +74,13 @@ static void timeOutSends()
 
 void service()
 {
-    static bool wasReady = false;
-    if (ready() != wasReady)
+    portENTER_CRITICAL(&mux);
+    const bool becameReady = subscriptions.becameReady();
+    portEXIT_CRITICAL(&mux);
+    if (becameReady)
     {
-        wasReady = !wasReady;
-        LOG_NOTICE("RECEIPT", "Print receipts %s", wasReady ? "ready" : "stopped");
-        if (wasReady) submitStatusJob(); // Advertise them
+        LOG_NOTICE("RECEIPT", "Print receipts ready");
+        submitStatusJob(); // Advertise them. If the work queue is full, the next heartbeat does
     }
     timeOutSends();
 

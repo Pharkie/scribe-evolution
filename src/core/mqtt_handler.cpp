@@ -211,6 +211,10 @@ void MQTTManager::detachClientInternal()
         // `client`); stop + destroy run on their own task.
         destroyClientAsync(handle, nullptr);
     }
+    if constexpr (mqttReceiptsEnabled)
+    {
+        PrintReceipts::reset(); // The old client's DISCONNECTED event is ignored
+    }
 }
 
 void MQTTManager::subscribeInternal(esp_mqtt_client_handle_t handle)
@@ -342,11 +346,11 @@ void MQTTManager::onEvent(esp_mqtt_event_handle_t event)
     {
     case MQTT_EVENT_CONNECTED:
         LOG_NOTICE("MQTT", "Connected to MQTT broker");
-        connected = true;
         if constexpr (mqttReceiptsEnabled)
         {
             PrintReceipts::reset(); // Before the worker may publish and loop() subscribes
         }
+        connected = true;
         needSubscribe = true;      // loop() subscribes (clean session: every connect)
         needPublishStatus = true;  // ...then publishes our online status
         break;
