@@ -324,15 +324,23 @@ def plate_catches():
 def plate(with_arrows=True):
     """The switch plate; without arrows, none cut in (joint F's test piece
     cuts its own, so C's is not on it)."""
+    if P.STEM_FOOT != "today":                 # scb-ft4s
+        from cad_stem_options import option_plate
+        return [named(option_plate(P.STEM_FOOT, with_arrows), "Switch plate with stem foot", "plate")]
     from cad_joints import spigot
+    p = plate_with(spigot(PLATE_TOP, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[0], collar=True))
+    if with_arrows:
+        p = cut_arrows(p, "plate")                 # stage 23 (scb-6cl): C's and F's
+    return [named(p, "Switch plate with stem spigot", "plate")]
+
+
+def plate_with(joint):
+    """The switch plate without arrows, joint (the stem's side of it) on top."""
     p = extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_outline()), P.PLATE_CLIP_T)
     p += plate_tongues_fitted()
     p -= Cylinder(P.CABLE_BORE / 2, 10).moved(Pos(0, 0, PLATE_TOP))
     for k in range(4):
         p -= key_cutouts(k, 4, PLATE_BOT - 1)
-    p += spigot(PLATE_TOP, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[0], collar=True)
+    p += joint
     p += stop_ribs()
-    p = p - plate_arm_slots() + plate_arms()       # stage 21 (scb-aeh): its snaps, where its screws were
-    if with_arrows:
-        p = cut_arrows(p, "plate")                 # stage 23 (scb-6cl): C's and F's
-    return [named(p, "Switch plate with stem spigot", "plate")]
+    return p - plate_arm_slots() + plate_arms()    # stage 21 (scb-aeh): its snaps, where its screws were

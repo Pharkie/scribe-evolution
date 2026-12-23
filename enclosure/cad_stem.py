@@ -79,14 +79,8 @@ def stem(led=True, split=False):
     return stem_halves()
 
 
-@fresh_shape
-def stem_plain(led=True):
-    """The slim stem (stage 3): the pole, the original's foot flare down to
-    its r 9.3 neck, the neck, and the original's head flare, which leans with
-    the top: a loft of its sections, each centre moved towards the back.
-    Cut on top by the tilted plane (HEAD_TILT, facing the back), with the
-    keyed snap spigot standing square to it. With led, the LED strip's
-    housing up its bore (stage 15; Test prints 6's joint pieces leave it out)."""
+def stem_outer():
+    """The stem's outside, solid, from the plate to its tilted top (stem_plain)."""
     flare = stem_profile_pts()
     r_n = P.STEM_D / 2
     # the neck ends where the head flare's loft starts, on the loft's own first
@@ -103,7 +97,21 @@ def stem_plain(led=True):
     secs = [Pos(0, 0, z_neck_top) * Circle(r_n)] + \
         [Pos(0, -c, head_flare_z(z)) * Circle(r) for z, r, c in P.UC_HEAD_FLARE[1:]]
     s += loft(secs, ruled=False)
-    s &= Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
+    return s & Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
+
+
+@fresh_shape
+def stem_plain(led=True):
+    """The slim stem (stage 3): the pole, the original's foot flare down to
+    its r 9.3 neck, the neck, and the original's head flare, which leans with
+    the top: a loft of its sections, each centre moved towards the back.
+    Cut on top by the tilted plane (HEAD_TILT, facing the back), with the
+    keyed snap spigot standing square to it. With led, the LED strip's
+    housing up its bore (stage 15; Test prints 6's joint pieces leave it out)."""
+    if P.STEM_FOOT != "today":                 # scb-ft4s
+        from cad_stem_options import option_stem
+        return [named(option_stem(P.STEM_FOOT, led), "Stem", "white")]
+    s = stem_outer()
     s -= plate_collar(PLATE_TOP, socket=True)
     s -= socket_cut(PLATE_TOP, P.STEM_SPIGOT_L, P.STEM_RELEASE[0])
     s += spigot(HEAD_Z0, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[1]).moved(TILT)

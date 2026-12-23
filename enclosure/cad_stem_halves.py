@@ -190,15 +190,9 @@ def seam_jaws(filled):
     return mitred(out, z0 - 1.0) & filled
 
 
-@fresh_shape
-def stem_halves():
-    """The stem in two halves, front and back, split along the seam plane
-    y = SEAM_Y (stage 25b, scb-4zi; Adam 13 Dec: a seam on the sides, ribs
-    inside the bore, the neck's outside stays 18.6): [front (H1), back (H2)].
-    The ribs, tongue, groove, snap arms and hooks follow the bore round its
-    bend at the tilt plane (mitred). Both print upright on the pole's foot
-    (scb-0fb3), as the whole stem did."""
-    s = stem_plain(True)[0]
+def split_halves(s):
+    """The whole stem s split along the seam (stem_halves): (front, back), with
+    the seam's ribs, tongue, snaps and the cable channel."""
     z_lo = PLATE_TOP - 1
     filled = s + bore_path(P.CABLE_BORE / 2)
     back_add, front_add = seam_features()
@@ -208,6 +202,22 @@ def stem_halves():
     back_sp = mitred(seam_box(-30, 30, ys - 30, ys - f, z_lo, 300), z_lo)
     front = (s & front_sp) + (mitred(front_add, z_lo) & filled)
     back = (s & back_sp) + (mitred(back_add, z_lo) & filled) + seam_jaws(filled)
+    return front, back
+
+
+@fresh_shape
+def stem_halves():
+    """The stem in two halves, front and back, split along the seam plane
+    y = SEAM_Y (stage 25b, scb-4zi; Adam 13 Dec: a seam on the sides, ribs
+    inside the bore, the neck's outside stays 18.6): [front (H1), back (H2)].
+    The ribs, tongue, groove, snap arms and hooks follow the bore round its
+    bend at the tilt plane (mitred). Both print upright on the pole's foot
+    (scb-0fb3), as the whole stem did."""
+    if P.STEM_FOOT != "today":                 # scb-ft4s
+        from cad_stem_options import option_halves
+        return option_halves(P.STEM_FOOT)
+    s = stem_plain(True)[0]
+    front, back = split_halves(s)
     # The socket's key slot (x 10.7 to 12.5, y -2.2 to 2.2, up to z_slot) comes within 0.7 of the seam, a wall
     # thinner than a print line pair. Opening it to the seam left its flat ceiling held on two adjacent sides
     # only, a cantilever when H2 prints alone (scb-7bfa). So the slot stays closed, as in the whole stem, and
@@ -215,7 +225,8 @@ def stem_halves():
     # key's fit is untouched.
     z_slot = PLATE_TOP + P.STEM_SPIGOT_L + 0.5 - 0.01
     r = P.SPIGOT_R + P.FIT
-    wall = seam_box(r - 0.4, r + 1.7, ys - f - 0.2, ys - f + 0.1, z_lo, z_slot) & s
+    f, ys = P.SEAM_FIT / 2, P.SEAM_Y
+    wall = seam_box(r - 0.4, r + 1.7, ys - f - 0.2, ys - f + 0.1, PLATE_TOP - 1, z_slot) & s
     back += wall
     return [named(front, "Stem front half (H1)", "white"), named(back, "Stem back half (H2)", "white")]
 
