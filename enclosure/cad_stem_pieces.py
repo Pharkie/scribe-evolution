@@ -17,7 +17,7 @@ from cad_samples import biggest, lay, test_label, tilted
 from cad_stem_options import option_parts
 
 STEM_PIECE_WORDS = {
-    "plate": "the key plate's disc, with its post", "ring": "the loose ring",
+    "plate": "the key plate's disc, with what stands on it", "ring": "the loose ring",
     "foot_front": "the stem's foot, front half", "foot_back": "the stem's foot, back half",
     "head_front": "the stem's top, front half", "head_back": "the stem's top, back half",
     "sleeve": "the head's sleeve"}
@@ -65,10 +65,9 @@ def stem_piece_name(piece, second=False):
     return f"test_stem_{piece}" + ("_2" if second else "")
 
 
-def stem_piece_labelled(piece, solid, second=False):
+def stem_piece_labelled(opt, piece, solid, second=False):
     """solid with its label, all of a joint's side by side at the key's side
-    (+x) and the same way up when home. C and D only: on A and B the ring's
-    outside and the pole are not where these go."""
+    (+x) and the same way up when home. Not for B, whose ring is loose."""
     name = stem_piece_name(piece, second)
     text = (STEM_PIECE_LABEL_2 if second else STEM_PIECE_LABEL)[piece]
     ri, h, land = P.STEM_RING
@@ -79,6 +78,10 @@ def stem_piece_labelled(piece, solid, second=False):
         return test_label(name, solid, text, size, (r * n[0], r * n[1], z), (-n[1], n[0], 0.0), n, deep=0.6,
                           inside=inside)
     seam = math.degrees(math.asin(P.SEAM_Y / P.POLE_R))
+    if opt == "A" and piece == "plate":        # on the foot's upright side
+        return round_z(seam, P.POLE_R, (PLATE_TOP + POLE_TOP) / 2, 7.0, 0.7)
+    if opt == "A" and piece in ("foot_front", "foot_back"):        # on the neck, either side of the seam
+        return round_z(42.0 if piece == "foot_front" else -8.0, P.STEM_D / 2, 52.0, 4.0, 0.6)
     if piece == "plate":                       # on the ring's outside, under the halves' two
         return round_z(seam, P.POLE_R, PLATE_TOP + h / 2 - 0.5, 6.0, 0.7)
     if piece in ("foot_front", "foot_back"):   # on the pole, over the ring

@@ -114,7 +114,7 @@ def write(rows, opt):
         m.export(str(mf))
         tris = mesh_triangles(stl)
         thin = thin_walls(tris)
-        letters = [f for f in thin if k.startswith("head_") and lettering(f, name)]   # the wall behind them is 1.4
+        letters = [f for f in thin if k not in ("plate", "sleeve") and lettering(f, name)]   # the wall behind them is 1.4
         found = [describe(f) for f in check_object([tris])] + [describe_thin(f) for f in thin if f not in letters]
         fails += [f"{name}: {f}" for f in found]
         h = q.bounding_box().size.Z
@@ -136,25 +136,25 @@ def write(rows, opt):
     (FOLDER / "viewer.json").write_text(json.dumps({
         "title": "Scribe Evolution stem joint test pieces", "prints": prints, "plates": [{
             "name": PLATE_NAME, "filament": {"material": "PLA", "colour": "white"},
-            "note": f"Option {opt}, not picked yet: do not print before Adam picks. No supports."}]}, indent=1))
+            "note": f"Option {opt}. No supports."}]}, indent=1))
     shutil.rmtree(FOLDER / "plates", ignore_errors=True)
     report = plynth_plates.plates(FOLDER, "--no-slice")
     for p in report["plates"]:
         if p["parts"]:
             print("plate", p["name"], FOLDER / p["file"], len(p["parts"]), "pieces")
-    MESHES.write_bytes(pickle.dumps({"meshes": meshes, "plate": [p["file"] for p in report["plates"] if p["parts"]]}))
+    MESHES.write_bytes(pickle.dumps({"opt": opt, "meshes": meshes, "plate": [p["file"] for p in report["plates"] if p["parts"]]}))
     return fails
 
 
 def build(opt):
     from cad_stem_pieces import stem_piece_labelled
-    if opt not in ("C", "D"):
-        sys.exit("only C's and D's pieces have labels; check the others")
+    if opt not in ("A", "C", "D"):
+        sys.exit("only A's, C's and D's pieces have labels; check the others")
     FOLDER.mkdir(parents=True, exist_ok=True)
     _, first, fails = check(opt)
     _, second, f2 = check(opt, P.TEST_STEM_BITE)
-    rows = [(k, False, stem_piece_labelled(k, s)) for k, s in first.items()]
-    rows += [(k, True, stem_piece_labelled(k, s, True)) for k, s in second.items() if k not in ("plate", "sleeve")]
+    rows = [(k, False, stem_piece_labelled(opt, k, s)) for k, s in first.items()]
+    rows += [(k, True, stem_piece_labelled(opt, k, s, True)) for k, s in second.items() if k not in ("plate", "sleeve")]
     fails += f2 + write(rows, opt)
     for f in fails:
         print("FAIL", f)
@@ -216,9 +216,9 @@ def draw():
     page.paste(inset, (w - 370, h + 80))
     d = ImageDraw.Draw(page)
     d.text((30, 18), "All the test pieces on one plate, as they would print", fill=INK, font=font(38))
-    d.text((30, 68), "Option D. No supports. Each piece stands the way its real part prints.", fill=GREY_INK, font=font(23))
-    lines = (("F1", KEY_PLATE, "Key plate: a disc of it, with its post and ring"),
-             ("F2 F3", FRONT, "Stem's foot, front and back halves"), ("F4 F5", BACK, "The same again, with bigger ribs"),
+    d.text((30, 68), f"Option {D['opt']}. No supports. Each piece stands the way its real part prints.", fill=GREY_INK, font=font(23))
+    lines = (("F1", KEY_PLATE, "Key plate: a disc of it, with the stem's foot" if D["opt"] == "A" else "Key plate: a disc of it, with its post and ring"),
+             ("F2 F3", FRONT, "Stem's bottom end, front and back halves"), ("F4 F5", BACK, "The same again, with bigger ribs"),
              ("G3", HEAD, "The head's sleeve"), ("G1 G2", FRONT, "Stem's top, front and back halves"),
              ("G4 G5", BACK, "The same again, with bigger ribs"))
     for i, (lab, _, words) in enumerate(lines):
@@ -229,7 +229,7 @@ def draw():
     page.save(FOLDER / "1-plate.png")
     # 2 and 3: each joint, apart and together
     for n, joint, fixed, title, view, up in (
-            (2, "foot", "plate", "Joint F: the stem's foot onto the key plate", (1.0, 0.25, 0.45), 30.0),
+            (2, "foot", "plate", "Joint F: the stem's bottom end into the key plate", (1.0, 0.25, 0.45), 30.0),
             (3, "head", "sleeve", "Joint G: the stem's top into the head's sleeve", (1.0, 0.25, 0.3), 32.0)):
         from cad_samples import tilted
         t = tilted((0, 0, up))

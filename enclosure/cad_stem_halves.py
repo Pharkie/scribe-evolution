@@ -28,6 +28,8 @@ SEAM_HOOK_TIP = 0.2         # its flat tip along y (one layer): 2 x 0.6 + 0.2 ke
 SEAM_HOOK_Y0 = 1.45         # the hook's lowest flank starts here (y); its top ends at 2.85
 SEAM_TIP_Y = 0.65           # the tongue's tip: 0.15 over the groove's floor, 0.8 under the notch's bottom (a thin wall under 0.8 otherwise)
 SEAM_NOTCH_Y = (1.45, 3.2)  # the tongue's notch over the hook: 0.8 of tongue stays under it (the ledge)
+SEAM_LEDGE_OVER = 0.1       # the ledge's extra thickness over the hook's top: as far as the hook's flank leaves it at the
+                            # tongue's face (4.4 is 0.1 past the arm's), so the hook never meets it
 SEAM_ARM_X = (3.1, 4.3)     # an arm's x (|x|): 1.2 thick, three lines; 0.6 off the LED backing's leg (x 2.5), the room
                             # to bend its hook's 0.6 inwards (was 2.9 to 4.1: 0.4 room, scb-nsxb)
 SEAM_TONGUE_X = (4.4, 6.0)  # the tongue's x (|x|), 0.1 off the arm's face
@@ -121,9 +123,13 @@ def seam_features():
         for za in SEAM_ARM_AT:
             zt = za + SEAM_ARM_L
             # the notch's roof leans 45 degrees (its outer side lower), so it prints upright
-            tongue -= seam_xz(sx, [(SEAM_ARM_X[1], zt - P.HOOK_W - 0.3), (SEAM_TONGUE_X[0] + 0.7, zt - P.HOOK_W - 0.3),
-                                   (SEAM_TONGUE_X[0] + 0.7, zt), (SEAM_ARM_X[1], zt + 0.8)],
+            x0, x1 = SEAM_ARM_X[1], SEAM_TONGUE_X[0] + 0.7
+            tongue -= seam_xz(sx, [(x0, zt - P.HOOK_W - 0.3), (x1, zt - P.HOOK_W - 0.3), (x1, zt), (x0, zt)],
                               SEAM_NOTCH_Y[0], SEAM_NOTCH_Y[1])
+            # over the hook the ledge is SEAM_LEDGE_OVER thicker: just 0.8, its corner under the roof read
+            # 0.70 in the thin-wall scan, by where the scan's pixels fell (scb-e186)
+            tongue -= seam_xz(sx, [(x0, zt), (x1, zt), (x0, zt + 0.8)], SEAM_NOTCH_Y[0] + SEAM_LEDGE_OVER,
+                              SEAM_NOTCH_Y[1])
         front_add = add(front_add, tongue)
     return back_add, front_add
 
