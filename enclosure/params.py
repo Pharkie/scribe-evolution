@@ -1082,6 +1082,13 @@ STEM_TURNED = ((343.0, 163.0), 270.0)  # [decision] C: the plate's snap arms, so
                                   # half 0.5 off its middle, along the seam; and its key, between them
 STEM_HALVES_LOOSE = 0.1           # [decision] the most either half may move out from the seam, at the foot
                                   # and at the head, before something round it stops it
+# The stem's two joints as test pieces, cut from its two halves (scb-j382)
+TEST_STEM_CUT = (60.0, 105.0)     # [decision] the foot's pieces end 2.0 over the lowest pair of seam clips (46 to
+                                  # 58); the head's start 6.0 under the top pair's posts (111), 24.6 under the seat
+TEST_STEM_DISC = 26.0             # [decision, 25.5-26.5] the key plate's disc, r: past the ring (POLE_R), short of
+                                  # the stabilisers' wire slots (r 26.7)
+TEST_STEM_BITE = 0.2              # [decision, 0.15-0.25] the second pair of halves' ribs, against STEM_RIB's 0.1:
+                                  # still tight if a joint prints 0.2 loose a side
 
 # Lower-stem switch study only (scb-g6k9), rear is -Y.
 FOOT_SWITCH_Y = -17.3              # [trial] centre of rocker in rear half

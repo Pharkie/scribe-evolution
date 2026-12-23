@@ -58,20 +58,27 @@ def round_ribs(reach, z, inwards=False):
     return out
 
 
-def key_ribs(z, key, inwards=False):
+def rib_bite(bite=None):
+    """How far a crush rib goes into the other part: STEM_RIB[0], or bite for the
+    stem's test pieces, which try a second size (scb-j382)."""
+    return P.STEM_RIB[0] if bite is None else bite
+
+
+def key_ribs(z, key, inwards=False, bite=None):
     """A rib on each side of the key (or, inwards, of its slot), its tip
-    STEM_RIB[0] into the other part."""
-    e, r = P.STEM_RIB[:2]
+    rib_bite() into the other part."""
+    e, r = rib_bite(bite), P.STEM_RIB[1]
     half = P.STEM_KEY_W / 2
     c = half - e + r if inwards else half + P.FIT + e - r
     x = P.SPIGOT_R + 0.6
     return (crush_rib(x, c, z) + crush_rib(x, -c, z)).moved(Rot(0, 0, key))
 
 
-def male_ribs(z0, key=None):
+def male_ribs(z0, key=None, bite=None):
     """The ribs on a spigot from z0: round it and on its key's sides."""
     z = rib_z(z0 + P.STEM_SPIGOT_L)
-    return round_ribs(P.SPIGOT_R + P.FIT + P.STEM_RIB[0], z) + key_ribs(z, P.KEY_ANGLE if key is None else key)
+    return round_ribs(P.SPIGOT_R + P.FIT + rib_bite(bite), z) + \
+        key_ribs(z, P.KEY_ANGLE if key is None else key, bite=bite)
 
 
 def end_seam_pad(x0, x1, z0, z1):
@@ -142,16 +149,17 @@ def ring_room():
                    (rf + 10, z1 + 10), (40, z1 + 10), (40, PLATE_TOP - 1)])
 
 
-def ring_ribs():
+def ring_ribs(bite=None):
     """The foot's four ribs, near the ring's top, pressing the halves together."""
     ri, h, land = P.STEM_RING
-    return round_ribs(ri + P.STEM_RIB[0], PLATE_TOP + h - (P.POLE_R - land - ri) - 0.6 - P.STEM_RIB[2] / 2)
+    return round_ribs(ri + rib_bite(bite), PLATE_TOP + h - (P.POLE_R - land - ri) - 0.6 - P.STEM_RIB[2] / 2)
 
 
 # ---------------------------------------------------------------- the parts, per option
-def option_stem(opt, led=True, ribs=True, preload=True):
+def option_stem(opt, led=True, ribs=True, preload=True, bite=None):
     """The whole stem for option opt, before it is split. ribs, preload: off for
-    the checks that ask whether the parts fit without crushing anything."""
+    the checks that ask whether the parts fit without crushing anything.
+    bite: the ribs' other size (rib_bite)."""
     L = P.STEM_SPIGOT_L
     back1, back2 = P.STEM_RELEASE
     d1, d2 = (preload_drop(back1), preload_drop(back2)) if preload else (0.0, 0.0)
@@ -159,7 +167,7 @@ def option_stem(opt, led=True, ribs=True, preload=True):
     if opt == "A":
         s -= under_seat()
         end = spigot(0.0, L, back=back1, drop=d1)
-        s += pointing_down(end + male_ribs(0.0) if ribs else end, seat_root())
+        s += pointing_down(end + male_ribs(0.0, bite=bite) if ribs else end, seat_root())
     else:
         key = P.STEM_TURNED[1] if opt == "C" else P.KEY_ANGLE
         s -= ring_room()
@@ -167,12 +175,12 @@ def option_stem(opt, led=True, ribs=True, preload=True):
         s -= socket_cut(PLATE_TOP, L, back1, key=key, lift=d1)
         if ribs:
             z = rib_z(PLATE_TOP + L)
-            s += ring_ribs() + key_ribs(z, key, inwards=True)
+            s += ring_ribs(bite) + key_ribs(z, key, inwards=True, bite=bite)
             if opt == "B":                     # its ring is loose, so the spigot has to place the stem
-                s += round_ribs(P.SPIGOT_R - P.STEM_RIB[0], z, inwards=True)
+                s += round_ribs(P.SPIGOT_R - rib_bite(bite), z, inwards=True)
     top = spigot(HEAD_Z0, L, back=back2, drop=d2)
     if ribs:
-        top += male_ribs(HEAD_Z0)
+        top += male_ribs(HEAD_Z0, bite=bite)
     s += top.moved(TILT)
     s -= bore_path(P.CABLE_BORE / 2)
     s = cut_arrows(s, "stem", joints="G" if opt == "A" else "GH")
@@ -180,9 +188,9 @@ def option_stem(opt, led=True, ribs=True, preload=True):
 
 
 @fresh_shape
-def option_halves(opt, ribs=True, preload=True):
+def option_halves(opt, ribs=True, preload=True, bite=None):
     """Option opt's stem in its two halves, [front, back]."""
-    s = option_stem(opt, True, ribs, preload)
+    s = option_stem(opt, True, ribs, preload, bite)
     front, back = split_halves(s)
     L = P.STEM_SPIGOT_L
     back += end_seam_pad(8.3, 10.2, HEAD_Z0 + 0.3, HEAD_Z0 + L).moved(TILT)
@@ -217,7 +225,7 @@ def option_plate(opt, with_arrows=True):
     return p
 
 
-def option_parts(opt, ribs=True, preload=True):
+def option_parts(opt, ribs=True, preload=True, bite=None):
     """Every printed part round the stem's foot for opt ("today" too): {what: solid}."""
     from cad_plate import plate
     from cad_stem_halves import stem_halves
@@ -226,7 +234,7 @@ def option_parts(opt, ribs=True, preload=True):
             raise ValueError("today's parts need STEM_FOOT today")
         front, back = stem_halves()
         return {"front": front, "back": back, "plate": plate()[0]}
-    front, back = option_halves(opt, ribs, preload)
+    front, back = option_halves(opt, ribs, preload, bite)
     out = {"front": front, "back": back, "plate": option_plate(opt)}
     if opt == "B":
         out["ring"] = named(ring_solid(), "Foot ring", "white")
