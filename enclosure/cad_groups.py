@@ -29,7 +29,7 @@ from cad_plate import (
 )
 from cad_stem import foot_wall, stem, stem_top_gap
 from cad_stem_halves import seam_checks
-from cad_stem_options import option_parts, option_stem, seat_root
+from cad_stem_options import foot_on_plate, option_parts, option_stem, seat_root
 from cad_stem_play import stem_held_checks, stem_keyed_checks
 from cad_switches import bk_moving, switch_dummies
 from cad_wiring import LEAD_ROUTES
@@ -245,8 +245,9 @@ def stem_clearance_checks():
                  f"{POLE_TOP + P.STEM_FLARE_H:.2f}; socket {P.STEM_SPIGOT_L:.1f} deep, {where}; least wall {w:.2f}")
     if w < P.SLEEVE_WALL - 1e-6:
         fails.append(f"the stem's foot is {w:.2f} thick over its socket (need {P.SLEEVE_WALL})")
-    cs0 = min(clearance(cap(k), st) for k in range(4))
-    notes.append(f"caps at rest to the stem: {cs0:.2f} at the least")
+    by = [st] + ([foot_on_plate()] if P.STEM_FOOT == "A" else [])      # A's foot is the plate's
+    cs0 = min(clearance(cap(k), s) for k in range(4) for s in by)
+    notes.append(f"caps at rest to the stem and its foot: {cs0:.2f} at the least")
     if cs0 < P.CAP_CLEAR - 1e-6:
         fails.append(f"a cap at rest comes {cs0:.2f} from the stem (need {P.CAP_CLEAR})")
     # Check each manufactured half, including the jaws, in both meshes.

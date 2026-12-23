@@ -49,7 +49,7 @@ def arrows():
         # wide, too narrow for one, and its 45 degree seat has no flat.
         from cad_stem_options import seat_root
         foot = [
-            ("C", "plate", W, 7.4, 6.0, at(33.0, 0.0, PLATE_TOP), u, up, d, None,
+            ("C", "plate", W, 7.4, 6.0, at(29.2, 0.0, PLATE_TOP), u, up, d, None,
              "on the plate's top on the front split, out from the stem's foot, pointing at the front corbel "
              "(12 o'clock); under the caps"),
             ("F", "plate", W, 9.0, 5.0, pole, up, k, D, P.POLE_R,
