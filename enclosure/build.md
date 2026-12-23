@@ -64,6 +64,13 @@ The combined assembly and plates still reflect the last full run.
 | stem | stem_h1 and stem_h2 |
 | head | head_body and head_lid |
 
+The stem's sloped foot is part of the switch plate (`STEM_FOOT = "A"` in params.py), so a
+change to the foot needs both `--only plate` and `--only stem`. `cad_stem_options.py` holds
+the shapes and `cad_stem_play.py` the check that the foot and the head hold the two halves
+together. The halves stand about 120 mm tall on a small end, so they print with an 8 mm
+brim on a plate of their own ("Stem halves", `PART_PLATES`): Plynth's packing does not
+leave room for a brim.
+
 The existing test, prints, drawing, key_section and bore_section selections
 remain available. A targeted run replays unchanged successful check notes.
 On a cold cache all selected checks run. The explicit --fast option still

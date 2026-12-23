@@ -391,6 +391,16 @@ def loc_np(loc):
     return R, np.array([o.X, o.Y, o.Z])
 
 
+def skin_box(shape):
+    """shape's box, (lowest, highest) as numpy, from a mesh of its skin ten times
+    finer than the print's 0.05 limit in test_howtos. OCC's own box can stand off a
+    trimmed spline face: the stem's back half read 0.32 too wide at its key side (scb-e186)."""
+    import numpy as np
+    from cad_common import mesh_afresh
+    v = np.array([(q.X, q.Y, q.Z) for q in mesh_afresh(shape, 0.005, 0.05).tessellate(0.005, 0.05)[0]])
+    return v.min(0), v.max(0)
+
+
 def plate_meshes(path):
     """{print file's name: (vertices, faces)} for each part of a plate's
     3MF as plynth plates wrote it (stage 23): its mesh in its own frame
@@ -452,9 +462,8 @@ def test_howtos(folder, pieces):
         for q, (v, f) in plate_meshes(folder / p["file"]).items():
             if q not in laid or q not in TEST_LAID:
                 continue
-            bb = laid[q].bounding_box()
-            v = v + (bb.center().X, bb.center().Y, 0.0)
-            lo, hi = np.array([bb.min.X, bb.min.Y, bb.min.Z]), np.array([bb.max.X, bb.max.Y, bb.max.Z])
+            lo, hi = skin_box(laid[q])
+            v = v + (*(lo + hi)[:2] / 2, 0.0)
             off = max(np.abs(v.min(0) - lo).max(), np.abs(v.max(0) - hi).max())
             t = v[f]
             mv = abs(np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum()) / 6.0
@@ -472,9 +481,8 @@ def test_howtos(folder, pieces):
                 fails.append(f"how-tos: joint {j}'s {q} is on no test plate, so it cannot be drawn")
                 continue
             v = drawn[q][1]
-            bb = s.bounding_box()
-            off = max(np.abs(v.min(0) - (bb.min.X, bb.min.Y, bb.min.Z)).max(),
-                      np.abs(v.max(0) - (bb.max.X, bb.max.Y, bb.max.Z)).max())
+            lo, hi = skin_box(s)
+            off = max(np.abs(v.min(0) - lo).max(), np.abs(v.max(0) - hi).max())
             if off > 0.05:
                 fails.append(f"how-tos: {q} drawn from its plate is {off:.2f} off where it sits in the model")
     if fails:
