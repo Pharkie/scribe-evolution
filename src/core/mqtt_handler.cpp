@@ -542,6 +542,18 @@ void MQTTManager::queueInboundPrint(const String& payload, const char* publisher
         }
     }
 
+    // Out of memory leaves a copy short, and an empty body is allowed: the
+    // heading would print alone, as if that were the whole message.
+    const char* sender = doc["sender"].as<const char*>();
+    if (header.length() < strlen(doc["header"].as<const char*>()) ||
+        body.length() < strlen(doc["body"].as<const char*>()) ||
+        (sender && senderName.length() < strlen(sender)))
+    {
+        LOG_ERROR("MQTT", "Out of memory copying a %u byte message: dropped (largest block %u)",
+                  payload.length(), ESP.getMaxAllocHeap());
+        return;
+    }
+
     ValidationResult headerCheck = validateMessage(header, maxRemoteParameterLength);
     if (!headerCheck.isValid)
     {
