@@ -133,6 +133,9 @@ paths:
     post:
       operationId: printMqtt
       summary: Queue publication of a print message to MQTT
+      description: >
+        With receipts switched on, a printer known to be offline gets 503 and a
+        heading over 100 characters to a known printer gets 400. Nothing is sent.
       requestBody:
         required: true
         content:
@@ -198,13 +201,21 @@ paths:
                 properties:
                   state:
                     type: string
-                    enum: [queued, sent, published, failed]
+                    enum: [queued, sent, published, failed, offline, unconfirmed, accepted, held, full, conflict]
                     description: >
                       queued means the request awaits completion. sent means the
-                      local printer write completed. published means the board's
-                      MQTT publish succeeded. failed means the asynchronous
-                      operation failed. The device has no physical print or remote
-                      printer delivery confirmation.
+                      printer that took the slip finished writing it. published
+                      means the board's MQTT publish succeeded. failed means the
+                      attempt stopped or the slip could not be taken; output might
+                      be partial. No state confirms physical output. The rest need
+                      receipts (mqtt-receipts.md), which are switched off:
+                      offline, nothing sent; unconfirmed, no reply in ten seconds
+                      and the slip might still print, do not resend; accepted, in
+                      the other printer's queue; held, waiting for that printer,
+                      no action needed; full, nothing queued; conflict, the ID was
+                      used with other content and the new request was rejected.
+                      sent, failed, offline, full and conflict do not change.
+                      published, accepted, held and unconfirmed can.
         '400':
           $ref: '#/components/responses/Invalid'
         '403':

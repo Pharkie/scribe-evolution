@@ -31,8 +31,8 @@ print.
 | `POST /api/print-mqtt` | Answers 503 when the printer is known to be offline, and 400 for a heading over 100 characters to a known printer |
 | `GET /api/print-status` | Can also answer with the states below |
 
-The pages and the MCP server do not know the new states yet. The MCP server
-refuses a state it does not know, so it must change before the switch does.
+The pages do not know the new states yet. The MCP server does, and still
+refuses a state it does not know.
 
 ## Address and correlate one slip
 

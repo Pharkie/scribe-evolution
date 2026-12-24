@@ -6,6 +6,7 @@ import { registerOperations } from "./operations.js";
 import { registerSettings } from "./settings.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
+import { printStates } from "./receipts.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -87,7 +88,10 @@ async function request(path, payload, signal = AbortSignal.timeout(8000), { befo
     if (response.status !== 200) {
       const result = await response.json();
       if (typeof result.error !== "string") throw Error();
-      throw new Refusal(`Board refused (${response.status}): ${result.error}`);
+      // The board refuses these before anything leaves it
+      const unsent = path === "print-mqtt" && [400, 503].includes(response.status) &&
+        !/nothing was sent/i.test(result.error) ? ". Nothing was sent" : "";
+      throw new Refusal(`Board refused (${response.status}): ${result.error}${unsent}`);
     }
     if (!writing) {
       const data = await response.json();
@@ -211,11 +215,11 @@ tool("preview_print", "Prepare exact text without printing. Choose local or an a
     return { ...preview, enabled: true, previewId, expiresInSeconds: ttl / 1000 };
   });
 
-tool("get_print_status", "Check a tracked preview ID after sending, including an uncertain response. Sent and published do not confirm paper delivery.",
+tool("get_print_status", "Check a tracked preview ID after sending, including an uncertain response. Sent and published do not confirm paper delivery. final says whether the state can still change; known, paper and resend explain it. Never resend automatically.",
   z.strictObject({ requestId: z.string().uuid() }), async ({ requestId }) => {
-    const { state } = z.object({ state: z.enum(["queued", "sent", "published", "failed"]) })
+    const { state } = z.object({ state: z.enum(Object.keys(printStates)) })
       .parse(await api("print-status?id=" + requestId));
-    return { requestId, state, deliveryConfirmed: false };
+    return { requestId, state, deliveryConfirmed: false, ...printStates[state] };
   });
 
 for (const route of ["local", "mqtt"]) {

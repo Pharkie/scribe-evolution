@@ -100,7 +100,9 @@ sessions to stop using it.
 
 On firmware reporting `tracking: true`, the preview ID doubles as the print
 request ID. Use `get_print_status` with that ID after a send, even when the
-HTTP response was lost. The last 16 slots live in RAM. An expired or unknown
+HTTP response was lost. The answer says whether the state is `final`, what
+is `known`, whether `paper` may have come out and whether to `resend`. The
+last 16 slots live in RAM. An expired or unknown
 result leaves delivery uncertain. See the [HTTP contract](../docs/agent-api.md).
 
 Add `buttons` or `settings` to `SCRIBE_ALLOW` for [button or brightness changes](settings.md).

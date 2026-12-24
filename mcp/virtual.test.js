@@ -60,7 +60,8 @@ test("virtual printer supports local and Andy MQTT previews, sends and tracked r
     const { requestId } = queued;
     requestIds.push(requestId);
     const status = await success("get_print_status", { requestId });
-    assert.deepEqual(status, { requestId, state: job.state, deliveryConfirmed: false });
+    assert.deepEqual({ requestId: status.requestId, state: status.state, deliveryConfirmed: status.deliveryConfirmed },
+      { requestId, state: job.state, deliveryConfirmed: false });
     const { route, message, recipient, requestId: receivedId } = board.slips[index];
     assert.deepEqual({ route, message, recipient, requestId: receivedId }, {
       route: job.route, message: job.message, recipient: job.recipient, requestId
@@ -73,6 +74,54 @@ test("virtual printer supports local and Andy MQTT previews, sends and tracked r
     assert.equal(result.isError, true);
     assert.match(result.content[0].text, /404|unknown/i);
   }
+});
+
+// state, final, slips the studio printer shows, what resend must say, what paper must say
+const receiptCases = [
+  ["accepted", false, 1, /^No\b/, /Not yet/],
+  ["held", false, 1, /No action is needed/, /Not yet/],
+  ["sent", true, 1, /Only if the user asks/, /unknown/],
+  ["unconfirmed", false, 1, /Do not resend automatically/, /might still print/],
+  ["failed", true, 1, /^Never automatically/, /Possibly/],
+  ["offline", true, 0, /Never automatically/, /^No\./],
+  ["full", true, 0, /Never automatically/, /^No\./],
+  ["conflict", true, 0, /Never automatically/, /Not from this request/]
+];
+for (const [state, final, printed, resend, paper] of receiptCases) {
+  test("a slip for another printer can report " + state, async t => {
+    const { board, success } = await setup(t, "mqtt");
+    board.actReceipt(state);
+    const { previewId } = await success("preview_print", { route: "mqtt", recipient: "Andy", message: "Tea" });
+    await success("send_message", { previewId });
+    const status = await success("get_print_status", { requestId: previewId });
+    assert.equal(status.state, state);
+    assert.equal(status.final, final);
+    assert.equal(status.deliveryConfirmed, false);
+    assert.ok(status.known);
+    assert.match(status.resend, resend);
+    assert.match(status.paper, paper);
+    assert.equal(board.slips.length, printed);
+  });
+}
+
+test("an offline printer and an over-long heading are refused with nothing sent", async t => {
+  const { board, call, success } = await setup(t, "mqtt");
+  const { previewId } = await success("preview_print", { route: "mqtt", recipient: "Andy", message: "Tea" });
+  board.setRemoteOffline(true);
+  const refused = await call("send_message", { previewId });
+  assert.equal(refused.isError, true);
+  assert.match(refused.content[0].text, /503.*offline.*Nothing was sent/);
+  assert.equal((await call("get_print_status", { requestId: previewId })).isError, true);
+
+  board.setRemoteOffline(false);
+  board.actReceipt("accepted");
+  const response = await fetch(board.url + "/api/print-mqtt", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Scribe-Request": "1" },
+    body: JSON.stringify({ topic: "scribe-evolution/print/studio", header: "x".repeat(101), body: "" })
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Heading too long/);
+  assert.deepEqual(board.slips, []);
 });
 
 test("virtual gestures baseline, print a local briefing once, and clear after reboot", async t => {
