@@ -190,6 +190,7 @@ public:
             record.due = true;
             return {Verdict::Known, 0};
         }
+        if (!free) free = longestOverdue(now);
         if (!free) return {Verdict::Dropped, 0};
         *free = Record();
         strcpy(free->receipt.sender, sender);
@@ -218,11 +219,11 @@ public:
             if (record.used && record.receipt.state == State::Accepted) set(record, State::Held);
     }
 
+    // A result still to be told is kept, through an outage of any length
     void expire(uint32_t now)
     {
         for (Record &record : records)
-            if (record.used && isTerminal(record.receipt.state) && now - record.endedAt >= retentionMs)
-                record.used = false;
+            if (overdue(record, now) && !record.due && !record.conflictDue) record.used = false;
     }
 
     bool receiptDue() const
@@ -271,6 +272,18 @@ private:
         bool conflictDue;
     };
 
+    static bool overdue(const Record &record, uint32_t now)
+    {
+        return record.used && isTerminal(record.receipt.state) && now - record.endedAt >= retentionMs;
+    }
+    // Untold results must not stop new slips: the oldest gives up its place
+    Record *longestOverdue(uint32_t now)
+    {
+        Record *oldest = nullptr;
+        for (Record &record : records)
+            if (overdue(record, now) && (!oldest || now - record.endedAt > now - oldest->endedAt)) oldest = &record;
+        return oldest;
+    }
     Record *at(int slot)
     {
         return slot > 0 && slot <= capacity && records[slot - 1].used ? &records[slot - 1] : nullptr;

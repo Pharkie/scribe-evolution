@@ -310,7 +310,57 @@ static void allPinned()
         assert(ledger.admit(sender, uuid(99).c_str(), digest, now).verdict == Verdict::Dropped);
     ledger.finish(first, true, 5);
     assert(ledger.admit(sender, uuid(99).c_str(), digest, 60004).verdict == Verdict::Dropped);
+    // Age alone does not free a record whose result is still to be told
+    ledger.expire(60005);
+    Receipt receipt;
+    assert(ledger.takeReceipt(receipt) && uuid(0) == receipt.id && receipt.state == State::Sent);
+    ledger.notPublished(receipt);
+    // but a new slip may have its place, and takes no other
     assert(ledger.admit(sender, uuid(99).c_str(), digest, 60005).verdict == Verdict::Reserved);
+    assert(ledger.admit(sender, uuid(98).c_str(), digest, 0xffffffffu).verdict == Verdict::Dropped);
+}
+
+static void outage()
+{
+    // The network is away for far longer than a record is kept
+    for (uint32_t start : {0u, 0xffffffffu - 1000u, 0xffffffffu - 600000u}) {
+        Receiver r;
+        Receipt receipt;
+        r.receive(uuid(1), 1, start);
+        r.drain();
+        r.finish(true, start + 1000);
+        for (uint32_t ms = 1000; ms <= 3600000; ms += 7000) r.ledger.expire(start + ms);
+        const uint32_t back = start + 3600000;
+        assert(r.receive(uuid(1), 1, back) == Verdict::Known && r.enqueued == 1); // and no second print
+        assert(r.say() == "sent");
+        r.ledger.expire(back); // told, so it may go
+        assert(r.receive(uuid(1), 1, back) == Verdict::Reserved);
+
+        // A conflict is told too
+        Receiver c;
+        c.receive(uuid(1), 1, start);
+        c.finish(true, start);
+        c.drain();
+        c.receive(uuid(1), 2, start + 1);
+        c.ledger.expire(start + 60000);
+        assert(c.say() == "conflict");
+
+        // Sixteen untold results do not stop printing: the oldest gives way
+        Receiver full;
+        for (int i = 0; i < 16; ++i) {
+            full.receive(uuid(i), 1, start);
+            full.finish(true, start + 1000 + (i == 5 ? 0 : 10 + i));
+        }
+        assert(full.receive(uuid(20), 1, start + 60999) == Verdict::Dropped);
+        assert(full.receive(uuid(20), 1, start + 70000) == Verdict::Reserved && full.enqueued == 17);
+        full.finish(true, start + 70001);
+        int told = 0;
+        while (full.ledger.takeReceipt(receipt)) {
+            assert(uuid(5) != receipt.id && receipt.state == State::Sent);
+            ++told;
+        }
+        assert(told == 16);
+    }
 }
 
 static void expiryAndWrap()
@@ -592,6 +642,7 @@ int main(int argc, char **argv)
     queueFull();
     ledgerFull();
     allPinned();
+    outage();
     expiryAndWrap();
     receiverRestart();
     senderStates();
