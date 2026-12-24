@@ -593,8 +593,14 @@ void MQTTManager::queueInboundPrint(const String& payload, PrintReceipts::Job* j
 
     // The receiving board owns the attribution, including for third-party publishers.
     String printMessage = cleanString(header);
-    senderName = cleanString(senderName);
-    if (!RemoteHeading::format(printMessage, senderName) ||
+    String cleanSender = cleanString(senderName);
+    if (!printMessage || !cleanSender)
+    {
+        LOG_ERROR("MQTT", "Out of memory cleaning a %u byte heading: dropped (largest block %u)",
+                  header.length(), ESP.getMaxAllocHeap());
+        return;
+    }
+    if (!RemoteHeading::format(printMessage, cleanSender) ||
         (body.length() && (!printMessage.concat("\n\n") || !printMessage.concat(body))))
     {
         LOG_ERROR("MQTT", "Could not assemble attributed remote slip");

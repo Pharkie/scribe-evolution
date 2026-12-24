@@ -205,7 +205,12 @@ static bool submitSlip(const String &text, PrintSource source, int slot, bool *q
 {
     if (text.isEmpty() || text.length() > maxSlipBytes || blocked(queueFull)) return false;
     auto job = std::make_shared<PrintJob>(PrintJob{getFormattedDateTime(), text, source, slot});
-    if (job->text.length() != text.length()) return false;
+    if (job->text.length() != text.length())
+    {
+        LOG_ERROR("PRINTQ", "Out of memory copying a %u byte slip: not queued (largest block %u)",
+                  text.length(), ESP.getMaxAllocHeap());
+        return false;
+    }
     std::lock_guard<std::mutex> guard(queueLock);
     if (blocked(queueFull)) return false;
     pairedJobs[(head + depth.load()) % pairedQueueDepth] = std::move(job);
