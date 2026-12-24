@@ -12,6 +12,7 @@
 #include <WiFi.h>
 #include <esp_chip_info.h>
 #include <core/worker.h>
+#include <core/print_receipts.h>
 #include <core/system_health.h>
 #include <hardware/printer.h>
 #include <core/print_queue.h>
@@ -45,6 +46,13 @@ static String boundedField(JsonVariantConst value, const String &fallback)
     return s;
 }
 
+// What routing knows of the same printers, with mqttReceiptsEnabled. Under
+// discoveryMutex() too, and so is the clock it is given. Kept apart from the list above, which the pages show.
+static ReceiptProtocol::Peers peers;
+static_assert(ReceiptProtocol::Peers::capacity == maxOtherPrinters &&
+                  ReceiptProtocol::Peers::textSize == discoveredPrinterFieldMaxLength + 1,
+              "routing must know every printer the pages show");
+
 String getPrinterId()
 {
     uint64_t chipid = ESP.getEfuseMac();
@@ -69,6 +77,16 @@ String createOfflinePayload()
     return payload;
 }
 
+static bool reportsOffline()
+{
+    const char *reason = printerBlockReason();
+    if constexpr (mqttReceiptsEnabled)
+    {
+        return ReceiptProtocol::reportsOffline(reason != nullptr, isQueueFull(reason));
+    }
+    return reason != nullptr;
+}
+
 void publishPrinterStatus()
 {
     if (!MQTTManager::instance().isConnected())
@@ -87,7 +105,7 @@ void publishPrinterStatus()
     doc["chipModel"] = ESP.getChipModel();
     doc["mdns"] = String(getMdnsHostname().c_str()) + ".local";
     doc["ipAddress"] = WiFi.localIP().toString();
-    doc["status"] = printerBlockReason() ? "offline" : "online";
+    doc["status"] = reportsOffline() ? "offline" : "online";
     doc["lastPowerOn"] = getDeviceBootTime();
     doc["timezone"] = getRuntimeConfig().timezone; // The zone the owner set, not the build default
     doc["paper"] = PrinterManager::paperStateName(printerManager.paperState());
@@ -96,6 +114,14 @@ void publishPrinterStatus()
     // receivers read only the fields they know and ignore these
     doc["resetReason"] = getResetReasonName();
     doc["restartCulprit"] = getRestartCulprit();
+
+    if constexpr (mqttReceiptsEnabled)
+    {
+        if (PrintReceipts::ready())
+        {
+            doc["receiptVersion"] = ReceiptProtocol::version;
+        }
+    }
 
     String payload;
     serializeJson(doc, payload);
@@ -121,6 +147,11 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     if (payload.length() == 0)
     {
         // Empty retained payload: someone cleared that printer's status
+        if constexpr (mqttReceiptsEnabled)
+        {
+            ManagerLock lock(discoveryMutex(), "DISCOVERY");
+            peers.forget(printerId.c_str());
+        }
         return;
     }
 
@@ -140,6 +171,13 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     {
         LOG_ERROR("MQTT", "Failed to acquire discovery mutex");
         return;
+    }
+
+    if constexpr (mqttReceiptsEnabled)
+    {
+        const String name = boundedField(doc["name"], "");
+        peers.heard(printerId.c_str(), name.length() ? name.c_str() : nullptr, status != "offline",
+                    doc["receiptVersion"].as<int>(), millis(), discoveredPrinterExpiryMs);
     }
 
     for (auto &printer : discoveredPrinters)
@@ -221,6 +259,10 @@ static void expireStalePrinters()
     {
         return;
     }
+    if constexpr (mqttReceiptsEnabled)
+    {
+        peers.expire(millis(), discoveredPrinterExpiryMs);
+    }
     for (auto it = discoveredPrinters.begin(); it != discoveredPrinters.end();)
     {
         if (now - it->lastSeen > discoveredPrinterExpiryMs)
@@ -248,7 +290,7 @@ void handlePrinterDiscovery()
     static PaperState lastPaper = PaperState::UNKNOWN;
     PaperState paper = printerManager.paperState();
     static bool lastBlocked = true;
-    const bool blocked = printerBlockReason() != nullptr;
+    const bool blocked = reportsOffline();
     static const char *lastFault = nullptr;
     const char *fault = printerFaultName(); // Stable string literals or nullptr.
     if (paper != lastPaper || blocked != lastBlocked || fault != lastFault)
@@ -281,4 +323,21 @@ std::vector<DiscoveredPrinter> getDiscoveredPrinters()
         return {};
     }
     return discoveredPrinters; // Copy made under the lock
+}
+
+ReceiptProtocol::Route remoteRouteFor(const String &printTopic)
+{
+    const String prefix = MqttTopics::buildPrintTopic("");
+    if (!printTopic.startsWith(prefix))
+    {
+        return ReceiptProtocol::Route();
+    }
+    ManagerLock lock(discoveryMutex(), "DISCOVERY");
+    return peers.route(printTopic.c_str() + prefix.length());
+}
+
+String printerNameFor(const char *printerId)
+{
+    ManagerLock lock(discoveryMutex(), "DISCOVERY");
+    return peers.nameOf(printerId);
 }

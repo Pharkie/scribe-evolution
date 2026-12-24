@@ -19,6 +19,7 @@
 #include "hardware/printer.h"
 #include "core/mqtt_handler.h"
 #include "core/printer_discovery.h"
+#include "core/print_receipts.h"
 #include "utils/time_utils.h"
 #include "core/logging.h"
 #include "core/LogManager.h"
@@ -409,6 +410,10 @@ void loop()
   {
     handleMQTTConnection();
     handlePrinterDiscovery();
+    if constexpr (mqttReceiptsEnabled)
+    {
+      PrintReceipts::service();
+    }
   }
 
   // Heap trend for anyone watching the port: min free is the low-water mark

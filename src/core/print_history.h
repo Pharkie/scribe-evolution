@@ -43,6 +43,11 @@ public:
         return Unknown;
     }
 
+    // The ID a reserved slot holds, or nullptr
+    const char *idAt(int slot) const {
+        return slot > 0 && slot <= capacity && entries[slot - 1].state != Unknown ? entries[slot - 1].id : nullptr;
+    }
+
 private:
     static constexpr int capacity = 16;
     struct Entry {

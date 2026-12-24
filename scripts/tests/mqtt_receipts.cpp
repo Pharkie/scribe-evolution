@@ -40,7 +40,7 @@ struct Receiver {
             ++enqueued;
             ledger.admitted(admission.slot, held);
         } else {
-            ledger.refused(admission.slot, now);
+            ledger.refused(admission.slot, true, now);
         }
         return admission.verdict;
     }
@@ -103,6 +103,78 @@ static void ids()
     assert(validRequestId(made, strlen(made)));
 }
 
+static Topic parse(const std::string &topic, std::string &publisher)
+{
+    char out[9] = "unset";
+    const Topic kind = parseTopic(topic.data(), topic.size(), receiver, out);
+    publisher = out;
+    return kind;
+}
+
+static void topics()
+{
+    char topic[topicSize];
+    std::string publisher;
+    makeTopic(topic, jobsKind, receiver, sender);
+    assert(strcmp(topic, "scribe-evolution/v1/jobs/d4e5f6/a1b2c3") == 0);
+    assert(parse(topic, publisher) == Topic::Job && publisher == sender);
+    makeTopic(topic, receiptsKind, receiver, sender);
+    assert(strcmp(topic, "scribe-evolution/v1/receipts/d4e5f6/a1b2c3") == 0);
+    assert(parse(topic, publisher) == Topic::Receipt && publisher == sender);
+    makeTopic(topic, jobsKind, receiver, anyPublisher);
+    assert(strcmp(topic, "scribe-evolution/v1/jobs/d4e5f6/+") == 0);
+    makeTopic(topic, receiptsKind, "ffffffff", "eeeeeeee"); // the longest fits
+    assert(strcmp(topic, "scribe-evolution/v1/receipts/ffffffff/eeeeeeee") == 0);
+    assert(strlen(topic) + 1 == topicSize);
+
+    // Another device's, a level too few or too many, and a publisher that is no ID
+    const std::string root = topicRoot;
+    for (const std::string &tail : {std::string("jobs/beef/a1b2c3"), std::string("receipts/a1b2c3/d4e5f6"),
+                                    std::string("jobs/d4e5f6"), std::string("jobs/d4e5f6/"),
+                                    std::string("jobs/d4e5f6a1b2c3"), std::string("jobs/d4e5f67/a1b2c3"),
+                                    std::string("jobs/d4e5f6/a1b2c3/"), std::string("jobs/d4e5f6/a1b2c3/x"),
+                                    std::string("jobs//d4e5f6/a1b2c3"), std::string("jobs/d4e5f6/a1b2c3d4e"),
+                                    std::string("jobs/d4e5f6/A1"), std::string("jobs/d4e5f6/+"),
+                                    std::string("jobs/d4e5f6/a\nb"), std::string("jobs/d4e5f6/a\0b", 15),
+                                    std::string("other/d4e5f6/a1b2c3"), std::string("d4e5f6/a1b2c3"),
+                                    std::string("jobs"), std::string()}) {
+        assert(parse(root + tail, publisher) == Topic::Refused);
+        assert(publisher == "unset");
+    }
+    for (const char *other : {"", "scribe-evolution/print/desk", "scribe-evolution/status/a1b2c3",
+                              "scribe-evolution/v1", "scribe-evolution/v2/jobs/d4e5f6/a1b2c3"})
+        assert(parse(other, publisher) == Topic::Other);
+    char out[9];
+    makeTopic(topic, jobsKind, receiver, "beef"); // the same topic, on the device it is not for
+    assert(parseTopic(topic, strlen(topic), sender, out) == Topic::Refused);
+    assert(parseTopic(nullptr, 0, receiver, out) == Topic::Other);
+}
+
+static Field field(const std::string &text) { return {text.data(), text.size()}; }
+
+static void envelopes()
+{
+    const std::string id = uuid(1), from = sender, to = receiver, longer = from + "0", other = "beef", empty;
+    assert(validEnvelope(field(id), field(from), field(to), sender, receiver));
+    // The body names another sender or receiver than the topic
+    for (const std::string &bad : {other, longer, empty, to}) assert(!validEnvelope(field(id), field(bad), field(to), sender, receiver));
+    for (const std::string &bad : {other, longer, empty, from}) assert(!validEnvelope(field(id), field(from), field(bad), sender, receiver));
+    assert(!validEnvelope(field(other), field(from), field(to), sender, receiver));
+    // Fields that are missing or not strings
+    const Field none = {nullptr, 0};
+    assert(!validEnvelope(none, field(from), field(to), sender, receiver));
+    assert(!validEnvelope(field(id), none, field(to), sender, receiver));
+    assert(!validEnvelope(field(id), field(from), none, sender, receiver));
+    assert(!validEnvelope(field(id), field(std::string("a1b2c3\0", 7)), field(to), sender, receiver));
+}
+
+static void discoveryStatus()
+{
+    assert(!reportsOffline(false, false));
+    assert(!reportsOffline(true, true)); // a full queue answers full
+    assert(reportsOffline(true, false));
+}
+
 static void packets()
 {
     assert(freshPacket(false, false));
@@ -159,6 +231,45 @@ static void finishBeforeAdmitted()
     assert(!ledger.receiptDue());
 }
 
+static void refusals()
+{
+    Ledger ledger;
+    const uint8_t digest[32] = {};
+    Receipt receipt;
+    ledger.refused(ledger.admit(sender, uuid(1).c_str(), digest, 0).slot, true, 0);
+    assert(ledger.takeReceipt(receipt) && receipt.state == State::Full);
+    // Out of memory, a safety stop or a slip too long: nothing to do with room
+    ledger.refused(ledger.admit(sender, uuid(2).c_str(), digest, 0).slot, false, 0);
+    assert(ledger.takeReceipt(receipt) && receipt.state == State::Failed);
+}
+
+static void receiptNotPublished()
+{
+    Receiver r;
+    Receipt receipt;
+    r.receive(uuid(1), 1, 0);
+    assert(r.ledger.takeReceipt(receipt) && receipt.state == State::Accepted);
+    r.ledger.notPublished(receipt);
+    assert(r.say() == "accepted" && r.enqueued == 1);
+    // The slip printed meanwhile, so the state then is what it says
+    r.ledger.notPublished(receipt);
+    r.finish(true, 1);
+    assert(r.say() == "sent");
+    // A conflict stays one
+    r.receive(uuid(1), 2, 2);
+    assert(r.ledger.takeReceipt(receipt) && receipt.state == State::Conflict);
+    r.ledger.notPublished(receipt);
+    assert(r.say() == "conflict");
+    // Another sender's record, or one that has expired, is left alone
+    strcpy(receipt.sender, "beef");
+    r.ledger.notPublished(receipt);
+    assert(!r.ledger.receiptDue());
+    strcpy(receipt.sender, sender);
+    r.ledger.expire(60001);
+    r.ledger.notPublished(receipt);
+    assert(!r.ledger.receiptDue());
+}
+
 static void queueFull()
 {
     Receiver r;
@@ -199,7 +310,152 @@ static void allPinned()
         assert(ledger.admit(sender, uuid(99).c_str(), digest, now).verdict == Verdict::Dropped);
     ledger.finish(first, true, 5);
     assert(ledger.admit(sender, uuid(99).c_str(), digest, 60004).verdict == Verdict::Dropped);
+    // Age alone does not free a record whose result is still to be told
+    ledger.expire(60005);
+    Receipt receipt;
+    assert(ledger.takeReceipt(receipt) && uuid(0) == receipt.id && receipt.state == State::Sent);
+    ledger.notPublished(receipt);
+    // but a new slip may have its place, and takes no other
     assert(ledger.admit(sender, uuid(99).c_str(), digest, 60005).verdict == Verdict::Reserved);
+    assert(ledger.admit(sender, uuid(98).c_str(), digest, 0xffffffffu).verdict == Verdict::Dropped);
+}
+
+static void outage()
+{
+    // The network is away for far longer than a record is kept
+    for (uint32_t start : {0u, 0xffffffffu - 1000u, 0xffffffffu - 600000u}) {
+        Receiver r;
+        Receipt receipt;
+        r.receive(uuid(1), 1, start);
+        r.drain();
+        r.finish(true, start + 1000);
+        for (uint32_t ms = 1000; ms <= 3600000; ms += 7000) r.ledger.expire(start + ms);
+        const uint32_t back = start + 3600000;
+        assert(r.receive(uuid(1), 1, back) == Verdict::Known && r.enqueued == 1); // and no second print
+        assert(r.say() == "sent");
+        r.ledger.expire(back); // told, so it may go
+        assert(r.receive(uuid(1), 1, back) == Verdict::Reserved);
+
+        // A conflict is told too
+        Receiver c;
+        c.receive(uuid(1), 1, start);
+        c.finish(true, start);
+        c.drain();
+        c.receive(uuid(1), 2, start + 1);
+        c.ledger.expire(start + 60000);
+        assert(c.say() == "conflict");
+
+        // Sixteen untold results do not stop printing: the oldest gives way
+        Receiver full;
+        for (int i = 0; i < 16; ++i) {
+            full.receive(uuid(i), 1, start);
+            full.finish(true, start + 1000 + (i == 5 ? 0 : 10 + i));
+        }
+        assert(full.receive(uuid(20), 1, start + 60999) == Verdict::Dropped);
+        assert(full.receive(uuid(20), 1, start + 70000) == Verdict::Reserved && full.enqueued == 17);
+        full.finish(true, start + 70001);
+        int told = 0;
+        while (full.ledger.takeReceipt(receipt)) {
+            assert(uuid(5) != receipt.id && receipt.state == State::Sent);
+            ++told;
+        }
+        assert(told == 16);
+    }
+}
+
+static void rejected()
+{
+    // A heading too long, or a memo that grew: admitted, never queued
+    Ledger ledger;
+    const uint8_t digest[32] = {};
+    Receipt receipt;
+    const int slot = ledger.admit(sender, uuid(1).c_str(), digest, 0).slot;
+    assert(ledger.rejected(slot, 1) && !ledger.rejected(slot, 1));
+    assert(ledger.takeReceipt(receipt) && receipt.state == State::Failed);
+    assert(ledger.admit(sender, uuid(1).c_str(), digest, 2).verdict == Verdict::Known);
+    // One that was queued keeps its state: closing it changes nothing
+    const int queued = ledger.admit(sender, uuid(2).c_str(), digest, 0).slot;
+    ledger.admitted(queued, false);
+    assert(!ledger.rejected(queued, 1));
+    ledger.finish(queued, true, 2);
+    assert(!ledger.rejected(queued, 3) && !ledger.rejected(0, 3));
+    while (ledger.takeReceipt(receipt)) {}
+    assert(receipt.state == State::Sent);
+}
+
+static void knownPrinters()
+{
+    const uint32_t expiry = 300000;
+    // Heard first as offline, as after this printer's own restart
+    Peers peers;
+    assert(peers.route("desk").kind(true) == Route::ByName);
+    peers.heard("d4e5f6", "desk", false, 0, 0, expiry);
+    assert(peers.route("desk").kind(true) == Route::Offline);
+    peers.heard("d4e5f6", "desk", true, 1, 1, expiry);
+    assert(peers.route("desk").kind(true) == Route::WithReceipts);
+    assert(strcmp(peers.route("desk").receiver(), "d4e5f6") == 0);
+    assert(strcmp(peers.nameOf("d4e5f6"), "desk") == 0 && !*peers.nameOf("beef"));
+    // Silent: offline after the limit, and for good, across the clock's wrap
+    peers.expire(1 + expiry, expiry);
+    assert(peers.route("desk").kind(true) == Route::WithReceipts);
+    peers.expire(2 + expiry, expiry);
+    assert(peers.route("desk").kind(true) == Route::Offline);
+    peers.expire(5, expiry);
+    assert(peers.route("desk").kind(true) == Route::Offline);
+    // The offline message is written at connect, so its name can be the old one
+    peers.heard("d4e5f6", "study", true, 1, 10, expiry);
+    peers.heard("d4e5f6", "desk", false, 0, 11, expiry);
+    assert(peers.route("study").kind(true) == Route::Offline && peers.route("desk").kind(true) == Route::ByName);
+    // Cleared while offline: forgotten. While online: kept.
+    peers.forget("d4e5f6");
+    assert(peers.route("study").kind(true) == Route::ByName);
+    peers.heard("d4e5f6", "study", true, 1, 12, expiry);
+    peers.forget("d4e5f6");
+    assert(peers.route("study").kind(true) == Route::WithReceipts);
+    // No name: nothing to route by, but a known name stays
+    peers.heard("beef", nullptr, true, 1, 13, expiry);
+    assert(!*peers.nameOf("beef"));
+    peers.heard("d4e5f6", nullptr, true, 1, 13, expiry);
+    assert(strcmp(peers.nameOf("d4e5f6"), "study") == 0);
+    // Two of one name, and text longer than is kept
+    peers.heard("cafe", "study", true, 1, 14, expiry);
+    assert(peers.route("study").kind(true) == Route::ByName);
+    const std::string text(200, 'x');
+    peers.heard("f00d", text.c_str(), true, 1, 15, expiry);
+    assert(strlen(peers.nameOf("f00d")) == Peers::textSize - 1);
+}
+
+static void crowdedPeers()
+{
+    const uint32_t expiry = 300000;
+    const auto id = [](int n) { return std::to_string(n + 1); };
+    const auto known = [&](const Peers &peers, int n) { return *peers.nameOf(id(n).c_str()) != '\0'; };
+    Peers peers;
+    for (int i = 0; i < Peers::capacity; ++i) peers.heard(id(i).c_str(), "p", true, 1, i, expiry);
+    peers.heard(id(20).c_str(), "p", true, 1, 100, expiry);
+    assert(!known(peers, 20)); // all are online
+    peers.heard(id(7).c_str(), "p", false, 0, 200, expiry);
+    peers.heard(id(4).c_str(), "p", false, 0, 201, expiry);
+    peers.heard(id(21).c_str(), "p", false, 0, 202, expiry);
+    assert(!known(peers, 21)); // an offline one takes nobody's place
+    // Offline first, though every online one was heard longer ago
+    peers.heard(id(22).c_str(), "p", true, 1, 203, expiry);
+    assert(known(peers, 22) && !known(peers, 7) && known(peers, 4) && known(peers, 0));
+    peers.heard(id(23).c_str(), "p", true, 1, 204, expiry);
+    assert(known(peers, 23) && !known(peers, 4));
+    // then the longest unheard, once it is stale
+    peers.heard(id(24).c_str(), "p", true, 1, expiry, expiry);
+    assert(!known(peers, 24));
+    peers.heard(id(24).c_str(), "p", true, 1, expiry + 1, expiry);
+    assert(known(peers, 24) && !known(peers, 0) && known(peers, 1));
+}
+
+static void headings()
+{
+    Route unknown, printer;
+    printer.add("d4e5f6", 6, true, 1);
+    assert(!printer.refusesHeader(100, 100) && printer.refusesHeader(101, 100));
+    assert(!unknown.refusesHeader(101, 100)); // perhaps not a printer at all
 }
 
 static void expiryAndWrap()
@@ -299,26 +555,27 @@ static void senderMemory()
 static void routes()
 {
     Route unknown;
-    assert(unknown.kind() == Route::ByName);
+    assert(unknown.kind(true) == Route::ByName);
 
     Route current;
     current.add("a1b2c3", 6, true, 1);
-    assert(current.kind() == Route::WithReceipts && strcmp(current.receiver(), "a1b2c3") == 0);
+    assert(current.kind(true) == Route::WithReceipts && strcmp(current.receiver(), "a1b2c3") == 0);
+    assert(current.kind(false) == Route::ByName); // no way to hear the receipt
     current.add("beef", 4, false, 1); // an old, offline printer with the same name
-    assert(current.kind() == Route::WithReceipts && strcmp(current.receiver(), "a1b2c3") == 0);
+    assert(current.kind(true) == Route::WithReceipts && strcmp(current.receiver(), "a1b2c3") == 0);
     current.add("cafe", 4, true, 1); // a shared name
-    assert(current.kind() == Route::ByName);
+    assert(current.kind(true) == Route::ByName);
 
     Route older, newer, invalid;
     older.add("a1b2c3", 6, true, 0);
     newer.add("a1b2c3", 6, true, 2);
     invalid.add("a1b2c3d4e5", 10, true, 1);
-    for (const Route &route : {older, newer, invalid}) assert(route.kind() == Route::ByName);
+    for (const Route &route : {older, newer, invalid}) assert(route.kind(true) == Route::ByName);
 
     Route offline;
     offline.add("a1b2c3", 6, false, 1);
     offline.add("a name far too long for an ID", 29, false, 0);
-    assert(offline.kind() == Route::Offline);
+    assert(offline.kind(true) == Route::Offline && offline.kind(false) == Route::Offline);
 }
 
 static void subscriptions()
@@ -327,13 +584,18 @@ static void subscriptions()
     assert(!both.ready());
     assert(both.answered(7, 0)); // before the request's number is known
     both.requested(7, 9);
-    assert(!both.ready());
+    assert(!both.ready() && !both.becameReady());
     assert(both.answered(9, 0));
     assert(both.ready());
+    assert(both.becameReady() && !both.becameReady()); // advertised once
     for (int i = 20; i < 40; ++i) both.answered(i, 0); // later requests don't undo it
     assert(both.ready());
     both = Subscriptions(); // a new session starts again
     assert(!both.ready());
+    both.requested(1, 2);
+    both.answered(1, 0);
+    both.answered(2, 0);
+    assert(both.becameReady()); // and is advertised again
 
     Subscriptions refused;
     refused.requested(7, 9);
@@ -397,17 +659,27 @@ int main(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "--replay") == 0) return replay();
     ids();
+    topics();
+    envelopes();
+    discoveryStatus();
     packets();
     receiverStates();
     finishBeforeAdmitted();
+    refusals();
+    receiptNotPublished();
     queueFull();
     ledgerFull();
     allPinned();
+    outage();
+    rejected();
     expiryAndWrap();
     receiverRestart();
     senderStates();
     senderMemory();
     routes();
+    headings();
+    knownPrinters();
+    crowdedPeers();
     subscriptions();
     puts("mqtt receipts: ok");
 }

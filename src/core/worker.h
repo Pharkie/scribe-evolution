@@ -45,7 +45,7 @@ enum class WorkKind : uint8_t
 {
     CONTENT,        // executeContentAction(action, customData)
     PUBLISH,        // content already given (header, customData as body): nothing to generate
-    STATUS,         // nothing to generate: deliver() builds and publishes the status
+    STATUS,         // nothing to generate: deliver() builds and publishes the status or the receipts due
     LED_POWER_CYCLE // ledEffects().powerCycle(); no result
 };
 
@@ -56,6 +56,7 @@ enum class Delivery : uint8_t
     WEB_RESULT, // the web job slot webJobId
     MQTT_TOPIC, // publishMessage(topic, header, body)
     STATUS,     // publishPrinterStatus()
+    RECEIPTS,   // PrintReceipts::publishDue()
     NONE        // the job's own work is all there is
 };
 
@@ -98,6 +99,13 @@ bool submitPublishJob(const String &topic, const String &header, const String &b
  * @return false (logged) when the work queue is full; the next heartbeat tries again
  */
 bool submitStatusJob();
+
+/**
+ * @brief Publish the print receipts that are due (mqttReceiptsEnabled only).
+ * At most one waits at a time. Never blocks.
+ * @return false (logged) when the work queue is full; the next loop pass asks again
+ */
+bool submitReceiptsJob();
 
 /**
  * @brief Power-cycle the LED strip on the worker (it waits ~100 ms with the

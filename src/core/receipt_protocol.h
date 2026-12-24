@@ -9,6 +9,7 @@
 #include <initializer_list>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace ReceiptProtocol {
@@ -77,6 +78,64 @@ inline bool validDeviceId(const char *id, size_t length)
     return true;
 }
 
+// Topics: <root>jobs/<receiver>/<sender> and <root>receipts/<sender>/<receiver>.
+// The last level is always the publisher's own ID, so a broker's topic rules
+// can hold each device to its identity. A device subscribes to its own level.
+constexpr char topicRoot[] = "scribe-evolution/v1/"; // MqttTopics::NAMESPACE, version 1
+constexpr char jobsKind[] = "jobs/";
+constexpr char receiptsKind[] = "receipts/";
+constexpr char anyPublisher[] = "+"; // To subscribe
+constexpr size_t topicSize = sizeof(topicRoot) + sizeof(receiptsKind) + 2 * 8; // Both NULs: the slash and the end
+
+inline void makeTopic(char (&out)[topicSize], const char *kind, const char *addressee, const char *publisher)
+{
+    snprintf(out, sizeof(out), "%s%s%s/%s", topicRoot, kind, addressee, publisher);
+}
+
+enum class Topic : uint8_t {
+    Other,   // Not part of this protocol
+    Job,     // For this device
+    Receipt, // For this device
+    Refused  // Under the root, but not exactly one of the two
+};
+
+// publisher is written only for Job and Receipt
+inline Topic parseTopic(const char *topic, size_t length, const char *self, char (&publisher)[9])
+{
+    const auto take = [&](const char *text) {
+        const size_t size = strlen(text);
+        if (length < size || memcmp(topic, text, size) != 0) return false;
+        topic += size;
+        length -= size;
+        return true;
+    };
+    if (!take(topicRoot)) return Topic::Other;
+    const Topic kind = take(jobsKind) ? Topic::Job : take(receiptsKind) ? Topic::Receipt : Topic::Refused;
+    if (kind == Topic::Refused || !take(self) || !take("/") || !validDeviceId(topic, length)) return Topic::Refused;
+    memcpy(publisher, topic, length);
+    publisher[length] = '\0';
+    return kind;
+}
+
+// A string as JSON gives it: not trusted to be there, or to end at its first NUL
+struct Field {
+    const char *text;
+    size_t length;
+    bool is(const char *expected) const
+    {
+        return text && length == strlen(expected) && memcmp(text, expected, length) == 0;
+    }
+};
+
+// The IDs in a message must be the ones its topic proves
+inline bool validEnvelope(Field id, Field sender, Field receiver, const char *topicSender, const char *topicReceiver)
+{
+    return validRequestId(id.text, id.length) && sender.is(topicSender) && receiver.is(topicReceiver);
+}
+
+// What discovery says. A full queue alone is not offline: the receiver answers full.
+inline bool reportsOffline(bool blocked, bool onlyQueueFull) { return blocked && !onlyQueueFull; }
+
 // A retained print is a replay, and DUP marks a possible one.
 inline bool freshPacket(bool retained, bool duplicate) { return !retained && !duplicate; }
 
@@ -131,6 +190,7 @@ public:
             record.due = true;
             return {Verdict::Known, 0};
         }
+        if (!free) free = longestOverdue(now);
         if (!free) return {Verdict::Dropped, 0};
         *free = Record();
         strcpy(free->receipt.sender, sender);
@@ -147,8 +207,18 @@ public:
             if (record->receipt.state == State::Pending) set(*record, held ? State::Held : State::Accepted);
     }
 
-    // The print queue took nothing
-    void refused(int slot, uint32_t now) { end(slot, State::Full, now); }
+    // The print queue took nothing: it was full, or it could not take this slip
+    void refused(int slot, bool full, uint32_t now) { end(slot, full ? State::Full : State::Failed, now); }
+
+    // The slip never reached the print queue. True when that is news: a job
+    // that was queued, refused or already finished keeps its state.
+    bool rejected(int slot, uint32_t now)
+    {
+        const Record *record = at(slot);
+        if (!record || record->receipt.state != State::Pending) return false;
+        end(slot, State::Failed, now);
+        return true;
+    }
 
     void finish(int slot, bool sent, uint32_t now) { end(slot, sent ? State::Sent : State::Failed, now); }
 
@@ -159,11 +229,11 @@ public:
             if (record.used && record.receipt.state == State::Accepted) set(record, State::Held);
     }
 
+    // A result still to be told is kept, through an outage of any length
     void expire(uint32_t now)
     {
         for (Record &record : records)
-            if (record.used && isTerminal(record.receipt.state) && now - record.endedAt >= retentionMs)
-                record.used = false;
+            if (overdue(record, now) && !record.due && !record.conflictDue) record.used = false;
     }
 
     bool receiptDue() const
@@ -173,7 +243,7 @@ public:
         return false;
     }
 
-    // Takes one receipt to publish. It is offered once: a lost one is not repeated.
+    // Takes one receipt to publish. It is offered once: one lost on the way is not repeated.
     bool takeReceipt(Receipt &out)
     {
         for (Record &record : records) {
@@ -190,6 +260,18 @@ public:
         return false;
     }
 
+    // That receipt never left this device. Offer it again, with the state of that moment.
+    void notPublished(const Receipt &receipt)
+    {
+        for (Record &record : records) {
+            if (!record.used || strcmp(record.receipt.id, receipt.id) != 0 ||
+                strcmp(record.receipt.sender, receipt.sender) != 0)
+                continue;
+            // A record is never in conflict itself: the request that clashed was
+            (receipt.state == State::Conflict ? record.conflictDue : record.due) = true;
+        }
+    }
+
 private:
     struct Record {
         Receipt receipt;
@@ -200,6 +282,18 @@ private:
         bool conflictDue;
     };
 
+    static bool overdue(const Record &record, uint32_t now)
+    {
+        return record.used && isTerminal(record.receipt.state) && now - record.endedAt >= retentionMs;
+    }
+    // Untold results must not stop new slips: the oldest gives up its place
+    Record *longestOverdue(uint32_t now)
+    {
+        Record *oldest = nullptr;
+        for (Record &record : records)
+            if (overdue(record, now) && (!oldest || now - record.endedAt > now - oldest->endedAt)) oldest = &record;
+        return oldest;
+    }
     Record *at(int slot)
     {
         return slot > 0 && slot <= capacity && records[slot - 1].used ? &records[slot - 1] : nullptr;
@@ -340,19 +434,122 @@ public:
         receipts = receiptVersion == version && validDeviceId(id, length);
         if (receipts) memcpy(device, id, length + 1);
     }
-    Kind kind() const
+    // subscribed: this printer can hear a receipt
+    Kind kind(bool subscribed) const
     {
         if (known && !onlineCount) return Offline;
         // A shared name still reaches every printer that uses it
-        return onlineCount == 1 && receipts ? WithReceipts : ByName;
+        return subscribed && onlineCount == 1 && receipts ? WithReceipts : ByName;
     }
     const char *receiver() const { return device; } // WithReceipts only
+    // A printer rejects a longer header. A name nobody advertised might not be a printer's.
+    bool refusesHeader(size_t length, size_t limit) const { return known && length > limit; }
 
 private:
     char device[9] = {};
     int onlineCount = 0;
     bool known = false;
     bool receipts = false;
+};
+
+// The printers heard on the status topics, kept for routing. One that is
+// offline or silent stays known, so that a slip for it is refused, not lost.
+class Peers {
+public:
+    static constexpr int capacity = 10;
+    static constexpr size_t textSize = 65;
+
+    // name: nullptr when the message had none. Call only for a valid status message.
+    void heard(const char *id, const char *name, bool online, int receiptVersion, uint32_t now, uint32_t expiryMs)
+    {
+        Peer *peer = find(id);
+        if (peer && !online) { // Its name here can be older than the one we know
+            peer->online = false;
+            peer->heardAt = now;
+            return;
+        }
+        if (!peer) {
+            if (!name) return; // No way to route to it
+            peer = place(online, now, expiryMs);
+            if (!peer) return;
+            *peer = Peer();
+            copy(peer->id, id);
+            peer->used = true;
+        }
+        if (name) copy(peer->name, name);
+        peer->online = online;
+        peer->receiptVersion = receiptVersion;
+        peer->heardAt = now;
+    }
+
+    // Its retained status was cleared. One still online says so again.
+    void forget(const char *id)
+    {
+        Peer *peer = find(id);
+        if (peer && !peer->online) peer->used = false;
+    }
+
+    // Silent for too long is offline
+    void expire(uint32_t now, uint32_t expiryMs)
+    {
+        for (Peer &peer : peers)
+            if (now - peer.heardAt > expiryMs) peer.online = false;
+    }
+
+    Route route(const char *name) const
+    {
+        Route route;
+        for (const Peer &peer : peers)
+            if (peer.used && strcmp(peer.name, name) == 0)
+                route.add(peer.id, strlen(peer.id), peer.online, peer.receiptVersion);
+        return route;
+    }
+
+    // "" for an unknown ID
+    const char *nameOf(const char *id) const
+    {
+        for (const Peer &peer : peers)
+            if (peer.used && strcmp(peer.id, id) == 0) return peer.name;
+        return "";
+    }
+
+private:
+    struct Peer {
+        char id[textSize];
+        char name[textSize];
+        int receiptVersion;
+        uint32_t heardAt;
+        bool online;
+        bool used;
+    };
+
+    Peer *find(const char *id)
+    {
+        for (Peer &peer : peers)
+            if (peer.used && strcmp(peer.id, id) == 0) return &peer;
+        return nullptr;
+    }
+    // A free place, or for a printer that is online the place of one that is
+    // not: offline first, the longest unheard of them
+    Peer *place(bool online, uint32_t now, uint32_t expiryMs)
+    {
+        Peer *worst = nullptr;
+        for (Peer &peer : peers) {
+            if (!peer.used) return &peer;
+            if (!worst || (worst->online && !peer.online) ||
+                (worst->online == peer.online && now - peer.heardAt > now - worst->heardAt))
+                worst = &peer;
+        }
+        return online && (!worst->online || now - worst->heardAt > expiryMs) ? worst : nullptr;
+    }
+    static void copy(char (&out)[textSize], const char *text)
+    {
+        const size_t length = strlen(text) < textSize ? strlen(text) : textSize - 1;
+        memcpy(out, text, length);
+        out[length] = '\0';
+    }
+
+    Peer peers[capacity] = {};
 };
 
 // Whether the broker granted both subscriptions of this session. Its answer
@@ -377,6 +574,13 @@ public:
         granted = granted || (has(jobsRequest) && has(receiptsRequest));
         return granted;
     }
+    // True once in each session: time to advertise receipts
+    bool becameReady()
+    {
+        if (announced || !ready()) return false;
+        announced = true;
+        return true;
+    }
 
 private:
     bool has(int request) const
@@ -391,6 +595,7 @@ private:
     int log[8] = {};
     unsigned count = 0;
     bool granted = false;
+    bool announced = false;
 };
 
 } // namespace ReceiptProtocol

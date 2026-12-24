@@ -34,6 +34,12 @@ static const int mqttMaxInboundPayloadBytes = 4096;                            /
 static const int mqttMaxServerLength = 128;                                    // Broker host name limit (letters, digits, '.', '-')
 static const size_t mqttMinFreeBlockForTls = 32 * 1024;                        // Largest free heap block needed before starting a TLS client
 static const int mqttMaxInboundPrintsPerMinute = 10;                           // Inbound prints accepted per minute, the rest are dropped
+// Print receipts between two printers: built, never run on a device, and off.
+// docs/mqtt-receipts.md lists what must be verified before this is true.
+static constexpr bool mqttReceiptsEnabled = false;
+static const int maxReceiptBytes = 256;                                        // A receipt is three IDs and a state
+static const int receiptsPerJob = 4;                                           // Receipts one worker job publishes
+static const unsigned long receiptSubmitIntervalMs = 250;                      // Loop asks the worker to publish receipts at most this often
 static const uint32_t mqttLoopLockTimeoutMs = 50;                              // loop() skips an MQTT pass rather than wait longer for the lock
 static const uint32_t mqttCallerLockTimeoutMs = 100;                           // startClient (setup) gives up on the lock after this
 
