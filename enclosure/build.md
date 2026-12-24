@@ -64,12 +64,18 @@ The combined assembly and plates still reflect the last full run.
 | stem | stem_h1 and stem_h2 |
 | head | head_body and head_lid |
 
-The stem's sloped foot is part of the switch plate (`STEM_FOOT = "A"` in params.py), so a
-change to the foot needs both `--only plate` and `--only stem`. `cad_stem_options.py` holds
-the shapes and `cad_stem_play.py` the check that the foot and the head hold the two halves
-together. The halves stand about 120 mm tall on a small end, so they print with an 8 mm
-brim on a plate of their own ("Stem halves", `PART_PLATES`): Plynth's packing does not
-leave room for a brim.
+The stem's sloped foot is part of the switch plate, and the stem clicks down into it, so a
+change to the foot needs both `--only plate` and `--only stem`. `cad_stem_joints.py` holds
+the foot and the crush ribs, and `cad_stem_play.py` the check that the foot and the head hold
+the two halves together. `STEM_RIB_BITE` in params.py is the ribs' size (0.1, or 0.2 if the
+test pieces say so); `stem_test_pieces.py build` makes the test pieces with both sizes.
+
+`PART_PLATES` in cad_manifest.py places every printed part by hand. The halves stand about
+120 mm tall on a small end, so they print with an 8 mm brim on a plate of their own ("Stem
+halves"): Plynth's packing does not leave room for a brim. The switch plate has its own
+plate, since the stem's foot is on it. "Base, head and keys" keeps clear of the front
+13 mm of the bed, where the X1C draws its own lines before a print: Plynth's packing
+does not know about them.
 
 The existing test, prints, drawing, key_section and bore_section selections
 remain available. A targeted run replays unchanged successful check notes.

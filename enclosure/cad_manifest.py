@@ -44,13 +44,26 @@ STEM_BRIM = {"brim_type": "outer_only", "brim_width": f"{P.STEM_BRIM:g}"}
 # The halves' own plate: Plynth's packing leaves 6 between parts and does not count a brim, so two brims
 # would meet, or run under another part.
 PART_PLATES = [{"name": "Stem halves", "filament": {"material": "PLA", "colour": "white"},
-                "note": f"Tall and narrow, so each stands in a {P.STEM_BRIM:g} mm brim. Peel the brims off before "
+                "note": f"Tall and narrow, so each stands in an {P.STEM_BRIM:g} mm brim. Peel the brims off before "
                         "clipping the halves together.",
                 "parts": [{"print": "stem_h1", "x": 98, "y": 128, "rot": 0},
-                          {"print": "stem_h2", "x": 158, "y": 128, "rot": 0}]}]
+                          {"print": "stem_h2", "x": 158, "y": 128, "rot": 0}]},
+               {"name": "Switch plate", "filament": {"material": "PLA", "colour": "white"},
+                "note": "The stem's foot is on it, so it goes with the stem halves. Alone, since a change to the stem's "
+                        "foot needs only these two plates again.",
+                "parts": [{"print": "switch_plate", "x": 128, "y": 128, "rot": 0}]},
+               # the X1C draws its own lines along the front of the bed, y 1 to 12, before every print, and more
+               # when it calibrates the flow; Plynth's packing put the base and the lid over them
+               {"name": "Base, head and keys", "filament": {"material": "PLA", "colour": "white"},
+                "note": "Everything but the stem and the switch plate. Kept clear of the front of the bed, where the "
+                        "printer draws its own lines before it starts.",
+                "parts": [{"print": n, "x": x, "y": y, "rot": r} for n, x, y, r in (
+                    ("base", 55, 83, 0), ("lid", 167.5, 71, 0), ("cap_1", 240.5, 48, 90), ("cap_2", 240.5, 118, 90),
+                    ("head_body", 46, 196.5, 90), ("head_lid", 140, 162, 0), ("cap_3", 130, 212, 0), ("cap_4", 210, 212, 0))]}]
 
 PART_PRINTS = [
-    {"name": "base", "label": "Base shell", "file": "base.3mf", "filament": {"material": "PLA", "colour": "white"},
+    {"name": "base", "label": "Base shell", "file": "base.3mf", "plate": "Base, head and keys",
+     "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down, the collar up; no supports and no pause (stage 19: the magnets went). The lid snaps "
              "up into it over the four catches at its foot, and the switch plate down onto the three at its "
              "corbels"},
@@ -64,20 +77,23 @@ PART_PRINTS = [
      "settings": STEM_BRIM,
      "note": "Upright on its bottom end, the seam face vertical, an 8 mm brim round the outside; the tilted top up. "
              + STEM_WIRING_NOTE + " Check the seam is clear before clipping H1 onto H2."},
-    {"name": "lid", "label": "Lid", "file": "lid.3mf", "filament": {"material": "PLA", "colour": "white"},
+    {"name": "lid", "label": "Lid", "file": "lid.3mf", "plate": "Base, head and keys",
+     "filament": {"material": "PLA", "colour": "white"},
      "note": "Underside down, the board's bosses and pegs up, its eight snap arms standing on the bed in their "
              "slots; no supports. Six bumper feet in its recesses. Press the board down onto the pegs until its "
              "four hooks click over its edge (push each out with a thumbnail to lift it off). It goes on one way "
              "round only and snaps up into the base. To remove it, pull by hand or look along the seam "
              "below the USB-C and barrel jack, between the two rear feet. Slip the edge of a coin into the "
              "shallow 12 mm wide notch there and gently lever the lid down. Leave the ballast pockets empty."},
-    {"name": "head_body", "label": "Head body", "file": "head_body.3mf", "filament": {"material": "PLA", "colour": "white"},
+    {"name": "head_body", "label": "Head body", "file": "head_body.3mf", "plate": "Base, head and keys",
+     "filament": {"material": "PLA", "colour": "white"},
      "note": "Front down, the printer's port on the bed and the open back up; no supports. The rocker clips "
              "into the pod under its floor from below. The lid snaps into its back. Steady the head with one hand while tearing paper with the other."},
-    {"name": "head_lid", "label": "Head lid", "file": "head_lid.3mf", "filament": {"material": "PLA", "colour": "white"},
+    {"name": "head_lid", "label": "Head lid", "file": "head_lid.3mf", "plate": "Base, head and keys",
+     "filament": {"material": "PLA", "colour": "white"},
      "note": "Outer face down, its four snap arms up; no supports. It snaps into the head body's back; a "
              "coin in the notch under its bottom edge levers it out"},
-    {"name": "switch_plate", "label": "Switch plate", "file": "switch_plate.3mf",
+    {"name": "switch_plate", "label": "Switch plate", "file": "switch_plate.3mf", "plate": "Switch plate",
      "filament": {"material": "PLA", "colour": "white"},
      "note": "Bottom down, the stem's sloped foot and the stop ribs up, its six snap arms standing on the bed in their "
              "slots; no supports. Four switches and eight stabilisers clip in from above. Look down into the base "
@@ -85,7 +101,8 @@ PART_PRINTS = [
              "way. Tilt the plate in back first, slide both tongues into their slots, then press down at each "
              "of the three catches until it clicks. To take it out, caps off: push each arm in with a fingernail, the "
              "front catch's first, lifting that side, then tilt it up and draw it forward"},
-] + [{"name": f"cap_{k}", "label": f"Key cap {k}", "file": f"cap_{k}.3mf", "filament": {"material": "PLA", "colour": "white"},
+] + [{"name": f"cap_{k}", "label": f"Key cap {k}", "file": f"cap_{k}.3mf", "plate": "Base, head and keys",
+      "filament": {"material": "PLA", "colour": "white"},
       "note": "Underside down, dome up (the four caps are the same shape)"} for k in range(1, 5)]
 
 
@@ -225,7 +242,7 @@ TEST_PLATES += [{"name": "Stem joints", "filament": {"material": "PLA", "colour"
                      ("test_stem_plate", 40, 170), ("test_stem_foot_front", 92, 170), ("test_stem_foot_back", 136, 170),
                      ("test_stem_sleeve", 40, 100), ("test_stem_head_front", 92, 100), ("test_stem_head_back", 136, 100))]}]
 TEST_PRINTS += [{"name": n, "label": lab, "file": f"{n}.3mf", "test": True, "plate": "Test prints 11",
-                 "filament": BLACK, "note": note} for n, lab, note in (
+                 "filament": BLACK, "settings": STEM_BRIM, "note": note} for n, lab, note in (
     ("test_seam_front", "H1: the stem's front half, a length",
      "Upright on its cut end, the seam face vertical, a brim; H1 up its right side. The tongue and the notches "
      "over each hook are on this half; fit the strip with lenses towards the shell and the flat back towards H2."),
@@ -240,7 +257,9 @@ TEST_PLATES += [{"name": "Test prints 11", "filament": BLACK,
                          "real halves are. Does H1 push onto H2 with two clicks, sit without rattle or "
                          "twist, hold when pulled, and come apart with a firm pull without breaking an arm? "
                          "And did both print: the arms (1.2 thick, 12 long, standing free), the tongue (1.6) "
-                         "and the notches over the hooks?"}]
+                         "and the notches over the hooks?",
+                 "parts": [{"print": "test_seam_front", "x": 108, "y": 128, "rot": 0},
+                           {"print": "test_seam_back", "x": 148, "y": 128, "rot": 0}]}]
 TEST_PLATES += [{"name": "Test prints 10", "filament": BLACK,
                  "note": "Stage 21. A and B, each lid's snaps whole (Test prints 9's lone hooks slid off, "
                          "scb-fa4): does each lid push on with four clicks, sit without rattling, hold when "
@@ -276,7 +295,7 @@ CLASH_OK = [
     ["^Lid with PCB bosses$", "^Base shell$"],
     # the lid's hooks press the board's edge down by HOOK_PRELOAD (stage 21; board_hold_checks gates it)
     ["^Lid with PCB bosses$", "^PCB RevA board$"],
-    # the stem's crush ribs bite STEM_RIB into the plate's foot and the head's sleeve, and its hooks
+    # the stem's crush ribs bite STEM_RIB_BITE into the plate's foot and the head's sleeve, and its hooks
     # bear on their grooves by STEM_PRELOAD (scb-ft4s; stem_overlap_checks gates the rest)
     ["^Stem (front|back) half", "^Switch plate with stem foot$"],
     ["^Stem (front|back) half", "^Head body$"],

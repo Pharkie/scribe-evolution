@@ -2,9 +2,9 @@
 
 Until 23 Dec 2026 both joints' test pieces were cut from the whole stem, so a test
 print could not show its halves coming apart. These are cut from the split halves,
-the key plate and the head body of any option in cad_stem_options.py ("today" too),
-never redrawn: joint F, the foot, and joint G, the head. stem_test_pieces.py checks,
-writes and draws them; they join Test prints once an option is picked.
+the key plate and the head body, never redrawn: joint F, the foot, and joint G, the
+head. cad_samples.joint_coupons puts them on the build's Stem joints plate;
+stem_test_pieces.py makes them with a second size of crush rib beside the first.
 """
 from __future__ import annotations
 
@@ -15,10 +15,10 @@ from build123d import Box, Cylinder, Pos, Rot, Vector
 from cad_common import HEAD_Z0, PLATE_TOP, POLE_TOP, TILT, vol
 from cad_head import head_local
 from cad_samples import biggest, lay, test_label, tilted
-from cad_stem_options import option_parts
+from cad_stem_play import stem_joint_parts
 
 STEM_PIECE_WORDS = {
-    "plate": "the key plate's disc, with the stem's foot", "ring": "the loose ring",
+    "plate": "the key plate's disc, with the stem's foot",
     "foot_front": "the stem's bottom end, front half", "foot_back": "the stem's bottom end, back half",
     "head_front": "the stem's top, front half", "head_back": "the stem's top, back half",
     "sleeve": "the head's sleeve"}
@@ -40,19 +40,16 @@ def stem_piece_windows():
     sleeve = Box(2 * (r + 1), 2 * (r + 1) + 0.5, zf - z0).moved(Pos(0, -0.25, (z0 + zf) / 2)) + \
         Box(2 * (r + 0.4), 2 * (r + 1) + 0.5, z1 - zf).moved(Pos(0, -0.25, (z1 + zf) / 2))
     sleeve = sleeve.moved(TILT)
-    return {"plate": Cylinder(P.TEST_STEM_DISC, 80).moved(Pos(0, 0, PLATE_TOP + 30)), "ring": foot,
+    return {"plate": Cylinder(P.TEST_STEM_DISC, 80).moved(Pos(0, 0, PLATE_TOP + 30)),
             "foot_front": foot, "foot_back": foot, "head_front": top, "head_back": top, "sleeve": sleeve}
 
 
-def stem_piece_sources(opt, ribs=True, preload=True, bite=None):
+def stem_piece_sources(ribs=True, preload=True, bite=None):
     """The real parts each piece is cut from: {piece: solid}, model frame."""
-    parts = option_parts(opt, ribs, preload, bite, foot_arrow=False)
+    parts = stem_joint_parts(ribs, preload, bite, foot_arrow=False)
     # without the light strip's guide, a fin off the sleeve's outside that the window would cut through
-    out = {"plate": parts["plate"], "foot_front": parts["front"], "foot_back": parts["back"],
-           "head_front": parts["front"], "head_back": parts["back"], "sleeve": head_local(guide=False)[0].moved(TILT)}
-    if "ring" in parts:
-        out["ring"] = parts["ring"]
-    return out
+    return {"plate": parts["plate"], "foot_front": parts["front"], "foot_back": parts["back"],
+            "head_front": parts["front"], "head_back": parts["back"], "sleeve": head_local(guide=False)[0].moved(TILT)}
 
 
 def stem_piece_solids(sources):
@@ -66,12 +63,11 @@ def stem_piece_name(piece, second=False):
     return f"test_stem_{piece}" + ("_2" if second else "")
 
 
-def stem_piece_labelled(opt, piece, solid, second=False):
+def stem_piece_labelled(piece, solid, second=False):
     """solid with its label, all of a joint's side by side at the key's side
-    (+x) and the same way up when home. Not for B, whose ring is loose."""
+    (+x) and the same way up when home."""
     name = stem_piece_name(piece, second)
     text = (STEM_PIECE_LABEL_2 if second else STEM_PIECE_LABEL)[piece]
-    ri, h, land = P.STEM_RING
 
     def round_z(deg, r, z, size, inside):
         t = math.radians(deg)
@@ -79,15 +75,10 @@ def stem_piece_labelled(opt, piece, solid, second=False):
         return test_label(name, solid, text, size, (r * n[0], r * n[1], z), (-n[1], n[0], 0.0), n, deep=0.6,
                           inside=inside)
     seam = math.degrees(math.asin(P.SEAM_Y / P.POLE_R))
-    if opt == "A" and piece == "plate":        # on the foot's upright side
+    if piece == "plate":                       # on the foot's upright side
         return round_z(seam, P.POLE_R, (PLATE_TOP + POLE_TOP) / 2, 7.0, 0.7)
-    if opt == "A" and piece in ("foot_front", "foot_back"):        # on the neck, either side of the seam
+    if piece in ("foot_front", "foot_back"):   # on the neck, either side of the seam
         return round_z(42.0 if piece == "foot_front" else -8.0, P.STEM_D / 2, 52.0, 4.0, 0.6)
-    if piece == "plate":                       # on the ring's outside, under the halves' two
-        return round_z(seam, P.POLE_R, PLATE_TOP + h / 2 - 0.5, 6.0, 0.7)
-    if piece in ("foot_front", "foot_back"):   # on the pole, over the ring
-        z = (PLATE_TOP + h + POLE_TOP) / 2 + 0.1
-        return round_z(seam + (10.5 if piece == "foot_front" else -10.5), P.POLE_R, z, 3.3, 0.85)
     if piece == "sleeve":                      # its flat side at the key, reading along it
         r = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
         return test_label(name, solid, text, 5.0, (TILT * Pos(r, 7.5, HEAD_Z0 + P.HEAD_WALL + 6.3)).position,
@@ -121,21 +112,17 @@ def stem_piece_laid(piece, solid, second=False):
 def stem_piece_parts(pieces):
     """The pieces as the parts stem_held_checks and stem_keyed_checks take:
     each half its foot and its top together, so the checks run unchanged."""
-    out = {"front": pieces["foot_front"] + pieces["head_front"], "back": pieces["foot_back"] + pieces["head_back"],
-           "plate": pieces["plate"]}
-    if "ring" in pieces:
-        out["ring"] = pieces["ring"]
-    return out
+    return {"front": pieces["foot_front"] + pieces["head_front"], "back": pieces["foot_back"] + pieces["head_back"],
+            "plate": pieces["plate"]}
 
 
 STEM_PIECE_PAIRS = (("foot_front", "foot_back"), ("foot_front", "plate"), ("foot_back", "plate"),
-                    ("foot_front", "ring"), ("foot_back", "ring"), ("plate", "ring"),
                     ("head_front", "head_back"), ("head_front", "sleeve"), ("head_back", "sleeve"))
 
 
 def stem_piece_overlaps(pieces):
     """{(piece, piece): mm3 shared at home}, for those that meet."""
-    return {(a, b): vol(pieces[a] & pieces[b]) for a, b in STEM_PIECE_PAIRS if a in pieces and b in pieces}
+    return {(a, b): vol(pieces[a] & pieces[b]) for a, b in STEM_PIECE_PAIRS}
 
 
 def surface_points(shape, step=0.25):
@@ -156,20 +143,16 @@ def stem_piece_true_checks(sources, pieces):
     from scipy.spatial import cKDTree
     fails, notes = [], []
     mates = {"plate": ("foot_front", "foot_back"), "sleeve": ("head_front", "head_back"),
-             "ring": ("foot_front", "foot_back"), "foot_front": ("plate", "ring"), "foot_back": ("plate", "ring"),
-             "head_front": ("sleeve",), "head_back": ("sleeve",)}
+             "foot_front": ("plate",), "foot_back": ("plate",), "head_front": ("sleeve",), "head_back": ("sleeve",)}
     pts = {k: surface_points(s) for k, s in sources.items()}
     for k, piece in pieces.items():
         added = vol(piece - sources[k])
         near_ = None
         for m in mates[k]:
-            if m in pts:
-                d, _ = cKDTree(pts[m]).query(pts[k])
-                near_ = d <= 0.35 if near_ is None else near_ | (d <= 0.35)
+            d, _ = cKDTree(pts[m]).query(pts[k])
+            near_ = d <= 0.35 if near_ is None else near_ | (d <= 0.35)
         touch = pts[k][near_]
         rest = sources[k] - piece
-        if vol(rest) < 1e-6:                   # B's ring is kept whole
-            continue
         gone = surface_points(rest)
         d, _ = cKDTree(gone).query(touch)
         # a point on the real part's own skin that the cut took away is on the cut-away piece too

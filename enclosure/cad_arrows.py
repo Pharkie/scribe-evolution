@@ -43,38 +43,19 @@ def arrows():
     up = (0.0, 0.0, 1.0)
     W, H = "world", "head"
     pole = (P.POLE_R * k[0], P.POLE_R * k[1], (PLATE_TOP + POLE_TOP) / 2)
-    if P.STEM_FOOT == "A":
-        # The foot is on the plate, so C's moves out from under it, and F's change places: the plate's is on
-        # the pole, where the stem's was, and the stem's on its own key. No H: a half's end is a ring 3.5
-        # wide, too narrow for one, and its 45 degree seat has no flat.
-        from cad_stem_options import seat_root
-        foot = [
-            ("C", "plate", W, 7.4, 6.0, at(29.2, 0.0, PLATE_TOP), u, up, d, None,
-             "on the plate's top on the front split, out from the stem's foot, pointing at the front corbel "
-             "(12 o'clock); under the caps"),
-            ("F", "plate", W, 9.0, 5.0, pole, up, k, D, P.POLE_R,
-             "on the foot's upright side under its socket's key slot, pointing up; behind the caps, which go "
-             "on after the stem"),
-            ("F", "stem", W, 10.0, 2.8, (rk * k[0], rk * k[1], seat_root() - L / 2), up, k, d, None,
-             "on the key of the stem's bottom end, pointing up; in the foot's socket")]
-    else:
-        foot = [
-            ("C", "plate", W, 7.4, 6.0, at(20.3, 0.0, PLATE_TOP), u, up, d, None,
-             "on the plate's top on the front split, from the spigot out, pointing at the front corbel "
-             "(12 o'clock); under the stem's pole"),
-            ("F", "plate", W, 10.0, 2.8, (rk * k[0], rk * k[1], PLATE_TOP + L / 2), up, k, d, None,
-             "on the plate's spigot's key, pointing up; in the stem's socket"),
-            ("F", "stem", W, 9.0, 5.0, pole, up, k, D,
-             P.POLE_R, "on the stem's pole over its socket's key slot, pointing up; behind the caps (5 wide: the "
-             "stem's seam is at y 3, so the arrow stays whole on the back half)"),
-            # joint H, the stem's two halves (stage 25c): on the foot's flat underside, hidden once the stem is on the
-            # plate, each half's arrow pointing at the seam, the tips 1.0 apart (the build cuts both into the whole
-            # stem; the seam, 0.2 wide, falls between them)
-            ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y + 0.8 + 3.0, PLATE_TOP), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0), D,
-             None, "on the front half's underside, 18 out at +x, pointing at the seam; hidden by the plate"),
-            ("H", "stem", W, 6.0, 3.0, (18.0, P.SEAM_Y - 0.8 - 3.0, PLATE_TOP), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0), D,
-             None, "on the back half's underside, 18 out at +x, pointing at the seam; hidden by the plate")]
-    return foot + [
+    # The foot is on the plate, so C's is out past it, the plate's F on the pole, and the stem's on its own
+    # key. The stem's two halves have none: a half's end is a ring 3.5 wide, too narrow for one, and its 45
+    # degree seat has no flat.
+    from cad_stem_joints import seat_root
+    return [
+        ("C", "plate", W, 7.4, 6.0, at(29.2, 0.0, PLATE_TOP), u, up, d, None,
+         "on the plate's top on the front split, out from the stem's foot, pointing at the front corbel "
+         "(12 o'clock); under the caps"),
+        ("F", "plate", W, 9.0, 5.0, pole, up, k, D, P.POLE_R,
+         "on the foot's upright side under its socket's key slot, pointing up; behind the caps, which go "
+         "on after the stem"),
+        ("F", "stem", W, 10.0, 2.8, (rk * k[0], rk * k[1], seat_root() - L / 2), up, k, d, None,
+         "on the key of the stem's bottom end, pointing up; in the foot's socket"),
         ("A", "head_lid", H, 14.0, 9.0, (x_r, y_p, prn_z() - a_out + P.HOOK_T + 10.0), up, (0.0, 1.0, 0.0), D, None,
          "on the lid's inside face, bottom left seen from behind, over the bottom left arm, pointing up; "
          "inside the head once the lid is on"),
@@ -99,9 +80,6 @@ def arrows():
     ]
 
 
-ARROWS_MEET = ("H",)    # joints whose two arrows point at each other (the guide, 13 Dec), not the same way
-
-
 def arrow_axes():
     """Each push fit's axis, world (point, direction): the way its arrows
     line up (stage 23). A, the head's lid, pushes in along the head's y."""
@@ -111,12 +89,9 @@ def arrow_axes():
     def tilt(v):
         return (TILT * Pos(*v)).position - o.position
     z = Vector(0, 0, 1)
-    axes = {"A": ((TILT * Pos(cx, 0, cz)).position, tilt((0, 1, 0))), "B": (Vector(0, 0, 0), z),
-            "C": (Vector(0, 0, 0), z), "F": (Vector(0, 0, 0), z), "H": (Vector(0, 0, 0), Vector(0, -1, 0)),
+    return {"A": ((TILT * Pos(cx, 0, cz)).position, tilt((0, 1, 0))), "B": (Vector(0, 0, 0), z),
+            "C": (Vector(0, 0, 0), z), "F": (Vector(0, 0, 0), z),
             "G": ((TILT * Pos(0, 0, HEAD_Z0)).position, tilt((0, 0, 1)))}
-    if P.STEM_FOOT == "A":                     # no H: see arrows()
-        del axes["H"]
-    return axes
 
 
 def arrow_cut(length, width, origin, along, normal, deep, r=None, out=0.5, inn=None):
@@ -180,10 +155,9 @@ def arrow_checks(fast=False):
             continue
         (p1, c1, d1), (p2, c2, d2) = two
         d1, d2, ax = d1.normalized(), d2.normalized(), ax.normalized()
-        want = -1.0 if j in ARROWS_MEET else 1.0
-        if want * d1.dot(d2) < 0.98:
+        if d1.dot(d2) < 0.98:
             fails.append(f"arrows: {j}'s on the {p1} and the {p2} point {math.degrees(math.acos(max(-1, min(1, d1.dot(d2))))):.0f} "
-                         f"degrees apart (they should {'meet, tips to tips' if j in ARROWS_MEET else 'point the same way'})")
+                         f"degrees apart (they should point the same way)")
         if abs(d1.dot(ax)) > 0.9:
             e1, e2 = c1 - pt, c2 - pt
             e1, e2 = e1 - ax * e1.dot(ax), e2 - ax * e2.dot(ax)

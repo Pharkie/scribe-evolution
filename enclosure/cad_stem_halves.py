@@ -4,7 +4,7 @@ from __future__ import annotations
 import params as P
 from build123d import Axis, Box, Cone, Cylinder, Polyline, Pos, extrude, make_face, revolve
 from cad_cache import fresh_shape
-from cad_common import HEAD_Z0, PLATE_TOP, named
+from cad_common import HEAD_Z0, PLATE_TOP, TILT, named
 from cad_joints import bundle_d
 from cad_stem import bore_path, led_stem_section, led_bend_z, led_stem_z0, mitred, socket_roof_apex, stem_plain
 from cad_wiring import LEAD_AT
@@ -37,7 +37,7 @@ SEAM_SLOT_X = 6.3           # the groove's outer wall (|x|)
 
 
 def seam_z0():
-    """Where the ribs start: 0.5 over where the socket's roof meets the bore."""
+    """Where the ribs start: 0.5 over where socket_roof_apex()'s cone meets the bore."""
     return PLATE_TOP + P.STEM_SPIGOT_L + 0.5 + (P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2) + 0.5
 
 
@@ -212,28 +212,19 @@ def split_halves(s):
 
 
 @fresh_shape
-def stem_halves():
+def stem_halves(ribs=True, preload=True, bite=None, foot_arrow=True):
     """The stem in two halves, front and back, split along the seam plane
     y = SEAM_Y (stage 25b, scb-4zi; Adam 13 Dec: a seam on the sides, ribs
     inside the bore, the neck's outside stays 18.6): [front (H1), back (H2)].
     The ribs, tongue, groove, snap arms and hooks follow the bore round its
-    bend at the tilt plane (mitred). Both print upright on the pole's foot
-    (scb-0fb3), as the whole stem did."""
-    if P.STEM_FOOT != "today":                 # scb-ft4s
-        from cad_stem_options import option_halves
-        return option_halves(P.STEM_FOOT)
-    s = stem_plain(True)[0]
-    front, back = split_halves(s)
-    # The socket's key slot (x 10.7 to 12.5, y -2.2 to 2.2, up to z_slot) comes within 0.7 of the seam, a wall
-    # thinner than a print line pair. Opening it to the seam left its flat ceiling held on two adjacent sides
-    # only, a cantilever when H2 prints alone (scb-7bfa). So the slot stays closed, as in the whole stem, and
-    # its end wall takes the seam's gap up to 0.1 short of H1's face, 0.8 thick. Only this wall, so the
-    # key's fit is untouched.
-    z_slot = PLATE_TOP + P.STEM_SPIGOT_L + 0.5 - 0.01
-    r = P.SPIGOT_R + P.FIT
-    f, ys = P.SEAM_FIT / 2, P.SEAM_Y
-    wall = seam_box(r - 0.4, r + 1.7, ys - f - 0.2, ys - f + 0.1, PLATE_TOP - 1, z_slot) & s
-    back += wall
+    bend at the tilt plane (mitred). Both print upright on the stem's bottom
+    end (scb-0fb3), as the whole stem did. Inside each joint the back half
+    closes the seam to STEM_END_SEAM (scb-ft4s). The arguments are stem_plain's."""
+    from cad_stem_joints import end_seam_pad, seat_root
+    front, back = split_halves(stem_plain(True, ribs, preload, bite, foot_arrow)[0])
+    L, zr = P.STEM_SPIGOT_L, seat_root()
+    back += end_seam_pad(8.3, 10.2, HEAD_Z0 + 0.3, HEAD_Z0 + L).moved(TILT)
+    back += end_seam_pad(8.3, 10.2, zr - L, zr)
     return [named(front, "Stem front half (H1)", "white"), named(back, "Stem back half (H2)", "white")]
 
 

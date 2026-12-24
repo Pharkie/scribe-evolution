@@ -6,10 +6,9 @@ import math
 import sys
 from build123d import Axis, Box, Cone, Cylinder, Plane, Polyline, Pos, Rot, extrude, make_face, revolve
 from cad_common import HEAD_Z0, PLATE_TOP, mesh_afresh
-from cad_plate import plate_collar
 
 
-def spigot(z0, length, name_fit=0.0, back=90.0, *, collar=False, angles=None, key=None, drop=0.0):
+def spigot(z0, length, name_fit=0.0, back=90.0, *, drop=0.0):
     """A keyed spigot r SPIGOT_R pointing up from z0, bore through, with two
     moulded snap arms (the guide's pattern) at its top. Each arm is a curved
     piece of the spigot's wall, SNAP_T thick and SNAP_ARC long, held at its
@@ -25,20 +24,13 @@ def spigot(z0, length, name_fit=0.0, back=90.0, *, collar=False, angles=None, ke
     slit, held at the root alone, and the lead-in's chamfer missed the hook by
     0.8, so the hook met the socket's mouth square and could not go in.
 
-    angles, key: the arms' and the key's places, SNAP_ANGLES and KEY_ANGLE if
-    not given; drop: the hooks' release faces this much lower (scb-ft4s)."""
+    drop: the hooks' release faces this much lower (scb-ft4s)."""
     r = P.SPIGOT_R
-    angles = P.SNAP_ANGLES if angles is None else angles
-    key = P.KEY_ANGLE if key is None else key
     if length < P.SNAP_FLOOR + P.SNAP_SLIT + P.SNAP_ARC + P.SNAP_H - 1e-6:
         sys.exit(f"spigot: {length} is too short for a 45 degree arm {P.SNAP_ARC} long")
     s = Cylinder(r, length).moved(Pos(0, 0, z0 + length / 2))
-    s += Box(P.STEM_KEY_W, 1.2, length).moved(Pos(0, r + 0.4, z0 + length / 2)).moved(Rot(0, 0, key - 90))  # the key
+    s += Box(P.STEM_KEY_W, 1.2, length).moved(Pos(0, r + 0.4, z0 + length / 2)).moved(Rot(0, 0, P.KEY_ANGLE - 90))  # the key
     slit_r = r + 2
-    if collar:
-        # Form the foot BEFORE the slits so even the lowest steps stay open.
-        s += plate_collar(z0)
-        slit_r += P.PLATE_COLLAR_H + P.PLATE_COLLAR_LAND
     top = z0 + length
     r_back = r - P.SNAP_T - P.SNAP_BACK
     n = math.ceil(P.SNAP_ARC / 0.4 - 1e-6)
@@ -48,7 +40,7 @@ def spigot(z0, length, name_fit=0.0, back=90.0, *, collar=False, angles=None, ke
             (r0 * math.cos(t0), r0 * math.sin(t0)), (r1 * math.cos(t0), r1 * math.sin(t0)),
             (r1 * math.cos(t1), r1 * math.sin(t1)), (r0 * math.cos(t1), r0 * math.sin(t1)), close=True)), z_hi - z_lo)
 
-    for side in angles:
+    for side in P.SNAP_ANGLES:
         a0 = math.radians(side) - (P.SNAP_ARC + P.SNAP_END) / r / 2    # the root
         slit = None
         for i in range(n + 1):
@@ -83,17 +75,15 @@ def groove_floor(top, rho, back):
     return top - 2.9 + rise
 
 
-def socket_cut(z0, length, back=90.0, *, key=None, lift=0.0):
+def socket_cut(z0, length, back=90.0):
     """The socket a spigot from z0 pushes up into: FIT round it and its key,
     a groove for the hooks, its floor the cone their release faces bear on
     (stage 21; until then flat, for square hooks), and a 45 degree roof so it
-    prints. key: its place, KEY_ANGLE if not given; lift: the groove's floor
-    this much higher (scb-ft4s)."""
+    prints."""
     r = P.SPIGOT_R + P.FIT
-    key = P.KEY_ANGLE if key is None else key
     c = Cylinder(r, length + 0.5).moved(Pos(0, 0, z0 + (length + 0.5) / 2 - 0.01))
     c += Cone(r, P.CABLE_BORE / 2, r - P.CABLE_BORE / 2).moved(Pos(0, 0, z0 + length + 0.5 + (r - P.CABLE_BORE / 2) / 2 - 0.01))
-    c += Box(P.STEM_KEY_W + 2 * P.FIT, 1.2 + P.FIT + 0.4, length + 0.5).moved(Pos(0, r + 0.6, z0 + (length + 0.5) / 2 - 0.01)).moved(Rot(0, 0, key - 90))
+    c += Box(P.STEM_KEY_W + 2 * P.FIT, 1.2 + P.FIT + 0.4, length + 0.5).moved(Pos(0, r + 0.6, z0 + (length + 0.5) / 2 - 0.01)).moved(Rot(0, 0, P.KEY_ANGLE - 90))
     top = z0 + length
     # groove: square floor (holds), 45 degree roof (prints)
     # (stage 3: the floor was 0.7 above the hook's underside, so the spigot
@@ -105,7 +95,7 @@ def socket_cut(z0, length, back=90.0, *, key=None, lift=0.0):
         g += Cone(r_g, r, P.SNAP_HOOK + 0.2).moved(Pos(0, 0, g_lo + 1.8 + (P.SNAP_HOOK + 0.2) / 2))
         return c + g
     r0 = r - 0.01
-    prof = [(r0, groove_floor(top, r0, back) + lift), (r_g, groove_floor(top, r_g, back) + lift), (r_g, g_lo + 1.8),
+    prof = [(r0, groove_floor(top, r0, back)), (r_g, groove_floor(top, r_g, back)), (r_g, g_lo + 1.8),
             (r0, g_lo + 1.8 + r_g - r0)]
     g = revolve(make_face(Polyline(*[(x, 0, z) for x, z in prof], close=True)), Axis.Z, 360)
     return c + g
