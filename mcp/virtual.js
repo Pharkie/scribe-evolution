@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { actions, effects } from "./settings.js";
+import { printStates } from "./receipts.js";
 
 const token = () => randomBytes(8).toString("hex");
 const printerId = "abc1";
@@ -15,6 +16,8 @@ const bindingPatch = z.strictObject({
   shortAction: actions.optional(), longAction: actions.optional(),
   shortLedEffect: effects.optional(), longLedEffect: effects.optional()
 });
+// What the simulated studio printer can report once receipts are acted out
+const receiptStates = Object.keys(printStates).filter(state => !["queued", "published"].includes(state));
 const settingsPatch = z.strictObject({
   ifSettingsRevision: z.string().optional(),
   leds: z.strictObject({ brightness: z.number().int().min(1).max(255) }).optional(),
@@ -30,6 +33,12 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
   const slips = [];
   const receipts = new Map();
   const events = [];
+  // null is today's firmware: a remote slip is only ever "published"
+  let remoteState = null, remoteOffline = false;
+  function actReceipt(state) {
+    if (state !== null && !receiptStates.includes(state)) throw Error("Unknown receipt state");
+    remoteState = state;
+  }
   const device = { printerId, printerName: "desk", firmwareVersion: "virtual",
     printTracking: true, memoRevisionChecks: true, maxCharacters: 1000, paperCheck: true, printQueue: true };
   const buttons = {};
@@ -138,10 +147,18 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
       const prior = receipts.get(job.requestId);
       if (prior) return prior.raw === raw && prior.pathname === pathname
         ? res.end() : refuse(409, "Request ID already used");
+      // As the firmware with receipts on: refused after the duplicate check, and not recorded
+      if (!local && remoteState !== null && job.header.length > 100)
+        return refuse(400, "Heading too long for another printer: at most 100 characters");
+      if (!local && remoteOffline)
+        return refuse(503, "That printer is offline or cannot take slips. Nothing was sent");
+      const state = local ? "sent" : remoteState ?? "published";
       if (job.requestId) {
         if (receipts.size === 16) receipts.delete(receipts.keys().next().value);
-        receipts.set(job.requestId, { raw, pathname, state: local ? "sent" : "published" });
+        receipts.set(job.requestId, { raw, pathname, state });
       }
+      // Nothing was queued, so there is no slip to show
+      if (["offline", "full", "conflict"].includes(state)) return res.end();
       const slip = { route: local ? "local" : "mqtt", recipient: local ? "desk" : "studio",
         requestId: job.requestId, message: local ? job.message : job.body, header: job.header };
       if (slips.length === 32) slips.shift();
@@ -155,7 +172,8 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
   server.listen(port, "127.0.0.1");
   await once(server, "listening");
   return {
-    url: "http://127.0.0.1:" + server.address().port, slips, press, reboot,
+    url: "http://127.0.0.1:" + server.address().port, slips, press, reboot, actReceipt,
+    setRemoteOffline: offline => { remoteOffline = offline; },
     close: () => new Promise(resolve => server.close(resolve))
   };
 }
@@ -171,14 +189,26 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     }
   });
   console.log("Virtual Scribe Evolution at " + board.url);
-  console.log("Type 2 long to emit a gesture, reboot to clear receipts, or quit to stop.");
+  console.log("Type 2 long to emit a gesture, receipt held (or receipt off), offline, online, reboot or quit.");
   const input = createInterface({ input: process.stdin });
   input.on("line", line => {
     const match = /^([1-4]) (short|long)$/.exec(line.trim());
     if (line === "quit") input.close();
     else if (line === "reboot") { board.reboot(); console.log("Rebooted."); }
+    else if (line === "offline" || line === "online") {
+      board.setRemoteOffline(line === "offline");
+      console.log("Studio is " + line + ".");
+    } else if (line.startsWith("receipt ")) {
+      const state = line.slice(8).trim();
+      try {
+        board.actReceipt(state === "off" ? null : state);
+        console.log("Later studio slips report " + (state === "off" ? "published" : state) + ".");
+      } catch {
+        console.log("Use receipt off, or receipt then one of: " + receiptStates.join(", ") + ".");
+      }
+    }
     else if (match) console.log(board.press(Number(match[1]), match[2]) ? "Event recorded." : "No event binding.");
-    else console.log("Use a button number and short or long, reboot or quit.");
+    else console.log("Use a button number and short or long, receipt, offline, online, reboot or quit.");
   });
   input.on("close", () => void board.close());
 }
