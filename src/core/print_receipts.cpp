@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include <utils/json_helpers.h>
 #include "print_receipts.h"
 #include "logging.h"
 #include "mqtt_handler.h"
@@ -175,13 +176,6 @@ void finish(int trackingSlot, bool sent)
     portEXIT_CRITICAL(&mux);
 }
 
-// False when memory ran out, which ArduinoJson and String otherwise hide
-static bool toText(const JsonDocument &doc, String &out)
-{
-    serializeJson(doc, out);
-    return !doc.overflowed() && out.length() == measureJson(doc);
-}
-
 void publishDue()
 {
     const String self = getPrinterId();
@@ -202,7 +196,7 @@ void publishDue()
         String payload;
         char topic[topicSize];
         makeTopic(topic, receiptsKind, receipt.sender, self.c_str());
-        if (!toText(doc, payload) || !MQTTManager::instance().publishRawMessage(topic, payload))
+        if (!serializeWhole(doc, payload) || !MQTTManager::instance().publishRawMessage(topic, payload))
         {
             portENTER_CRITICAL(&mux);
             ledger.notPublished(receipt);
@@ -275,7 +269,7 @@ bool send(const String &topic, const String &header, const String &body, int tra
     doc["header"] = header;
     doc["body"] = body;
     String payload;
-    if (!toText(doc, payload))
+    if (!serializeWhole(doc, payload))
     {
         LOG_ERROR("RECEIPT", "No memory to send %s: not sent", id);
         return false;

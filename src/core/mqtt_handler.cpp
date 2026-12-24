@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include <utils/json_helpers.h>
 #include "mqtt_handler.h"
 #include "remote_heading.h"
 #include <utils/character_mapping.h>
@@ -592,8 +593,14 @@ void MQTTManager::queueInboundPrint(const String& payload, PrintReceipts::Job* j
 
     // The receiving board owns the attribution, including for third-party publishers.
     String printMessage = cleanString(header);
-    senderName = cleanString(senderName);
-    if (!RemoteHeading::format(printMessage, senderName) ||
+    String cleanSender = cleanString(senderName);
+    if (!printMessage || !cleanSender)
+    {
+        LOG_ERROR("MQTT", "Out of memory cleaning a %u byte heading: dropped (largest block %u)",
+                  header.length(), ESP.getMaxAllocHeap());
+        return;
+    }
+    if (!RemoteHeading::format(printMessage, cleanSender) ||
         (body.length() && (!printMessage.concat("\n\n") || !printMessage.concat(body))))
     {
         LOG_ERROR("MQTT", "Could not assemble attributed remote slip");
@@ -753,7 +760,12 @@ bool MQTTManager::publishMessage(const String& topic, const String& header, cons
         payloadDoc["sender"] = config.deviceOwner;
     }
     String payload;
-    serializeJson(payloadDoc, payload);
+    if (!serializeWhole(payloadDoc, payload))
+    {
+        LOG_ERROR("MQTT", "Out of memory building a %u byte message: not sent (largest block %u)",
+                  header.length() + body.length(), ESP.getMaxAllocHeap());
+        return false;
+    }
 
     if (payload.length() > (unsigned int)mqttMaxInboundPayloadBytes)
     {

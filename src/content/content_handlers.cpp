@@ -106,6 +106,14 @@ void handleContentGeneration(AsyncWebServerRequest *request, ContentType content
         }
 
         customData = request->getParam("message")->value();
+        const size_t length = request->getParam("message")->value().length();
+        if (customData.length() != length)
+        {
+            LOG_ERROR("WEB", "Out of memory copying a %u byte message (largest block %u)",
+                      (unsigned)length, ESP.getMaxAllocHeap());
+            sendErrorResponse(request, 500, "Out of memory: not queued");
+            return;
+        }
 
         // Validate message content
         ValidationResult messageValidation = validateMessage(customData);
@@ -221,6 +229,13 @@ void handlePrintLocal(AsyncWebServerRequest *request)
     }
 
     String message = doc["message"].as<String>();
+    if (!copiedWhole(doc["message"], message))
+    {
+        LOG_ERROR("WEB", "Out of memory copying the message of a %u byte request (largest block %u)",
+                  body.length(), ESP.getMaxAllocHeap());
+        sendErrorResponse(request, 500, "Out of memory: not printed");
+        return;
+    }
 
     // Validate message content
     ValidationResult messageValidation = validateMessage(message);
@@ -253,6 +268,12 @@ String generateMemoContent(int memoId)
     // Get memo content from centralized config system
     const RuntimeConfig &config = getRuntimeConfig();
     String memoContent = config.memos[memoId - 1];
+    if (memoContent.length() != config.memos[memoId - 1].length())
+    {
+        LOG_ERROR("CONTENT", "Out of memory copying a %u byte memo (largest block %u)",
+                  config.memos[memoId - 1].length(), ESP.getMaxAllocHeap());
+        return "";
+    }
 
     if (memoContent.isEmpty())
     {

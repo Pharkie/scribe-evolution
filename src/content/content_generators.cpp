@@ -7,9 +7,18 @@
 #include <core/config_utils.h>
 #include <core/logging.h>
 #include <core/network.h>
+#include <utils/json_helpers.h>
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <WiFi.h>
+
+// Logs once that a slip could not be built whole, and returns the generators' failure
+static String outOfMemory(const char *tag, size_t length)
+{
+    LOG_ERROR(tag, "Out of memory building the slip at %u bytes (largest block %u)", (unsigned)length,
+              ESP.getMaxAllocHeap());
+    return "";
+}
 
 String generateRiddleContent()
 {
@@ -66,10 +75,12 @@ String generateRiddleContent()
 
             if (!error && doc["riddle"].is<JsonVariant>())
             {
-                riddleText = doc["riddle"].as<String>();
+                // const char *: assigning a String that could not allocate
+                // over another one crashes
+                riddleText = doc["riddle"].as<const char *>();
                 if (doc["answer"].is<JsonVariant>())
                 {
-                    riddleAnswer = doc["answer"].as<String>();
+                    riddleAnswer = doc["answer"].as<const char *>();
                 }
             }
             break;
@@ -86,8 +97,13 @@ String generateRiddleContent()
     }
 
     // Return raw content without RIDDLE header - header will be added at print time
-    String fullContent = "#" + String(target + 1) + "\n\n" + riddleText + "\n\n\n\n\n\n";
-    fullContent += "Answer: " + reverseString(riddleAnswer);
+    // concat() reports a failed append; a chain of + can drop text silently
+    String fullContent = "#";
+    if (!(fullContent.concat(target + 1) && fullContent.concat("\n\n") && fullContent.concat(riddleText) &&
+          fullContent.concat("\n\n\n\n\n\nAnswer: ") && fullContent.concat(reverseString(riddleAnswer))))
+    {
+        return outOfMemory("RIDDLE", fullContent.length());
+    }
 
     return fullContent;
 }
@@ -101,7 +117,12 @@ String generateCharacterTestContent()
         return "";
     }
     String content = file.readString();
+    const size_t size = file.size();
     file.close();
+    if (content.length() != size)
+    {
+        return outOfMemory("CHARTEST", size);
+    }
     content.trim();
     if (content.length() == 0)
     {
@@ -160,7 +181,11 @@ String generateQuoteContent()
 
                 if (quoteText.length() > 0 && author.length() > 0)
                 {
-                    String quote = "\"" + quoteText + "\"\n– " + author;
+                    String quote = "\"";
+                    if (!(quote.concat(quoteText) && quote.concat("\"\n– ") && quote.concat(author)))
+                    {
+                        return outOfMemory("QUOTE", quote.length());
+                    }
                     // Return raw quote content without QUOTE header - header will be added at print time
                     return quote;
                 }
@@ -213,18 +238,25 @@ String generateQuizContent()
                         }
                         else
                         {
-                            options[i] = incorrectAnswers[incorrectIndex].as<String>();
+                            const String option = incorrectAnswers[incorrectIndex].as<String>();
+                            if (!copiedWhole(incorrectAnswers[incorrectIndex], option))
+                            {
+                                return outOfMemory("QUIZ", question.length());
+                            }
+                            options[i] = option; // A failed copy is caught by concat() below
                             incorrectIndex++;
                         }
                     }
 
                     // Return raw quiz content without QUIZ header - header will be added at print time
-                    String quiz = question + "\n";
-                    quiz += "A) " + options[0] + "\n";
-                    quiz += "B) " + options[1] + "\n";
-                    quiz += "C) " + options[2] + "\n";
-                    quiz += "D) " + options[3] + "\n\n\n\n";
-                    quiz += "Answer: " + reverseString(correctAnswer);
+                    String quiz = question;
+                    if (!(quiz.concat("\nA) ") && quiz.concat(options[0]) && quiz.concat("\nB) ") &&
+                          quiz.concat(options[1]) && quiz.concat("\nC) ") && quiz.concat(options[2]) &&
+                          quiz.concat("\nD) ") && quiz.concat(options[3]) && quiz.concat("\n\n\n\nAnswer: ") &&
+                          quiz.concat(reverseString(correctAnswer))))
+                    {
+                        return outOfMemory("QUIZ", quiz.length());
+                    }
                     return quiz;
                 }
             }
@@ -289,14 +321,22 @@ String generateNewsContent()
 
         // Extract item content
         String itemXML = response.substring(itemStart, itemEnd + 7);
+        if (!itemXML)
+        {
+            return outOfMemory("NEWS", newsContent.length());
+        }
 
         // Extract title
         int titleStart = itemXML.indexOf("<title>");
         int titleEnd = itemXML.indexOf("</title>");
-        String title = "";
-        if (titleStart != -1 && titleEnd != -1)
+        const bool hasTitle = titleStart != -1 && titleEnd != -1;
+        String title = hasTitle ? itemXML.substring(titleStart + 7, titleEnd) : String("");
+        if (!title)
         {
-            title = itemXML.substring(titleStart + 7, titleEnd);
+            return outOfMemory("NEWS", newsContent.length());
+        }
+        if (hasTitle)
+        {
             // Clean up CDATA if present
             title.replace("<![CDATA[", "");
             title.replace("]]>", "");
@@ -311,6 +351,10 @@ String generateNewsContent()
         if (pubDateStart != -1 && pubDateEnd != -1)
         {
             String rawPubDate = itemXML.substring(pubDateStart + 9, pubDateEnd);
+            if (!rawPubDate)
+            {
+                return outOfMemory("NEWS", newsContent.length());
+            }
             rawPubDate.trim();
 
             // Parse RFC 2822 format using time utils
@@ -320,16 +364,12 @@ String generateNewsContent()
         // Add to news content if we have a title
         if (title.length() > 0)
         {
-            if (newsContent.length() > 0)
+            if ((newsContent.length() > 0 && !newsContent.concat("\n\n")) ||
+                (pubDate.length() > 0 && !(newsContent.concat(pubDate) && newsContent.concat("\n"))) ||
+                !newsContent.concat(title))
             {
-                newsContent += "\n\n";
+                return outOfMemory("NEWS", newsContent.length());
             }
-
-            if (pubDate.length() > 0)
-            {
-                newsContent += pubDate + "\n";
-            }
-            newsContent += title;
 
             itemCount++;
         }

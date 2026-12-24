@@ -649,7 +649,12 @@ String cleanString(String input)
     // Each run of unmapped characters becomes one space. Spaces the sender typed
     // (indentation, alignment) are kept as they are.
     String result = "";
-    result.reserve(input.length());
+    // Never longer than the input, so with the room nothing below can fail.
+    // Without it, return a String for which "!s" is true.
+    if (!input || !result.reserve(input.length()))
+    {
+        return String(static_cast<const char *>(nullptr));
+    }
     bool lastWasFallback = false;
     for (int i = 0; i < input.length(); i++)
     {
