@@ -126,7 +126,8 @@ enum class WebJobState : uint8_t
 {
     PENDING, // waiting or running
     DONE,
-    FAILED
+    FAILED,
+    OUT_OF_MEMORY // the result is held but could not be copied out
 };
 
 struct WebJobView

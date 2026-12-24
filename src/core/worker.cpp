@@ -704,10 +704,18 @@ bool getWebJob(uint32_t id, WebJobView &out)
         out.state = WebJobState::DONE;
         out.header = slot->header;
         out.body = slot->body;
+        if (out.header.length() != slot->header.length() || out.body.length() != slot->body.length())
+        {
+            out.state = WebJobState::OUT_OF_MEMORY;
+        }
         break;
     case SlotState::FAILED:
         out.state = WebJobState::FAILED;
         out.error = slot->error;
+        if (out.error.length() != slot->error.length())
+        {
+            out.state = WebJobState::OUT_OF_MEMORY;
+        }
         break;
     default:
         out.state = WebJobState::PENDING;
