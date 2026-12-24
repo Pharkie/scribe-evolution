@@ -37,8 +37,9 @@ def strip_run_local():
     assert abs((zb + R) - zr) < 0.31, (zb + R, zr)
     run = Box(W, (y0 - R) - (yc + R2), T).moved(Pos(0, ((y0 - R) + (yc + R2)) / 2, zr))
     up = Box(W, T, led_z_twist() - (zr + R2)).moved(Pos(0, yc, (led_z_twist() + zr + R2) / 2))
-    stub = Box(W, T, 0.5).moved(Pos(0, y0, zb))       # 0.25 over the stem strip's end, so they are one piece
-    return (stub + strip_arc(y0 - R, zb, "out of the bore", True) + run
+    # the first bend starts on the stem strip's end face, so the two are one piece; drawn square-edged, it
+    # must not reach below that face, into the stem's rounded seat (scb-pm92)
+    return (strip_arc(y0 - R, zb, "out of the bore", True) + run
             + strip_arc(yc + R2, zr + R2, "up behind the printer", False) + up)
 
 
