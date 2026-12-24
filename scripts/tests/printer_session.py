@@ -24,6 +24,7 @@ stubs = r"""
 #define LOG_WARNING(...)
 #define BOARD_PRINTER_DTR_PIN 1
 bool pairedSetting=false;
+constexpr bool mqttReceiptsEnabled=true; // Only adds why a slip was refused
 const char *NVS_BENCH_NAMESPACE="scribe-bench", *NVS_BENCH_STARTUP="auto";
 struct Preferences {
     bool begin(const char*,bool readOnly){assert(readOnly); return true;}
@@ -35,6 +36,7 @@ constexpr uint32_t printerPaperCheckIntervalMs=5000, printerPaperCheckMaxBackoff
 void xTaskNotifyGive(void*){}
 void ulTaskNotifyTake(int,unsigned){}
 #define pdMS_TO_TICKS(t) (t)
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -63,7 +65,9 @@ void esp_task_wdt_delete(void*){}
 void esp_task_wdt_reset(){}
 void vTaskDelete(void*){}
 void clearPrinterPowerMarkIfDue(unsigned long){}
-String getFormattedDateTime(){return "12:00";}
+// Runs between the queue's first look and its lock
+std::function<void()> meanwhile;
+String getFormattedDateTime(){if(auto run=std::move(meanwhile)){meanwhile=nullptr;run();}return "12:00";}
 struct {void printf(const char*,...){} } Serial;
 std::string scenario;
 bool isSafeMode(){return scenario=="safe";}
@@ -230,9 +234,14 @@ int main(int argc,char**argv){
         assert(!requestStatus4() && printerManager.diagnostics==1);
         assert(pairedStep()==5000);
         assert(enqueuePrint("six",PrintSource::AP_DETAILS,7));
-        assert(enqueuePrint("seven",PrintSource::CONTENT,7));
-        assert(enqueuePrint("eight",PrintSource::BUTTON,7));
-        assert(!enqueuePrint("full",PrintSource::WEB,7));
+        // Why a slip was refused: a full queue, seen before or under the lock
+        bool full=true;
+        assert(enqueuePrint("seven",PrintSource::CONTENT,7,&full) && !full);
+        meanwhile=[]{assert(enqueuePrint("eight",PrintSource::BUTTON,7));};
+        assert(!enqueuePrint("late",PrintSource::MQTT,7,&full) && full);
+        full=false;
+        assert(!enqueuePrint("full",PrintSource::WEB,7,&full) && full);
+        assert(!enqueuePrint(String(maxSlipBytes+1,'x'),PrintSource::MQTT,7,&full) && !full);
         WaitingSlip list[pairedQueueDepth];
         assert(snapshotPrintQueue(list)==8 && list[0].text=="news" && list[4].text=="joke2");
         assert(list[5].text=="Private Wi-Fi setup slip");
@@ -271,7 +280,7 @@ int main(int argc,char**argv){
         assert(slips==9 && tracked==PrintHistory::Failed && !printerManager.on);
         lastFault.store(PrinterFault::TemperatureOrVoltage);
         assert(!printerFaultName() && printerBlockReason());
-        assert(!requestPaperCheck() && !enqueuePrint("retry",PrintSource::WEB,7));
+        assert(!requestPaperCheck() && !enqueuePrint("retry",PrintSource::WEB,7,&(full=true)) && !full);
         now+=60000;
         assert(pairedStep()==uint32_t(portMAX_DELAY) && asks==21 && slips==9);
         return 0;

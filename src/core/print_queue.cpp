@@ -192,22 +192,33 @@ bool requestPaperCheck()
     return true;
 }
 
-static bool submitSlip(const String &text, PrintSource source, int slot)
+// One reading both refuses the slip and says why
+static inline bool blocked(bool *queueFull)
 {
-    if (text.isEmpty() || text.length() > maxSlipBytes || printerBlockReason()) return false;
+    const char *reason = printerBlockReason();
+    if constexpr (mqttReceiptsEnabled)
+        if (queueFull) *queueFull = isQueueFull(reason);
+    return reason != nullptr;
+}
+
+static bool submitSlip(const String &text, PrintSource source, int slot, bool *queueFull)
+{
+    if (text.isEmpty() || text.length() > maxSlipBytes || blocked(queueFull)) return false;
     auto job = std::make_shared<PrintJob>(PrintJob{getFormattedDateTime(), text, source, slot});
     if (job->text.length() != text.length()) return false;
     std::lock_guard<std::mutex> guard(queueLock);
-    if (printerBlockReason()) return false;
+    if (blocked(queueFull)) return false;
     pairedJobs[(head + depth.load()) % pairedQueueDepth] = std::move(job);
     ++depth;
     xTaskNotifyGive(printerTask);
     return true;
 }
 
-bool enqueuePrint(const String &text, PrintSource source, int trackingSlot)
+bool enqueuePrint(const String &text, PrintSource source, int trackingSlot, bool *queueFull)
 {
-    if (paired) return submitSlip(text, source, trackingSlot);
+    if constexpr (mqttReceiptsEnabled)
+        if (queueFull) *queueFull = false;
+    if (paired) return submitSlip(text, source, trackingSlot, queueFull);
     Phase expected = Phase::Available;
     if (printerBlockReason() || text.isEmpty() ||
         !phase.compare_exchange_strong(expected, Phase::Pending))

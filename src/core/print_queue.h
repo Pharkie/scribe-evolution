@@ -34,7 +34,8 @@ bool startPrinterTask();
 
 // Queues text to print under the current date and time. Never blocks.
 // Returns false if unavailable, full or the message cannot be admitted.
-bool enqueuePrint(const String &text, PrintSource source, int trackingSlot = 0);
+// queueFull (mqttReceiptsEnabled only): set to whether a full queue was why.
+bool enqueuePrint(const String &text, PrintSource source, int trackingSlot = 0, bool *queueFull = nullptr);
 
 unsigned printQueueWaiting();
 
