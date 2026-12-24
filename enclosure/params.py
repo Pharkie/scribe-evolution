@@ -685,9 +685,6 @@ NECK_OFFSET = NECK_R - UC_NECK_R  # DERIVED 5.7: the original's flares, moved ou
 SPIGOT_R = 10.8                   # [decision, 10.5-11.5] spigot at each stem joint (stage 3:
                                   # was 13, wider than the slim stem's top): bore 7.3
                                   # inside, 1.5 wall behind each snap arm's slit
-PLATE_COLLAR_H = 1.8              # [decision, scb-ln4] joint F only: thicken the plate above the bed,
-PLATE_COLLAR_LAND = 0.5           # [decision] this far out from the spigot, then run out at 45 degrees
-PLATE_COLLAR_BLEND = 1.0          # [decision] tangent radius where the slope meets the plate
 SNAP_ANGLES = (90.0, 270.0)       # [decision] the arms front and back, across the head's
                                   # lean, so their 45 degree undersides stay at 44 when the
                                   # top spigot leans 10 (at 0 and 180 they would be 35)
@@ -1063,12 +1060,9 @@ SEAM_RIB_FRONT = 1.6              # [decision] the front half's rib over the sea
 SEAM_TONGUE = (1.6, 2.0)          # [decision] the tongue's thickness (x) and length (y), on the front
                                   # half's rib, into the back half's groove; FIT a side
 
-# How the stem's halves are held at the foot (scb-ft4s; Adam, 23 Dec 2026: "the two halves of the stem do
-# separate"). He picked "A": the sloped foot printed on the switch plate, the stem's end clicking down into
-# it. The others stay in the code until A's test pieces pass: "today", main's design until then; "B" today's stem with a loose ring round its foot;
-# "C" that ring printed on the plate, and the plate's snap arms turned to press along the seam; "D" as C
-# with the arms left where they are. Every option also tightens both stem joints. FIT and the joints he calls solid stay as they are.
-STEM_FOOT = "A"                   # [decision, Adam 23 Dec 2026, scb-7k9g]
+# How the stem's halves are held (scb-ft4s; Adam, 23 Dec 2026: "the two halves of the stem do separate"):
+# the sloped foot is printed on the switch plate and the stem's end clicks down into it, as its top does
+# into the head (his pick, scb-7k9g). Both joints are tighter than FIT; the joints he calls solid stay as they are.
 STEM_RIB_BITE = 0.1               # [decision pending the owner's test, 0.1 or 0.2, scb-rfma] how far a stem
                                   # joint's crush ribs go into the other part, past its fit: 0.1 is LID_CRUSH's,
                                   # which holds the head lid he calls solid. TEST_STEM_BITE is the other on trial
@@ -1079,24 +1073,19 @@ STEM_PRELOAD = 0.1                # [decision, as HOOK_PRELOAD] a stem snap arm 
                                   # it pulls the joint onto its seat
 STEM_END_SEAM = 0.05              # [decision] the gap between the halves inside each joint (SEAM_FIT along
                                   # the rest), so squeezing them does not use up the ribs
-STEM_SEAT_R = 13.98               # [decision, 13.5-15] A: where the stem meets the foot on the flare: 3.0 of
+STEM_SEAT_R = 13.98               # [decision, 13.5-15] where the stem meets the foot on the flare: 3.0 of
                                   # wall round the socket's mouth (SLEEVE_WALL). 13.98 stands the stem's
-                                  # end a whole number of 0.2 layers under today's, so the seam prints
-                                  # in the same layers (at 14.0 a 0.4 mm2 speck started in mid-air)
-STEM_RING = (22.6, 10.0, 0.6)     # [decision] B, C and D: the ring's inside r (its outside is POLE_R, so the
-                                  # caps keep their gap), its height, its flat top's width
-STEM_RING_FIT = 0.15              # [decision, 0.1-0.2] the foot inside the ring, a side; its ribs take it up
-STEM_TURNED = ((343.0, 163.0), 270.0)  # [decision] C: the plate's snap arms, so both hooks bear on the back
-                                  # half 0.5 off its middle, along the seam; and its key, between them
+                                  # end 2.4 over the plate's top, twelve whole layers, so the seam prints in
+                                  # the same layers as before (at 14.0 a 0.4 mm2 speck started in mid-air)
 STEM_HALVES_LOOSE = 0.1           # [decision] the most either half may move out from the seam, at the foot
                                   # and at the head, before something round it stops it
 # The stem's two joints as test pieces, cut from its two halves (scb-j382)
 TEST_STEM_CUT = (60.0, 104.92)    # [decision] the foot's pieces end 2.0 over the lowest pair of seam clips (46 to
                                   # 58); the head's start 6.1 under the top pair's posts (111), 24.7 under the
                                   # seat, 418 layers over the plate, so they slice in the real stem's layers
-TEST_STEM_DISC = 26.0             # [decision, 25.5-26.5] the key plate's disc, r: past the ring (POLE_R), short of
+TEST_STEM_DISC = 26.0             # [decision, 25.5-26.5] the key plate's disc, r: past the foot (POLE_R), short of
                                   # the stabilisers' wire slots (r 26.7)
-STEM_BRIM = 8.0                   # [decision, 5-10] round each half of the stem, full or test piece: A's stand
+STEM_BRIM = 8.0                   # [decision, 5-10] round each half of the stem, full or test piece: they stand
                                   # 120 tall on 70 and 118 mm2 (scb-qt32)
 TEST_STEM_BITE = 0.2              # [decision, 0.15-0.25] the second pair of halves' ribs, against STEM_RIB_BITE:
                                   # still tight if a joint prints 0.2 loose a side

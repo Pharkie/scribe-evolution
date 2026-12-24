@@ -1,11 +1,11 @@
 """The stem's two joints as small test pieces, checked, written and drawn (scb-j382).
 
-    enclosure/py enclosure/stem_test_pieces.py check today A B C    cut and check only
-    enclosure/py enclosure/stem_test_pieces.py build D              check, then print files and their plate
-    enclosure/py enclosure/stem_test_pieces.py draw                 the three pictures, from that plate
+    enclosure/py enclosure/stem_test_pieces.py check    cut and check only, both rib sizes
+    enclosure/py enclosure/stem_test_pieces.py build    check, then print files and their plate
+    enclosure/py enclosure/stem_test_pieces.py draw     the three pictures, from that plate
 
-Writes to out/review-stem-test-pieces/ (git-ignored). Nothing is sliced or sent. "today" is
-expected to fail the halves-held and keyed checks: that is what shows the pieces have the fault.
+Two pairs of stem halves: one with the stem's own crush ribs (STEM_RIB_BITE), one with
+TEST_STEM_BITE. Writes to out/review-stem-test-pieces/ (git-ignored). Nothing is sliced or sent.
 """
 from __future__ import annotations
 
@@ -29,16 +29,16 @@ FRONT, BACK, KEY_PLATE, HEAD = (0.95, 0.62, 0.25), (0.40, 0.62, 0.88), (0.72, 0.
 RGB = {"plate": KEY_PLATE, "sleeve": HEAD, "foot_front": FRONT, "head_front": FRONT, "foot_back": BACK, "head_back": BACK}
 
 
-def check(opt, bite=None):
-    """Cut opt's pieces and run every check on them that needs no print file:
+def check(bite=None):
+    """Cut the pieces, their ribs STEM_RIB_BITE or bite, and run every check on them that needs no print file:
     (the real parts, the pieces, fails)."""
     from cad_stem_halves import SEAM_ARM_AT, SEAM_ARM_L, seam_box
     from cad_common import TILT, vol
     from cad_stem_pieces import (stem_piece_overlaps, stem_piece_parts, stem_piece_solids, stem_piece_sources,
                                  stem_piece_true_checks)
     from cad_stem_play import stem_held_checks, stem_keyed_checks
-    tag = opt if bite is None else f"{opt}, ribs {bite:g}"
-    full = stem_piece_sources(opt, bite=bite)
+    tag = f"ribs {P.STEM_RIB_BITE if bite is None else bite:g}"
+    full = stem_piece_sources(bite=bite)
     pieces = stem_piece_solids(full)
     fails = []
     for k, s in pieces.items():
@@ -46,7 +46,7 @@ def check(opt, bite=None):
         print(f"{tag} {k}: {bb.size.X:.1f} x {bb.size.Y:.1f} x {bb.size.Z:.1f}, {s.volume / 1000:.2f} cm3")
         if not s.is_valid or len(s.solids()) != 1:
             fails.append(f"{k} is not one valid solid")
-    plain = pieces if opt == "today" else stem_piece_solids(stem_piece_sources(opt, ribs=False, preload=False))
+    plain = stem_piece_solids(stem_piece_sources(ribs=False, preload=False))
     for (a, b), v in stem_piece_overlaps(plain).items():
         if v > 0.01:
             fails.append(f"{a} and {b} share {v:.2f} mm3 without ribs or sprung catches")
@@ -65,11 +65,9 @@ def check(opt, bite=None):
                 if v < 0.999 * whole:
                     fails.append(f"{k} cuts through the seam clips at z {za:g}")
     real = {"front": full["foot_front"], "back": full["foot_back"], "plate": full["plate"]}
-    if "ring" in full:
-        real["ring"] = full["ring"]
     for what, parts, head in (("whole parts", real, full["sleeve"]), ("pieces", stem_piece_parts(pieces), pieces["sleeve"])):
         f1, n1 = stem_held_checks(parts, head)
-        f2, n2, _ = stem_keyed_checks(parts, opt)
+        f2, n2, _ = stem_keyed_checks(parts)
         notes += [f"{what}: {n}" for n in n1 + n2]
         if what == "pieces":
             fails += f1 + f2
@@ -91,7 +89,7 @@ def lettering(f, name):
     return np.abs(np.array([f["x"], f["y"]]) - p[:2]).max() < 4.0 and abs(f["z0"] - p[2]) < 4.0 and abs(f["z1"] - p[2]) < 4.0
 
 
-def write(rows, opt):
+def write(rows):
     """Each piece's STL and 3MF, laid as it prints and checked as the other
     test pieces are, and the plate's 3MF by Plynth, not sliced. rows:
     [(piece, second pair or not, labelled solid)]."""
@@ -142,27 +140,25 @@ def write(rows, opt):
     (FOLDER / "viewer.json").write_text(json.dumps({
         "title": "Scribe Evolution stem joint test pieces", "prints": prints, "plates": [{
             "name": PLATE_NAME, "filament": {"material": "PLA", "colour": "white"},
-            "note": f"Option {opt}. No supports.", "parts": [
+            "note": "No supports.", "parts": [
                 {"print": stem_piece_name(k, s), "x": x, "y": y, "rot": 0} for (k, s), (x, y) in BED.items()]}]}, indent=1))
     shutil.rmtree(FOLDER / "plates", ignore_errors=True)
     report = plynth_plates.plates(FOLDER, "--no-slice")
     for p in report["plates"]:
         if p["parts"]:
             print("plate", p["name"], FOLDER / p["file"], len(p["parts"]), "pieces")
-    MESHES.write_bytes(pickle.dumps({"opt": opt, "meshes": meshes, "plate": [p["file"] for p in report["plates"] if p["parts"]]}))
+    MESHES.write_bytes(pickle.dumps({"meshes": meshes, "plate": [p["file"] for p in report["plates"] if p["parts"]]}))
     return fails
 
 
-def build(opt):
+def build():
     from cad_stem_pieces import stem_piece_labelled
-    if opt not in ("A", "C", "D"):
-        sys.exit("only A's, C's and D's pieces have labels; check the others")
     FOLDER.mkdir(parents=True, exist_ok=True)
-    _, first, fails = check(opt)
-    _, second, f2 = check(opt, P.TEST_STEM_BITE)
-    rows = [(k, False, stem_piece_labelled(opt, k, s)) for k, s in first.items()]
-    rows += [(k, True, stem_piece_labelled(opt, k, s, True)) for k, s in second.items() if k not in ("plate", "sleeve")]
-    fails += f2 + write(rows, opt)
+    _, first, fails = check()
+    _, second, f2 = check(P.TEST_STEM_BITE)
+    rows = [(k, False, stem_piece_labelled(k, s)) for k, s in first.items()]
+    rows += [(k, True, stem_piece_labelled(k, s, True)) for k, s in second.items() if k not in ("plate", "sleeve")]
+    fails += f2 + write(rows)
     for f in fails:
         print("FAIL", f)
     print("all checks pass" if not fails else f"{len(fails)} failures")
@@ -223,8 +219,8 @@ def draw():
     page.paste(inset, (w - 370, h + 80))
     d = ImageDraw.Draw(page)
     d.text((30, 18), "All the test pieces on one plate, as they would print", fill=INK, font=font(38))
-    d.text((30, 68), f"Option {D['opt']}. No supports. Each piece stands the way its real part prints.", fill=GREY_INK, font=font(23))
-    lines = (("F1", KEY_PLATE, "Key plate: a disc of it, with the stem's foot" if D["opt"] == "A" else "Key plate: a disc of it, with its post and ring"),
+    d.text((30, 68), "No supports. Each piece stands the way its real part prints.", fill=GREY_INK, font=font(23))
+    lines = (("F1", KEY_PLATE, "Key plate: a disc of it, with the stem's foot"),
              ("F2 F3", FRONT, "Stem's bottom end, front and back halves"), ("F4 F5", BACK, "The same again, with bigger ribs"),
              ("G3", HEAD, "The head's sleeve"), ("G1 G2", FRONT, "Stem's top, front and back halves"),
              ("G4 G5", BACK, "The same again, with bigger ribs"))
@@ -274,11 +270,10 @@ def draw():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["check"] and sys.argv[2:]:
-        bad = {o: check(o)[2] for o in sys.argv[2:]}
-        sys.exit(1 if any(f for o, f in bad.items() if o != "today") or ("today" in bad and not bad["today"]) else 0)
-    if sys.argv[1:2] == ["build"] and len(sys.argv) == 3:
-        sys.exit(build(sys.argv[2]))
+    if sys.argv[1:] == ["check"]:
+        sys.exit(1 if check()[2] + check(P.TEST_STEM_BITE)[2] else 0)
+    if sys.argv[1:] == ["build"]:
+        sys.exit(build())
     if sys.argv[1:] == ["draw"]:
         draw()
     else:

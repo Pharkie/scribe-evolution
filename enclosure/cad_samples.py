@@ -161,12 +161,10 @@ def joint_coupons():
     coming apart. Joint F, the foot: F1 the plate's disc with the sloped foot,
     F2 and F3 the front and back half's end. Joint G, the head: G1 and G2 the
     halves' tops, G3 the head's sleeve. Each prints as its real part does. Joint
-    F's arrows are left off: F1 is where the foot's would be. For the foot
-    params.STEM_FOOT names; "today" and "B" have no labels. Returns [(name, laid solid)]."""
+    F's arrows are left off: F1 is where the foot's would be. Returns [(name, laid solid)]."""
     from cad_stem_pieces import STEM_PIECE_WORDS, stem_piece_labelled, stem_piece_laid, stem_piece_name, \
         stem_piece_solids, stem_piece_sources
-    opt = P.STEM_FOOT
-    cut = {k: stem_piece_labelled(opt, k, q) for k, q in stem_piece_solids(stem_piece_sources(opt)).items()}
+    cut = {k: stem_piece_labelled(k, q) for k, q in stem_piece_solids(stem_piece_sources()).items()}
     up = tilted((0, 0, 30))
     pull = {"plate": (0, 0, 0), "foot_front": (0, 0, 30), "foot_back": (0, 0, 30),
             "head_front": (-up.X, -up.Y, -up.Z), "head_back": (-up.X, -up.Y, -up.Z), "sleeve": (0, 0, 0)}

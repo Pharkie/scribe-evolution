@@ -27,10 +27,10 @@ from cad_pcb import PCB, pcb_box, pcb_parts, pin_field, ref_pcb
 from cad_plate import (
     plate, plate_hook_at, plate_hook_sizes, plate_margins, snap_strain, stem_hook_span, stop_ribs,
 )
-from cad_stem import foot_wall, stem, stem_top_gap
+from cad_stem import foot_wall, stem, stem_plain, stem_top_gap
 from cad_stem_halves import seam_checks
-from cad_stem_options import foot_on_plate, option_parts, option_stem, seat_root
-from cad_stem_play import stem_held_checks, stem_keyed_checks
+from cad_stem_joints import foot_on_plate, seat_root
+from cad_stem_play import stem_held_checks, stem_joint_parts, stem_keyed_checks
 from cad_switches import bk_moving, switch_dummies
 from cad_wiring import LEAD_ROUTES
 
@@ -212,7 +212,7 @@ def stem_overlap_checks():
     # grooves STEM_PRELOAD early, by design: so the same limit is asked of the stem drawn without
     # those two, and what they bite is told apart from it.
     st = stem()[0]
-    bare = option_stem(P.STEM_FOOT, True, ribs=False, preload=False) if P.STEM_FOOT != "today" else st
+    bare = stem_plain(True, ribs=False, preload=False)[0]
     hp = head()
     bites = []
     for other, what in ((hp[0], "the head body"), (hp[1], "the head lid"), (plate()[0], "the switch plate")):
@@ -238,14 +238,12 @@ def stem_clearance_checks():
     # the foot's wall over its socket (scb-ah0: the flare is squeezed down
     # onto it), and the caps at rest clear the real stem, not just the pole
     w = foot_wall()
-    where = f"on the plate, the stem's end down into it to z {seat_root() - P.STEM_SPIGOT_L:.2f}" \
-        if P.STEM_FOOT == "A" else f"its roof to z " \
-        f"{PLATE_TOP + P.STEM_SPIGOT_L + 0.5 + P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2:.2f}"
+    where = f"on the plate, the stem's end down into it to z {seat_root() - P.STEM_SPIGOT_L:.2f}"
     notes.append(f"the stem's foot: pole to z {POLE_TOP:.2f}, flare {P.STEM_FLARE_H:g} to the neck at z "
                  f"{POLE_TOP + P.STEM_FLARE_H:.2f}; socket {P.STEM_SPIGOT_L:.1f} deep, {where}; least wall {w:.2f}")
     if w < P.SLEEVE_WALL - 1e-6:
         fails.append(f"the stem's foot is {w:.2f} thick over its socket (need {P.SLEEVE_WALL})")
-    by = [st] + ([foot_on_plate()] if P.STEM_FOOT == "A" else [])      # A's foot is the plate's
+    by = [st, foot_on_plate()]                                # its foot is the plate's
     cs0 = min(clearance(cap(k), s) for k in range(4) for s in by)
     notes.append(f"caps at rest to the stem and its foot: {cs0:.2f} at the least")
     if cs0 < P.CAP_CLEAR - 1e-6:
@@ -489,9 +487,9 @@ def check_stem_joint():
 def check_stem_halves():
     """Each half of the stem is held at the foot and the head, and the stem cannot go home off its
     key (scb-ft4s, scb-j382): on the split halves, as they print, never the whole stem."""
-    parts = option_parts(P.STEM_FOOT)
+    parts = stem_joint_parts()
     fails, notes = stem_held_checks(parts, head()[0])
-    f2, n2, _ = stem_keyed_checks(parts, P.STEM_FOOT)
+    f2, n2, _ = stem_keyed_checks(parts)
     return fails + f2, notes + n2
 
 
