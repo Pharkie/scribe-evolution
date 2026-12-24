@@ -159,7 +159,13 @@ paths:
         '200':
           $ref: '#/components/responses/PrintAccepted'
         '400':
-          $ref: '#/components/responses/Invalid'
+          description: >
+            Missing or invalid request data. With receipts switched on, also a heading over 100 characters to a known
+            printer. Nothing was sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
@@ -173,7 +179,13 @@ paths:
         '500':
           $ref: '#/components/responses/FingerprintError'
         '503':
-          $ref: '#/components/responses/Unavailable'
+          description: >
+            The board is busy or MQTT is unavailable. With receipts switched on, also a printer known to be offline.
+            Nothing was sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/print-status:
     get:
       operationId: getPrintStatus
@@ -198,13 +210,21 @@ paths:
                 properties:
                   state:
                     type: string
-                    enum: [queued, sent, published, failed]
+                    enum: [queued, sent, published, failed, offline, unconfirmed, accepted, held, full, conflict]
                     description: >
                       queued means the request awaits completion. sent means the
-                      local printer write completed. published means the board's
-                      MQTT publish succeeded. failed means the asynchronous
-                      operation failed. The device has no physical print or remote
-                      printer delivery confirmation.
+                      printer that took the slip finished writing it. published
+                      means the board's MQTT publish succeeded. failed means the
+                      attempt stopped or the slip could not be taken; output might
+                      be partial. No state confirms physical output. The rest need
+                      receipts (mqtt-receipts.md), which are switched off:
+                      offline, nothing sent; unconfirmed, no reply in ten seconds
+                      and the slip might still print, do not resend; accepted, in
+                      the other printer's queue; held, waiting for that printer,
+                      no action needed; full, nothing queued; conflict, the ID was
+                      used with other content and the new request was rejected.
+                      sent, failed, offline, full and conflict do not change.
+                      published, accepted, held and unconfirmed can.
         '400':
           $ref: '#/components/responses/Invalid'
         '403':

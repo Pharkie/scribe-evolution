@@ -37,8 +37,25 @@ does the bridge request the full settings document to obtain this metadata.
    after an uncertain POST. `queued` means work remains pending, `sent`
    means the local write completed, `published` means the MQTT publish
    succeeded, and `failed` means the asynchronous operation failed.
-   Physical printing and remote delivery remain unverified. See the
-   [receipt protocol](mqtt-receipts.md), which is built but switched off.
+   Physical printing and remote delivery remain unverified.
+
+   The [receipt protocol](mqtt-receipts.md) is built but switched off. With it
+   on, a slip for another printer can also report these states:
+
+   | State | Known | Paper | Send again? | Can change? |
+   | --- | --- | --- | --- | --- |
+   | `offline` | Nothing sent | No | Only if the user asks | No |
+   | `unconfirmed` | No reply in ten seconds | Might still print | Never automatically | Yes, by a late receipt |
+   | `accepted` | In the other printer's queue | Not yet, or not reported | No | Yes |
+   | `held` | Waiting for that printer | Not yet, or not reported | No. No action needed | Yes |
+   | `full` | Nothing queued | No | Only if the user asks | No |
+   | `sent` | That printer finished writing it | Physical output unknown | Only if the user asks | No |
+   | `failed` | Stopped, or could not take it | Might be partial | Never automatically | No |
+   | `conflict` | ID used with other content; new request rejected | Not from this request | Only if the user asks | No |
+
+   `published` can turn into one of these in the first ten seconds.
+   `POST /api/print-mqtt` then also answers 503 for a printer known to be
+   offline and 400 for a heading over 100 characters. Nothing is sent.
 
 On boards with the fresh paper check, each local job runs a sensor check
 before writing print data. The board waits at least one second after the
