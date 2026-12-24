@@ -106,6 +106,14 @@ void handleContentGeneration(AsyncWebServerRequest *request, ContentType content
         }
 
         customData = request->getParam("message")->value();
+        const size_t length = request->getParam("message")->value().length();
+        if (customData.length() != length)
+        {
+            LOG_ERROR("WEB", "Out of memory copying a %u byte message (largest block %u)",
+                      (unsigned)length, ESP.getMaxAllocHeap());
+            sendErrorResponse(request, 500, "Out of memory: not queued");
+            return;
+        }
 
         // Validate message content
         ValidationResult messageValidation = validateMessage(customData);
@@ -221,6 +229,13 @@ void handlePrintLocal(AsyncWebServerRequest *request)
     }
 
     String message = doc["message"].as<String>();
+    if (!copiedWhole(doc["message"], message))
+    {
+        LOG_ERROR("WEB", "Out of memory copying the message of a %u byte request (largest block %u)",
+                  body.length(), ESP.getMaxAllocHeap());
+        sendErrorResponse(request, 500, "Out of memory: not printed");
+        return;
+    }
 
     // Validate message content
     ValidationResult messageValidation = validateMessage(message);

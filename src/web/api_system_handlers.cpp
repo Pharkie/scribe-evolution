@@ -323,7 +323,14 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
 
     // Parse the JSON (we know it's valid now)
     JsonDocument doc;
-    deserializeJson(doc, body);
+    if (deserializeJson(doc, body))
+    {
+        // It parsed once above, so only memory can be short
+        LOG_ERROR("WEB", "Out of memory reading a %u byte request (largest block %u)", body.length(),
+                  ESP.getMaxAllocHeap());
+        sendErrorResponse(request, 500, "Out of memory: not sent");
+        return;
+    }
 
     String topic = doc["topic"].as<String>();
     
@@ -337,6 +344,14 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
 
     String header = doc["header"].as<String>();
     String bodyContent = doc["body"].as<String>();
+    if (!copiedWhole(doc["topic"], topic) || !copiedWhole(doc["header"], header) ||
+        !copiedWhole(doc["body"], bodyContent))
+    {
+        LOG_ERROR("WEB", "Out of memory copying a %u byte request (largest block %u)", body.length(),
+                  ESP.getMaxAllocHeap());
+        sendErrorResponse(request, 500, "Out of memory: not sent");
+        return;
+    }
 
     // Validate header (always required)
     ValidationResult headerValidation = validateMessage(header);
@@ -678,11 +693,19 @@ void handlePrintAPDetails(AsyncWebServerRequest *request)
         return;
     }
 
-    String content = String("WiFi Fallback AP\n\nNetwork: ") + fallbackAPSSID +
-                     "\nPassword: " + fallbackAPPassword +
-                     "\n\nConnect to this network if device WiFi fails.\n\n"
-                     "Device will be available at:\nhttp://192.168.4.1\n\n"
-                     "This memo printed from Settings - WiFi";
+    // concat() reports a failed append; a chain of + can drop text silently
+    String content;
+    if (!(content.concat("WiFi Fallback AP\n\nNetwork: ") && content.concat(fallbackAPSSID) &&
+          content.concat("\nPassword: ") && content.concat(fallbackAPPassword) &&
+          content.concat("\n\nConnect to this network if device WiFi fails.\n\n"
+                         "Device will be available at:\nhttp://192.168.4.1\n\n"
+                         "This memo printed from Settings - WiFi")))
+    {
+        LOG_ERROR("WEB", "Out of memory building the setup slip at %u bytes (largest block %u)",
+                  content.length(), ESP.getMaxAllocHeap());
+        sendErrorResponse(request, 500, "Out of memory: not printed");
+        return;
+    }
 
     if (!enqueuePrint(content, PrintSource::AP_DETAILS))
     {

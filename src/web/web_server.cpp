@@ -44,6 +44,14 @@ String getRequestBody(AsyncWebServerRequest *request)
     {
         String *bodyPtr = static_cast<String *>(request->_tempObject);
         String body = *bodyPtr;
+        // A chunk or this copy that found no memory would leave text out. The
+        // handlers refuse an empty body.
+        if (body.length() != request->contentLength())
+        {
+            LOG_ERROR("WEB", "Out of memory holding a %u byte request (largest block %u)",
+                      (unsigned)request->contentLength(), ESP.getMaxAllocHeap());
+            body = "";
+        }
         delete bodyPtr; // Clean up the allocated memory
         request->_tempObject = nullptr;
         return body;
