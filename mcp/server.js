@@ -4,6 +4,7 @@ import { permissions, profileSession } from "./profile.js";
 import { registerCapabilities, previewLayout, paperState, paperMessage, printerFault, remotePrinterFault } from "./capabilities.js";
 import { registerOperations } from "./operations.js";
 import { registerSettings } from "./settings.js";
+import { printStates } from "./receipts.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -211,11 +212,11 @@ tool("preview_print", "Prepare exact text without printing. Choose local or an a
     return { ...preview, enabled: true, previewId, expiresInSeconds: ttl / 1000 };
   });
 
-tool("get_print_status", "Check a tracked preview ID after sending, including an uncertain response. Sent and published do not confirm paper delivery.",
+tool("get_print_status", "Check a tracked preview ID after sending, including an uncertain response. Sent and published do not confirm paper delivery. final says whether the state can still change; known, paper and resend explain it. Never resend automatically.",
   z.strictObject({ requestId: z.string().uuid() }), async ({ requestId }) => {
-    const { state } = z.object({ state: z.enum(["queued", "sent", "published", "failed"]) })
+    const { state } = z.object({ state: z.enum(Object.keys(printStates)) })
       .parse(await api("print-status?id=" + requestId));
-    return { requestId, state, deliveryConfirmed: false };
+    return { requestId, state, deliveryConfirmed: false, ...printStates[state] };
   });
 
 for (const route of ["local", "mqtt"]) {
