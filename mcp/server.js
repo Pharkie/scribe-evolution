@@ -88,7 +88,10 @@ async function request(path, payload, signal = AbortSignal.timeout(8000), { befo
     if (response.status !== 200) {
       const result = await response.json();
       if (typeof result.error !== "string") throw Error();
-      throw new Refusal(`Board refused (${response.status}): ${result.error}`);
+      // The board refuses these before anything leaves it
+      const unsent = path === "print-mqtt" && [400, 503].includes(response.status) &&
+        !/nothing was sent/i.test(result.error) ? ". Nothing was sent" : "";
+      throw new Refusal(`Board refused (${response.status}): ${result.error}${unsent}`);
     }
     if (!writing) {
       const data = await response.json();
