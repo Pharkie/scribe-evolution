@@ -363,6 +363,101 @@ static void outage()
     }
 }
 
+static void rejected()
+{
+    // A heading too long, or a memo that grew: admitted, never queued
+    Ledger ledger;
+    const uint8_t digest[32] = {};
+    Receipt receipt;
+    const int slot = ledger.admit(sender, uuid(1).c_str(), digest, 0).slot;
+    assert(ledger.rejected(slot, 1) && !ledger.rejected(slot, 1));
+    assert(ledger.takeReceipt(receipt) && receipt.state == State::Failed);
+    assert(ledger.admit(sender, uuid(1).c_str(), digest, 2).verdict == Verdict::Known);
+    // One that was queued keeps its state: closing it changes nothing
+    const int queued = ledger.admit(sender, uuid(2).c_str(), digest, 0).slot;
+    ledger.admitted(queued, false);
+    assert(!ledger.rejected(queued, 1));
+    ledger.finish(queued, true, 2);
+    assert(!ledger.rejected(queued, 3) && !ledger.rejected(0, 3));
+    while (ledger.takeReceipt(receipt)) {}
+    assert(receipt.state == State::Sent);
+}
+
+static void knownPrinters()
+{
+    const uint32_t expiry = 300000;
+    // Heard first as offline, as after this printer's own restart
+    Peers peers;
+    assert(peers.route("desk").kind(true) == Route::ByName);
+    peers.heard("d4e5f6", "desk", false, 0, 0, expiry);
+    assert(peers.route("desk").kind(true) == Route::Offline);
+    peers.heard("d4e5f6", "desk", true, 1, 1, expiry);
+    assert(peers.route("desk").kind(true) == Route::WithReceipts);
+    assert(strcmp(peers.route("desk").receiver(), "d4e5f6") == 0);
+    assert(strcmp(peers.nameOf("d4e5f6"), "desk") == 0 && !*peers.nameOf("beef"));
+    // Silent: offline after the limit, and for good, across the clock's wrap
+    peers.expire(1 + expiry, expiry);
+    assert(peers.route("desk").kind(true) == Route::WithReceipts);
+    peers.expire(2 + expiry, expiry);
+    assert(peers.route("desk").kind(true) == Route::Offline);
+    peers.expire(5, expiry);
+    assert(peers.route("desk").kind(true) == Route::Offline);
+    // The offline message is written at connect, so its name can be the old one
+    peers.heard("d4e5f6", "study", true, 1, 10, expiry);
+    peers.heard("d4e5f6", "desk", false, 0, 11, expiry);
+    assert(peers.route("study").kind(true) == Route::Offline && peers.route("desk").kind(true) == Route::ByName);
+    // Cleared while offline: forgotten. While online: kept.
+    peers.forget("d4e5f6");
+    assert(peers.route("study").kind(true) == Route::ByName);
+    peers.heard("d4e5f6", "study", true, 1, 12, expiry);
+    peers.forget("d4e5f6");
+    assert(peers.route("study").kind(true) == Route::WithReceipts);
+    // No name: nothing to route by, but a known name stays
+    peers.heard("beef", nullptr, true, 1, 13, expiry);
+    assert(!*peers.nameOf("beef"));
+    peers.heard("d4e5f6", nullptr, true, 1, 13, expiry);
+    assert(strcmp(peers.nameOf("d4e5f6"), "study") == 0);
+    // Two of one name, and text longer than is kept
+    peers.heard("cafe", "study", true, 1, 14, expiry);
+    assert(peers.route("study").kind(true) == Route::ByName);
+    const std::string text(200, 'x');
+    peers.heard("f00d", text.c_str(), true, 1, 15, expiry);
+    assert(strlen(peers.nameOf("f00d")) == Peers::textSize - 1);
+}
+
+static void crowdedPeers()
+{
+    const uint32_t expiry = 300000;
+    const auto id = [](int n) { return std::to_string(n + 1); };
+    const auto known = [&](const Peers &peers, int n) { return *peers.nameOf(id(n).c_str()) != '\0'; };
+    Peers peers;
+    for (int i = 0; i < Peers::capacity; ++i) peers.heard(id(i).c_str(), "p", true, 1, i, expiry);
+    peers.heard(id(20).c_str(), "p", true, 1, 100, expiry);
+    assert(!known(peers, 20)); // all are online
+    peers.heard(id(7).c_str(), "p", false, 0, 200, expiry);
+    peers.heard(id(4).c_str(), "p", false, 0, 201, expiry);
+    peers.heard(id(21).c_str(), "p", false, 0, 202, expiry);
+    assert(!known(peers, 21)); // an offline one takes nobody's place
+    // Offline first, though every online one was heard longer ago
+    peers.heard(id(22).c_str(), "p", true, 1, 203, expiry);
+    assert(known(peers, 22) && !known(peers, 7) && known(peers, 4) && known(peers, 0));
+    peers.heard(id(23).c_str(), "p", true, 1, 204, expiry);
+    assert(known(peers, 23) && !known(peers, 4));
+    // then the longest unheard, once it is stale
+    peers.heard(id(24).c_str(), "p", true, 1, expiry, expiry);
+    assert(!known(peers, 24));
+    peers.heard(id(24).c_str(), "p", true, 1, expiry + 1, expiry);
+    assert(known(peers, 24) && !known(peers, 0) && known(peers, 1));
+}
+
+static void headings()
+{
+    Route unknown, printer;
+    printer.add("d4e5f6", 6, true, 1);
+    assert(!printer.refusesHeader(100, 100) && printer.refusesHeader(101, 100));
+    assert(!unknown.refusesHeader(101, 100)); // perhaps not a printer at all
+}
+
 static void expiryAndWrap()
 {
     for (uint32_t end : {1000u, 0xffffffffu - 30000u, 0xffffffffu}) {
@@ -483,73 +578,6 @@ static void routes()
     assert(offline.kind(true) == Route::Offline && offline.kind(false) == Route::Offline);
 }
 
-static void knownPrinters()
-{
-    const uint32_t expiry = 300000;
-    // Heard first as offline, as after this printer's own restart
-    Peers peers;
-    assert(peers.route("desk").kind(true) == Route::ByName);
-    peers.heard("d4e5f6", "desk", false, 0, 0, expiry);
-    assert(peers.route("desk").kind(true) == Route::Offline);
-    peers.heard("d4e5f6", "desk", true, 1, 1, expiry);
-    assert(peers.route("desk").kind(true) == Route::WithReceipts);
-    assert(strcmp(peers.route("desk").receiver(), "d4e5f6") == 0);
-    assert(strcmp(peers.nameOf("d4e5f6"), "desk") == 0 && !*peers.nameOf("beef"));
-    // Silent: offline after the limit, and for good, across the clock's wrap
-    peers.expire(1 + expiry, expiry);
-    assert(peers.route("desk").kind(true) == Route::WithReceipts);
-    peers.expire(2 + expiry, expiry);
-    assert(peers.route("desk").kind(true) == Route::Offline);
-    peers.expire(5, expiry);
-    assert(peers.route("desk").kind(true) == Route::Offline);
-    // The offline message is written at connect, so its name can be the old one
-    peers.heard("d4e5f6", "study", true, 1, 10, expiry);
-    peers.heard("d4e5f6", "desk", false, 0, 11, expiry);
-    assert(peers.route("study").kind(true) == Route::Offline && peers.route("desk").kind(true) == Route::ByName);
-    // Cleared while offline: forgotten. While online: kept.
-    peers.forget("d4e5f6");
-    assert(peers.route("study").kind(true) == Route::ByName);
-    peers.heard("d4e5f6", "study", true, 1, 12, expiry);
-    peers.forget("d4e5f6");
-    assert(peers.route("study").kind(true) == Route::WithReceipts);
-    // No name: nothing to route by, but a known name stays
-    peers.heard("beef", nullptr, true, 1, 13, expiry);
-    assert(!*peers.nameOf("beef"));
-    peers.heard("d4e5f6", nullptr, true, 1, 13, expiry);
-    assert(strcmp(peers.nameOf("d4e5f6"), "study") == 0);
-    // Two of one name, and text longer than is kept
-    peers.heard("cafe", "study", true, 1, 14, expiry);
-    assert(peers.route("study").kind(true) == Route::ByName);
-    const std::string text(200, 'x');
-    peers.heard("f00d", text.c_str(), true, 1, 15, expiry);
-    assert(strlen(peers.nameOf("f00d")) == Peers::textSize - 1);
-}
-
-static void crowdedPeers()
-{
-    const uint32_t expiry = 300000;
-    const auto id = [](int n) { return std::to_string(n + 1); };
-    const auto known = [&](const Peers &peers, int n) { return *peers.nameOf(id(n).c_str()) != '\0'; };
-    Peers peers;
-    for (int i = 0; i < Peers::capacity; ++i) peers.heard(id(i).c_str(), "p", true, 1, i, expiry);
-    peers.heard(id(20).c_str(), "p", true, 1, 100, expiry);
-    assert(!known(peers, 20)); // all are online
-    peers.heard(id(7).c_str(), "p", false, 0, 200, expiry);
-    peers.heard(id(4).c_str(), "p", false, 0, 201, expiry);
-    peers.heard(id(21).c_str(), "p", false, 0, 202, expiry);
-    assert(!known(peers, 21)); // an offline one takes nobody's place
-    // Offline first, though every online one was heard longer ago
-    peers.heard(id(22).c_str(), "p", true, 1, 203, expiry);
-    assert(known(peers, 22) && !known(peers, 7) && known(peers, 4) && known(peers, 0));
-    peers.heard(id(23).c_str(), "p", true, 1, 204, expiry);
-    assert(known(peers, 23) && !known(peers, 4));
-    // then the longest unheard, once it is stale
-    peers.heard(id(24).c_str(), "p", true, 1, expiry, expiry);
-    assert(!known(peers, 24));
-    peers.heard(id(24).c_str(), "p", true, 1, expiry + 1, expiry);
-    assert(known(peers, 24) && !known(peers, 0) && known(peers, 1));
-}
-
 static void subscriptions()
 {
     Subscriptions both;
@@ -643,11 +671,13 @@ int main(int argc, char **argv)
     ledgerFull();
     allPinned();
     outage();
+    rejected();
     expiryAndWrap();
     receiverRestart();
     senderStates();
     senderMemory();
     routes();
+    headings();
     knownPrinters();
     crowdedPeers();
     subscriptions();

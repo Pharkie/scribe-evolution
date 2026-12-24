@@ -29,11 +29,17 @@ void service();
 // topics that are not this protocol's.
 bool acceptsTopic(const char *topic, int topicLength, int payloadLength);
 
-// Receiver (esp-mqtt task). publisher is the device ID the job's topic proves.
-bool validJob(const JsonDocument &doc, const char *publisher);
-// Queues a valid job's slip once, however often the job arrives, and has the
-// result reported to the publisher
-void enqueue(const char *publisher, const char *id, const String &payload, const String &slip);
+// Receiver (esp-mqtt task): admit, enqueue, then always close
+struct Job
+{
+    const char *publisher; // The device ID its topic proves
+    int trackingSlot;      // 0 until admitted
+};
+// False (logged) when nothing may be queued: invalid, seen before, or no record free
+bool admit(Job &job, const JsonDocument &doc, const String &payload);
+void enqueue(const Job &job, const String &slip);
+// Reports an admitted job that never reached enqueue() as failed
+void close(const Job &job);
 // From finishTrackedPrint(), on the printer task and under its queue lock
 void finish(int trackingSlot, bool sent);
 // Worker: publish the receipts that are due

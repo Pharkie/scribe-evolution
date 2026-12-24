@@ -492,14 +492,25 @@ void MQTTManager::onMessageComplete(const String& topic, const String& payload)
         return;
     }
 
-    queueInboundPrint(payload, kind == ReceiptProtocol::Topic::Job ? publisher : nullptr);
+    if constexpr (mqttReceiptsEnabled)
+    {
+        if (kind == ReceiptProtocol::Topic::Job)
+        {
+            PrintReceipts::Job job{publisher, 0};
+            queueInboundPrint(payload, &job);
+            PrintReceipts::close(job); // A slip rejected on any path is reported as failed
+            return;
+        }
+    }
+
+    queueInboundPrint(payload, nullptr);
 }
 
 // Validates an inbound print message and puts it on the print queue. Runs on
 // the esp-mqtt task: it never prints or waits, and takes none of our locks.
-// publisher: the device ID its topic proves, for a job that gets a receipt
-// (docs/mqtt-receipts.md), else nullptr. An invalid job gets no receipt.
-void MQTTManager::queueInboundPrint(const String& payload, const char* publisher)
+// job: for one that gets a receipt (docs/mqtt-receipts.md), else nullptr.
+// The caller closes it.
+void MQTTManager::queueInboundPrint(const String& payload, PrintReceipts::Job* job)
 {
     JsonDocument doc;
     DeserializationError error = deserializeJson(doc, payload);
@@ -510,10 +521,9 @@ void MQTTManager::queueInboundPrint(const String& payload, const char* publisher
     }
     if constexpr (mqttReceiptsEnabled)
     {
-        if (publisher && !PrintReceipts::validJob(doc, publisher))
+        if (job && !PrintReceipts::admit(*job, doc, payload))
         {
-            LOG_ERROR("MQTT", "Rejected print job from %s: its fields or IDs are wrong", publisher);
-            return;
+            return; // Logged. Nothing is queued twice.
         }
     }
 
@@ -527,20 +537,6 @@ void MQTTManager::queueInboundPrint(const String& payload, const char* publisher
     String body = doc["body"].as<String>();
     // sender is optional (Home Assistant and scripts may leave it out)
     String senderName = doc["sender"].is<const char*>() ? doc["sender"].as<String>() : String("");
-    if constexpr (mqttReceiptsEnabled)
-    {
-        if (publisher)
-        {
-            // A String that ran out of memory is short, and its receipt would say sent
-            if (header.length() != doc["header"].as<JsonString>().size() ||
-                body.length() != doc["body"].as<JsonString>().size())
-            {
-                LOG_ERROR("MQTT", "Rejected print job from %s: no memory for it", publisher);
-                return;
-            }
-            senderName = printerNameFor(publisher);
-        }
-    }
 
     // Out of memory leaves a copy short, and an empty body is allowed: the
     // heading would print alone, as if that were the whole message.
@@ -552,6 +548,13 @@ void MQTTManager::queueInboundPrint(const String& payload, const char* publisher
         LOG_ERROR("MQTT", "Out of memory copying a %u byte message: dropped (largest block %u)",
                   payload.length(), ESP.getMaxAllocHeap());
         return;
+    }
+    if constexpr (mqttReceiptsEnabled)
+    {
+        if (job)
+        {
+            senderName = printerNameFor(job->publisher);
+        }
     }
 
     ValidationResult headerCheck = validateMessage(header, maxRemoteParameterLength);
@@ -592,9 +595,9 @@ void MQTTManager::queueInboundPrint(const String& payload, const char* publisher
 
     if constexpr (mqttReceiptsEnabled)
     {
-        if (publisher)
+        if (job)
         {
-            PrintReceipts::enqueue(publisher, doc["id"].as<const char*>(), payload, printMessage);
+            PrintReceipts::enqueue(*job, printMessage);
             return;
         }
     }

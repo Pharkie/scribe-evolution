@@ -115,46 +115,57 @@ static Field field(JsonVariantConst value)
     return {text.c_str(), text.size()};
 }
 
-bool validJob(const JsonDocument &doc, const char *publisher)
+bool admit(Job &job, const JsonDocument &doc, const String &payload)
 {
-    return doc.size() == 5 && validEnvelope(field(doc["id"]), field(doc["senderId"]), field(doc["receiverId"]),
-                                            publisher, getPrinterId().c_str());
-}
-
-// Returns the tracking slot to enqueue with, or 0 when nothing may be queued
-static int admit(const char *sender, const char *id, const String &payload)
-{
+    if (doc.size() != 5 || !validEnvelope(field(doc["id"]), field(doc["senderId"]), field(doc["receiverId"]),
+                                          job.publisher, getPrinterId().c_str()))
+    {
+        LOG_ERROR("RECEIPT", "Rejected print job from %s: its fields or IDs are wrong", job.publisher);
+        return false;
+    }
+    const char *id = doc["id"].as<const char *>();
     uint8_t digest[32];
     if (mbedtls_sha256_ret((const unsigned char *)payload.c_str(), payload.length(), digest, 0) != 0)
     {
         LOG_ERROR("RECEIPT", "Cannot fingerprint print job %s: dropped", id);
-        return 0;
+        return false;
     }
     portENTER_CRITICAL(&mux);
-    const auto admission = ledger.admit(sender, id, digest, millis());
+    const auto admission = ledger.admit(job.publisher, id, digest, millis());
     portEXIT_CRITICAL(&mux);
-    if (admission.verdict == Ledger::Verdict::Reserved) return -admission.slot;
-    LOG_WARNING("RECEIPT", "Print job %s not queued: %s", id,
+    if (admission.verdict == Ledger::Verdict::Reserved)
+    {
+        job.trackingSlot = -admission.slot;
+        LOG_NOTICE("RECEIPT", "Print job %s from %s (%u bytes)", id, job.publisher, payload.length());
+        return true;
+    }
+    LOG_WARNING("RECEIPT", "Print job %s from %s not queued: %s", id, job.publisher,
                 admission.verdict == Ledger::Verdict::Known      ? "already known"
                 : admission.verdict == Ledger::Verdict::Conflict ? "ID reused with other content"
                                                                  : "all receipt records in use");
-    return 0;
+    return false;
 }
 
-void enqueue(const char *publisher, const char *id, const String &payload, const String &slip)
+void enqueue(const Job &job, const String &slip)
 {
-    const int slot = admit(publisher, id, payload);
-    if (slot == 0) return; // Logged
     // The printer task may finish the slip before the next line
-    const bool queued = enqueuePrint(slip, PrintSource::MQTT, slot);
-    const bool full = !queued && isQueueFull(printerBlockReason());
+    bool full = false;
+    const bool queued = enqueuePrint(slip, PrintSource::MQTT, job.trackingSlot, &full);
     const bool held = printQueuePaused();
     portENTER_CRITICAL(&mux);
-    if (queued) ledger.admitted(ledgerSlot(slot), held);
-    else ledger.refused(ledgerSlot(slot), full, millis());
+    if (queued) ledger.admitted(ledgerSlot(job.trackingSlot), held);
+    else ledger.refused(ledgerSlot(job.trackingSlot), full, millis());
     portEXIT_CRITICAL(&mux);
-    LOG_NOTICE("RECEIPT", "Print job %s from %s %s (%u chars)", id, publisher,
+    LOG_NOTICE("RECEIPT", "Its slip was %s (%u chars)",
                queued ? "queued" : full ? "refused: queue full" : "refused: printer cannot take it", slip.length());
+}
+
+void close(const Job &job)
+{
+    portENTER_CRITICAL(&mux);
+    const bool rejected = ledger.rejected(ledgerSlot(job.trackingSlot), millis());
+    portEXIT_CRITICAL(&mux);
+    if (rejected) LOG_WARNING("RECEIPT", "Print job from %s rejected: it will be told failed", job.publisher);
 }
 
 void finish(int trackingSlot, bool sent)
@@ -247,6 +258,11 @@ bool send(const String &topic, const String &header, const String &body, int tra
     {
         begin(id, "", false);
         LOG_WARNING("RECEIPT", "%s is offline: nothing sent", topic.c_str());
+        return false;
+    }
+    if (route.refusesHeader(header.length(), maxRemoteParameterLength))
+    {
+        LOG_ERROR("RECEIPT", "Heading is over %d characters: not sent", maxRemoteParameterLength);
         return false;
     }
     if (kind == Route::ByName) return publishMQTTMessage(topic, header, body);

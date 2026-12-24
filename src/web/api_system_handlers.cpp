@@ -361,7 +361,15 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
     if constexpr (mqttReceiptsEnabled)
     {
         // After the duplicate check: a repeat of a slip already sent is not "nothing sent"
-        if (remoteRouteFor(topic).kind(PrintReceipts::ready()) == ReceiptProtocol::Route::Offline)
+        const ReceiptProtocol::Route route = remoteRouteFor(topic);
+        if (route.refusesHeader(header.length(), maxRemoteParameterLength))
+        {
+            finishTrackedPrint(trackingSlot, PrintHistory::Unknown);
+            sendErrorResponse(request, 400, "Heading too long for another printer: at most " +
+                                                String(maxRemoteParameterLength) + " characters");
+            return;
+        }
+        if (route.kind(PrintReceipts::ready()) == ReceiptProtocol::Route::Offline)
         {
             finishTrackedPrint(trackingSlot, PrintHistory::Unknown);
             sendErrorResponse(request, 503, "That printer is offline or cannot take slips. Nothing was sent");

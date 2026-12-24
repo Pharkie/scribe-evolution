@@ -210,6 +210,16 @@ public:
     // The print queue took nothing: it was full, or it could not take this slip
     void refused(int slot, bool full, uint32_t now) { end(slot, full ? State::Full : State::Failed, now); }
 
+    // The slip never reached the print queue. True when that is news: a job
+    // that was queued, refused or already finished keeps its state.
+    bool rejected(int slot, uint32_t now)
+    {
+        const Record *record = at(slot);
+        if (!record || record->receipt.state != State::Pending) return false;
+        end(slot, State::Failed, now);
+        return true;
+    }
+
     void finish(int slot, bool sent, uint32_t now) { end(slot, sent ? State::Sent : State::Failed, now); }
 
     // The printer is waiting. One way: a held job next reports sent or failed.
@@ -432,6 +442,8 @@ public:
         return subscribed && onlineCount == 1 && receipts ? WithReceipts : ByName;
     }
     const char *receiver() const { return device; } // WithReceipts only
+    // A printer rejects a longer header. A name nobody advertised might not be a printer's.
+    bool refusesHeader(size_t length, size_t limit) const { return known && length > limit; }
 
 private:
     char device[9] = {};

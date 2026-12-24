@@ -11,6 +11,7 @@
 #include <atomic>
 #include <ArduinoJson.h>
 #include <config/config.h>
+#include "print_receipts.h"
 
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
 #error "mqtt_handler uses the IDF 4.4 esp-mqtt config layout (Arduino core 2.0.x)"
@@ -136,7 +137,7 @@ private:
     void onMessageComplete(const String& topic, const String& payload);
     bool acceptInboundPrint();
 
-    void queueInboundPrint(const String& payload, const char* publisher);
+    void queueInboundPrint(const String& payload, PrintReceipts::Job* job);
 
     // Teardown of any client handle on its own task (never blocks the caller)
     static void destroyClientAsync(esp_mqtt_client_handle_t handle, MQTTTestContext* testContext);
