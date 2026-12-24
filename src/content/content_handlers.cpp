@@ -268,6 +268,12 @@ String generateMemoContent(int memoId)
     // Get memo content from centralized config system
     const RuntimeConfig &config = getRuntimeConfig();
     String memoContent = config.memos[memoId - 1];
+    if (memoContent.length() != config.memos[memoId - 1].length())
+    {
+        LOG_ERROR("CONTENT", "Out of memory copying a %u byte memo (largest block %u)",
+                  config.memos[memoId - 1].length(), ESP.getMaxAllocHeap());
+        return "";
+    }
 
     if (memoContent.isEmpty())
     {
