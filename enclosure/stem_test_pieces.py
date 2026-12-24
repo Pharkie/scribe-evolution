@@ -131,7 +131,7 @@ def write(rows, opt):
         print(f"{name} ({lab}): {len(found)} slice or thin-wall finds, print file {true:.3f} off its solid" +
               (f"; {len(letters)} thin places between its label's strokes" if letters else ""), flush=True)
         prints.append({"name": name, "label": f"{lab}: {STEM_PIECE_WORDS[k]}" +
-                       ((f", ribs {P.TEST_STEM_BITE:g}" if second else f", ribs {P.STEM_RIB[0]:g}")
+                       ((f", ribs {P.TEST_STEM_BITE:g}" if second else f", ribs {P.STEM_RIB_BITE:g}")
                         if k not in ("plate", "sleeve") else ""),
                        "file": mf.name, "test": True, "plate": PLATE_NAME, "filament": {"material": "PLA", "colour": "white"},
                        "note": "On its side, as the head body prints" if k == "sleeve" else

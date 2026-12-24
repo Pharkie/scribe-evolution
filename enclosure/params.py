@@ -1069,8 +1069,10 @@ SEAM_TONGUE = (1.6, 2.0)          # [decision] the tongue's thickness (x) and le
 # "C" that ring printed on the plate, and the plate's snap arms turned to press along the seam; "D" as C
 # with the arms left where they are. Every option also tightens both stem joints. FIT and the joints he calls solid stay as they are.
 STEM_FOOT = "A"                   # [decision, Adam 23 Dec 2026, scb-7k9g]
-STEM_RIB = (0.1, 0.5, 1.5)        # [decision, as LID_CRUSH, which holds the head lid he calls solid] a stem
-                                  # joint's crush ribs: into the other part past its fit, round, long
+STEM_RIB_BITE = 0.1               # [decision pending the owner's test, 0.1 or 0.2, scb-rfma] how far a stem
+                                  # joint's crush ribs go into the other part, past its fit: 0.1 is LID_CRUSH's,
+                                  # which holds the head lid he calls solid. TEST_STEM_BITE is the other on trial
+STEM_RIB = (0.5, 1.5)             # [decision, as LID_CRUSH] a crush rib: round, long
 STEM_RIB_ANGLES = (40.0, 140.0, 220.0, 320.0)  # [decision] round the joint: two on each half, clear of the
                                   # arms, so they press the halves together
 STEM_PRELOAD = 0.1                # [decision, as HOOK_PRELOAD] a stem snap arm still bent this far home, so
@@ -1096,7 +1098,7 @@ TEST_STEM_DISC = 26.0             # [decision, 25.5-26.5] the key plate's disc, 
                                   # the stabilisers' wire slots (r 26.7)
 STEM_BRIM = 8.0                   # [decision, 5-10] round each half of the stem, full or test piece: A's stand
                                   # 120 tall on 70 and 118 mm2 (scb-qt32)
-TEST_STEM_BITE = 0.2              # [decision, 0.15-0.25] the second pair of halves' ribs, against STEM_RIB's 0.1:
+TEST_STEM_BITE = 0.2              # [decision, 0.15-0.25] the second pair of halves' ribs, against STEM_RIB_BITE:
                                   # still tight if a joint prints 0.2 loose a side
 
 # Lower-stem switch study only (scb-g6k9), rear is -Y.

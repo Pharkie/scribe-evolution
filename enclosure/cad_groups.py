@@ -208,7 +208,7 @@ def stem_overlap_checks():
     fails, notes = [], []
     # each spigot seats in its socket: nothing of one inside the other
     # (stage 2's hooks sat 0.7 below their groove; seen to fail before the fix)
-    # Since scb-ft4s the stem's crush ribs bite STEM_RIB into each socket and its hooks bear on their
+    # Since scb-ft4s the stem's crush ribs bite STEM_RIB_BITE into each socket and its hooks bear on their
     # grooves STEM_PRELOAD early, by design: so the same limit is asked of the stem drawn without
     # those two, and what they bite is told apart from it.
     st = stem()[0]

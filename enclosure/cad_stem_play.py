@@ -110,8 +110,8 @@ def joint_play(where, opt="today", err=0.0, clips=True):
     z_home = HEAD_Z0 if where == "head" else (seat_root() if opt == "A" else PLATE_TOP)
     key = P.STEM_TURNED[1] if (opt == "C" and where == "foot") else P.KEY_ANGLE
     back = P.STEM_RELEASE[1 if where == "head" else 0]
-    snug = max(0.0, err - P.STEM_RIB[0])       # a rib, after its crush
-    z_rib = L - 2.9 - 0.5 - P.STEM_RIB[2] / 2
+    snug = max(0.0, err - P.STEM_RIB_BITE)       # a rib, after its crush
+    z_rib = L - 2.9 - 0.5 - P.STEM_RIB[1] / 2
 
     def add(row, gap):
         rows.append(row)

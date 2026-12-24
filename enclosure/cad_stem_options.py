@@ -35,13 +35,13 @@ def turned(pts):
 def rib_z(top):
     """A joint's ribs' middle: just under the hooks' groove, far from the seat,
     so the seat and the ribs together stop it rocking."""
-    return top - 2.9 - 0.5 - P.STEM_RIB[2] / 2
+    return top - 2.9 - 0.5 - P.STEM_RIB[1] / 2
 
 
 def crush_rib(x, y, z):
     """One crush rib, upright, its middle at (x, y, z), with 45 degree ends so
     neither starts in mid-air."""
-    r, h = P.STEM_RIB[1], P.STEM_RIB[2]
+    r, h = P.STEM_RIB
     e = 0.35
     return Cylinder(r, h).moved(Pos(x, y, z)) + Cone(r - e, r, e).moved(Pos(x, y, z - h / 2 - e / 2)) + \
         Cone(r, r - e, e).moved(Pos(x, y, z + h / 2 + e / 2))
@@ -49,7 +49,7 @@ def crush_rib(x, y, z):
 
 def round_ribs(reach, z, inwards=False):
     """The four ribs round a joint, their tips at radius reach, facing out (or in)."""
-    c = reach + P.STEM_RIB[1] * (1 if inwards else -1)
+    c = reach + P.STEM_RIB[0] * (1 if inwards else -1)
     out = None
     for a in P.STEM_RIB_ANGLES:
         t = math.radians(a)
@@ -59,15 +59,15 @@ def round_ribs(reach, z, inwards=False):
 
 
 def rib_bite(bite=None):
-    """How far a crush rib goes into the other part: STEM_RIB[0], or bite for the
+    """How far a crush rib goes into the other part: STEM_RIB_BITE, or bite for the
     stem's test pieces, which try a second size (scb-j382)."""
-    return P.STEM_RIB[0] if bite is None else bite
+    return P.STEM_RIB_BITE if bite is None else bite
 
 
 def key_ribs(z, key, inwards=False, bite=None):
     """A rib on each side of the key (or, inwards, of its slot), its tip
     rib_bite() into the other part."""
-    e, r = rib_bite(bite), P.STEM_RIB[1]
+    e, r = rib_bite(bite), P.STEM_RIB[0]
     half = P.STEM_KEY_W / 2
     c = half - e + r if inwards else half + P.FIT + e - r
     x = P.SPIGOT_R + 0.6
@@ -152,7 +152,7 @@ def ring_room():
 def ring_ribs(bite=None):
     """The foot's four ribs, near the ring's top, pressing the halves together."""
     ri, h, land = P.STEM_RING
-    return round_ribs(ri + rib_bite(bite), PLATE_TOP + h - (P.POLE_R - land - ri) - 0.6 - P.STEM_RIB[2] / 2)
+    return round_ribs(ri + rib_bite(bite), PLATE_TOP + h - (P.POLE_R - land - ri) - 0.6 - P.STEM_RIB[1] / 2)
 
 
 # ---------------------------------------------------------------- the parts, per option
