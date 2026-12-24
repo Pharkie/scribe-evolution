@@ -27,8 +27,10 @@ from cad_pcb import PCB, pcb_box, pcb_parts, pin_field, ref_pcb
 from cad_plate import (
     plate, plate_hook_at, plate_hook_sizes, plate_margins, snap_strain, stem_hook_span, stop_ribs,
 )
-from cad_stem import foot_wall, stem, stem_top_gap
+from cad_stem import foot_wall, stem, stem_plain, stem_top_gap
 from cad_stem_halves import seam_checks
+from cad_stem_joints import foot_on_plate, seat_root
+from cad_stem_play import stem_held_checks, stem_joint_parts, stem_keyed_checks
 from cad_switches import bk_moving, switch_dummies
 from cad_wiring import LEAD_ROUTES
 
@@ -157,7 +159,7 @@ def cap_pocket_checks():
     for what, ok, note in bore_passes():
         notes.append(note)
         if not ok:
-            fails.append(f"the openings into the base (the plate's spigot hole) and the head (its sleeve), both the "
+            fails.append(f"the openings into the base (the switch plate's hole) and the head (its sleeve), both the "
                          f"bore's {P.CABLE_BORE} round, do not pass {what}")
     opts, bore, wall = rocker_bore_options()
     notes.append("the rocker's leads the other ways (scb-d5u): " + "; ".join(
@@ -206,12 +208,20 @@ def stem_overlap_checks():
     fails, notes = [], []
     # each spigot seats in its socket: nothing of one inside the other
     # (stage 2's hooks sat 0.7 below their groove; seen to fail before the fix)
+    # Since scb-ft4s the stem's crush ribs bite STEM_RIB_BITE into each socket and its hooks bear on their
+    # grooves STEM_PRELOAD early, by design: so the same limit is asked of the stem drawn without
+    # those two, and what they bite is told apart from it.
     st = stem()[0]
+    bare = stem_plain(True, ribs=False, preload=False)[0]
     hp = head()
+    bites = []
     for other, what in ((hp[0], "the head body"), (hp[1], "the head lid"), (plate()[0], "the switch plate")):
-        v = vol(st & other)
+        v = vol(bare & other)
         if v > 0.01:
             fails.append(f"the stem and {what} overlap {v:.2f} mm3: a spigot cannot seat")
+        bites.append(f"{what} {vol(st & other):.2f}")
+    notes.append("the stem home, its ribs and sprung hooks aside, is clear of every part; with them it bites "
+                 + ", ".join(bites) + " mm3")
     return fails, notes
 
 
@@ -228,13 +238,14 @@ def stem_clearance_checks():
     # the foot's wall over its socket (scb-ah0: the flare is squeezed down
     # onto it), and the caps at rest clear the real stem, not just the pole
     w = foot_wall()
+    where = f"on the plate, the stem's end down into it to z {seat_root() - P.STEM_SPIGOT_L:.2f}"
     notes.append(f"the stem's foot: pole to z {POLE_TOP:.2f}, flare {P.STEM_FLARE_H:g} to the neck at z "
-                 f"{POLE_TOP + P.STEM_FLARE_H:.2f}; socket {P.STEM_SPIGOT_L:.1f} deep, its roof to z "
-                 f"{PLATE_TOP + P.STEM_SPIGOT_L + 0.5 + P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2:.2f}; least wall {w:.2f}")
+                 f"{POLE_TOP + P.STEM_FLARE_H:.2f}; socket {P.STEM_SPIGOT_L:.1f} deep, {where}; least wall {w:.2f}")
     if w < P.SLEEVE_WALL - 1e-6:
         fails.append(f"the stem's foot is {w:.2f} thick over its socket (need {P.SLEEVE_WALL})")
-    cs0 = min(clearance(cap(k), st) for k in range(4))
-    notes.append(f"caps at rest to the stem: {cs0:.2f} at the least")
+    by = [st, foot_on_plate()]                                # its foot is the plate's
+    cs0 = min(clearance(cap(k), s) for k in range(4) for s in by)
+    notes.append(f"caps at rest to the stem and its foot: {cs0:.2f} at the least")
     if cs0 < P.CAP_CLEAR - 1e-6:
         fails.append(f"a cap at rest comes {cs0:.2f} from the stem (need {P.CAP_CLEAR})")
     # Check each manufactured half, including the jaws, in both meshes.
@@ -427,6 +438,7 @@ def check_groups(fast=False):
     yield check_base_snap
     yield check_plate_hook
     yield check_stem_joint
+    yield check_stem_halves
     yield seam_checks
     yield check_leads
     yield check_fast_arrows if fast else check_arrows
@@ -470,6 +482,15 @@ def check_plate_hook():
 
 def check_stem_joint():
     return stem_joint_checks(base()[0], lid()[0], plate()[0], stem()[0])
+
+
+def check_stem_halves():
+    """Each half of the stem is held at the foot and the head, and the stem cannot go home off its
+    key (scb-ft4s, scb-j382): on the split halves, as they print, never the whole stem."""
+    parts = stem_joint_parts()
+    fails, notes = stem_held_checks(parts, head()[0])
+    f2, n2, _ = stem_keyed_checks(parts)
+    return fails + f2, notes + n2
 
 
 def check_leads():

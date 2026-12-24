@@ -177,9 +177,10 @@ needs force. Check that the wires stay in place when you turn H2 over.
 
 ### Joining the enclosure
 
-Keep the wire ends and strip accessible. Match the alignment arrows and click
-the assembled stem into the base. Feed the wires and strip through the head
-socket into the open back, then click the head onto the stem. Leave these
+Keep the wire ends and strip accessible. Match the alignment arrows, one on the
+sloped foot in the middle of the base and one on the key of the stem's bottom
+end, and click the assembled stem down into the foot. Then press the key caps
+on. Feed the wires and strip through the head socket into the open back, then click the head onto the stem. Leave these
 joints unglued for servicing. Check the J2 rocker and J9 printer power labels
 again before connecting anything. Test the LED previews with the printer disconnected.
 

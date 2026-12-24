@@ -5,6 +5,7 @@ import json
 from build123d import (Axis, Box, Cone, Compound, Cylinder, Plane, Pos, Rot,
                        RectangleRounded, export_gltf, extrude, fillet)
 import model as m
+from cad_stem_joints import foot_on_plate
 from model import P
 
 OUT = m.OUT / 'foot_switch'
@@ -63,7 +64,7 @@ def main():
     print('back valid, solids',back.is_valid,len(back.solids()),flush=True)
     stem=[front,back]
     caps=m.caps()
-    plug=m.named(m.spigot(m.PLATE_TOP,P.STEM_SPIGOT_L,back=P.STEM_RELEASE[0],collar=True),'Plate spigot','plate')
+    plug=m.named(foot_on_plate(),'Foot on the switch plate','plate')
     led=m.named(m.led_stem_strip(),'Front LED strip','led')
     loom=m.named(m.bore_leads()[0][1],'Printer wires','comp')
     kids=stem+[body,pad,plug,led,loom,lead]

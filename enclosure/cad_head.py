@@ -342,7 +342,7 @@ HEAD_ASSEMBLY = [
     "Cut the stem's leads first, each from the board plug's crimp to its far end, counting the "
     "{slack} mm of slack past the printer's plug and the {service} mm for the lid to come down: J8's five wires "
     "{J8} mm, J9's two {J9} mm, J2's two {J2} mm (they stop at the rocker's plug, no slack), and the LED link "
-    "{link} mm (the stem's lift onto the plate's spigot included).",
+    "{link} mm (the stem's lift into the switch plate's foot included).",
     "Disconnect USB and DC. Seat the base ring and feed the head end of the linked strip up through "
     "the centre of C1. Leave only the flexible link in the hole. Feed the board plugs down from above, "
     "one at a time, J8 first, then J9, then the small J2 plug. Leave the switch in the head. "

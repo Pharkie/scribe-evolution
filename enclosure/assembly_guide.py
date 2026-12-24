@@ -198,18 +198,17 @@ class Guide:
         self.end("Keep USB and DC unplugged. The header colours identify routes in this manual, independent of wire colour.")
 
     def controls(self):
-        self.start("Wire the base and fit the keys", "Keep the ports towards you. C2 is the top rim of B2. The four K caps are interchangeable.")
+        self.start("Wire and close the base", "Keep the ports towards you. C2 is the top rim of B2. Leave the caps off until the stem is on.")
         self.rows(94, [
             ("ring","Seat the LED strip", "Place the J7 input by USB-C. Lower the strip into the open channel, lenses out. From the DC end take the three-wire link over the lip towards the centre. Match 5 V and GND. Link data out to the stem input."),
             ("switch","Fit four switch sets", "Clip the 2U stabilisers into C1 with wires towards the centre. Seat an MX switch between each pair with both pins towards the rim. Key 3 can hit C15 if turned. Check the stabilisers swing freely."),
             ("caps","Label the switch tails", "Use this top view before flipping C1. Wire 1/A to BTN4, 2/B to BTN3, 3/C to BTN2 and 4/D to BTN1. Solder one wire to each switch pin away from the board. Insulate and check each pair with a meter."),
             ("wired","Connect the loom", "Feed the strip up through C1 until only the link crosses it. Pass board plugs down one at a time, J8, J9, then J2. Lower B1, connect keys, J7 and J2. Park J8 and J9 insulated. Refit B1."),
-            ("close","Lower C1 onto C2", "Match the C arrows. Engage the two rear tongues and lower the front until the catches seat. Leave service slack clear of clips and supports. Keep bends within 3 mm above the XH plugs. Reopen if a lead lifts a plug."),
-            ("keyfit","Press on the caps", "Line up each cap with the MX stem and both stabilisers. Press evenly over all three posts. Each key should travel and return freely at the centre and both ends.")])
+            ("close","Lower C1 onto C2", "Match the C arrows. Engage the two rear tongues and lower the front until the catches seat. Leave service slack clear of clips and supports. Keep bends within 3 mm above the XH plugs. Reopen if a lead lifts a plug.")])
         self.end("Facing the paper slot, 1 is front left, 2 back left, 3 back right and 4 front right.")
 
     def stem(self):
-        self.start("Route the cables and fit the stem", "Look down from the head towards the base. Turn H2 so its round holder is on the left. Both openings face in.")
+        self.start("Fit the stem and the keys", "Look down from the head towards the base. Turn H2 so its round holder is on the left. Both openings face in.")
         self.image("stem", 45, 120, 230, 230)
         for ref, (u, v) in self.d["stem"].items():
             x, y = 45+230*u, 120+230*v
@@ -226,7 +225,8 @@ class Guide:
         self.wrap(30, 414, f"Try one wire first. The {self.d['mouth']:g} mm opening assumes {self.d['diameter']:g} mm over the insulation. Stop if the jaws whiten or the insulation snags. Leave the middle clear.", 535, 443, 10.5)
         self.rows(449, [
             ("seam","Close H1 over H2", "Keep the link slack. Lower the strip into the open H1 tray, lenses towards the shell. Align the tongue and groove. Press along the seam for four clicks on each side. If a gap remains, reopen and check the strip, snap arms and wires."),
-            ("foot","Attach the stem to C1", "F1 is the raised collar on the switch plate. F2 is the lower end of the stem. Line up the F arrows. Guide the slack clear as you press F2 straight onto F1 until it clicks. Keep the strip and plugs accessible at the top.")])
+            ("foot","Press the stem into C1", "F1 is the sloped foot on C1, F2 the bottom end of the stem. Line up the F arrows, one on the side of F1 and one on the key of F2. Keep the slack clear and press F2 straight down into F1 until it clicks."),
+            ("keyfit","Press on the caps", "Line up each cap with the MX stem and both stabilisers. Press evenly over all three posts. Each key should travel and return freely at the centre and both ends.")])
         self.end("Keep both stem joints free of glue so the head and base can be removed for servicing.")
 
     def head(self):

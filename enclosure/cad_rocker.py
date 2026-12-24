@@ -118,8 +118,8 @@ def lead_cut_list():
     mouth), up the stem's bore, in the head to the printer's plug, LEAD_SLACK
     past it, and LEAD_SERVICE for the lid to come down. J2: the same to the
     rocker's plug in the head, no slack. The rocker's own two wires: from its
-    plug to its tabs. The LED link: its route, and the stem's lift onto the
-    plate's spigot (STEM_SPIGOT_L)."""
+    plug to its tabs. The LED link: its route, and the stem's lift out of the
+    plate's foot (STEM_SPIGOT_L)."""
     def run(pts):
         return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
 
@@ -146,7 +146,7 @@ def lead_cut_list():
     on = rocker_lead_lengths()[1]
     out["rocker wires"] = (math.ceil(on), [("plug to tabs", on)])
     link = run(led_link_points())
-    out["LED link"] = (math.ceil(link + P.STEM_SPIGOT_L), [("route", link), ("stem lift onto the spigot", P.STEM_SPIGOT_L)])
+    out["LED link"] = (math.ceil(link + P.STEM_SPIGOT_L), [("route", link), ("stem lift into the foot", P.STEM_SPIGOT_L)])
     return out
 
 

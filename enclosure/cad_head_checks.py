@@ -521,7 +521,7 @@ def head_checks():
     # pocket with LED_CHANNEL_FIT, and in nothing else
     riser = led_stem_strip().moved(TILT.inverse())
     n = len((riser + strip).solids())
-    end = Box(P.LED_STRIP_W - 0.02, P.LED_STRIP_T - 0.02, 0.2).moved(Pos(0, led_stem_y(), led_bend_z() - 0.1))
+    end = Box(P.LED_STRIP_W - 0.02, P.LED_STRIP_T - 0.02, 0.2).moved(Pos(0, led_stem_y(), led_bend_z() + 0.1))
     miss = end.volume - vol(end & strip)
     notes.append(f"the LED strip: the stem's and the head's are {n} piece(s); the head's starts on the hand-over "
                  f"(y {led_y():.2f}), {miss:.3f} mm3 of its end off it")

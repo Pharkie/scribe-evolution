@@ -113,7 +113,7 @@ def scenes(folder):
             # Median visible point, snapped to a surface of this part.
             idx = np.argmin((x - np.median(x))**2 + (y - np.median(y))**2)
             # Joint tags describe the mating end, even on a long stem.
-            if label in ("G1", "G2"):
+            if label in ("F1", "G1", "G2"):
                 edge = np.percentile(y, 3 if label.endswith("1") else 97)
                 idx = np.argmin((x - w/2)**2 + 5*(y - edge)**2)
             if name == "switch":
@@ -195,12 +195,16 @@ def scenes(folder):
          for _, ref, w in m.lead_solids() if ref in m.KEY_PLUG])])
     draw("close", (.45,-1,.50), [("C2", shell+lid), ("C1",fitting(plate+switches+stabilisers,(0,0,47)))],
          [((0,-41,63),(0,-41,30))])
-    draw("keyfit", REAR, [("", shell+plate+switches+stabilisers), ("K",fitting(keys,(0,0,30)))],
-         [((-22,-29,56),(-22,-29,31)), ((24,-25,56),(24,-25,31))])
     draw("seam", (1,-.22,.32), [("H1",fitting(h1+riser,(0,48,0))), ("H2",h2)],
          [((0,41,z),(0,10,z)) for z in (58,103)])
-    draw("foot", FRONT, [("F1",base), ("F2",fitting(pole,(0,0,42)))],
-         [((0,0,62),(0,0,37))])
+    # Both of the next two draw the stem cut short, or they would shrink to fit it all.
+    short = [mesh(h & Box(60, 60, 70).moved(Pos(0, 0, 35)), SHELL) for h in (front, back)]
+    # From the key's side, where both F arrows are. The caps go on after the stem.
+    draw("foot", (1,.55,.38), [("",shell+lid+feet+switches+stabilisers), ("F1",plate), ("F2",fitting(short,(0,0,34)))],
+         [((14,14,72),(14,14,50))])
+    draw("keyfit", REAR, [("", shell+plate+switches+stabilisers+short+fitting(keys[1:],(0,0,30))),
+         ("K",fitting(keys[:1],(0,0,30)))],
+         [((-22,-29,56),(-22,-29,31)), ((24,-25,56),(24,-25,31))])
     # The rocker hangs 33 below the pod on its wires until the last row (scb-2l3s).
     hung = shifted(rocker, (0,0,-33))
     draw("button", (.65,-1,-.85), [("A2",head), ("J2",hung)])

@@ -4,7 +4,7 @@ from __future__ import annotations
 import params as P
 from build123d import Axis, Box, Cone, Cylinder, Polyline, Pos, extrude, make_face, revolve
 from cad_cache import fresh_shape
-from cad_common import HEAD_Z0, PLATE_TOP, named
+from cad_common import HEAD_Z0, PLATE_TOP, TILT, named
 from cad_joints import bundle_d
 from cad_stem import bore_path, led_stem_section, led_bend_z, led_stem_z0, mitred, socket_roof_apex, stem_plain
 from cad_wiring import LEAD_AT
@@ -28,6 +28,8 @@ SEAM_HOOK_TIP = 0.2         # its flat tip along y (one layer): 2 x 0.6 + 0.2 ke
 SEAM_HOOK_Y0 = 1.45         # the hook's lowest flank starts here (y); its top ends at 2.85
 SEAM_TIP_Y = 0.65           # the tongue's tip: 0.15 over the groove's floor, 0.8 under the notch's bottom (a thin wall under 0.8 otherwise)
 SEAM_NOTCH_Y = (1.45, 3.2)  # the tongue's notch over the hook: 0.8 of tongue stays under it (the ledge)
+SEAM_LEDGE_OVER = 0.1       # the ledge's extra thickness over the hook's top: as far as the hook's flank leaves it at the
+                            # tongue's face (4.4 is 0.1 past the arm's), so the hook never meets it
 SEAM_ARM_X = (3.1, 4.3)     # an arm's x (|x|): 1.2 thick, three lines; 0.6 off the LED backing's leg (x 2.5), the room
                             # to bend its hook's 0.6 inwards (was 2.9 to 4.1: 0.4 room, scb-nsxb)
 SEAM_TONGUE_X = (4.4, 6.0)  # the tongue's x (|x|), 0.1 off the arm's face
@@ -35,7 +37,7 @@ SEAM_SLOT_X = 6.3           # the groove's outer wall (|x|)
 
 
 def seam_z0():
-    """Where the ribs start: 0.5 over where the socket's roof meets the bore."""
+    """Where the ribs start: 0.5 over where socket_roof_apex()'s cone meets the bore."""
     return PLATE_TOP + P.STEM_SPIGOT_L + 0.5 + (P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2) + 0.5
 
 
@@ -121,9 +123,13 @@ def seam_features():
         for za in SEAM_ARM_AT:
             zt = za + SEAM_ARM_L
             # the notch's roof leans 45 degrees (its outer side lower), so it prints upright
-            tongue -= seam_xz(sx, [(SEAM_ARM_X[1], zt - P.HOOK_W - 0.3), (SEAM_TONGUE_X[0] + 0.7, zt - P.HOOK_W - 0.3),
-                                   (SEAM_TONGUE_X[0] + 0.7, zt), (SEAM_ARM_X[1], zt + 0.8)],
+            x0, x1 = SEAM_ARM_X[1], SEAM_TONGUE_X[0] + 0.7
+            tongue -= seam_xz(sx, [(x0, zt - P.HOOK_W - 0.3), (x1, zt - P.HOOK_W - 0.3), (x1, zt), (x0, zt)],
                               SEAM_NOTCH_Y[0], SEAM_NOTCH_Y[1])
+            # over the hook the ledge is SEAM_LEDGE_OVER thicker: just 0.8, its corner under the roof read
+            # 0.70 in the thin-wall scan, by where the scan's pixels fell (scb-e186)
+            tongue -= seam_xz(sx, [(x0, zt), (x1, zt), (x0, zt + 0.8)], SEAM_NOTCH_Y[0] + SEAM_LEDGE_OVER,
+                              SEAM_NOTCH_Y[1])
         front_add = add(front_add, tongue)
     return back_add, front_add
 
@@ -190,15 +196,9 @@ def seam_jaws(filled):
     return mitred(out, z0 - 1.0) & filled
 
 
-@fresh_shape
-def stem_halves():
-    """The stem in two halves, front and back, split along the seam plane
-    y = SEAM_Y (stage 25b, scb-4zi; Adam 13 Dec: a seam on the sides, ribs
-    inside the bore, the neck's outside stays 18.6): [front (H1), back (H2)].
-    The ribs, tongue, groove, snap arms and hooks follow the bore round its
-    bend at the tilt plane (mitred). Both print upright on the pole's foot
-    (scb-0fb3), as the whole stem did."""
-    s = stem_plain(True)[0]
+def split_halves(s):
+    """The whole stem s split along the seam (stem_halves): (front, back), with
+    the seam's ribs, tongue, snaps and the cable channel."""
     z_lo = PLATE_TOP - 1
     filled = s + bore_path(P.CABLE_BORE / 2)
     back_add, front_add = seam_features()
@@ -208,15 +208,23 @@ def stem_halves():
     back_sp = mitred(seam_box(-30, 30, ys - 30, ys - f, z_lo, 300), z_lo)
     front = (s & front_sp) + (mitred(front_add, z_lo) & filled)
     back = (s & back_sp) + (mitred(back_add, z_lo) & filled) + seam_jaws(filled)
-    # The socket's key slot (x 10.7 to 12.5, y -2.2 to 2.2, up to z_slot) comes within 0.7 of the seam, a wall
-    # thinner than a print line pair. Opening it to the seam left its flat ceiling held on two adjacent sides
-    # only, a cantilever when H2 prints alone (scb-7bfa). So the slot stays closed, as in the whole stem, and
-    # its end wall takes the seam's gap up to 0.1 short of H1's face, 0.8 thick. Only this wall, so the
-    # key's fit is untouched.
-    z_slot = PLATE_TOP + P.STEM_SPIGOT_L + 0.5 - 0.01
-    r = P.SPIGOT_R + P.FIT
-    wall = seam_box(r - 0.4, r + 1.7, ys - f - 0.2, ys - f + 0.1, z_lo, z_slot) & s
-    back += wall
+    return front, back
+
+
+@fresh_shape
+def stem_halves(ribs=True, preload=True, bite=None, foot_arrow=True):
+    """The stem in two halves, front and back, split along the seam plane
+    y = SEAM_Y (stage 25b, scb-4zi; Adam 13 Dec: a seam on the sides, ribs
+    inside the bore, the neck's outside stays 18.6): [front (H1), back (H2)].
+    The ribs, tongue, groove, snap arms and hooks follow the bore round its
+    bend at the tilt plane (mitred). Both print upright on the stem's bottom
+    end (scb-0fb3), as the whole stem did. Inside each joint the back half
+    closes the seam to STEM_END_SEAM (scb-ft4s). The arguments are stem_plain's."""
+    from cad_stem_joints import end_seam_pad, seat_root
+    front, back = split_halves(stem_plain(True, ribs, preload, bite, foot_arrow)[0])
+    L, zr = P.STEM_SPIGOT_L, seat_root()
+    back += end_seam_pad(8.3, 10.2, HEAD_Z0 + 0.3, HEAD_Z0 + L).moved(TILT)
+    back += end_seam_pad(8.3, 10.2, zr - L, zr)
     return [named(front, "Stem front half (H1)", "white"), named(back, "Stem back half (H2)", "white")]
 
 
