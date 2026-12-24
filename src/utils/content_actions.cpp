@@ -91,7 +91,14 @@ ContentActionResult executeContentAction(ContentActionType actionType,
         return ContentActionResult(false, "", "", "Failed to generate " + actionName + " content");
     }
 
-    return ContentActionResult(true, actionName, content, "");
+    ContentActionResult result(true, actionName, content, "");
+    if (result.header.length() != actionName.length() || result.body.length() != content.length())
+    {
+        LOG_ERROR("CONTENT_ACTION", "Out of memory copying a %u byte slip (largest block %u)",
+                  content.length(), ESP.getMaxAllocHeap());
+        return ContentActionResult(false, "", "", "Out of memory");
+    }
+    return result;
 }
 
 bool queueContentForPrinting(const ContentActionResult &result, PrintSource source)

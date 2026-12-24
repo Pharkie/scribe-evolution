@@ -183,11 +183,11 @@ static bool isStale(const StockEntry &entry, unsigned long now)
     return entry.action == ContentActionType::NEWS && (now - entry.fetchedAt) >= newsStockMaxAgeMs;
 }
 
-static JobResult runJob(const WorkJob &job)
+static JobResult runJob(WorkJob &job)
 {
     if (job.kind == WorkKind::PUBLISH)
     {
-        return {true, job.header, job.customData, String(), -1};
+        return {true, std::move(job.header), std::move(job.customData), String(), -1};
     }
     if (job.kind == WorkKind::STATUS)
     {
@@ -226,7 +226,7 @@ static JobResult runJob(const WorkJob &job)
     {
         return {false, String(), String(), result.errorMessage, -1};
     }
-    return {true, result.header, result.body, String(), -1};
+    return {true, std::move(result.header), std::move(result.body), String(), -1};
 }
 
 // Where the result goes
@@ -242,7 +242,11 @@ static void deliver(const WorkJob &job, JobResult &result)
                       printSourceName(job.printSource), result.error.c_str());
             return;
         }
-        ContentActionResult content(true, result.header, result.body);
+        // Moved, not copied: a copy that found no memory would be empty
+        ContentActionResult content;
+        content.success = true;
+        content.header = std::move(result.header);
+        content.body = std::move(result.body);
         // A slip not queued is already logged, with why
         queueContentForPrinting(content, job.printSource);
         return;
@@ -527,6 +531,20 @@ TaskHandle_t workerTaskHandle()
     return workerTask;
 }
 
+// False, with the job deleted, if a text it was given could not be copied
+static bool copiedInto(WorkJob *job, const String &topic, const String &header, const String &customData)
+{
+    if (job->topic.length() == topic.length() && job->header.length() == header.length() &&
+        job->customData.length() == customData.length())
+    {
+        return true;
+    }
+    LOG_ERROR("WORKER", "job refused: out of memory copying a %u byte slip (largest block %u)",
+              header.length() + customData.length(), ESP.getMaxAllocHeap());
+    delete job;
+    return false;
+}
+
 static bool enqueueWork(WorkJob *job)
 {
     if (workQueue == nullptr)
@@ -561,14 +579,14 @@ bool submitMqttJob(ContentActionType action, const String &topic)
 {
     WorkJob *job = new WorkJob{WorkKind::CONTENT, action, String(), Delivery::MQTT_TOPIC, PrintSource::BUTTON, 0,
                                topic, String()};
-    return enqueueWork(job);
+    return copiedInto(job, topic, String(), String()) && enqueueWork(job);
 }
 
 bool submitPublishJob(const String &topic, const String &header, const String &body, int trackingSlot)
 {
     WorkJob *job = new WorkJob{WorkKind::PUBLISH, ContentActionType::USER_MESSAGE, body, Delivery::MQTT_TOPIC,
                                PrintSource::WEB, 0, topic, header, trackingSlot};
-    return enqueueWork(job);
+    return copiedInto(job, topic, header, body) && enqueueWork(job);
 }
 
 bool submitStatusJob()
@@ -658,7 +676,7 @@ uint32_t submitWebJob(ContentActionType action, const String &customData)
     }
 
     WorkJob *job = new WorkJob{WorkKind::CONTENT, action, customData, Delivery::WEB_RESULT, PrintSource::WEB, id, String(), String()};
-    if (!enqueueWork(job))
+    if (!copiedInto(job, String(), String(), customData) || !enqueueWork(job))
     {
         // Give the slot back
         ManagerLock lock(jobsMutex, "JOBS", jobsLockTimeoutMs);
