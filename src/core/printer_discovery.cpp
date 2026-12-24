@@ -164,7 +164,6 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     }
 
     String status = doc["status"] | "unknown";
-    unsigned long now = millis();
 
     ManagerLock lock(discoveryMutex(), "DISCOVERY");
     if (!lock.isLocked())
@@ -172,12 +171,14 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
         LOG_ERROR("MQTT", "Failed to acquire discovery mutex");
         return;
     }
+    // Read under the lock, as in expireStalePrinters()
+    const unsigned long now = millis();
 
     if constexpr (mqttReceiptsEnabled)
     {
         const String name = boundedField(doc["name"], "");
         peers.heard(printerId.c_str(), name.length() ? name.c_str() : nullptr, status != "offline",
-                    doc["receiptVersion"].as<int>(), millis(), discoveredPrinterExpiryMs);
+                    doc["receiptVersion"].as<int>(), now, discoveredPrinterExpiryMs);
     }
 
     for (auto &printer : discoveredPrinters)
@@ -253,15 +254,17 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
 // Forget printers not heard from for discoveredPrinterExpiryHeartbeats heartbeats
 static void expireStalePrinters()
 {
-    unsigned long now = millis();
     ManagerLock lock(discoveryMutex(), "DISCOVERY");
     if (!lock.isLocked())
     {
         return;
     }
+    // Read under the lock: a lastSeen stored while this waited would be later
+    // than an earlier reading, and the unsigned age would wrap
+    const unsigned long now = millis();
     if constexpr (mqttReceiptsEnabled)
     {
-        peers.expire(millis(), discoveredPrinterExpiryMs);
+        peers.expire(now, discoveredPrinterExpiryMs);
     }
     for (auto it = discoveredPrinters.begin(); it != discoveredPrinters.end();)
     {
