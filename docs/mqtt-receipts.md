@@ -11,9 +11,9 @@ print.
 
 - [`src/core/receipt_protocol.h`](../src/core/receipt_protocol.h): the
   decisions. Topics, the ID checks, the receiver's 16 records, the sender's
-  states and ten-second timeout, the choice between ID, name and offline, and
-  the check that the broker granted both subscriptions. It uses fixed RAM and
-  no Arduino code.
+  states and ten-second timeout, the printers it knows and how to reach them,
+  and the check that the broker granted both subscriptions. It uses fixed RAM
+  and no Arduino code.
 - [`scripts/tests/mqtt_receipts.cpp`](../scripts/tests/mqtt_receipts.cpp): the
   test of that file on a computer.
 - [`scripts/tests/mqtt_receipts.py`](../scripts/tests/mqtt_receipts.py): the
@@ -27,8 +27,8 @@ print.
 | Printer task | Records `sent` or `failed` when a slip ends |
 | Loop | Times out sends, marks waiting slips held, asks the worker to publish |
 | Worker | Sends jobs and publishes receipts |
-| Discovery | Advertises `receiptVersion: 1`. A full queue alone is not offline |
-| `POST /api/print-mqtt` | Answers 503 when the printer is known to be offline |
+| Discovery | Advertises `receiptVersion: 1`. A full queue alone is not offline. Remembers printers that are offline |
+| `POST /api/print-mqtt` | Answers 503 when the printer is known to be offline, and 400 for a heading over 100 characters to a known printer |
 | `GET /api/print-status` | Can also answer with the states below |
 
 The pages and the MCP server do not know the new states yet. The MCP server
@@ -55,10 +55,16 @@ both formats for one action.
 
 Reuse the HTTP request UUID or generate a UUIDv4 for a new physical action.
 Send `id`, `senderId`, `receiverId`, `header` and `body`. Validate IDs,
-exact subscription, envelope size, rate and content before admission.
+exact subscription, envelope size and rate before admission.
 Use the sender ID from the job's topic to construct the receipt topic. Never
 accept a caller-provided reply topic. Receipts contain only the three
 IDs and `state`. Do not echo message text or credentials.
+
+A printer heard as offline, or silent for five minutes, stays known as offline
+for sending, though the pages list only printers that are online. At most ten
+are known. When a new printer is online and there is no room, one that is
+offline gives way first. Publish an empty retained message to
+`status/<its ID>` to forget a printer that is gone for good.
 
 ## What to show
 
@@ -81,8 +87,11 @@ The receiver queues receipts for the network worker, outside the printer
 lock. Receipt loss must never turn into another print. A receipt
 that could not be published is offered again; one lost on the way is not.
 
-An invalid job, or one over the limit of ten a minute, gets no receipt, so
-the sender shows unconfirmed.
+Once the topic and the IDs are verified, every slip the receiver rejects is
+answered: `failed` for a heading that is too long, a memo that grows past the
+limit, or a lack of memory. A message with other fields or IDs than expected,
+or one over the limit of ten a minute, gets no receipt, so the sender shows
+unconfirmed.
 
 ## Broker rules
 
@@ -109,9 +118,11 @@ shows as unconfirmed.
 
 Keep at most 16 receipt records in RAM, keyed by sender and UUID with a
 digest of the exact request bytes. Pin all active jobs. Reserve space
-before enqueueing. Repeat the known receipt for an identical request
-without enqueueing it again. Retain terminal records for at least 60 seconds.
-If every record is protected, drop new requests without admission or a
+before enqueueing. Validate the content after that. Repeat the known receipt for an identical request
+without enqueueing it again. Retain terminal records for at least 60 seconds,
+and longer while their receipt is still to be published, so that an outage does
+not lose the result. When no record is free, a new request takes the place of
+the oldest one past its 60 seconds. If every record is protected, drop new requests without admission or a
 receipt. The sender times out to unconfirmed. Never accept retained prints
 or MQTT DUP packets. RAM loss and expiry end deduplication guarantees.
 The UI, buttons and agent clients never retransmit automatically, including
@@ -146,7 +157,8 @@ on the command line. `<me>` is the board's ID. Topics start with
    no paper.
 4. **Refusals.** With a new ID each time, send a `senderId` other than `beef`,
    then a retained message. Expect a log line, no paper and no receipt. Clear
-   the retained message.
+   the retained message. Then send a `header` of 101 characters: expect
+   `failed` and no paper.
 5. **Held and full.** Take the paper out. Send nine slips with new IDs,
    within the limit of ten a minute. Expect `held` for eight and `full` for
    the ninth. The status must stay `online`. Load paper: expect eight slips
@@ -159,11 +171,14 @@ on the command line. `<me>` is the board's ID. Topics start with
    `GET /api/print-status?id=<requestId>` says `unconfirmed`. Publish a
    `sent` receipt to `v1/receipts/<me>/beef`: the state becomes `sent`.
 7. **Offline.** Publish `{"status":"offline"}` to `status/beef`. The same
-   request with a new ID must get a 503, with nothing published.
+   request with a new ID must get a 503, with nothing published. Restart the
+   board with `{"name":"bench","status":"offline"}` retained on `status/beef`:
+   the answer must be the same.
 8. **To itself.** Send to the board's own print topic. One slip, and `sent`.
-9. **Broken connection.** Take the paper out, send one slip, then cut the
-   network for 30 seconds. After it returns, load paper. Expect one slip and
-   `sent`. Then switch MQTT off and on in the settings: the log must say
+9. **Broken connection.** Take the paper out and send one slip. Expect `held`.
+   Cut the board's network, load paper and let the slip print. Keep the network
+   cut for at least 90 seconds, longer than a record is kept. After it returns,
+   expect `sent` and no second slip. Then switch MQTT off and on in the settings: the log must say
    `Print receipts ready` again.
 10. **Memory.** Fill all 16 records with the largest slip (1,000 characters).
     Compare the heap and largest block in `/api/diagnostics` with the figures
@@ -184,9 +199,8 @@ The owner deferred this. Do it only when he resumes two-printer testing.
    the sender keeps `accepted` or `held`. Restart the sender with a slip
    unconfirmed: it must not send again.
 3. Stale discovery: cut the receiver's power and send before the broker notices
-   (expect unconfirmed), and after (expect offline). Restart the sender while
-   the receiver is off: it does not know the receiver, so it sends by name with
-   no receipt. Settle that case before relying on offline.
+   (expect unconfirmed), and after (expect offline). Leave it off for ten
+   minutes, then restart the sender: expect offline both times.
 4. Rename a printer, give two printers one name, and put older firmware on
    one. Each must fall back to the name, without a receipt.
 5. Lose the job, the acceptance and the final receipt in turn, with a broker
