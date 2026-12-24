@@ -427,6 +427,106 @@ private:
     bool receipts = false;
 };
 
+// The printers heard on the status topics, kept for routing. One that is
+// offline or silent stays known, so that a slip for it is refused, not lost.
+class Peers {
+public:
+    static constexpr int capacity = 10;
+    static constexpr size_t textSize = 65;
+
+    // name: nullptr when the message had none. Call only for a valid status message.
+    void heard(const char *id, const char *name, bool online, int receiptVersion, uint32_t now, uint32_t expiryMs)
+    {
+        Peer *peer = find(id);
+        if (peer && !online) { // Its name here can be older than the one we know
+            peer->online = false;
+            peer->heardAt = now;
+            return;
+        }
+        if (!peer) {
+            if (!name) return; // No way to route to it
+            peer = place(online, now, expiryMs);
+            if (!peer) return;
+            *peer = Peer();
+            copy(peer->id, id);
+            peer->used = true;
+        }
+        if (name) copy(peer->name, name);
+        peer->online = online;
+        peer->receiptVersion = receiptVersion;
+        peer->heardAt = now;
+    }
+
+    // Its retained status was cleared. One still online says so again.
+    void forget(const char *id)
+    {
+        Peer *peer = find(id);
+        if (peer && !peer->online) peer->used = false;
+    }
+
+    // Silent for too long is offline
+    void expire(uint32_t now, uint32_t expiryMs)
+    {
+        for (Peer &peer : peers)
+            if (now - peer.heardAt > expiryMs) peer.online = false;
+    }
+
+    Route route(const char *name) const
+    {
+        Route route;
+        for (const Peer &peer : peers)
+            if (peer.used && strcmp(peer.name, name) == 0)
+                route.add(peer.id, strlen(peer.id), peer.online, peer.receiptVersion);
+        return route;
+    }
+
+    // "" for an unknown ID
+    const char *nameOf(const char *id) const
+    {
+        for (const Peer &peer : peers)
+            if (peer.used && strcmp(peer.id, id) == 0) return peer.name;
+        return "";
+    }
+
+private:
+    struct Peer {
+        char id[textSize];
+        char name[textSize];
+        int receiptVersion;
+        uint32_t heardAt;
+        bool online;
+        bool used;
+    };
+
+    Peer *find(const char *id)
+    {
+        for (Peer &peer : peers)
+            if (peer.used && strcmp(peer.id, id) == 0) return &peer;
+        return nullptr;
+    }
+    // A free place, or for a printer that is online the place of one that is
+    // not: offline first, the longest unheard of them
+    Peer *place(bool online, uint32_t now, uint32_t expiryMs)
+    {
+        Peer *worst = nullptr;
+        for (Peer &peer : peers) {
+            if (!peer.used) return &peer;
+            if (!worst || (worst->online && !peer.online) ||
+                (worst->online == peer.online && now - peer.heardAt > now - worst->heardAt))
+                worst = &peer;
+        }
+        return online && (!worst->online || now - worst->heardAt > expiryMs) ? worst : nullptr;
+    }
+    static void copy(char (&out)[textSize], const char *text)
+    {
+        const size_t length = strlen(text) < textSize ? strlen(text) : textSize - 1;
+        memcpy(out, text, length);
+        out[length] = '\0';
+    }
+
+    Peer peers[capacity] = {};
+};
+
 // Whether the broker granted both subscriptions of this session. Its answer
 // can come before the caller learns the request's number, so every grant is
 // kept until the two are known.

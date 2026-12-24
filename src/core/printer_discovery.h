@@ -17,7 +17,7 @@ String getPrinterId();
 // How to reach the printer behind a print topic
 ReceiptProtocol::Route remoteRouteFor(const String &printTopic);
 // The name a printer advertised, or "" when discovery does not know the ID
-String printerNameFor(const String &printerId);
+String printerNameFor(const char *printerId);
 String getFirmwareVersion();
 String createOfflinePayload();
 

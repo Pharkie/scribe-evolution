@@ -46,6 +46,13 @@ static String boundedField(JsonVariantConst value, const String &fallback)
     return s;
 }
 
+// What routing knows of the same printers, with mqttReceiptsEnabled. Under
+// discoveryMutex() too, and so is the clock it is given. Kept apart from the list above, which the pages show.
+static ReceiptProtocol::Peers peers;
+static_assert(ReceiptProtocol::Peers::capacity == maxOtherPrinters &&
+                  ReceiptProtocol::Peers::textSize == discoveredPrinterFieldMaxLength + 1,
+              "routing must know every printer the pages show");
+
 String getPrinterId()
 {
     uint64_t chipid = ESP.getEfuseMac();
@@ -140,6 +147,11 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     if (payload.length() == 0)
     {
         // Empty retained payload: someone cleared that printer's status
+        if constexpr (mqttReceiptsEnabled)
+        {
+            ManagerLock lock(discoveryMutex(), "DISCOVERY");
+            peers.forget(printerId.c_str());
+        }
         return;
     }
 
@@ -159,6 +171,13 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     {
         LOG_ERROR("MQTT", "Failed to acquire discovery mutex");
         return;
+    }
+
+    if constexpr (mqttReceiptsEnabled)
+    {
+        const String name = boundedField(doc["name"], "");
+        peers.heard(printerId.c_str(), name.length() ? name.c_str() : nullptr, status != "offline",
+                    doc["receiptVersion"].as<int>(), millis(), discoveredPrinterExpiryMs);
     }
 
     for (auto &printer : discoveredPrinters)
@@ -181,10 +200,6 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
                 printer.timezone = boundedField(doc["timezone"], printer.timezone);
                 printer.paper = boundedField(doc["paper"], "");
                 printer.printerFault = boundedField(doc["printerFault"], "");
-                if constexpr (mqttReceiptsEnabled)
-                {
-                    printer.receiptVersion = doc["receiptVersion"].as<int>();
-                }
             }
             printer.lastSeen = now;
             return;
@@ -229,10 +244,6 @@ void onPrinterStatusMessage(const String &topic, const String &payload)
     newPrinter.timezone = boundedField(doc["timezone"], "");
     newPrinter.paper = boundedField(doc["paper"], "");
     newPrinter.printerFault = boundedField(doc["printerFault"], "");
-    if constexpr (mqttReceiptsEnabled)
-    {
-        newPrinter.receiptVersion = doc["receiptVersion"].as<int>();
-    }
     newPrinter.lastSeen = now;
     discoveredPrinters.push_back(newPrinter);
 
@@ -247,6 +258,10 @@ static void expireStalePrinters()
     if (!lock.isLocked())
     {
         return;
+    }
+    if constexpr (mqttReceiptsEnabled)
+    {
+        peers.expire(millis(), discoveredPrinterExpiryMs);
     }
     for (auto it = discoveredPrinters.begin(); it != discoveredPrinters.end();)
     {
@@ -312,28 +327,17 @@ std::vector<DiscoveredPrinter> getDiscoveredPrinters()
 
 ReceiptProtocol::Route remoteRouteFor(const String &printTopic)
 {
-    ReceiptProtocol::Route route;
-    ManagerLock lock(discoveryMutex(), "DISCOVERY");
-    for (const DiscoveredPrinter &printer : discoveredPrinters)
+    const String prefix = MqttTopics::buildPrintTopic("");
+    if (!printTopic.startsWith(prefix))
     {
-        if (MqttTopics::buildPrintTopic(printer.name) == printTopic)
-        {
-            route.add(printer.printerId.c_str(), printer.printerId.length(), printer.status == "online",
-                      printer.receiptVersion);
-        }
+        return ReceiptProtocol::Route();
     }
-    return route;
+    ManagerLock lock(discoveryMutex(), "DISCOVERY");
+    return peers.route(printTopic.c_str() + prefix.length());
 }
 
-String printerNameFor(const String &printerId)
+String printerNameFor(const char *printerId)
 {
     ManagerLock lock(discoveryMutex(), "DISCOVERY");
-    for (const DiscoveredPrinter &printer : discoveredPrinters)
-    {
-        if (printer.printerId == printerId)
-        {
-            return printer.name;
-        }
-    }
-    return String();
+    return peers.nameOf(printerId);
 }
