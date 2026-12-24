@@ -39,6 +39,13 @@ void handleMemoGet(AsyncWebServerRequest *request)
 
     // Expand placeholders (this is the key change - now returns processed content)
     String expandedContent = processMemoPlaceholders(memoContent);
+    if (!expandedContent)
+    {
+        LOG_ERROR("WEB", "Out of memory expanding a %u byte memo (largest block %u)",
+                  memoContent.length(), ESP.getMaxAllocHeap());
+        sendErrorResponse(request, 500, "Out of memory expanding the memo");
+        return;
+    }
 
     // Use structured format like other content endpoints (joke, quiz, etc.)
     String actionName = "MEMO " + String(memoId);

@@ -580,7 +580,14 @@ void MQTTManager::queueInboundPrint(const String& payload, PrintReceipts::Job* j
 
     if (header.startsWith("MEMO"))
     {
-        body = processMemoPlaceholders(body);
+        String expanded = processMemoPlaceholders(body);
+        if (!expanded)
+        {
+            LOG_ERROR("MQTT", "Out of memory expanding a %u byte memo: dropped (largest block %u)",
+                      body.length(), ESP.getMaxAllocHeap());
+            return;
+        }
+        body = std::move(expanded);
     }
 
     // The receiving board owns the attribution, including for third-party publishers.
