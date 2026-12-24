@@ -133,6 +133,9 @@ paths:
     post:
       operationId: printMqtt
       summary: Queue publication of a print message to MQTT
+      description: >
+        With receipts switched on, a printer known to be offline gets 503 and a
+        heading over 100 characters to a known printer gets 400. Nothing is sent.
       requestBody:
         required: true
         content:
@@ -159,13 +162,7 @@ paths:
         '200':
           $ref: '#/components/responses/PrintAccepted'
         '400':
-          description: >
-            Missing or invalid request data. With receipts switched on, also a heading over 100 characters to a known
-            printer. Nothing was sent.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          $ref: '#/components/responses/Invalid'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
@@ -179,13 +176,7 @@ paths:
         '500':
           $ref: '#/components/responses/FingerprintError'
         '503':
-          description: >
-            The board is busy or MQTT is unavailable. With receipts switched on, also a printer known to be offline.
-            Nothing was sent.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          $ref: '#/components/responses/Unavailable'
   /api/print-status:
     get:
       operationId: getPrintStatus

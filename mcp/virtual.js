@@ -5,9 +5,9 @@ import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { printStates } from "./receipts.js";
 import { z } from "zod";
 import { actions, effects } from "./settings.js";
-import { printStates } from "./receipts.js";
 
 const token = () => randomBytes(8).toString("hex");
 const printerId = "abc1";
