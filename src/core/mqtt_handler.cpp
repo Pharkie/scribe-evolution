@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include <utils/json_helpers.h>
 #include "mqtt_handler.h"
 #include "remote_heading.h"
 #include <utils/character_mapping.h>
@@ -753,7 +754,12 @@ bool MQTTManager::publishMessage(const String& topic, const String& header, cons
         payloadDoc["sender"] = config.deviceOwner;
     }
     String payload;
-    serializeJson(payloadDoc, payload);
+    if (!serializeWhole(payloadDoc, payload))
+    {
+        LOG_ERROR("MQTT", "Out of memory building a %u byte message: not sent (largest block %u)",
+                  header.length() + body.length(), ESP.getMaxAllocHeap());
+        return false;
+    }
 
     if (payload.length() > (unsigned int)mqttMaxInboundPayloadBytes)
     {
