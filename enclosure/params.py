@@ -1090,11 +1090,6 @@ STEM_BRIM = 8.0                   # [decision, 5-10] round each half of the stem
 TEST_STEM_BITE = 0.2              # [decision, 0.15-0.25] the second pair of halves' ribs, against STEM_RIB_BITE:
                                   # still tight if a joint prints 0.2 loose a side
 
-# Lower-stem switch study only (scb-g6k9), rear is -Y.
-FOOT_SWITCH_Y = -17.3              # [trial] centre of rocker in rear half
-FOOT_SWITCH_Z = 46.8               # [trial] 10.8 above the resting keys
-FOOT_SWITCH_W = 20.0               # [trial] width of the raised seat
-
 # Parts that are thin on purpose (scb-qcpw). 0.8 is the default wall, not a law: a flexing lip, a
 # membrane or a thread's crest is meant to be thin, and gets its thickness here as a named
 # [decision], in whole line widths (about 0.45 for one line, 0.85 for two). slicecheck.py's
