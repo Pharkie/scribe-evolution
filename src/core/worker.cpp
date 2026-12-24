@@ -243,7 +243,7 @@ static void deliver(const WorkJob &job, JobResult &result)
             return;
         }
         ContentActionResult content(true, result.header, result.body);
-        // queueContentForPrinting logs why when the print queue is full
+        // A slip not queued is already logged, with why
         queueContentForPrinting(content, job.printSource);
         return;
     }

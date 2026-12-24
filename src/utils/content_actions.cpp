@@ -103,16 +103,25 @@ bool queueContentForPrinting(const ContentActionResult &result, PrintSource sour
     }
 
     // Expand memo placeholders at print time (if this is a memo)
-    String finalBody = result.body;
-    if (result.header.startsWith("MEMO"))
+    const bool isMemo = result.header.startsWith("MEMO");
+    const String expanded = isMemo ? processMemoPlaceholders(result.body) : String();
+    if (isMemo && !expanded)
     {
-        finalBody = processMemoPlaceholders(result.body);
+        LOG_ERROR("CONTENT_ACTION", "Out of memory expanding a %u byte memo: not printed (largest block %u)",
+                  result.body.length(), ESP.getMaxAllocHeap());
+        return false;
     }
+    const String &finalBody = isMemo ? expanded : result.body;
 
     // Format content for local printing (header + optional body)
-    // Pre-reserve capacity to avoid reallocation during concatenation
+    // With the capacity reserved, the joins below cannot fail part way
     String formattedContent;
-    formattedContent.reserve(result.header.length() + finalBody.length() + 4);
+    if (!formattedContent.reserve(result.header.length() + finalBody.length() + 4))
+    {
+        LOG_ERROR("CONTENT_ACTION", "Out of memory assembling a %u byte slip: not printed (largest block %u)",
+                  finalBody.length(), ESP.getMaxAllocHeap());
+        return false;
+    }
     formattedContent = result.header;
     if (finalBody.length() > 0) {
         formattedContent += "\n\n";
