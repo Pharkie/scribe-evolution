@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: CC-BY-NC-SA-4.0
 """Host test of the sent-slip list as the firmware fills it: the real
 src/core/print_receipts.cpp over stand-ins for the broker, discovery, the clock
-and the print history. No board, broker or network.
+and the print history. The button's drops are checked with the real
+sendButtonActionOverMqtt, cut out of src/hardware/hardware_buttons.cpp, with
+receipts on and off. No board, broker or network.
 
 Needs ArduinoJson: ARDUINOJSON_INCLUDE, or any .pio/libdeps after a build."""
 import os
@@ -237,6 +239,83 @@ int main() {
 }
 '''
 
+# The function is the last in its file, so everything from its definition on
+def button_send():
+    source = (repo / "src/hardware/hardware_buttons.cpp").read_text()
+    start = source.rindex("static void sendButtonActionOverMqtt(")
+    return source[start:]
+
+
+BUTTON = r'''
+#include <core/logging.h>
+#include <core/print_receipts.h>
+#include <core/mqtt_handler.h>
+#include <core/printer_discovery.h>
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+
+uint32_t fakeMillis;
+const char *fakeClock = "19:05";
+bool fakePublishes = true;
+std::string lastPayload;
+ReceiptProtocol::Peers peers;
+using namespace ReceiptProtocol;
+static constexpr bool mqttReceiptsEnabled = RECEIPTS;
+
+enum class ContentActionType { UNKNOWN, JOKE };
+static ContentActionType stringToActionType(const String &type) {
+    return type.s == "JOKE" ? ContentActionType::JOKE : ContentActionType::UNKNOWN;
+}
+[[maybe_unused]] static String actionTypeToString(ContentActionType) { return "JOKE"; }
+static const int WL_CONNECTED = 3;
+static struct { int code; int status() { return code; } } WiFi;
+static bool apMode, workQueueFree;
+static bool isAPMode() { return apMode; }
+static bool isSafeMode() { return false; }
+static bool submitMqttJob(ContentActionType, const String &, uint8_t) { return workQueueFree; }
+struct CRGB { enum Colour { Red }; };
+static struct Leds { void startEffectCycles(const char *, int, CRGB::Colour) {} } leds;
+static Leds &ledEffects() { return leds; }
+
+#include "button_send.inc"
+
+int main() {
+    static SentSlip slips[capacity];
+    uint32_t revision;
+    const String study = "scribe-evolution/print/Study";
+    const int expected = mqttReceiptsEnabled ? 1 : 0;
+
+    // WiFi down (the broker session went with it), then setup mode: listed as not sent
+    PrintReceipts::reset();
+    WiFi.code = 0;
+    workQueueFree = true;
+    sendButtonActionOverMqtt(1, "JOKE", study);
+    assert(PrintReceipts::sentSlips(slips, revision) == expected);
+    WiFi.code = WL_CONNECTED;
+    apMode = true;
+    sendButtonActionOverMqtt(1, "JOKE", study);
+    assert(PrintReceipts::sentSlips(slips, revision) == 2 * expected);
+
+    // The work queue is full
+    apMode = false;
+    workQueueFree = false;
+    sendButtonActionOverMqtt(2, "JOKE", study);
+    assert(PrintReceipts::sentSlips(slips, revision) == 3 * expected);
+    if (expected) {
+        assert(slips[0].state == State::Failed && slips[0].notSent && slips[0].button == 3);
+        assert(std::strcmp(slips[0].to, "Study") == 0 && std::strcmp(slips[0].what, "Joke") == 0);
+        assert(slips[2].button == 2);
+    }
+
+    // Queued for the worker: the worker lists it, not the button
+    workQueueFree = true;
+    sendButtonActionOverMqtt(1, "JOKE", study);
+    assert(PrintReceipts::sentSlips(slips, revision) == 3 * expected);
+    std::printf("button drops, receipts %s: ok\n", mqttReceiptsEnabled ? "on" : "off");
+}
+'''
+
 
 with tempfile.TemporaryDirectory() as temp:
     temp = Path(temp)
@@ -249,7 +328,15 @@ with tempfile.TemporaryDirectory() as temp:
         (temp / "core").mkdir(exist_ok=True)
         shutil.copy(repo / "src/core" / name, temp / "core" / name)
     (temp / "test.cpp").write_text(TEST)
-    subprocess.check_call(["c++", "-std=c++17", "-Wall", "-Werror", "-DARDUINOJSON_ENABLE_ARDUINO_STRING=1",
-                           "-I", str(temp), "-I", arduinojson(), str(temp / "test.cpp"),
-                           str(temp / "core/print_receipts.cpp"), "-o", str(temp / "test")])
-    subprocess.check_call([str(temp / "test")])
+    (temp / "button.cpp").write_text(BUTTON)
+    (temp / "button_send.inc").write_text(button_send())
+    flags = ["c++", "-std=c++17", "-Wall", "-Werror", "-DARDUINOJSON_ENABLE_ARDUINO_STRING=1",
+             "-I", str(temp), "-I", arduinojson(), str(temp / "core/print_receipts.cpp")]
+
+    def check(source, extra):
+        subprocess.check_call(flags + extra + [str(temp / source), "-o", str(temp / "test")])
+        subprocess.check_call([str(temp / "test")])
+
+    check("test.cpp", [])
+    for enabled in ("true", "false"):
+        check("button.cpp", ["-DRECEIPTS=" + enabled])
