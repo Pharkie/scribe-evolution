@@ -4,6 +4,7 @@
 // Run after npm run build. SCRIBE_SHOTS=DIR saves screenshots.
 const { chromium } = require("playwright");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 const { gunzipSync } = require("node:zlib");
@@ -13,7 +14,11 @@ const shots = process.env.SCRIBE_SHOTS;
 
 async function main() {
   const { startVirtualPrinter } = await import("../../mcp/virtual.js");
-  const browser = await chromium.launch();
+  // A throwaway profile, so the run leaves the Mac's keychain alone
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "scribe-access-"));
+  const browser = await chromium.launchPersistentContext(profile, {
+    args: ["--use-mock-keychain", "--password-store=basic"],
+  });
   const board = await startVirtualPrinter();
   const script = (route, payload, key) => fetch(board.url + "/api/" + route, {
     method: payload ? "POST" : "GET", body: payload && JSON.stringify(payload),
@@ -21,7 +26,8 @@ async function main() {
   });
   try {
     for (const [device, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 375, height: 812 }]]) {
-      const page = await browser.newPage({ viewport });
+      const page = await browser.newPage();
+      await page.setViewportSize(viewport);
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.route("**/*", async (route) => {
@@ -121,6 +127,7 @@ async function main() {
   } finally {
     await browser.close();
     await board.close();
+    fs.rmSync(profile, { recursive: true, force: true });
   }
 }
 main().catch((error) => {

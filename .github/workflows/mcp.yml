@@ -68,6 +68,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm ci --prefix mcp --ignore-scripts
       - run: npm run build
       - run: npm install --global "playwright@$PLAYWRIGHT_VERSION"
       - uses: actions/cache@v4
@@ -79,3 +80,5 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node scripts/tests/homepage.cjs
       - name: Check the settings pages in a browser
         run: NODE_PATH="$(npm root -g)" node scripts/tests/settings.cjs
+      - name: Check the access keys card in a browser
+        run: NODE_PATH="$(npm root -g)" node scripts/tests/access.cjs
