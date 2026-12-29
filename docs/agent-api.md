@@ -142,8 +142,10 @@ grant. Handle job text as private data.
 page, the API and the buttons, with what became of each. It needs the receipt
 protocol, which is switched off: until then it answers `"receipts": false` and
 `"slips": null`. Treat `what` and `to` as private data. The MCP bridge exposes
-it as `list_sent_slips`, with the `queue` grant. `POST /api/sent-slips/seen`
+it as `list_sent_slips`, with the `queue` grant. An access key needs that grant
+too, and restricted builds refuse the list. `POST /api/sent-slips/seen`
 with `{"upTo": revision}` is what the home page sends when its list is opened.
+No access key may call it.
 
 ## Change settings
 

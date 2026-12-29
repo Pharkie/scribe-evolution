@@ -36,8 +36,8 @@ inbound MQTT subscriptions or scheduled jobs. Local-print mode allows any
 client with HTTP access to submit local text and request a sensor check.
 The MCP bridge requires the separate `paper-check` grant for a sensor check.
 The caller confirms that waiting jobs may resume if paper is detected.
-Only trusted-LAN mode exposes private queue contents, and MCP requires
-the separate `queue` grant to read them.
+Only trusted-LAN mode exposes private queue contents and the sent slips, and
+MCP requires the separate `queue` grant to read them.
 These flags are a ceiling: an access key on such a board can do only what both
 allow.
 
@@ -60,12 +60,12 @@ It shows the key once, on the page that made it.
 | `content` | Start riddle, joke, quote, quiz, news and poke jobs, and read its own jobs |
 | `leds` | `POST /api/leds/test` and `/api/leds/off` |
 | `paper-check` | `POST /api/printer/check` |
-| `queue` | `GET /api/printer/queue` |
+| `queue` | `GET /api/printer/queue` and `GET /api/sent-slips`, which holds the start of private messages |
 | `access` | List keys and revoke one |
 
 Every other route is refused to every key: general settings, WiFi, MQTT
-credentials, diagnostics, power controls, the setup AP slip, and creating keys
-or changing grants. A new route stays refused until it is added to
+credentials, diagnostics, power controls, the setup AP slip, marking sent slips
+seen, and creating keys or changing grants. A new route stays refused until it is added to
 `clientRoutes` in `src/web/http_access.h`. Settings changes must carry the
 revision the client read, and are refused whole if any field is outside the
 grant.

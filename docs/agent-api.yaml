@@ -392,7 +392,8 @@ paths:
         RAM only, so a restart clears them. Holds the start of private messages.
         Firmware without print receipts (mqtt-receipts.md), which is today's,
         answers receipts false and slips null. A slip for a printer that sends no
-        receipts is listed only when it could not be sent.
+        receipts is listed only when it could not be sent. An access key needs
+        the queue grant.
       responses:
         '200':
           description: The list.
@@ -426,13 +427,17 @@ paths:
                         waited: { type: boolean, description: Held or unconfirmed before its last state }
                         notSent: { type: boolean, description: It never left this board, so nothing printed }
                         seen: { type: boolean, description: The page's list has shown it since it last changed }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
   /api/sent-slips/seen:
     post:
       operationId: markSentSlipsSeen
       summary: Say that the sent-slip list was shown
-      description: Lets the home page drop its pill. A held slip keeps it until it ends.
+      description: >
+        Lets the home page drop its pill. A held slip keeps it until it ends. No
+        access key may call it.
       requestBody:
         required: true
         content:
@@ -447,6 +452,8 @@ paths:
           description: Marked. Empty body.
         '400':
           $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':

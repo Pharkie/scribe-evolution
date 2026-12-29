@@ -141,7 +141,7 @@ that uses it. A request the board has already accepted may still complete.
 | --- | --- |
 | local | Print a preview on this board |
 | paper-check | Run a local paper sensor check with confirmation that waiting jobs may resume |
-| queue | Read the private contents of waiting slips on a trusted-LAN board |
+| queue | Read the private contents of waiting slips, and the list of slips sent to other printers, on a trusted-LAN board |
 | mqtt | Send a preview to a saved contact |
 | events | Read gestures configured as agent events |
 | buttons | Read settings and change eligible local button bindings |

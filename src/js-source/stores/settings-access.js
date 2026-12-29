@@ -11,7 +11,7 @@ const labels = {
   local: "Print on this printer",
   mqtt: "Send to other printers",
   "paper-check": "Check the paper",
-  queue: "Read waiting slips",
+  queue: "Read waiting and sent slips",
   memos: "Read and edit memos",
   content: "Fetch jokes, quotes and news",
   buttons: "Change what the buttons do",

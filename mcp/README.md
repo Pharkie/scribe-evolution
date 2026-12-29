@@ -67,7 +67,7 @@ Add the independent `paper-check` grant to enable an on-demand local sensor
 check on supported boards. A paper-detected result can resume waiting
 slips, so the check requires user confirmation. Default status reads show
 the waiting count. The separate `queue` grant gives access to waiting
-slip contents on trusted-LAN boards.
+slip contents and the sent slips on trusted-LAN boards.
 See the [paper status and check guide](capabilities.md).
 
 Try “Print a shopping list on my local Scribe Evolution” or “Send Andy a message
