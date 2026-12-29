@@ -507,8 +507,10 @@ static void queueLocalButtonAction(int buttonIndex, const String &actionType)
  * @brief A button bound to an MQTT topic: one worker job generates the
  * content (offline actions too) and publishes it, so loop never waits on the
  * internet or the broker. A full work queue flashes the strip red. With
- * receipts on, a press dropped here is listed with the sent slips as not sent;
- * PrintReceipts::notGenerated takes no lock but its spinlock, so loop may call it.
+ * receipts on, a press dropped here is listed with the sent slips as not sent.
+ * Loop may call PrintReceipts::notGenerated: besides two short spinlocks, its
+ * only wait is for the time zone mutex (100 ms at most), held just for ezTime's
+ * arithmetic, never across NTP.
  */
 static void sendButtonActionOverMqtt(int buttonIndex, const String &actionType, const String &topic)
 {
