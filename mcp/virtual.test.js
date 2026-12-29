@@ -209,3 +209,44 @@ test("replaying the same HTTP print is harmless and changing the payload conflic
   assert.equal(board.slips.length, 1);
   assert.equal(board.slips[0].message, "First");
 });
+
+test("sent slips read as the page lists them, with the queue grant only", async t => {
+  const { board, success } = await setup(t, "mqtt,queue");
+  assert.deepEqual(await success("list_sent_slips", {}), { receipts: false, slips: null });
+  board.actReceipt("held");
+  const { previewId } = await success("preview_print", { route: "mqtt", recipient: "Andy", message: "Tea is ready" });
+  await success("send_message", { previewId });
+  const { receipts, slips } = await success("list_sent_slips", {});
+  assert.equal(receipts, true);
+  assert.equal(slips.length, 1);
+  assert.equal(slips[0].id, previewId);
+  assert.equal(slips[0].what, "Tea is ready");
+  assert.equal(slips[0].to, "studio");
+  assert.equal(slips[0].button, null);
+  assert.equal(slips[0].state, "held");
+  assert.equal(slips[0].waited, true);
+  assert.match(slips[0].resend, /No action is needed/);
+
+  // The page marks them seen, only as far as it showed them
+  const headers = { "Content-Type": "application/json", "X-Scribe-Request": "1" };
+  const list = async () => (await fetch(board.url + "/api/sent-slips", { headers })).json();
+  const { revision } = await list();
+  await fetch(board.url + "/api/sent-slips/seen", { method: "POST", headers, body: JSON.stringify({ upTo: revision }) });
+  assert.equal((await list()).slips[0].seen, true);
+});
+
+test("a slip never sent says that nothing printed", async t => {
+  const { board, success } = await setup(t, "mqtt,queue");
+  board.actReceipt("offline");
+  const { previewId } = await success("preview_print", { route: "mqtt", recipient: "Andy", message: "Tea" });
+  await success("send_message", { previewId });
+  const [slip] = (await success("list_sent_slips", {})).slips;
+  assert.equal(slip.notSent, true);
+  assert.equal(slip.paper, "No.");
+});
+
+test("sent slips are not offered without the queue grant", async t => {
+  const { call } = await setup(t, "mqtt");
+  const result = await call("list_sent_slips", {}).catch(error => ({ isError: true, error }));
+  assert.equal(result.isError, true);
+});

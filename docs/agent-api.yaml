@@ -199,6 +199,11 @@ paths:
                 type: object
                 required: [state]
                 properties:
+                  awaitingReceipt:
+                    type: boolean
+                    description: >
+                      Present, and true, when the slip was published to a printer
+                      that sends receipts and none has arrived. Read again.
                   state:
                     type: string
                     enum: [queued, sent, published, failed, offline, unconfirmed, accepted, held, full, conflict]
@@ -352,6 +357,78 @@ paths:
                     type: string
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/sent-slips:
+    get:
+      operationId: listSentSlips
+      summary: Read the slips sent to other printers and what became of them
+      description: >
+        The last 16 sends from the page, the API and the buttons, newest first.
+        RAM only, so a restart clears them. Holds the start of private messages.
+        Firmware without print receipts (mqtt-receipts.md), which is today's,
+        answers receipts false and slips null. A slip for a printer that sends no
+        receipts is listed only when it could not be sent.
+      responses:
+        '200':
+          description: The list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [receipts, revision, slips]
+                properties:
+                  receipts: { type: boolean }
+                  revision:
+                    type: integer
+                    minimum: 0
+                    description: Rises with every change. Pass it to the seen route.
+                  slips:
+                    type: [array, 'null']
+                    maxItems: 16
+                    items:
+                      type: object
+                      required: [id, to, what, button, sentAt, endedAt, state, waited, notSent, seen]
+                      properties:
+                        id: { $ref: '#/components/schemas/Uuid' }
+                        to: { type: [string, 'null'], description: The other printer's name }
+                        what: { type: [string, 'null'], description: The kind of slip, or the start of a message }
+                        button: { type: [integer, 'null'], minimum: 1, maximum: 4, description: Null for the page and the API }
+                        sentAt: { type: [string, 'null'], description: 'HH:MM local time, null before the clock is set' }
+                        endedAt: { type: [string, 'null'], description: 'When it printed or was refused' }
+                        state:
+                          type: string
+                          enum: [pending, offline, unconfirmed, accepted, held, full, sent, failed, conflict]
+                        waited: { type: boolean, description: Held or unconfirmed before its last state }
+                        notSent: { type: boolean, description: It never left this board, so nothing printed }
+                        seen: { type: boolean, description: The page's list has shown it since it last changed }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/sent-slips/seen:
+    post:
+      operationId: markSentSlipsSeen
+      summary: Say that the sent-slip list was shown
+      description: Lets the home page drop its pill. A held slip keeps it until it ends.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [upTo]
+              properties:
+                upTo: { type: integer, minimum: 0, description: The revision of the list shown }
+      responses:
+        '200':
+          description: Marked. Empty body.
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Print receipts are off in this firmware
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/config:
     get:
       operationId: getConfig

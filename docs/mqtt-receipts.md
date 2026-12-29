@@ -29,10 +29,30 @@ print.
 | Worker | Sends jobs and publishes receipts |
 | Discovery | Advertises `receiptVersion: 1`. A full queue alone is not offline. Remembers printers that are offline |
 | `POST /api/print-mqtt` | Answers 503 when the printer is known to be offline, and 400 for a heading over 100 characters to a known printer |
-| `GET /api/print-status` | Can also answer with the states below |
+| `GET /api/print-status` | Can also answer with the states below, and says `awaitingReceipt` until the first one |
+| `GET /api/sent-slips` | Lists the last 16 sends and their states. `POST /api/sent-slips/seen` marks them seen |
+| Home page | Waits for the answer to its own sends, and lists sent slips |
 
-The pages do not know the new states yet. The MCP server does, and still
-refuses a state it does not know.
+The MCP server knows the states (`get_print_status`, `list_sent_slips`), and
+still refuses a state it does not know.
+
+## The sent-slip list
+
+The sender keeps 16 records in RAM: the other printer's name, the kind of slip
+or the start of the message, the page or button, the times, whether it waited
+and whether the page has shown it. A button's slip that could not be made or
+sent is listed too. A restart clears the list. A slip for a printer without
+receipts is listed only when it could not be sent. When all 16 are in use, the
+oldest with nothing left to tell goes first, then the oldest not yet seen, then
+the oldest still open.
+
+The home page shows a pill on the Local direct card while a slip is held, or a
+result that is late or bad has not been seen: not printed, unconfirmed, or
+printed after a wait. A slip that printed at once never raises it. Opening the
+list marks them seen.
+
+A refusal (offline, full, failed, conflict) that comes back while the page
+waits shows as an error and keeps the draft. An unconfirmed slip clears it.
 
 ## Address and correlate one slip
 

@@ -1,7 +1,7 @@
 // Local development board. No device connection, broker, credentials or disk writes.
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -35,6 +35,10 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
   const events = [];
   // null is today's firmware: a remote slip is only ever "published"
   let remoteState = null, remoteOffline = false;
+  // The sent-slip list of receipt firmware, newest first; RAM, as on the board
+  let sent = [], revision = 0;
+  const receiptsOn = () => remoteState !== null;
+  const clock = () => new Date().toTimeString().slice(0, 5);
   function actReceipt(state) {
     if (state !== null && !receiptStates.includes(state)) throw Error("Unknown receipt state");
     remoteState = state;
@@ -59,6 +63,7 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
     paperCheckedAtMs = null;
     events.length = 0;
     receipts.clear();
+    sent = [];
     device.settingsRevision = token();
   }
   reboot();
@@ -92,7 +97,10 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
             const { settingsRevision, ...identity } = device;
             return json({ device: { ...identity, settingsRevisionChecks: true, httpAccess: "trusted-lan" }, mqtt: config.mqtt });
           }
-          case "/api/config": return json(config);
+          case "/api/config": return json({ ...config, mqtt: { ...config.mqtt, receipts: receiptsOn() } });
+          case "/api/sent-slips": return json(receiptsOn()
+            ? { receipts: true, revision, slips: sent.map(({ changedAt, ...slip }) => slip) }
+            : { receipts: false, revision: 0, slips: null });
           case "/api/printers": return json({ ourPrinterId: printerId, count: 1, discoveredPrinters: [remote] });
           case "/api/printer/queue": return json({ jobs: [] });
           case "/api/printer": return json({ paper: "in", paperOutSinceMs: null, leftOff: false, waiting: 0,
@@ -117,6 +125,12 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
       }
       const raw = Buffer.concat(chunks).toString("utf8");
       const body = JSON.parse(raw);
+      if (pathname === "/api/sent-slips/seen") {
+        if (!receiptsOn()) return refuse(409, "Print receipts are off in this firmware");
+        const { upTo } = z.strictObject({ upTo: z.number().int().nonnegative() }).parse(body);
+        for (const slip of sent) if (slip.changedAt <= upTo) slip.seen = true;
+        return res.end();
+      }
       if (pathname === "/api/printer/check") {
         z.strictObject({}).parse(body);
         paperCheckedAtMs = uptime();
@@ -156,6 +170,15 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
       if (job.requestId) {
         if (receipts.size === 16) receipts.delete(receipts.keys().next().value);
         receipts.set(job.requestId, { raw, pathname, state });
+      }
+      if (!local && receiptsOn()) {
+        const words = job.header.startsWith("MESSAGE") ? job.body : job.header;
+        const now = clock();
+        sent.unshift({ id: job.requestId ?? randomUUID(), to: "studio", what: words.slice(0, 40), button: null,
+          sentAt: now, endedAt: ["sent", "full", "failed", "conflict"].includes(state) ? now : null, state,
+          waited: ["held", "unconfirmed"].includes(state), notSent: state === "offline", seen: false,
+          changedAt: ++revision });
+        sent.splice(16);
       }
       // Nothing was queued, so there is no slip to show
       if (["offline", "full", "conflict"].includes(state)) return res.end();
