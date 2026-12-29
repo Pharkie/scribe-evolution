@@ -446,7 +446,14 @@ int PrinterManager::printWrappedInternal(const String& text)
 
 bool PrinterManager::prepareBody(const String &text, String &body)
 {
-    body = cleanString(text);
+    String cleaned = cleanString(text);
+    if (!cleaned)
+    {
+        LOG_ERROR("PRINTER", "Out of memory preparing a %u byte slip: not printed (largest block %u)",
+                  text.length(), ESP.getMaxAllocHeap());
+        return false;
+    }
+    body = std::move(cleaned);
     body.replace("\r", "");
     body.replace("\t", " ");
     if (body.isEmpty() || body.length() > maxSlipBytes) return false;
@@ -472,11 +479,18 @@ int PrinterManager::printWithHeader(const String& headerText, const String& body
 
     LOG_NOTICE("PRINTER", "Printing %u bytes", (unsigned)bodyText.length());
 
-    // Clean both header and body text before printing
-    String cleanHeaderText = cleanString(headerText);
-    // Paired jobs were already normalized before opening the UART.
-    String cleanBodyText = exchangeTimer ? bodyText : cleanString(bodyText);
-    if (exchangeTimer && cleanBodyText.length() != bodyText.length()) return 0;
+    // Clean both header and body text before printing. Paired jobs need no copy:
+    // the body was cleaned before opening the UART and the date is plain ASCII.
+    const String cleanedHeader = exchangeTimer ? String() : cleanString(headerText);
+    const String cleanedBody = exchangeTimer ? String() : cleanString(bodyText);
+    if (!cleanedHeader || !cleanedBody)
+    {
+        LOG_ERROR("PRINTER", "Out of memory cleaning a %u byte slip: not printed (largest block %u)",
+                  bodyText.length(), ESP.getMaxAllocHeap());
+        return 0;
+    }
+    const String &cleanHeaderText = exchangeTimer ? headerText : cleanedHeader;
+    const String &cleanBodyText = exchangeTimer ? bodyText : cleanedBody;
 
     // Feed watchdog before starting thermal printing
     esp_task_wdt_reset();

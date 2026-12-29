@@ -1,7 +1,7 @@
 """Scribe Evolution enclosure: the base with its MX buttons and lid, the stem,
 and the head round the CSN-A4L printer, on the original's curves.
 
-    ~/.claude/bin/heavy scribe build enclosure/py enclosure/model.py
+    ~/.claude/bin/queue scribe build enclosure/py enclosure/model.py
     ... enclosure/py enclosure/model.py --fast         (skips the travel, clash and deviation checks)
     ... enclosure/py enclosure/model.py --only test    (just the test prints)
 (enclosure/py runs one persistent environment from requirements.txt: scb-ctpv)
@@ -41,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import params as P  # noqa: E402
 
 # Public facade for the drawing, jig and plate scripts.
-from cad_arrows import ARROWS_MEET, arrow_axes, arrow_checks, arrow_cut, arrows, cut_arrows
+from cad_arrows import arrow_axes, arrow_checks, arrow_cut, arrows, cut_arrows
 from cad_base import (
     CORBEL_ANGLES, above_dome, band_reliefs, base, base_shell, board_boxes, corbel_rs, corbel_xy, corbels,
     ell_r, led_band, led_channel_length, led_face_pts, led_positions, lid_lip_room, lip_rs, lip_top,
@@ -55,7 +55,7 @@ from cad_caps import (
 from cad_checks import (
     BOSS_GAP_MIN, CAP_GAP_MIN, LEAD_GAP, SOFT_TAGS, ballast_checks, base_snap_checks, board_hold_checks,
     cap_flat_ceilings, cap_gap_gate, cap_laid, cap_thin_walls, corbel_checks, guesses, join_checks,
-    lead_checks, led_bend_fail, led_checks, plate_back_checks, plate_collar_checks, plate_hook_checks,
+    lead_checks, led_bend_fail, led_checks, plate_back_checks, plate_hook_checks,
     plug_parts, rays_through, ring_checks, socket_checks, socket_walls, stab_checks, stem_joint_checks,
     strip_core, switch_turn_checks, switch_turns, tip_check, tube_length,
 )
@@ -97,7 +97,7 @@ from cad_lid import (
 )
 from cad_lighting import head_strip_local, led_path, strip_arc, strip_run_local
 from cad_manifest import (
-    BLACK, CLASH_OK, NOT_GATED, OPEN, PART_PRINTS, RETIRED, TEAL, TEST_HELD, TEST_PLATES, TEST_PRINTS, test_group,
+    BLACK, CLASH_OK, NOT_GATED, OPEN, PART_PLATES, PART_PRINTS, RETIRED, TEAL, TEST_HELD, TEST_PLATES, TEST_PRINTS, test_group,
     waiting_checks,
 )
 from cad_pcb import (
@@ -106,13 +106,13 @@ from cad_pcb import (
     ref_pcb, ref_pcb_look,
 )
 from cad_plate import (
-    beam, key_cutouts, plate, plate_arm_slots, plate_arms, plate_catch_span, plate_catches, plate_collar,
+    beam, key_cutouts, plate, plate_arm_slots, plate_arms, plate_catch_span, plate_catches,
     plate_hinge, plate_hook, plate_hook_at, plate_hook_sizes, plate_hooks_only, plate_margins, plate_slots,
     plate_tilt, plate_tilt_location, plate_tongues, plate_tongues_fitted, slide, snap_strain, stab_hole,
     stem_hook_span, stop_ribs, tongue_angles,
 )
 from cad_printer import (
-    PRINTER_KEYS, bracket, head_box, head_port, printer_parts, printer_solid, ref_printer, screw_axes,
+    PRINTER_KEYS, bracket, head_box, head_port, printer_parts, printer_solid, prn_z, ref_printer, screw_axes,
     screwdriver_look, screwdriver_paths,
 )
 from cad_rocker import (
@@ -215,6 +215,7 @@ def sc_fail(sc, skip=()):
 
 
 def main():
+    from sitecustomize import beside_slicechecks             # occ_share/, set up by enclosure/py
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", choices=sorted(BUILDERS))
     ap.add_argument("--fast", action="store_true", help="skip the slow geometric checks")
@@ -239,6 +240,7 @@ def main():
         print(f"{said[tag]}:", ", ".join(names))
     if fails:
         sys.exit(1)
+    beside_slicechecks()                                    # the export phase (scb-bz4f)
     OUT.mkdir(exist_ok=True)
     if a.only == "test":
         T = OUT / "test"
@@ -364,7 +366,7 @@ def main():
               # (stage 16, scb-sjd)
               "clash_ok": CLASH_OK,
               "prints": TEST_PRINTS + PART_PRINTS,
-              "plates": TEST_PLATES,
+              "plates": PART_PLATES + TEST_PLATES,
               "drawings": DRAWINGS,
               "motions": [key_press_motion(k) for k in range(4)]}
     (OUT / "viewer.json").write_text(json.dumps(viewer, indent=1))

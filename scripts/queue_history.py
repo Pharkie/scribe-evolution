@@ -2,6 +2,7 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import sys
 
 
@@ -69,6 +70,19 @@ def pio_key(args, default_env, build_dir):
         src = Path(build_dir) / name / "src"
         modes.append(name + ("+objects" if any(src.rglob("*.o")) else "+clean"))
     return "pio " + ",".join(modes) + " " + ",".join(targets)
+
+
+def pio_jobs(args, cores):
+    """scons's job count for a build told QUEUE_CORES=cores, or None to leave pio's."""
+    if cores is None:
+        return None
+    if not (cores.isascii() and cores.isdigit() and int(cores) > 0):
+        raise ValueError(f"QUEUE_CORES is not a positive whole number: {cores!r}")
+    # The person's own -j wins: "-j 3", "-j3", "-vj3", "--jobs=3"
+    for arg in args:
+        if re.match(r"-[sv]*j|--jobs(=|$)", arg):
+            return None
+    return int(cores)
 
 
 def model_key(args, root):

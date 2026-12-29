@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 if [[ "${1:-}" == --check ]]; then exec python3 assembly_guide.py --check; fi
 if [[ -z "${HEAVY_RUN:-}" ]]; then
-    exec "$HOME/.claude/bin/heavy" scribe build "$PWD/guide"
+    exec "$HOME/.claude/bin/queue" scribe build "$PWD/guide"
 fi
 pyver=$(grep -v '^#' ../.python-version | head -1 | tr -d ' ')
 # one folder per Python: the guide's packages may hold compiled wheels

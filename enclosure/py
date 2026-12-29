@@ -11,6 +11,12 @@
 # may be using one; delete them by hand. The hot path is one checksum and an exec:
 # no uv call, no new files.
 set -euo pipefail
+# The cores this run may use (scb-bz4f), decided here and nowhere else: SCRIBE_CORES, else the
+# queue's share (QUEUE_CORES), else 4 on this Mac, else (CI) none set, so what the runner has.
+cores=${SCRIBE_CORES-${QUEUE_CORES-}}
+if [[ -n ${SCRIBE_CORES+set}${QUEUE_CORES+set} && ! $cores =~ ^[1-9][0-9]*$ ]]; then
+    echo "enclosure/py: SCRIBE_CORES or QUEUE_CORES must be a whole number of 1 or more, not '$cores'" >&2; exit 1
+fi
 # Queue itself through the machine queue when not already queued (HEAVY_RUN is set inside any heavy run).
 here=$(cd "$(dirname "$0")" && pwd)
 if [ -z "${HEAVY_RUN:-}" ]; then
@@ -33,6 +39,13 @@ key=$( { grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$here/requirements.txt
 root=${SCRIBE_CACHE:-$HOME/.cache/scribe-evolution}
 venv="$root/enclosure-venv-$key"
 export PYTHONDONTWRITEBYTECODE=1
+# occ_share/sitecustomize.py holds OCC to the share; PYTHON_CPU_COUNT also sizes cad_exports.py's
+# slicecheck pool. numpy and scipy take one thread a process: the processes run side by side.
+export PYTHONPATH="$here/occ_share${PYTHONPATH:+:$PYTHONPATH}"
+if [ -z "$cores" ] && [ -z "${CI:-}" ]; then cores=4; fi
+if [ -n "$cores" ]; then
+    export PYTHON_CPU_COUNT=$cores OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+fi
 
 if [ ! -e "$venv/.ready" ]; then
     command -v uv >/dev/null || { echo "enclosure/py: uv is not installed" >&2; exit 1; }

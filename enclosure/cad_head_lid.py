@@ -7,7 +7,7 @@ from build123d import Box, Cylinder, Polyline, Pos, Rot, extrude, make_face
 from cad_arrows import cut_arrows
 from cad_head import head_outer, head_seam, led_y
 from cad_plate import beam, slide
-from cad_printer import head_box
+from cad_printer import head_box, prn_z
 
 
 def lid_snap_sizes():
@@ -29,6 +29,13 @@ def lid_snap_sizes():
     a_out = A - P.HOOK_FIT
     y_g = y_top - P.SNAP_H + 0.2 + P.HOOK_FIT + P.HOOK_PRELOAD
     return y_p, y_top, A, B, a_out, y_g
+
+
+def snap_wall(sz):
+    """The head's inside over (sz 1) or under (-1) the printer's middle, which
+    the snaps are measured from (scb-o7h4: the printer sits HEAD_PRN_UP over
+    the head's middle)."""
+    return P.HEAD_BOX[2] / 2 - sz * P.HEAD_PRN_UP - P.HEAD_WALL
 
 
 def lid_hook_y0():
@@ -65,7 +72,7 @@ def hook_profile(a_out, y0, back=None):
 
 def lid_hook(sx, sz, xh):
     """One arm's hook, HOOK_W wide round xh, 0.3 into the arm. Head frame."""
-    (cx, cy, cz), _ = head_box()
+    cz = prn_z()
     y_p, y_top, A, B, a_out, y_g = lid_snap_sizes()
     prof = hook_profile(a_out, lid_hook_y0())
     w = P.HOOK_W
@@ -79,7 +86,7 @@ def lid_arms(hooks=True):
     tip, its underside rising 45 degrees from SNAP_SLIT over the lid at the
     root, SNAP_H tall at the tip; its post HOOK_POST along the edge and
     thick, standing on the lid; the hook at its tip. Head frame."""
-    (cx, cy, cz), _ = head_box()
+    cz = prn_z()
     y_p, y_top, A, B, a_out, y_g = lid_snap_sizes()
     t, ps = P.HOOK_T, P.HOOK_POST
     out = None
@@ -161,17 +168,18 @@ def snap_ribs():
     (cx, cy, cz), (w, d, h) = head_box()
     y_p, y_top, A, B, a_out, y_g = lid_snap_sizes()
     t = P.HEAD_WALL
-    W = h / 2 - t
-    S = W - P.LED_SKIN[0] - P.LED_SKIN[1] - P.LID_RIB[2]
+    pz = prn_z()
     yc = led_y()
     rt, rh = P.LED_RIB
     y_j = yc + P.LED_STRIP_W / 2 + P.LED_CHANNEL_FIT / 2 + rt + rh + 0.5
     y_w = cy + d / 2 - t + 0.5
-    prof = [(y_p, A), (y_g, A), (y_g + (B - A), B), (y_w, B), (y_w, W + 1.0), (y_j, W + 1.0), (y_j, S), (y_p, S)]
     rw = P.LID_RIB[0]
     out = None
     for sx, sz, xh, xr, xt in lid_snap_at():
-        r = extrude(make_face(Polyline(*[(xh - rw / 2, y, cz + sz * o) for y, o in prof], close=True)), amount=rw, dir=(1, 0, 0))
+        W = snap_wall(sz)
+        S = W - P.LED_SKIN[0] - P.LED_SKIN[1] - P.LID_RIB[2]
+        prof = [(y_p, A), (y_g, A), (y_g + (B - A), B), (y_w, B), (y_w, W + 1.0), (y_j, W + 1.0), (y_j, S), (y_p, S)]
+        r = extrude(make_face(Polyline(*[(xh - rw / 2, y, pz + sz * o) for y, o in prof], close=True)), amount=rw, dir=(1, 0, 0))
         out = r if out is None else out + r
     return out & head_outer()
 

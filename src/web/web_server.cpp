@@ -45,6 +45,14 @@ String getRequestBody(AsyncWebServerRequest *request)
     {
         String *bodyPtr = static_cast<String *>(request->_tempObject);
         String body = *bodyPtr;
+        // A chunk or this copy that found no memory would leave text out. The
+        // handlers refuse an empty body.
+        if (body.length() != request->contentLength())
+        {
+            LOG_ERROR("WEB", "Out of memory holding a %u byte request (largest block %u)",
+                      (unsigned)request->contentLength(), ESP.getMaxAllocHeap());
+            body = "";
+        }
         delete bodyPtr; // Clean up the allocated memory
         request->_tempObject = nullptr;
         return body;
@@ -362,6 +370,7 @@ void handleJobGet(AsyncWebServerRequest *request)
         return;
     }
     JsonDocument doc;
+    bool whole = true;
     switch (job.state)
     {
     case WebJobState::PENDING:
@@ -376,9 +385,18 @@ void handleJobGet(AsyncWebServerRequest *request)
         doc["state"] = "failed";
         doc["error"] = job.error;
         break;
+    case WebJobState::OUT_OF_MEMORY:
+        whole = false;
+        break;
     }
     String response;
-    serializeJson(doc, response);
+    if (!whole || !serializeWhole(doc, response))
+    {
+        LOG_ERROR("WEB", "Out of memory answering for job %u (%u byte body, largest block %u)",
+                  (unsigned)id, job.body.length(), ESP.getMaxAllocHeap());
+        sendErrorResponse(request, 500, "Out of memory reading the result");
+        return;
+    }
     request->send(200, "application/json", response);
 }
 

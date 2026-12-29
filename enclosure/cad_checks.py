@@ -7,8 +7,8 @@ import math
 import re
 import sys
 from build123d import Box, Cylinder, Location, Plane, Pos, Rot, Vector, extrude
-from cad_channel import bow, lens_drop
-from cad_base import band_window
+from cad_channel import bow, lens_drop, strip_bend_inside, strip_bends
+from cad_base import band_bend_inside, band_window
 from cad_base import (
     CORBEL_ANGLES, base, board_boxes, corbel_rs, corbel_xy, ell_r, led_positions, lip_rs, lip_top,
     outside_r, oval, plate_outline, port_sector, ring_summary, wall_cuts,
@@ -89,18 +89,23 @@ def join_checks():
 
 
 def led_bend_fail():
-    """The strip's tightest bend in the head (the hairpin's, the floor's), or
-    None when both are at least LED_BEND_MIN inside. checks() runs it before
+    """Every bend the strip makes (strip_bends, and the base's ring): None when
+    each is at least LED_BEND_MIN inside, else which are not. checks() runs it before
     anything builds the strip (scb-1kd: with LED_HAIRPIN_R 3 the hairpin's
     geometry raised in build123d before its check could say why)."""
     if abs(2 * P.LED_F_RADIUS - P.LED_STRIP_W) > 1e-6 or P.LED_F_RADIUS >= P.LED_STRIP_T:
         return "F seat needs a semicircular lens within the strip thickness, with a flat substrate"
     if P.LED_F_GAP <= P.LED_CHANNEL_FIT / 2:
         return "F seat needs more radial allowance than the lateral play at the seated edge"
-    least = min(P.LED_HAIRPIN_R, P.LED_FLOOR_BEND_R) - P.LED_STRIP_T / 2
-    if least < P.LED_BEND_MIN:
-        return f"the LED strip bends {least:.1f} inside, under LED_BEND_MIN {P.LED_BEND_MIN} (LED_HAIRPIN_R " \
-               f"{P.LED_HAIRPIN_R}, LED_FLOOR_BEND_R {P.LED_FLOOR_BEND_R}): nothing else is checked until it is"
+    bends = strip_bends()
+    tight = [f"{name} {r:.2f} ({bends[name][0]})" for name, r in strip_bend_inside().items()
+             if r < P.LED_BEND_MIN - 1e-6]
+    ring = band_bend_inside()
+    if ring < P.LED_BEND_MIN:
+        tight.append(f"round the base {ring:.2f} (the base's ellipse, LED_F_COVER)")
+    if tight:
+        return f"the LED strip bends under LED_BEND_MIN {P.LED_BEND_MIN} inside: {', '.join(tight)}: " \
+               "nothing else is checked until it does not"
     return None
 
 
@@ -205,24 +210,15 @@ def base_snap_checks(b, ld):
     return fails, notes
 
 
-def plate_collar_checks(pl):
-    """Joint F (scb-ln4). Continuous stock under both slits, but a clear
-    way out through the collar above it, even at each lowest step."""
-    r, h = P.SPIGOT_R, P.SNAP_FLOOR
-    band = Cylinder(r + P.PLATE_COLLAR_LAND, h) - Cylinder(r, h + 1)
-    missing = vol(band.moved(Pos(0, 0, PLATE_TOP + h / 2)) - pl)
-    fails = []
-    if missing > 0.01:
-        fails.append(f"joint F: {missing:.2f} mm3 missing under the switch plate's collar")
-    pitch = P.SNAP_ARC / math.ceil(P.SNAP_ARC / 0.4 - 1e-6)
-    for angle in P.SNAP_ANGLES:
-        first = angle - math.degrees((P.SNAP_ARC + P.SNAP_END - pitch) / (2 * r))
-        span = P.PLATE_COLLAR_LAND + P.PLATE_COLLAR_H + P.PLATE_COLLAR_BLEND
-        probe = Box(span, pitch / 2, P.SNAP_SLIT - 0.02).moved(
-            Pos(r + span / 2, 0, PLATE_TOP + h + P.SNAP_SLIT / 2)).moved(Rot(0, 0, first))
-        if vol(probe & pl) > 0.001:
-            fails.append(f"joint F: the collar blocks the {angle:g} degree arm's first slit step")
-    return fails
+def foot_solid_checks(pl):
+    """Joint F: the plate's foot is solid under its socket's floor, the pole's
+    whole width: no gap from the bore out to the pole, the plate up to the floor."""
+    from cad_stem_joints import seat_root
+    floor = seat_root() - P.STEM_SPIGOT_L - 0.5
+    want = Cylinder(P.POLE_R - 0.01, floor - PLATE_BOT - 0.02).moved(Pos(0, 0, (floor + PLATE_BOT) / 2)) - \
+        Cylinder(P.CABLE_BORE / 2 + 0.01, 80)
+    missing = vol(want - pl)
+    return [f"joint F: {missing:.2f} mm3 missing from the foot under its socket"] if missing > 0.01 else []
 
 
 def stem_joint_checks(b, ld, pl, st):
@@ -233,7 +229,7 @@ def stem_joint_checks(b, ld, pl, st):
     lifted by its head: for joint 1 the base, its lid, the board, the plate,
     the caps, the keys and the heaviest ballast filler; for joint 2 the stem
     too. Pushing in, the hooks' 45 degree lead-ins. Returns (fails, notes)."""
-    fails = plate_collar_checks(pl)
+    fails = foot_solid_checks(pl)
     g_mm3 = P.PLA_DENSITY * P.PRINT_SOLID / 1000.0
     m1 = (b.volume + ld.volume + pl.volume + sum(c_.volume for c_ in caps())) * g_mm3 + P.BOARD_MASS + \
         4 * P.KEY_MASS + ballast_solids()[0].volume * max(P.BALLAST_FILLS.values()) / 1000.0

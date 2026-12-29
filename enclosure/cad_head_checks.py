@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import params as P
 import math
+import numpy as np
 from build123d import Axis, Box, Polyline, Pos, Rot, make_face, revolve
 from cad_caps import caps
+from cad_channel import strip_bend_inside
 from cad_checks import LEAD_GAP, fastener_contacts, join_checks
 from cad_common import HEAD_Z0, TILT, clearance, vol
 from cad_head import (
@@ -12,12 +14,12 @@ from cad_head import (
     led_y, led_z_twist, sleeve_solid, socket_side_cut,
 )
 from cad_head_lid import (
-    lid_arms, lid_crush_ribs, lid_hooks, lid_snap_at, lid_snap_forces, lid_snap_sizes, pry_notch, snap_ribs,
+    lid_arms, lid_crush_ribs, lid_hooks, lid_snap_at, lid_snap_forces, lid_snap_sizes, pry_notch, snap_ribs, snap_wall,
 )
 from cad_joints import bundle_d, groove_floor, socket_cut
 from cad_lighting import head_strip_local
 from cad_printer import (
-    PRINTER_KEYS, head_box, head_port, printer_parts, printer_solid, screw_axes, screwdriver_paths,
+    PRINTER_KEYS, head_box, head_port, printer_parts, printer_solid, prn_z, screw_axes, screwdriver_paths,
 )
 from cad_rocker import (
     head_rocker, lead_cut_list, rocker_at, rocker_dims, rocker_finger, rocker_handover, rocker_lead_lengths,
@@ -141,9 +143,10 @@ def rocker_checks(body_h, lid_h):
                      f"least gap {g:.2f} to {what}, {above:.1f} above keys.")
         if g <= 0 or above <= 0:
             fails.append(f"rocker finger blocked at {angle} degrees, {what} gap {g:.2f}, keys {above:.2f}")
-    n, blocked = rocker_light()
-    notes.append(f"the LED band: of {n} rays from the strip's LEDs (within {P.LED_BEAM:g} degrees of the wall they "
-                 f"face), {blocked} meet the rocker; it is {gap(rb + bz, strip):.1f} from the strip (up to {P.ROCKER_SHADE_MAX:.2%} accepted)")
+    n, blocked, by = rocker_light()
+    notes.append(f"the LED band: of {n} rays to it from the strip's LEDs (within {P.LED_BEAM:g} degrees of the way they "
+                 f"face), {blocked} meet the rocker (" + ", ".join(f"the {k} {b_} of {r_}" for k, (r_, b_) in by.items()) + ")"
+                 f"; it is {gap(rb + bz, strip):.1f} from the strip (up to {P.ROCKER_SHADE_MAX:.2%} accepted)")
     if blocked > P.ROCKER_SHADE_MAX * n:
         fails.append(f"the rocker shades the LED band: {blocked} of {n} rays, more than ROCKER_SHADE_MAX "
                      f"{P.ROCKER_SHADE_MAX:.2%}")
@@ -175,22 +178,24 @@ def hand_reach(r, reach, step=5.0, rocker=False):
     # gusset short of the skin, in front of it up to the wall
     y_p, y_top, A_, B, a_out, y_g = lid_snap_sizes()
     rw = P.LID_RIB[0]
-    S = C - P.LED_SKIN[0] - P.LED_SKIN[1] - P.LID_RIB[2]
+    pz_ = prn_z()                                     # the printer's middle, which the snaps go by
     y_j = yc + P.LED_STRIP_W / 2 + P.LED_CHANNEL_FIT / 2 + P.LED_RIB[0] + P.LED_RIB[1] + 0.5
     boxes = []
     for sx, sz, xh, xr, xt in lid_snap_at():
-        boxes.append((xh - rw / 2, xh + rw / 2, y_p, y_j, cz + sz * A_, cz + sz * S))
-        boxes.append((xh - rw / 2, xh + rw / 2, y_j, cy + d / 2, cz + sz * B, cz + sz * (C + 1)))
+        W_ = snap_wall(sz)
+        S = W_ - P.LED_SKIN[0] - P.LED_SKIN[1] - P.LID_RIB[2]
+        boxes.append((xh - rw / 2, xh + rw / 2, y_p, y_j, pz_ + sz * A_, pz_ + sz * S))
+        boxes.append((xh - rw / 2, xh + rw / 2, y_j, cy + d / 2, pz_ + sz * B, pz_ + sz * (W_ + 1)))
     r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
     boxes.append((-r_sl, r_sl, -r_sl, r_sl + P.STEM_SPIGOT_L + P.SLEEVE_OVER, HEAD_Z0, HEAD_Z0 + P.STEM_SPIGOT_L + P.SLEEVE_OVER))
     bw, bh = P.PRN_BODY_WH
     front = cy + d / 2
     y_back = front - P.PRN_BODY_L
-    boxes.append((-bw / 2, bw / 2, y_back, front, cz - bh / 2, cz + bh / 2))
+    boxes.append((-bw / 2, bw / 2, y_back, front, pz_ - bh / 2, pz_ + bh / 2))
     for px, pz, pw, ph in (P.PRN_POWER, P.PRN_SERIAL):
-        boxes.append((px - pw / 2, px + pw / 2, y_back - P.PRN_PLUG_OUT, y_back, cz + pz - ph / 2, cz + pz + ph / 2))
+        boxes.append((px - pw / 2, px + pw / 2, y_back - P.PRN_PLUG_OUT, y_back, pz_ + pz - ph / 2, pz_ + pz + ph / 2))
     b_t = P.PRN_BRACKET[0]
-    boxes += [(sg * bw / 2, sg * (bw / 2 + b_t), y_back, front, cz - 16, cz + 16) for sg in (1, -1)]
+    boxes += [(sg * bw / 2, sg * (bw / 2 + b_t), y_back, front, pz_ - 16, pz_ + 16) for sg in (1, -1)]
     x_leg = 2 * P.LED_HAIRPIN_R
     hp_top = led_z_twist() + P.LED_TWIST_L + P.LED_HAIRPIN_R + P.LED_STRIP_T / 2
     boxes.append((-P.LED_STRIP_W / 2 - 0.1, x_leg + P.LED_STRIP_T / 2 + 0.1, yc - P.LED_STRIP_W / 2 - 0.1,
@@ -202,42 +207,65 @@ def hand_reach(r, reach, step=5.0, rocker=False):
         boxes.append((rbb.min.X, rbb.max.X, rbb.min.Y, rbb.max.Y, rbb.min.Z, rbb.max.Z))
     boxes = [(min(b[0], b[1]), max(b[0], b[1]), b[2], b[3], min(b[4], b[5]), max(b[4], b[5])) for b in boxes]
 
+    Bx0, Bx1, By0, By1, Bz0, Bz1 = np.array(boxes).T
+
     def inner_sdf(x, y, z):
         """The inside's, open at the back (band() does the back's closing)."""
-        qx, qy, qz = abs(x - cx) - (A - ri), max(y - cy, 0.0) - (B_ - ri), abs(z - cz) - (C - ri)
-        o = math.sqrt(max(qx, 0) ** 2 + max(qy, 0) ** 2 + max(qz, 0) ** 2)
-        return o + min(max(qx, qy, qz), 0.0) - ri
+        qx, qy = np.abs(x - cx) - (A - ri), np.maximum(y - cy, 0.0) - (B_ - ri)
+        qz = np.abs(z - cz) - (C - ri)
+        o = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2 + np.maximum(qz, 0) ** 2)
+        return o + np.minimum(np.maximum(np.maximum(qx, qy), qz), 0.0) - ri
 
     y_c = y_out + t                                   # where the closing starts
 
-    def band(u, half):
+    def band(u, half, y):
         """Signed clearance in one of the back's two directions (u = |x| or
         |z| from the middle): to the opening's straight side up to y_c, then
         the 45 degree closing out to the full inside; less than 0 outside."""
         pts_ = [(half, y_out - 10.0), (half, y_c), (half + R - t, y_c + R - t)]
-        dmin = 1e9
+        dmin = np.full(u.shape, 1e9)
         for (ua, ya), (ub, yb) in zip(pts_, pts_[1:]):
             du, dy_ = ub - ua, yb - ya
-            k_ = max(0.0, min(1.0, ((u - ua) * du + (y - ya) * dy_) / (du * du + dy_ * dy_)))
-            dmin = min(dmin, math.hypot(u - ua - k_ * du, y - ya - k_ * dy_))
-        inside = u < half + max(0.0, min(y - y_c, R - t))
-        return dmin if inside else -dmin
+            k_ = np.clip(((u - ua) * du + (y - ya) * dy_) / (du * du + dy_ * dy_), 0.0, 1.0)
+            dmin = np.minimum(dmin, np.hypot(u - ua - k_ * du, y - ya - k_ * dy_))
+        inside = u < half + np.clip(y - y_c, 0.0, R - t)
+        return np.where(inside, dmin, -dmin)
 
-    def clear(x, y_, z):
-        nonlocal y
-        y = y_
-        if y < y_out + R + r:
-            if band(abs(x - cx), hx) < r - 1e-6 or band(abs(z - cz), hz) < r - 1e-6:
-                return False
-        if y > y_out + t and inner_sdf(x, y, z) > -r + 1e-6:
-            return False
-        for b in boxes:
-            x0, x1, y0, y1, z0, z1 = b
-            dx, dy, dz = max(x0 - x, 0, x - x1), max(y0 - y, 0, y - y1), max(z0 - z, 0, z - z1)
-            if dx * dx + dy * dy + dz * dz < r * r:
-                return False
-        return True
-    y = 0.0
+    def clear(x, y, z):
+        """Whether the tip's round is clear at each of the points (arrays)."""
+        ok = np.ones(x.shape, bool)
+        i = np.flatnonzero(y < y_out + R + r)
+        ok[i] = ~((band(np.abs(x[i] - cx), hx, y[i]) < r - 1e-6) | (band(np.abs(z[i] - cz), hz, y[i]) < r - 1e-6))
+        i = np.flatnonzero(ok & (y > y_out + t))
+        ok[i] = ~(inner_sdf(x[i], y[i], z[i]) > -r + 1e-6)
+        i = np.flatnonzero(ok)
+        x, y, z = x[i, None], y[i, None], z[i, None]
+        dx = np.maximum(np.maximum(Bx0 - x, 0), x - Bx1)
+        dy = np.maximum(np.maximum(By0 - y, 0), y - By1)
+        dz = np.maximum(np.maximum(Bz0 - z, 0), z - Bz1)
+        ok[i] = ~(dx * dx + dy * dy + dz * dz < r * r).any(axis=1)
+        return ok
+
+    def first_clear(lines, tx, tz):
+        """The length of the first of lines ((x0, z0) on the opening, in order)
+        to (tx, y_t, tz) that is clear every 1 or so along it, else None. In
+        batches, small first: a reached point mostly goes by one of the first."""
+        start, size = 0, 1
+        while start < len(lines):
+            batch = lines[start:start + size]
+            start, size = start + size, size * 8
+            Ls = [math.dist((x0, y_e, z0), (tx, y_t, tz)) for x0, z0 in batch]
+            n = np.array([max(int(L / 1.0), 2) for L in Ls])
+            of = np.repeat(np.arange(len(batch)), n + 1)      # each sample's line
+            first = np.cumsum(n + 1) - (n + 1)                # and each line's first sample
+            i = np.arange(len(of)) - first[of]
+            x0, z0 = np.array(batch).T
+            x0, z0, ns = x0[of], z0[of], n[of]
+            ok = np.logical_and.reduceat(clear(x0 + (tx - x0) * i / ns, y_e + (y_t - y_e) * i / ns,
+                                               z0 + (tz - z0) * i / ns), first)
+            if ok.any():
+                return Ls[int(ok.argmax())]
+        return None
 
     # the points pressed: the pocket's mouth round the loop, the straights every step and the
     # rounds every 10 degrees, but the floor's gap round the socket; the tip's centre r in from
@@ -262,17 +290,9 @@ def hand_reach(r, reach, step=5.0, rocker=False):
     missed, worst = [], 0.0
     for (px_, pz_), (nx, nz) in pts:
         tx, tz = px_ + nx * r, pz_ + nz * r
-        best = None
-        for x0 in sorted(ex, key=lambda v: abs(v - tx)):
-            for z0 in sorted(ez, key=lambda v: abs(v - tz)):
-                L = math.dist((x0, y_e, z0), (tx, y_t, tz))
-                n = max(int(L / 1.0), 2)
-                if all(clear(x0 + (tx - x0) * i / n, y_e + (y_t - y_e) * i / n, z0 + (tz - z0) * i / n)
-                       for i in range(n + 1)):
-                    best = L * (y_t - y_out) / (y_t - y_e)
-                    break
-            if best is not None:
-                break
+        zs = sorted(ez, key=lambda v: abs(v - tz))
+        L = first_clear([(x0, z0) for x0 in sorted(ex, key=lambda v: abs(v - tx)) for z0 in zs], tx, tz)
+        best = None if L is None else L * (y_t - y_out) / (y_t - y_e)
         if best is None or best > reach:
             missed.append((round(px_, 1), round(pz_ - HEAD_Z0, 1)))
         else:
@@ -285,7 +305,9 @@ def hand_unreached(rocker):
     tool reaches (hand_reach in turn), with the rocker clipped in or not."""
     missed, _, _ = hand_reach(P.HAND_FINGER[0] / 2, P.HAND_FINGER[1], rocker=rocker)
     for size in (P.HAND_STICK, P.HAND_TOOL):
-        missed = [m_ for m_ in missed if m_ in hand_reach(size[0] / 2, size[1], rocker=rocker)[0]] if missed else []
+        if missed:
+            still = hand_reach(size[0] / 2, size[1], rocker=rocker)[0]     # once, not once a point
+            missed = [m_ for m_ in missed if m_ in still]
     return missed
 
 
@@ -336,7 +358,7 @@ def head_checks():
     pfails, pnotes = printer_fit_checks()
     fails.extend(pfails)
     notes.extend(pnotes)
-    path = Box(bw, P.PRN_BODY_L + 60, bh).moved(Pos(0, front - P.PRN_BODY_L + (P.PRN_BODY_L + 60) / 2, cz))
+    path = Box(bw, P.PRN_BODY_L + 60, bh).moved(Pos(0, front - P.PRN_BODY_L + (P.PRN_BODY_L + 60) / 2, prn_z()))
     for what, part in pieces:
         v = vol(path & part)
         if v > 0.01:
@@ -377,7 +399,7 @@ def head_checks():
         fails.append(f"the brackets: put on from behind, they meet the head ({worst:.2f} mm3)")
     # its paper door opens to PRN_DOOR_OPEN, hinged on its top edge or its bottom
     dw, dh, dt = P.PRN_DOOR
-    for edge, zh in (("top", cz + dh / 2), ("bottom", cz - dh / 2)):
+    for edge, zh in (("top", prn_z() + dh / 2), ("bottom", prn_z() - dh / 2)):
         sgn = -1 if edge == "bottom" else 1      # outwards (+y) about the hinge
         worst = 0.0
         for a in range(0, int(P.PRN_DOOR_OPEN) + 1, 10):
@@ -428,7 +450,7 @@ def head_checks():
     for sx, sz, xh, xr, xt in lid_snap_at():
         o0 = a_out - P.HOOK_T - (P.HOOK_PROUD - P.HOOK_FIT + 0.1)
         bk = Box(abs(xt - xr), y_top - y_p - P.SNAP_SLIT, a_out - P.HOOK_T - o0).moved(
-            Pos((xr + xt) / 2, (y_top + y_p + P.SNAP_SLIT) / 2, cz + sz * (o0 + a_out - P.HOOK_T) / 2))
+            Pos((xr + xt) / 2, (y_top + y_p + P.SNAP_SLIT) / 2, prn_z() + sz * (o0 + a_out - P.HOOK_T) / 2))
         back = bk if back is None else back + bk
     worst, worst_b = 0.0, 0.0
     for dy in (0.0, 0.5, 2, 5, 10, 13, 20, 40):
@@ -499,7 +521,7 @@ def head_checks():
     # pocket with LED_CHANNEL_FIT, and in nothing else
     riser = led_stem_strip().moved(TILT.inverse())
     n = len((riser + strip).solids())
-    end = Box(P.LED_STRIP_W - 0.02, P.LED_STRIP_T - 0.02, 0.2).moved(Pos(0, led_stem_y(), led_bend_z() - 0.1))
+    end = Box(P.LED_STRIP_W - 0.02, P.LED_STRIP_T - 0.02, 0.2).moved(Pos(0, led_stem_y(), led_bend_z() + 0.1))
     miss = end.volume - vol(end & strip)
     notes.append(f"the LED strip: the stem's and the head's are {n} piece(s); the head's starts on the hand-over "
                  f"(y {led_y():.2f}), {miss:.3f} mm3 of its end off it")
@@ -562,9 +584,9 @@ def head_checks():
     notes.append(f"the printer's leads: data ({bundle_d(5):.2f} round) and power ({bundle_d(2):.2f}), to the A4L "
                  f"manual's sockets (data x {P.PRN_SERIAL[0]:g}, {P.PRN_SERIAL[1]:g} up; power x {P.PRN_POWER[0]:g}, "
                  f"{P.PRN_POWER[1]:g} up), bends {P.WIRE_BEND_MIN} inside the head, {P.LEAD_SLACK:g} spare past "
-                 f"the plugs to plug in outside the port; the strip's bends: twist {P.LED_TWIST_L:g}, hairpin "
-                 f"{P.LED_HAIRPIN_R - P.LED_STRIP_T / 2:.1f}, floor {P.LED_FLOOR_BEND_R - P.LED_STRIP_T / 2:.1f}, rounds "
-                 f"{P.HEAD_R - P.HEAD_WALL - P.LED_STRIP_T - 0.05:.1f} inside (least {P.LED_BEND_MIN})")
+                 f"the plugs to plug in outside the port; the strip's twist over {P.LED_TWIST_L:g}, its bends inside: "
+                 + ", ".join(f"{name} {r:.2f}" for name, r in strip_bend_inside().items())
+                 + f" (least {P.LED_BEND_MIN})")
     # nothing of the head in the stem, its spigot or the bore
     bore = bore_path(P.CABLE_BORE / 2).moved(TILT.inverse())
     for what, part in pieces:

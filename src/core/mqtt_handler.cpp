@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include <utils/json_helpers.h>
 #include "mqtt_handler.h"
 #include "remote_heading.h"
 #include <utils/character_mapping.h>
@@ -16,6 +17,7 @@
 #include <WiFi.h>
 #include <esp_task_wdt.h>
 #include "worker.h"
+#include "print_receipts.h"
 
 struct MQTTTestContext
 {
@@ -210,6 +212,10 @@ void MQTTManager::detachClientInternal()
         // `client`); stop + destroy run on their own task.
         destroyClientAsync(handle, nullptr);
     }
+    if constexpr (mqttReceiptsEnabled)
+    {
+        PrintReceipts::reset(); // The old client's DISCONNECTED event is ignored
+    }
 }
 
 void MQTTManager::subscribeInternal(esp_mqtt_client_handle_t handle)
@@ -229,6 +235,11 @@ void MQTTManager::subscribeInternal(esp_mqtt_client_handle_t handle)
         {
             LOG_ERROR("MQTT", "Failed to subscribe to %s", printTopic.c_str());
         }
+    }
+
+    if constexpr (mqttReceiptsEnabled)
+    {
+        PrintReceipts::subscribe(handle);
     }
 
     String statusSubscription = MqttTopics::buildStatusSubscription();
@@ -336,12 +347,27 @@ void MQTTManager::onEvent(esp_mqtt_event_handle_t event)
     {
     case MQTT_EVENT_CONNECTED:
         LOG_NOTICE("MQTT", "Connected to MQTT broker");
+        if constexpr (mqttReceiptsEnabled)
+        {
+            PrintReceipts::reset(); // Before the worker may publish and loop() subscribes
+        }
         connected = true;
         needSubscribe = true;      // loop() subscribes (clean session: every connect)
         needPublishStatus = true;  // ...then publishes our online status
         break;
 
+    case MQTT_EVENT_SUBSCRIBED:
+        if constexpr (mqttReceiptsEnabled)
+        {
+            PrintReceipts::onSubscribed(event);
+        }
+        break;
+
     case MQTT_EVENT_DISCONNECTED:
+        if constexpr (mqttReceiptsEnabled)
+        {
+            PrintReceipts::reset();
+        }
         if (connected.exchange(false))
         {
             LOG_WARNING("MQTT", "Disconnected from MQTT broker; esp-mqtt will reconnect");
@@ -374,6 +400,15 @@ void MQTTManager::onEvent(esp_mqtt_event_handle_t event)
             rxTopic = String(event->topic, event->topic_len);
             rxPayload = "";
             rxDiscard = event->total_data_len > mqttMaxInboundPayloadBytes;
+            if constexpr (mqttReceiptsEnabled)
+            {
+                // Any device might publish here, so its topic is checked before it is logged
+                if (!PrintReceipts::acceptsTopic(event->topic, event->topic_len, event->total_data_len))
+                {
+                    rxDiscard = true;
+                    break;
+                }
+            }
             if (rxDiscard)
             {
                 LOG_WARNING("MQTT", "Dropping %d-byte message on %s (limit %d bytes)",
@@ -439,6 +474,18 @@ void MQTTManager::onMessageComplete(const String& topic, const String& payload)
         return;
     }
 
+    char publisher[9];
+    ReceiptProtocol::Topic kind = ReceiptProtocol::Topic::Other;
+    if constexpr (mqttReceiptsEnabled)
+    {
+        kind = ReceiptProtocol::parseTopic(topic.c_str(), topic.length(), getPrinterId().c_str(), publisher);
+        if (kind == ReceiptProtocol::Topic::Receipt)
+        {
+            PrintReceipts::onReceipt(publisher, payload);
+            return;
+        }
+    }
+
     if (!acceptInboundPrint())
     {
         LOG_WARNING("MQTT", "Inbound print limit (%d per minute) reached; message dropped",
@@ -446,12 +493,25 @@ void MQTTManager::onMessageComplete(const String& topic, const String& payload)
         return;
     }
 
-    queueInboundPrint(payload);
+    if constexpr (mqttReceiptsEnabled)
+    {
+        if (kind == ReceiptProtocol::Topic::Job)
+        {
+            PrintReceipts::Job job{publisher, 0};
+            queueInboundPrint(payload, &job);
+            PrintReceipts::close(job); // A slip rejected on any path is reported as failed
+            return;
+        }
+    }
+
+    queueInboundPrint(payload, nullptr);
 }
 
 // Validates an inbound print message and puts it on the print queue. Runs on
 // the esp-mqtt task: it never prints or waits, and takes none of our locks.
-void MQTTManager::queueInboundPrint(const String& payload)
+// job: for one that gets a receipt (docs/mqtt-receipts.md), else nullptr.
+// The caller closes it.
+void MQTTManager::queueInboundPrint(const String& payload, PrintReceipts::Job* job)
 {
     JsonDocument doc;
     DeserializationError error = deserializeJson(doc, payload);
@@ -459,6 +519,13 @@ void MQTTManager::queueInboundPrint(const String& payload)
     {
         LOG_ERROR("MQTT", "Failed to parse MQTT JSON: %s", error.c_str());
         return;
+    }
+    if constexpr (mqttReceiptsEnabled)
+    {
+        if (job && !PrintReceipts::admit(*job, doc, payload))
+        {
+            return; // Logged. Nothing is queued twice.
+        }
     }
 
     if (!doc["header"].is<const char*>() || !doc["body"].is<const char*>())
@@ -471,6 +538,25 @@ void MQTTManager::queueInboundPrint(const String& payload)
     String body = doc["body"].as<String>();
     // sender is optional (Home Assistant and scripts may leave it out)
     String senderName = doc["sender"].is<const char*>() ? doc["sender"].as<String>() : String("");
+
+    // Out of memory leaves a copy short, and an empty body is allowed: the
+    // heading would print alone, as if that were the whole message.
+    const char* sender = doc["sender"].as<const char*>();
+    if (header.length() < strlen(doc["header"].as<const char*>()) ||
+        body.length() < strlen(doc["body"].as<const char*>()) ||
+        (sender && senderName.length() < strlen(sender)))
+    {
+        LOG_ERROR("MQTT", "Out of memory copying a %u byte message: dropped (largest block %u)",
+                  payload.length(), ESP.getMaxAllocHeap());
+        return;
+    }
+    if constexpr (mqttReceiptsEnabled)
+    {
+        if (job)
+        {
+            senderName = printerNameFor(job->publisher);
+        }
+    }
 
     ValidationResult headerCheck = validateMessage(header, maxRemoteParameterLength);
     if (!headerCheck.isValid)
@@ -495,17 +581,39 @@ void MQTTManager::queueInboundPrint(const String& payload)
 
     if (header.startsWith("MEMO"))
     {
-        body = processMemoPlaceholders(body);
+        String expanded = processMemoPlaceholders(body);
+        if (!expanded)
+        {
+            LOG_ERROR("MQTT", "Out of memory expanding a %u byte memo: dropped (largest block %u)",
+                      body.length(), ESP.getMaxAllocHeap());
+            return;
+        }
+        body = std::move(expanded);
     }
 
     // The receiving board owns the attribution, including for third-party publishers.
     String printMessage = cleanString(header);
-    senderName = cleanString(senderName);
-    if (!RemoteHeading::format(printMessage, senderName) ||
+    String cleanSender = cleanString(senderName);
+    if (!printMessage || !cleanSender)
+    {
+        LOG_ERROR("MQTT", "Out of memory cleaning a %u byte heading: dropped (largest block %u)",
+                  header.length(), ESP.getMaxAllocHeap());
+        return;
+    }
+    if (!RemoteHeading::format(printMessage, cleanSender) ||
         (body.length() && (!printMessage.concat("\n\n") || !printMessage.concat(body))))
     {
         LOG_ERROR("MQTT", "Could not assemble attributed remote slip");
         return;
+    }
+
+    if constexpr (mqttReceiptsEnabled)
+    {
+        if (job)
+        {
+            PrintReceipts::enqueue(*job, printMessage);
+            return;
+        }
     }
 
     if (!enqueuePrint(printMessage, PrintSource::MQTT))
@@ -652,7 +760,12 @@ bool MQTTManager::publishMessage(const String& topic, const String& header, cons
         payloadDoc["sender"] = config.deviceOwner;
     }
     String payload;
-    serializeJson(payloadDoc, payload);
+    if (!serializeWhole(payloadDoc, payload))
+    {
+        LOG_ERROR("MQTT", "Out of memory building a %u byte message: not sent (largest block %u)",
+                  header.length() + body.length(), ESP.getMaxAllocHeap());
+        return false;
+    }
 
     if (payload.length() > (unsigned int)mqttMaxInboundPayloadBytes)
     {

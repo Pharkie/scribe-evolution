@@ -12,8 +12,7 @@ from cad_base import port_gap_x
 from cad_cache import fresh_shape
 from cad_channel import bow, cradle, lens_rows, lens_drop
 from cad_common import HEAD_Z0, PLATE_TOP, POLE_TOP, TILT, WALL, ell_ab, named, vol
-from cad_joints import groove_floor, socket_cut, spigot
-from cad_plate import plate_collar
+from cad_joints import spigot
 
 
 # ---------------------------------------------------------------- the stem
@@ -41,22 +40,19 @@ def stem_top_gap(st):
 
 
 def foot_wall():
-    """The least wall between the stem's bottom socket (its sides, groove and
-    45 degree roof, up to where the roof meets the bore) and the stem's
-    outside, measured on the profile, which both are turned from (the key's
-    slot stays under the pole's top). Past the roof the bore has the neck's
-    own wall, NECK_WALL."""
+    """The least wall of the plate's foot round the socket the stem's end goes
+    down into, from its mouth (where the 45 degree seat starts) to its floor,
+    measured on the profile the outside is turned from (the key's slot stays
+    under the pole's top)."""
+    from cad_stem_joints import seat_root
     flare = stem_profile_pts()
     outside = [Line((P.POLE_R, 0, PLATE_TOP), (P.POLE_R, 0, POLE_TOP)), Spline(*[(r, 0, z) for r, z in flare]),
                Line((flare[-1][0], 0, flare[-1][1]), (P.STEM_D / 2, 0, flare[-1][1] + 5))]
     r = P.SPIGOT_R + P.FIT
-    top = PLATE_TOP + P.STEM_SPIGOT_L
-    rg, g_lo = r + P.SNAP_HOOK + 0.2, top - 2.9
-    rb = P.CABLE_BORE / 2
-    b1 = P.STEM_RELEASE[0]
-    socket = Polyline((r, 0, PLATE_TOP), (r, 0, groove_floor(top, r, b1)), (rg, 0, groove_floor(top, rg, b1)),
-                      (rg, 0, g_lo + 1.8), (r, 0, g_lo + 1.8 + rg - r),
-                      (r, 0, top + 0.5), (rb, 0, top + 0.5 + r - rb))
+    mouth = seat_root() + P.FIT                 # the seat's cone meets the socket's side here
+    floor = seat_root() - P.STEM_SPIGOT_L - 0.5
+    rg = r + P.SNAP_HOOK + 0.2
+    socket = Polyline((r, 0, mouth), (r, 0, floor + 5.0), (rg, 0, floor + 5.0), (rg, 0, floor), (0, 0, floor))
     # (socket is a polyline, a wire: no volume to bury; plain distance_to is exact; scb-vg28)
     return min(socket.distance_to(e) for e in outside)
 
@@ -72,21 +68,15 @@ def stem(led=True, split=False):
     halves, [front (H1), back (H2)], ribs, tongue and snaps included, with the
     seam's SEAM_FIT between them, as the assembly and the print files have
     them; split=False: the whole stem as one solid, for the checks that do not
-    look inside the bore (it has no ribs). See stem_plain and stem_halves."""
+    look inside the bore (it has none of the seam's ribs). See stem_plain and stem_halves."""
     from cad_stem_halves import stem_halves
     if not split:
         return stem_plain(led)
     return stem_halves()
 
 
-@fresh_shape
-def stem_plain(led=True):
-    """The slim stem (stage 3): the pole, the original's foot flare down to
-    its r 9.3 neck, the neck, and the original's head flare, which leans with
-    the top: a loft of its sections, each centre moved towards the back.
-    Cut on top by the tilted plane (HEAD_TILT, facing the back), with the
-    keyed snap spigot standing square to it. With led, the LED strip's
-    housing up its bore (stage 15; Test prints 6's joint pieces leave it out)."""
+def stem_outer():
+    """The stem's outside, solid, from the plate to its tilted top (stem_plain)."""
     flare = stem_profile_pts()
     r_n = P.STEM_D / 2
     # the neck ends where the head flare's loft starts, on the loft's own first
@@ -103,12 +93,37 @@ def stem_plain(led=True):
     secs = [Pos(0, 0, z_neck_top) * Circle(r_n)] + \
         [Pos(0, -c, head_flare_z(z)) * Circle(r) for z, r, c in P.UC_HEAD_FLARE[1:]]
     s += loft(secs, ruled=False)
-    s &= Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
-    s -= plate_collar(PLATE_TOP, socket=True)
-    s -= socket_cut(PLATE_TOP, P.STEM_SPIGOT_L, P.STEM_RELEASE[0])
-    s += spigot(HEAD_Z0, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[1]).moved(TILT)
+    return s & Box(200, 200, 400).moved(Pos(0, 0, -200)).moved(Rot(P.HEAD_TILT, 0, 0)).moved(Pos(0, 0, HEAD_Z0))
+
+
+@fresh_shape
+def stem_plain(led=True, ribs=True, preload=True, bite=None, foot_arrow=True):
+    """The slim stem (stage 3), whole: the original's foot flare from where it
+    leaves the plate's foot (under_seat) down to its r 9.3 neck, the neck, and
+    the original's head flare, which leans with the top: a loft of its
+    sections, each centre moved towards the back. Cut on top by the tilted
+    plane (HEAD_TILT, facing the back), with a keyed snap spigot standing
+    square to it, and another pointing down into the plate's foot (scb-ft4s).
+    With led, the LED strip's housing up its bore (stage 15).
+
+    ribs, preload: off for the checks that ask whether the parts fit without
+    crushing anything. bite: the crush ribs' other size (rib_bite). foot_arrow
+    False: the test pieces, which have a label where the plate's arrow is, go
+    without joint F's arrows."""
+    from cad_stem_joints import male_ribs, pointing_down, preload_drop, seat_root, under_seat
+    L = P.STEM_SPIGOT_L
+    back1, back2 = P.STEM_RELEASE
+    d1, d2 = (preload_drop(back1), preload_drop(back2)) if preload else (0.0, 0.0)
+    s = stem_outer()
+    s -= under_seat()
+    end = spigot(0.0, L, back=back1, drop=d1)
+    s += pointing_down(end + male_ribs(0.0, bite) if ribs else end, seat_root())
+    top = spigot(HEAD_Z0, L, back=back2, drop=d2)
+    if ribs:
+        top += male_ribs(HEAD_Z0, bite)
+    s += top.moved(TILT)
     s -= bore_path(P.CABLE_BORE / 2)
-    s = cut_arrows(s, "stem")                  # stage 23 (scb-6cl): F's and G's
+    s = cut_arrows(s, "stem", joints=None if foot_arrow else ("G",))     # stage 23 (scb-6cl)
     if led:
         s += led_housing()
     return [named(s, "Stem", "white")]
@@ -165,8 +180,10 @@ def in_led_housing(x, y, m=0.3):
 
 
 def socket_roof_apex():
-    """Where the stem's bottom socket's 45 degree roof (socket_cut), carried
-    on inwards, would meet the axis."""
+    """The apex of a 45 degree cone over the foot, on the axis: the strip's
+    housing starts over it, and led_stem_z0 and seam_z0 follow. (Until 23 Dec
+    2026 it was the roof of a socket in the stem's bottom; its height stays,
+    so the strip and the seam stay where they were.)"""
     return PLATE_TOP + P.STEM_SPIGOT_L + 0.5 - 0.01 + P.SPIGOT_R + P.FIT
 
 

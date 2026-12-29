@@ -39,7 +39,6 @@ def stab_stems(press=0.0):
     a 4 x 4 square, 46 mm3 inside the cap's socket): an MX cross (STAB_CROSS)
     from its shoulder, the cap's seat, up to MX_STEM_TOP, on its slider
     (STAB_SLIDER), which holds the wire's arm end; all down by press."""
-    cl, ct = P.STAB_CROSS
     ey = P.STAB_WIRE_END[1]
     wr = P.STAB_WIRE[2]
     z_sh = PLATE_TOP + P.CAP_SEAT - press
@@ -48,7 +47,7 @@ def stab_stems(press=0.0):
     out = None
     for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
         s = Box(P.STAB_SLIDER, P.STAB_SLIDER, z_sh - z_lo).moved(Pos(x, P.SW_R, (z_sh + z_lo) / 2))
-        for a, b in ((cl, ct), (ct, cl)):
+        for a, b in P.STAB_CROSS:
             s += Box(a, b, h).moved(Pos(x, P.SW_R, z_sh + h / 2))
         out = s if out is None else out + s
     return out

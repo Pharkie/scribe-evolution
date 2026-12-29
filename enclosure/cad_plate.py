@@ -4,8 +4,7 @@ from __future__ import annotations
 import params as P
 import math
 from build123d import (
-    Axis, Box, Cone, Cylinder, Line, Plane, Polyline, Pos, Rot, ThreePointArc, Wire, extrude, make_face,
-    revolve,
+    Box, Cone, Cylinder, Plane, Polyline, Pos, Rot, extrude, make_face,
 )
 from cad_arrows import cut_arrows
 from cad_base import CORBEL_ANGLES, ell_r, oval, plate_cavity, plate_outline, strip_path
@@ -36,33 +35,6 @@ def key_cutouts(k, t, z0):
         c += stab_hole(s * o, P.SW_R, t, z0)
     c += Box(2 * o, P.STAB_CHANNEL + F, t).moved(Pos(0, P.SW_R, z0 + t / 2))
     return c.moved(cap_frame(k))
-
-
-def plate_collar(z0, socket=False):
-    """Joint F only (scb-ln4). Keep the underside flat for printing and the
-    switches on their original 1.5 web. The foot still seats on the plate
-    outside the collar. Offset its 45 degree entry by FIT normal to the
-    slope, continuing past the bed and into the socket to avoid a ledge."""
-    h = P.PLATE_COLLAR_H
-    rim = P.SPIGOT_R + P.PLATE_COLLAR_LAND + h
-    # A sharp corner here just moves the bending notch out to the plate.
-    # The blend centre is one radius above the plate and one off the slope.
-    blend = P.PLATE_COLLAR_BLEND
-    toe = rim + (math.sqrt(2) - 1) * blend
-    if socket:
-        # Clear even the toe with a straight, printable 45 degree roof.
-        rim = toe + math.sqrt(2) * P.FIT
-        h = rim - P.SPIGOT_R
-        return Cone(rim + P.FIT, P.SPIGOT_R, h + P.FIT).moved(Pos(0, 0, z0 + (h - P.FIT) / 2))
-
-    def at(t):
-        return (toe - blend * math.sin(t), 0, z0 + blend * (1 - math.cos(t)))
-
-    top = (rim - h, 0, z0 + h)
-    axis = (0, 0, z0)
-    profile = Wire([Line(axis, at(0)), ThreePointArc(at(0), at(math.pi / 8), at(math.pi / 4)),
-                    Line(at(math.pi / 4), top), Line(top, (0, 0, z0 + h)), Line((0, 0, z0 + h), axis)])
-    return revolve(make_face(profile), Axis.Z)
 
 
 def plate_margins():
@@ -322,17 +294,18 @@ def plate_catches():
 
 @fresh_shape
 def plate(with_arrows=True):
-    """The switch plate; without arrows, none cut in (joint F's test piece
-    cuts its own, so C's is not on it)."""
-    from cad_joints import spigot
+    """The switch plate, the stem's sloped foot on it (scb-ft4s), its underside
+    flat on the bed; without arrows, none cut in (joint F's test piece has its
+    label there)."""
+    from cad_stem_joints import foot_on_plate
     p = extrude(Plane.XY.offset(PLATE_BOT) * oval(*plate_outline()), P.PLATE_CLIP_T)
     p += plate_tongues_fitted()
     p -= Cylinder(P.CABLE_BORE / 2, 10).moved(Pos(0, 0, PLATE_TOP))
     for k in range(4):
         p -= key_cutouts(k, 4, PLATE_BOT - 1)
-    p += spigot(PLATE_TOP, P.STEM_SPIGOT_L, back=P.STEM_RELEASE[0], collar=True)
+    p += foot_on_plate()
     p += stop_ribs()
     p = p - plate_arm_slots() + plate_arms()       # stage 21 (scb-aeh): its snaps, where its screws were
     if with_arrows:
         p = cut_arrows(p, "plate")                 # stage 23 (scb-6cl): C's and F's
-    return [named(p, "Switch plate with stem spigot", "plate")]
+    return [named(p, "Switch plate with stem foot", "plate")]

@@ -6,10 +6,9 @@ import math
 import sys
 from build123d import Axis, Box, Cone, Cylinder, Plane, Polyline, Pos, Rot, extrude, make_face, revolve
 from cad_common import HEAD_Z0, PLATE_TOP, mesh_afresh
-from cad_plate import plate_collar
 
 
-def spigot(z0, length, name_fit=0.0, back=90.0, *, collar=False):
+def spigot(z0, length, name_fit=0.0, back=90.0, *, drop=0.0):
     """A keyed spigot r SPIGOT_R pointing up from z0, bore through, with two
     moulded snap arms (the guide's pattern) at its top. Each arm is a curved
     piece of the spigot's wall, SNAP_T thick and SNAP_ARC long, held at its
@@ -23,17 +22,15 @@ def spigot(z0, length, name_fit=0.0, back=90.0, *, collar=False):
 
     scb-sjo (9 Dec 2026): until then 9.6 of a 14 mm arm hung flat over its
     slit, held at the root alone, and the lead-in's chamfer missed the hook by
-    0.8, so the hook met the socket's mouth square and could not go in."""
+    0.8, so the hook met the socket's mouth square and could not go in.
+
+    drop: the hooks' release faces this much lower (scb-ft4s)."""
     r = P.SPIGOT_R
     if length < P.SNAP_FLOOR + P.SNAP_SLIT + P.SNAP_ARC + P.SNAP_H - 1e-6:
         sys.exit(f"spigot: {length} is too short for a 45 degree arm {P.SNAP_ARC} long")
     s = Cylinder(r, length).moved(Pos(0, 0, z0 + length / 2))
     s += Box(P.STEM_KEY_W, 1.2, length).moved(Pos(0, r + 0.4, z0 + length / 2)).moved(Rot(0, 0, P.KEY_ANGLE - 90))  # the key
     slit_r = r + 2
-    if collar:
-        # Form the foot BEFORE the slits so even the lowest steps stay open.
-        s += plate_collar(z0)
-        slit_r += P.PLATE_COLLAR_H + P.PLATE_COLLAR_LAND
     top = z0 + length
     r_back = r - P.SNAP_T - P.SNAP_BACK
     n = math.ceil(P.SNAP_ARC / 0.4 - 1e-6)
@@ -60,7 +57,7 @@ def spigot(z0, length, name_fit=0.0, back=90.0, *, collar=False):
         # underside the release face
         ta = a0 + (P.SNAP_ARC - P.STEM_HOOK_W / 2) / r
         h = P.SNAP_HOOK
-        z_u = top - 2.8
+        z_u = top - 2.8 - drop
         rise = h / math.tan(math.radians(back)) if back < 89.99 else 0.0
         pts = [(r - 0.3, z_u)] + ([(r, z_u)] if rise else []) + \
             [(r + h, z_u + rise), (r + h, top - 1.2 - h), (r, top - 1.2), (r - 0.3, top - 1.2)]

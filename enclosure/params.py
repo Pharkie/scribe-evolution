@@ -195,15 +195,29 @@ STAB_SLOT = (3.25, 8.0)           # [the sofa] wire-side slot: width, reach from
 STAB_LUG = (8.4, -0.35, 2.45)     # [the sofa] wedge notches: across, from, to
 STAB_CHANNEL = 5.1                # [the sofa: fitted] the wire's slot, across
 STAB_OFFSET_2U = 11.938           # [standard] each stab housing from the switch
-STAB_WIRE = (-8.0, -3.47, 0.8)    # [the sofa, from the model] wire pivot y, z, radius
+STAB_WIRE = (-8.0, -3.47, 0.8)    # [the sofa, from the model] wire pivot y, z, radius. Radius
+                                  # [the drawing]: ⌀1.60 +0 -0.05 (Gateron Stabilizer Assembly
+                                  # Specification Manual, 11 Nov 2025, section 4, KS-51). Its plan
+                                  # view, scaled, puts the wire 8.0 from the stem. z is not
+                                  # dimensioned: its side view scales to 2.9 to 3.5. The stab check
+                                  # passes at z -4.0 and y -8.4; at z -2.9, y -7.6 or radius 0.85
+                                  # the wire enters the switch's clip (BK_CLIP, an estimate)
 STAB_WIRE_END = (1.2, 2.36)       # [the sofa, from the model] each arm's end in its stem, y and z
                                   # above the plate's top at rest; it goes down with the stem, the
-                                  # arm turning about the pivot (stage 15: the wire was a box)
-STAB_CROSS = BK_CROSS             # [estimate] the stabiliser's stem cross, taken as the switch's
-                                  # (Adam's socket ladder fitted both at 0.25); not measured
+                                  # arm turning about the pivot (stage 15: the wire was a box).
+                                  # The checks pass from (0.7, 1.86) to (1.7, 2.86)
+STAB_CROSS = ((4.0, 1.25), (1.08, 3.95))  # [the drawing] the stabiliser's stem cross as two
+                                  # bars, x by y (Gateron's manual, section 4, KS-51): 4.00 by 1.25
+                                  # along the wire, 1.08 by 3.95 across it
 STAB_SLIDER = 5.0                 # [estimate] the stabiliser's slider under its cross, square;
-                                  # its top is the shoulder the cap's boss sits on (CAP_SEAT)
-STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [guess] housing: wide, long, below plate, above plate
+                                  # its top is the shoulder the cap's boss sits on (CAP_SEAT).
+                                  # Gateron's views scale to about 4.4 wide; 4.4 to 5.6 pass
+STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [scaled] housing: wide, long, below plate, above plate. Width
+                                  # 6.70 +-0.1 [the drawing] (7.90 over the side wedges); length the
+                                  # plate cutout's 12.2 [the drawing]; the heights are not
+                                  # dimensioned, and the side view scales to about 4.7 below and 6.1
+                                  # above. Up to (7.2, 12.6, 5.0, 6.4) passes the checks, as does
+                                  # 5.5 below; 6.5 below meets the base and a lead
 STEM_BOSS_D = 5.5                 # [decision] central MX boss through the 5.8 opening
 STAB_BOSS_D = 5.9                 # [decision, scb-qn4] both outer bosses, 59 passed the physical
                                   # comparison with 55 on 13 Dec 2026. Keep the cross fit unchanged.
@@ -525,6 +539,12 @@ HOOK_HELD = 0.3                   # [the guide] the overlap left after the float
 # nothing holding them square, and slid off (scb-fa4)
 TEST_BOARD_MARGIN = 4.0           # [decision] Test prints 10, D: the lid's floor kept this far past
                                   # the board's edge, round its hooks' slots (2.6 past it)
+LABEL_STROKE = 0.14               # [decision, scb-l1n2] an engraved label's stroke, of its size:
+                                  # 0.49 at the smallest (3.5), about Arial Bold's
+LABEL_SCALE = 0.85                # [decision, scb-l1n2] Relief SingleLine's size, of the label's, so
+                                  # that with its stroke it stands as tall as Arial Bold did
+LABEL_COVER = 0.001               # [decision, scb-l9ys] mm3 of plastic a label may leave over its
+                                  # letters, the kernel's noise: every label measured 0.000000
 TEST_RIM = 11.0                   # [decision] the base's lid test: its floor kept whole this far in
                                   # from the base's outside, past each arm's slot and post
 TEST_WEB = 0.6                    # [decision] its floor inside that: three layers, so the rim stays
@@ -598,12 +618,16 @@ PRINT_MESH = (0.01, 0.03)         # [decision, stage 20, scb-7hy] a print file's
 TEST_BAND_MESH = (0.005, 0.02)    # [decision] B2's closed port patch changes the mesh on the long
                                   # ring. At PRINT_MESH the quarter-height error reached 0.086 mm.
 PRINT_TRUE = 0.05                 # [decision, stage 20, scb-7hy] the most a print file's mesh may be off its solid
-PRINT_SOLID = 0.8                 # [guess] share of a printed part that is plastic: its 3 mm walls
-                                  # are mostly perimeters
-# [measured] QR204 spare with nearly full roll, 115 g on 13 Dec 2026 (scb-8uv).
+PRINT_SOLID = 0.66                # [estimate, sliced 22 Dec 2026] share of a printed part that is
+                                  # plastic: Bambu Studio's CLI, 0.20 Standard (2 walls, 15% infill),
+                                  # gave 222 g for parts whose solid PLA is 338 g
+# [measured] QR204 spare with nearly full roll, 115 g on 13 Dec 2026 (scb-8uv). The A4L's is not
+# needed: the tip check passes from 60 to 300 g.
 PRINTER_MASS = 130.0              # [decision] g, provisional for A4L until weighed
-BOARD_MASS = 25.0                 # [guess] g, RevA with its parts
-KEY_MASS = 6.0                    # [guess] g, a switch and its stabilisers, each of four keys
+BOARD_MASS = 25.0                 # [estimate] g, RevA with its parts: about 14 of FR4 (80 across with
+                                  # a flat, 1.51 thick), the rest copper and parts
+KEY_MASS = 6.0                    # [estimate] g, a switch and its stabilisers, each of four keys; no
+                                  # published figure found. The tip check passes from 0 to 100
 
 # --- ballast (stage 18, scb-apk; stage 19, scb-qog) -------------------------------------
 # Pockets on the lid's top face, open upwards as the lid prints (underside down), filled level
@@ -619,9 +643,13 @@ BALLAST_FLOOR = 0.6               # [decision, three layers] the pocket's floor 
                                   # foot's recess
 BALLAST_BOARD_CLEAR = 1.0         # [decision, scb-qog: the putty may conduct] the pockets' rim and the
                                   # filler under the board (0.5 until stage 19)
-ANTENNA_KEEPOUT = 15.0            # [guess, Espressif's advice for metal near the module's antenna]
-                                  # no filler within this of the ESP32-S3-MINI-1's antenna end in plan
-ANTENNA_L = 6.5                   # [guess, the module's drawing class] the antenna, at U5's +y end
+ANTENNA_KEEPOUT = 15.0            # [the maker's guidelines] no filler within this of the
+                                  # ESP32-S3-MINI-1's antenna end in plan: ESP32-S3 Hardware Design
+                                  # Guidelines, master of 14 Dec 2026, p. 29, "at least 15 mm ... in
+                                  # all directions" inside the housing
+ANTENNA_L = 6.5                   # [decision] the antenna, at U5's +y end: the maker's 5.05 (module
+                                  # datasheet v1.5, Figure 10-1) and 1.45 spare, which the printed
+                                  # lid's pockets were made with
 
 # --- cable and strip up the stem --------------------------------------------
 # J8 (PH 5-pin) + J9 (XH 2-pin) go to the printer; J7 (XH 3-pin) to the LEDs
@@ -657,9 +685,6 @@ NECK_OFFSET = NECK_R - UC_NECK_R  # DERIVED 5.7: the original's flares, moved ou
 SPIGOT_R = 10.8                   # [decision, 10.5-11.5] spigot at each stem joint (stage 3:
                                   # was 13, wider than the slim stem's top): bore 7.3
                                   # inside, 1.5 wall behind each snap arm's slit
-PLATE_COLLAR_H = 1.8              # [decision, scb-ln4] joint F only: thicken the plate above the bed,
-PLATE_COLLAR_LAND = 0.5           # [decision] this far out from the spigot, then run out at 45 degrees
-PLATE_COLLAR_BLEND = 1.0          # [decision] tangent radius where the slope meets the plate
 SNAP_ANGLES = (90.0, 270.0)       # [decision] the arms front and back, across the head's
                                   # lean, so their 45 degree undersides stay at 44 when the
                                   # top spigot leans 10 (at 0 and 180 they would be 35)
@@ -711,18 +736,18 @@ PRN_OPENING = (77.3, 53.3)        # [the drawing] installation port, rev 2018052
 PRN_DEPTH = 43.0                  # [the drawing] insert depth
 PAPER_W = 57.5                    # [the drawing] +-0.5
 ROLL_D = 30.0                     # [the drawing] max
-HEAD_BOX = (107.6, 73.8, 88.8)    # [3MF] Urban Circles head bbox: W x D x H. As it lies
-                                  # in the 3MF it already stands upright, its open face
-                                  # towards -y (rays from -y go 19 deep, every other side
-                                  # is closed): the earlier 90 degree turn about x was
-                                  # wrong. Turned 180 about z so it faces +y, the front
-                                  # (USB, barrel and rocker are on -y, the back)
-HEAD_R = 14.0                     # [3MF, read off the front view] its corner radius
-# Stage 13 found HEAD_BOX is the bounding box of the head mesh as it lies in the
-# 3MF, TILTED 9.8 degrees (its flat faces' normals). Levelled, the original is
-# 107.5 x 65.2 x 83.6, 1.8 thick, rounds about R10 at the front and R18 at the
-# back. Kept as the brief has it, for Adam to decide (a decision bead): the
-# smaller box leaves 19 mm behind the printer for its leads and the LED loop.
+HEAD_BOX = (107.6, 64.0, 83.0)    # [decision, scb-o7h4] W x D x H. Until then 107.6 x 73.8 x 88.8,
+                                  # Urban Circles' head's bounding box as it leans in the 3MF
+                                  # (HEAD_ORIGINAL is it levelled). Its front is +y. Depth: 62 still passes every
+                                  # check, but the rocker's pod then stands 0.8 out past the back;
+                                  # at 61 the printer's leads meet the lid. Height: at 82 the
+                                  # bezel's top edge is level with the front's flat's
+HEAD_R = 12.0                     # [decision, scb-o7h4] its rounds (was 14; the original has about 10 at
+                                  # the front, 18 at the back). Under 12.8 the lid's opening is
+                                  # wider than the brackets, so they slide straight out at the back
+HEAD_PRN_Z = 44.4                 # [decision, scb-o7h4] the printer's middle over the floor's outside: its
+                                  # underside 17.7, over the socket and the strip's band (LED_UNDER_Z)
+HEAD_PRN_UP = HEAD_PRN_Z - HEAD_BOX[2] / 2    # DERIVED 2.9: ...and over the head's middle (was 0)
 HEAD_ORIGINAL = (107.5, 65.2, 83.6)   # [3MF, levelled by stage 13] the original head, W x D x H
 
 # --- the CSN-A4L as it really mounts (stage 17, scb-c8g) ----------------------------
@@ -764,22 +789,27 @@ PRN_DOOR_NOTCH = (24.0, 14.0)     # [estimate, the drawing] the door's finger no
                                   # the door's bottom middle (the drawing's top: it is upside down)
 PRN_SEAM_L = 33.6                 # [estimate, QR204 photo, unconfirmed for A4L] the back cover's front edge behind the bezel's
                                   # back face (the drawing scales 34.1)
-PRN_GROOVE = (7.6, 3.8)           # [estimate, QR204 photo, unconfirmed for A4L] each side's groove: wide, deep (round-bottomed),
-                                  # at mid height (49% down the side in the square-on photo)
+PRN_GROOVE = (7.6, 6.9)           # [estimate, A4L arrival photo] each side's groove: wide, deep (round-bottomed),
+                                  # at mid height. The depth is the back face's notch in the
+                                  # square-on photo, 14.45 px a mm, +-0.7 (QR204 photo had 3.8);
+                                  # its width there, 6.6 inside the lips to 8.8, matches 7.6
 PRN_SCREW_IN = 2.0                # [guess] the screw's axis in from the body's side face
-PRN_SCREW = (3.0, 5.5, 2.0)       # [guess] an M3 (Phillips pan head, the QR204's): shaft, head across, tall
-PRN_SCREW_TIP = 4.0                # [guess] how far the screw's tip goes into the bracket's block. It
-                                  # is a jack screw (Adam: its head at the back, the bracket off the
-                                  # back once it is out): threaded into the back cover, its tip
-                                  # pushes the block forward, the wedge onto the panel
-PRN_SCREW_HEAD_Y = 3.0            # [estimate, QR204 photo, unconfirmed for A4L] the head's back face in front of the printer's
-                                  # back face, down in its round notch (rear-corner photos)
+PRN_SCREW = (2.0, 3.8, 1.5)       # [estimate, A4L arrival photo] shaft, head across, tall: a
+                                  # Phillips pan head 3.8 +-0.5 across in photos 2 and 3, so
+                                  # about an M2 (the QR204's was M3); shaft and height follow
+PRN_SCREW_TIP = 4.0               # [guess] how far the screw's tip goes past the wedge's narrow end
+PRN_SCREW_HEAD_Y = 13.0           # [estimate, A4L arrival photo] the head's back face in front of
+                                  # the printer's back face with the panel on: the head shows
+                                  # just behind the wedge's narrow end, mid-groove, not down at
+                                  # the back face (none shows in the notch square-on). Camera pose
+                                  # fitted to the body in photos 2 and 3: 25 +-3 behind the bezel
 PRN_BRACKET = (2.3, 29.4, 11.0, 22.8)  # [estimate, the drawing] the wedge: thick (out of the side to
                                   # the bezel's edge, the bottom view), tall at its wide end (the
                                   # panel's), tall at its narrow end, long (the side view). Stage 17
                                   # had the QR204 photo's 30.5, 10.0 and 25.5 (scb-j95: the drawing
-                                  # is the A4L's own)
-PRN_BRACKET_U = (12.0, 12.0)      # [estimate, QR204 photo, unconfirmed for A4L] the U cut into its wide end: tall, deep
+                                  # is the A4L's own). The delivered unit's photos agree: 29, 10 to 13
+                                  # and 22 to 25 (+-2); 1.8 to 2.8 thick and 28 to 31 tall pass
+PRN_BRACKET_U = (11.9, 9.8)       # [estimate, the drawing] the U cut into its wide end: tall, deep
 PRN_BRACKET_BLOCK = (7.0, 3.5, 13.0)  # [estimate, QR204 photo, unconfirmed for A4L] the clear block at its narrow end, round the
                                   # screw, in the groove: tall, into the groove, long
 PRN_BOSS = (12.0, 9.9)            # [estimate, the drawing] the side's solid front, inside the bracket's
@@ -788,6 +818,8 @@ PRN_PANEL_RANGE = (2.5, 11.0)     # [estimate, QR204 photo, unconfirmed for A4L]
                                   # 2.5 behind the bezel in the photo (is that as far forward as it
                                   # goes?), and wound back its block meets the screw's head at about
                                   # 11. Adam expects the actual brackets to grip HEAD_WALL (3 mm).
+                                  # The delivered A4L shows it 0 to 3 behind (+-1.5) as supplied: only
+                                  # whether it goes to 3 or less matters (A on drawing_printer.svg).
 # The back face, from the A4L manual's own back photo (p7, "5. PIN Defined Of Interfaces";
 # scb-j95: stage 17's plugs came from the QR204): its power socket at the bottom left, its
 # serial socket at the bottom right and the mini USB over it, as the page shows it. Turned 180
@@ -821,7 +853,7 @@ LEAD_SLACK = 45.0                 # [decision, 40-60] each lead, past where it p
 #     face's flat (the seam); printed FRONT DOWN, the port on the bed, every wall rising
 #     straight from it, with no supports: inside, the back's rounds close at 45 degrees to the
 #     opening; the socket prints on its side; the LED channel is a J pocket open to the back;
-#   the head lid: the back face's flat, 79.6 x 60.8 less FIT round, in the opening flush, the
+#   the head lid: the back face's flat, 84.6 x 60.0 less FIT round, in the opening flush, the
 #     rocker in it; printed outside face down; it snaps in, four hooks on the stem's arms
 #     clicking behind four ribs in the body (LID_SNAP_*, below).
 # The front's edges meet the bed: rounds would start flat over air, so each is a chamfer
@@ -842,18 +874,19 @@ PRN_BEZEL_T = 2.0                 # [the drawing] 44.6 overall less 42.6
 PRN_BODY_WH = (77.0, 53.0)        # [measured] approx, white body behind the lip, brackets excluded
 PRN_BODY_L = 41.0                 # [measured] approx, lip to rear face, cables excluded
 PRN_DOOR = (74.0, 42.7, 1.5)      # [scaled] the paper door in the bezel: wide, tall, thick. Which
-                                  # edge it hinges on is not known: both are checked
+                                  # edge it hinges on is not known: both are checked, so no measure is
+                                  # needed (the drawing scales 73.5 x 43.4; 70 x 40 x 1 passes too)
 PRN_DOOR_OPEN = 100.0             # [decision] the door is checked open to this, degrees
 HEAD_BED_CHAMFER = 35.0           # [decision, 32-45] the front's edges on the bed: a chamfer this far
-                                  # from the bed, tangent to the R14 round (it meets it 2.5 up and the
-                                  # bed 9.6 in from the box's side). Rounds fail slicecheck there (over
-                                  # 0.333 a layer up to 2.5); 45 would show a bigger flat (4.1 x 8.2)
+                                  # from the bed, tangent to the HEAD_R round (it meets it 2.1 up and the
+                                  # bed 7.9 in from the box's side). Rounds fail slicecheck there (over
+                                  # 0.333 a layer up to 2.1); 45 would show a bigger flat (4.1 x 8.2)
 # The seam (scb-2aw: "where it shows least"): where the back's rounds meet the back face's
-# flat, |x| = 39.8 and |z - cz| = 30.4, a tangent line, so the lid is the flat itself and the
+# flat, |x| = 42.3 and |z - cz| = 30.0, a tangent line, so the lid is the flat itself and the
 # rounds stay whole on the body; from the sides and three-quarters nothing of it shows. (The
 # other place, where the rounds meet the sides, would run a line round all four sides.)
 # Inside, the body's back rounds would be ceilings as it prints, so its inside closes at 45
-# degrees from the full inside 14 in (y_out + 14) to the opening 3 in (y_out + 3).
+# degrees from the full inside HEAD_R in (y_out + 11.5) to the opening 3 in (y_out + 3).
 # The lid snaps on (Adam, 9 Dec: "some version of that push fit ... rather than magnets and
 # screws ... if the whole thing could just fit together without fixtures"; the stem's joints
 # passed Test prints 6). Four arms with the one hook (HOOK_*; until stage 21 the stem's arms,
@@ -867,8 +900,9 @@ HEAD_BED_CHAMFER = 35.0           # [decision, 32-45] the front's edges on the b
 # wall through the strip's pocket. The hook's back face and the lip's are 45 degrees (the
 # lip's is an overhang as the body prints), so a firm pull, a coin in the pry notch, takes
 # the lid off without breaking anything; the ribs' back ends are the lid's stop.
-LID_SNAP_X = 24.0                 # [decision, 24-30] each hook's middle, x from the lid's middle: its
-                                  # rib clear of the strip's hairpin and bend (x up to 22); the arm
+LID_SNAP_X = 34.0                 # [decision, scb-o7h4, was 24] each hook's middle, x from the lid's
+                                  # middle: the bottom right arm and its post outside the hairpin's
+                                  # guide (x up to 19.7), which it now stands level with; the arm
                                   # runs outwards from its root
 LID_RIB = (4.0, 0.5, 1.0)         # [decision] each rib: wide (x), its gap over (under) the printer's
                                   # body, and its gap under the strip pocket's skin; in front of the
@@ -895,18 +929,24 @@ HAND_TOOL = (3.0, 150.0)          # [guess] a flat spudger's or a fingernail's e
 # Keep the seat, opening and clip relief. The tabs rise behind the printer. The
 # centred seat clears the lid catches and leaves the base and stem alone.
 # Provisional wire routes assume insulated leads and a mated XH pair.
-PRINTER_RISE_Y = (-17.6, -18.4)  # [trial] data and power turn up ahead of the rocker
-ROCKER_RETURN_Y = -29.0           # [trial] switch harness returns behind the connector
-ROCKER_FLOOR_AT = (0.0, -25.6)    # [decision, scb-g6k9] centred under the rear round
+PRINTER_RISE_AT = ((-5.2, -14.0), (4.9, -14.0))  # [trial, scb-o7h4] data and power, x and y where they turn
+                                  # up beside the strip's riser, ahead of the rocker
+LEAD_CROSS_Z = (33.0, 35.0)       # [trial] over the floor, where each runs out sideways behind the printer
+ROCKER_LANE = (8.9, -11.0)        # [trial] the rocker's leads (J2) go back beside its body from here
+ROCKER_RETURN_Z = 39.0            # [trial] the switch's own wires come back over the connector
+ROCKER_FLOOR_AT = (0.0, -22.8)    # [decision, scb-g6k9; scb-o7h4: was -25.6] centred under the rear
+                                  # round, the pod 1.0 behind the stem's flare
 ROCKER_TURNED = False             # long axis across the head
 ROCKER_POD = 0.35                 # [approved, scb-g6k9] seat drop below the floor tangent
 ROCKER_POD_WALL = 2.2             # [approved, scb-g6k9] extra material around the clip recess
-ROCKER_PLUG = (13.0, -17.6, 27.5)  # [trial] left end of mated XH-2, running along x
+ROCKER_PLUG = (15.0, -21.0, 27.5)  # [trial] left end of mated XH-2, running along x
 ROCKER_LEAD_UP = ROCKER_PLUG[2]
 LED_BEAM = 60.0                   # [guess, 50-70] a strip LED's light, degrees off the way it faces
 LED_RIB = (1.2, 3.8)              # [decision] front rib with a 45 degree gusset, prints front down
 LED_SKIN = (3.0, 0.8)             # [decision] F backing inset and thickness, open at the rear
-LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to twist 90 degrees
+LED_TWIST_L = 25.0                # [guess, 20-35] the length the strip takes to twist 90 degrees.
+                                  # Its edges stretch about 1.2% (0.6% at 35). No figure published
+                                  # for this strip; the checks pass from 20 to 40
 LED_HAIRPIN_R = 8.5               # [decision] the hairpin over to the floor's right run, to the
                                   # strip's middle (7.2 inside)
 LED_FLOOR_BEND_R = 5.0            # [decision] the bend down onto the floor, to the strip's middle
@@ -915,7 +955,9 @@ LED_GUIDE_T = 1.2                 # [decision, stage 20, scb-dp1] the hairpin gu
 LED_GUIDE_BACK = 0.5              # [decision, stage 20] the guide's back face behind the strip's back edge
 LED_GUIDE_CLEAR = 0.5             # [decision, stage 20] the guide's 45 degree top from the printer's
                                   # back bottom edge
-LED_BEND_MIN = 3.0                # [guess, 2-5] the least inside radius the strip bends flat round
+LED_BEND_MIN = 3.0                # [guess, 2-5] the least inside radius the strip bends flat round.
+                                  # No figure published for this strip. led_bend_fail looks at every
+                                  # bend (cad_channel.strip_bends); it passes to 3.2, LED_BEND_R's two
 WIRE_BEND_MIN = 5.5               # [guess] the leads' least bend radius: 5 x a 26 AWG lead's 1.1
 # The power rocker (on J2, in series with the barrel jack's DC), Adam's calipers
 # 7 Dec 2026 (~/.claude/parts-stock.md). Stages 5 to 17: it sat on a flat pad on the
@@ -991,15 +1033,16 @@ LED_UNDER_Z = 15.6                # [decision, Adam 13 Dec: "accept the 0.7 mm b
 LED_BEND_R = 4.5                  # [decision] the strip's two 90 degree bends, to its middle (3.2
                                   # inside, LED_BEND_MIN 3.0), out of the bore's front wall and up
                                   # behind the printer
-LED_LOOP_GAP = 5.0                # [decision, as stages 13 to 22 had it] the strip's loop plane (the
-                                  # head's inside) from the drawing's rear face, its middle
+LED_LOOP_GAP = 4.0                # [decision, scb-o7h4: 5.0 since stage 13] the strip's loop plane (the
+                                  # head's inside) from the drawing's rear face, its middle. At 5.0 no
+                                  # finger or tool reaches its side runs in a head 64 deep
 SLEEVE_OVER = 0.6                 # [decision, stage 25b] the head socket's sleeve stands this far over
                                   # the stem's top spigot (13.2): 13.8 over the floor, so the leads
                                   # and strip pass over it, under the printer
 LEAD_LANE = 4.6                   # [decision, stage 25b] the printer's data leads (to -x) and the
                                   # power and rocker leads (to +x) leave beside the strip: their
                                   # middles at x -LEAD_LANE and +LEAD_LANE
-LEAD_BACK_Y = -24.7               # [decision, stage 25b] the leads rise behind the printer's plugs at this y
+LEAD_BACK_Y = -25.2               # [decision, scb-o7h4] the leads rise behind the printer's plugs at this y
 
 # The split stem (stage 25b, scb-4zi): two halves, front and back, along a seam on the sides (y = SEAM_Y
 # in the stem's frame; the bore's 8.6 across the ribs 3.0 deep, the neck's outside stays 18.6)
@@ -1017,10 +1060,35 @@ SEAM_RIB_FRONT = 1.6              # [decision] the front half's rib over the sea
 SEAM_TONGUE = (1.6, 2.0)          # [decision] the tongue's thickness (x) and length (y), on the front
                                   # half's rib, into the back half's groove; FIT a side
 
-# Lower-stem switch study only (scb-g6k9), rear is -Y.
-FOOT_SWITCH_Y = -17.3              # [trial] centre of rocker in rear half
-FOOT_SWITCH_Z = 46.8               # [trial] 10.8 above the resting keys
-FOOT_SWITCH_W = 20.0               # [trial] width of the raised seat
+# How the stem's halves are held (scb-ft4s; Adam, 23 Dec 2026: "the two halves of the stem do separate"):
+# the sloped foot is printed on the switch plate and the stem's end clicks down into it, as its top does
+# into the head (his pick, scb-7k9g). Both joints are tighter than FIT; the joints he calls solid stay as they are.
+STEM_RIB_BITE = 0.1               # [decision pending the owner's test, 0.1 or 0.2, scb-rfma] how far a stem
+                                  # joint's crush ribs go into the other part, past its fit: 0.1 is LID_CRUSH's,
+                                  # which holds the head lid he calls solid. TEST_STEM_BITE is the other on trial
+STEM_RIB = (0.5, 1.5)             # [decision, as LID_CRUSH] a crush rib: round, long
+STEM_RIB_ANGLES = (40.0, 140.0, 220.0, 320.0)  # [decision] round the joint: two on each half, clear of the
+                                  # arms, so they press the halves together
+STEM_PRELOAD = 0.1                # [decision, as HOOK_PRELOAD] a stem snap arm still bent this far home, so
+                                  # it pulls the joint onto its seat
+STEM_END_SEAM = 0.05              # [decision] the gap between the halves inside each joint (SEAM_FIT along
+                                  # the rest), so squeezing them does not use up the ribs
+STEM_SEAT_R = 13.98               # [decision, 13.5-15] where the stem meets the foot on the flare: 3.0 of
+                                  # wall round the socket's mouth (SLEEVE_WALL). 13.98 stands the stem's
+                                  # end 2.4 over the plate's top, twelve whole layers, so the seam prints in
+                                  # the same layers as before (at 14.0 a 0.4 mm2 speck started in mid-air)
+STEM_HALVES_LOOSE = 0.1           # [decision] the most either half may move out from the seam, at the foot
+                                  # and at the head, before something round it stops it
+# The stem's two joints as test pieces, cut from its two halves (scb-j382)
+TEST_STEM_CUT = (60.0, 104.92)    # [decision] the foot's pieces end 2.0 over the lowest pair of seam clips (46 to
+                                  # 58); the head's start 6.1 under the top pair's posts (111), 24.7 under the
+                                  # seat, 418 layers over the plate, so they slice in the real stem's layers
+TEST_STEM_DISC = 26.0             # [decision, 25.5-26.5] the key plate's disc, r: past the foot (POLE_R), short of
+                                  # the stabilisers' wire slots (r 26.7)
+STEM_BRIM = 8.0                   # [decision, 5-10] round each half of the stem, full or test piece: they stand
+                                  # 120 tall on 70 and 118 mm2 (scb-qt32)
+TEST_STEM_BITE = 0.2              # [decision, 0.15-0.25] the second pair of halves' ribs, against STEM_RIB_BITE:
+                                  # still tight if a joint prints 0.2 loose a side
 
 # Parts that are thin on purpose (scb-qcpw). 0.8 is the default wall, not a law: a flexing lip, a
 # membrane or a thread's crest is meant to be thin, and gets its thickness here as a named

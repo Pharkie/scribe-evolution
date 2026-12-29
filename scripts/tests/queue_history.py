@@ -9,6 +9,18 @@ repo = Path(__file__).resolve().parents[2]
 hist = runpy.run_path(str(repo / "scripts/queue_history.py"))
 pio = hist["pio_key"]
 pio_size = hist["pio_size"]
+jobs = hist["pio_jobs"]
+
+assert jobs("pio run".split(), None) is None  # CI: pio's own count
+assert jobs("pio run -t upload".split(), "4") == 4
+for mine in ("-j 3", "-j3", "-vj3", "--jobs 3", "--jobs=3"):
+    assert jobs(("pio run " + mine).split(), "4") is None, mine
+for bad in ("", "0", "-2", "4.0", "many"):
+    try:
+        jobs(["pio", "run"], bad)
+    except ValueError:
+        continue
+    raise AssertionError(f"accepted QUEUE_CORES={bad!r}")
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     def key(command):

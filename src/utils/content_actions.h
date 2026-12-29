@@ -58,7 +58,8 @@ ContentActionResult executeContentAction(ContentActionType actionType,
  * memo placeholders expanded
  * @param result The content action result to queue
  * @param source Who asked, for the print queue's log lines
- * @return true if queued; false if the result is invalid or the queue is full
+ * @return true if queued; false if the result is invalid, memory ran out or the
+ * queue is full (each is logged here or by enqueuePrint)
  */
 bool queueContentForPrinting(const ContentActionResult &result, PrintSource source);
 

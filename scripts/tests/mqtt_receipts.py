@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: CC-BY-NC-SA-4.0
 """Offline reference model for docs/mqtt-receipts.md. No transport or device."""
 import hashlib
+import random
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from uuid import uuid4
 
 TERMINAL = {"sent", "failed", "full", "conflict"}
@@ -95,6 +99,61 @@ class Receipts(unittest.TestCase):
         self.assertEqual(receiver.receive(key, b"x", 60), "full")
         self.assertEqual(len(receiver.jobs), 8)
         self.assertEqual(len(receiver.records), 9)
+
+    def test_firmware_agrees_with_the_model(self):
+        """The same random scenarios through this model and receipt_protocol.h."""
+        with tempfile.TemporaryDirectory() as folder:
+            binary = Path(folder) / "receipts"
+            source = Path(__file__).with_suffix(".cpp")
+            subprocess.run(["c++", "-std=c++11", source, "-o", binary], check=True)
+            seen = set()
+            for seed in range(200):
+                commands, expected = scenario(random.Random(seed))
+                run = subprocess.run([binary, "--replay"], input="\n".join(commands),
+                                     capture_output=True, text=True, check=True)
+                answers = run.stdout.splitlines()
+                self.assertEqual(len(answers), len(expected))
+                for at, (got, want) in enumerate(zip(answers, expected)):
+                    self.assertEqual(got, want, f"seed {seed}: {commands[:at + 1]}")
+                seen.update(line.split()[0] for line in expected)
+            # Every state was reached, so agreement means something
+            self.assertLessEqual(TERMINAL | {"none", "accepted", "held", "pending", "unconfirmed", "offline"}, seen)
+
+
+def scenario(rng):
+    """Commands for mqtt_receipts.cpp --replay, and what the model answers."""
+    commands, expected = [], []
+    receiver, now = Receiver(), 0
+    for _ in range(120):
+        now += rng.choice((0, 1, 5, 20))
+        if receiver.jobs and rng.random() < 0.3:
+            sent = rng.random() < 0.7
+            key = receiver.finish(now, failed=not sent)
+            commands.append(f"finish {int(sent)} {now * 1000}")
+            state = receiver.records[key][1]
+        else:
+            key, content = rng.randrange(30), rng.choice((1, 1, 1, 2))
+            held, retained, duplicate = (rng.random() < chance for chance in (0.3, 0.05, 0.05))
+            state = receiver.receive(key, bytes([content]), now, held=held, retained=retained, duplicate=duplicate)
+            commands.append(f"recv {key} {content} {held:d} {retained:d} {duplicate:d} {now * 1000}")
+        expected.append(f"{state or 'none'} {len(receiver.jobs)}")
+    for _ in range(20):
+        online = rng.random() < 0.8
+        sender = Sender(online)
+        commands.append(f"send {online:d}")
+        expected.append(str(sender.transmissions))
+        for _ in range(6):
+            if rng.random() < 0.3:
+                elapsed = rng.choice((0, 9, 10, 11))
+                sender.tick(elapsed)
+                commands.append(f"tick {elapsed * 1000}")
+            else:
+                own, right = rng.random() < 0.9, rng.random() < 0.9
+                state = rng.choice(sorted(TERMINAL | {"accepted", "held"}))
+                sender.receipt(sender.key if own else Sender().key, sender.target if right else "other", state)
+                commands.append(f"receipt {own:d} {right:d} {state}")
+            expected.append(sender.state)
+    return commands, expected
 
 
 if __name__ == "__main__":

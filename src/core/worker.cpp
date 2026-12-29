@@ -9,6 +9,7 @@
 #include <core/mqtt_handler.h>
 #include <core/network.h>
 #include <core/printer_discovery.h>
+#include <core/print_receipts.h>
 #include <core/system_health.h>
 #include <leds/LedEffects.h>
 #include <utils/time_utils.h>
@@ -73,6 +74,7 @@ static std::atomic<uint8_t> jobAction{0};
 
 // True while a STATUS job waits or runs: at most one at a time
 static std::atomic<bool> statusJobQueued{false};
+static std::atomic<bool> receiptsJobQueued{false}; // The same for RECEIPTS
 
 // The content stock: one finished result for each online type.
 // Owned by the worker task alone: only workerTaskMain and what it calls read
@@ -182,11 +184,11 @@ static bool isStale(const StockEntry &entry, unsigned long now)
     return entry.action == ContentActionType::NEWS && (now - entry.fetchedAt) >= newsStockMaxAgeMs;
 }
 
-static JobResult runJob(const WorkJob &job)
+static JobResult runJob(WorkJob &job)
 {
     if (job.kind == WorkKind::PUBLISH)
     {
-        return {true, job.header, job.customData, String(), -1};
+        return {true, std::move(job.header), std::move(job.customData), String(), -1};
     }
     if (job.kind == WorkKind::STATUS)
     {
@@ -225,7 +227,7 @@ static JobResult runJob(const WorkJob &job)
     {
         return {false, String(), String(), result.errorMessage, -1};
     }
-    return {true, result.header, result.body, String(), -1};
+    return {true, std::move(result.header), std::move(result.body), String(), -1};
 }
 
 // Where the result goes
@@ -241,8 +243,12 @@ static void deliver(const WorkJob &job, JobResult &result)
                       printSourceName(job.printSource), result.error.c_str());
             return;
         }
-        ContentActionResult content(true, result.header, result.body);
-        // queueContentForPrinting logs why when the print queue is full
+        // Moved, not copied: a copy that found no memory would be empty
+        ContentActionResult content;
+        content.success = true;
+        content.header = std::move(result.header);
+        content.body = std::move(result.body);
+        // A slip not queued is already logged, with why
         queueContentForPrinting(content, job.printSource);
         return;
     }
@@ -277,7 +283,15 @@ static void deliver(const WorkJob &job, JobResult &result)
             return;
         }
         // The worker is the only task that publishes; publishMessage logs why it fails
-        bool published = publishMQTTMessage(job.topic, result.header, result.body);
+        bool published;
+        if constexpr (mqttReceiptsEnabled)
+        {
+            published = PrintReceipts::send(job.topic, result.header, result.body, job.trackingSlot);
+        }
+        else
+        {
+            published = publishMQTTMessage(job.topic, result.header, result.body);
+        }
         finishTrackedPrint(job.trackingSlot, published ? PrintHistory::Published : PrintHistory::Failed);
         if (published)
         {
@@ -295,6 +309,13 @@ static void deliver(const WorkJob &job, JobResult &result)
         // Cleared first: a heartbeat during the publish queues the next one
         statusJobQueued.store(false);
         publishPrinterStatus();
+        return;
+    case Delivery::RECEIPTS:
+        if constexpr (mqttReceiptsEnabled)
+        {
+            receiptsJobQueued.store(false);
+            PrintReceipts::publishDue();
+        }
         return;
     case Delivery::NONE:
         if (!result.success)
@@ -511,6 +532,20 @@ TaskHandle_t workerTaskHandle()
     return workerTask;
 }
 
+// False, with the job deleted, if a text it was given could not be copied
+static bool copiedInto(WorkJob *job, const String &topic, const String &header, const String &customData)
+{
+    if (job->topic.length() == topic.length() && job->header.length() == header.length() &&
+        job->customData.length() == customData.length())
+    {
+        return true;
+    }
+    LOG_ERROR("WORKER", "job refused: out of memory copying a %u byte slip (largest block %u)",
+              header.length() + customData.length(), ESP.getMaxAllocHeap());
+    delete job;
+    return false;
+}
+
 static bool enqueueWork(WorkJob *job)
 {
     if (workQueue == nullptr)
@@ -545,14 +580,14 @@ bool submitMqttJob(ContentActionType action, const String &topic)
 {
     WorkJob *job = new WorkJob{WorkKind::CONTENT, action, String(), Delivery::MQTT_TOPIC, PrintSource::BUTTON, 0,
                                topic, String()};
-    return enqueueWork(job);
+    return copiedInto(job, topic, String(), String()) && enqueueWork(job);
 }
 
 bool submitPublishJob(const String &topic, const String &header, const String &body, int trackingSlot)
 {
     WorkJob *job = new WorkJob{WorkKind::PUBLISH, ContentActionType::USER_MESSAGE, body, Delivery::MQTT_TOPIC,
                                PrintSource::WEB, 0, topic, header, trackingSlot};
-    return enqueueWork(job);
+    return copiedInto(job, topic, header, body) && enqueueWork(job);
 }
 
 bool submitStatusJob()
@@ -566,6 +601,22 @@ bool submitStatusJob()
     if (!enqueueWork(job))
     {
         statusJobQueued.store(false);
+        return false;
+    }
+    return true;
+}
+
+bool submitReceiptsJob()
+{
+    if (receiptsJobQueued.exchange(true))
+    {
+        return true;
+    }
+    WorkJob *job = new WorkJob{WorkKind::STATUS, ContentActionType::UNKNOWN, String(), Delivery::RECEIPTS,
+                               PrintSource::MQTT, 0, String(), String()};
+    if (!enqueueWork(job))
+    {
+        receiptsJobQueued.store(false);
         return false;
     }
     return true;
@@ -627,7 +678,7 @@ uint32_t submitWebJob(ContentActionType action, const String &customData, uint32
     }
 
     WorkJob *job = new WorkJob{WorkKind::CONTENT, action, customData, Delivery::WEB_RESULT, PrintSource::WEB, id, String(), String()};
-    if (!enqueueWork(job))
+    if (!copiedInto(job, String(), String(), customData) || !enqueueWork(job))
     {
         // Give the slot back
         ManagerLock lock(jobsMutex, "JOBS", jobsLockTimeoutMs);
@@ -673,10 +724,18 @@ bool getWebJob(uint32_t id, uint32_t reader, WebJobView &out)
         out.state = WebJobState::DONE;
         out.header = slot->header;
         out.body = slot->body;
+        if (out.header.length() != slot->header.length() || out.body.length() != slot->body.length())
+        {
+            out.state = WebJobState::OUT_OF_MEMORY;
+        }
         break;
     case SlotState::FAILED:
         out.state = WebJobState::FAILED;
         out.error = slot->error;
+        if (out.error.length() != slot->error.length())
+        {
+            out.state = WebJobState::OUT_OF_MEMORY;
+        }
         break;
     default:
         out.state = WebJobState::PENDING;

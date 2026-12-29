@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import params as P
 from pathlib import Path
+import copy
 import json
 import math
 import re
-import subprocess
+import plynth_plates
 import sys
 from build123d import (
     Box, Compound, Cylinder, Ellipse, Location, Plane, Polyline, Pos, Rot, Vector, export_gltf, extrude,
@@ -26,7 +27,7 @@ from cad_lid import base_lid_arms, base_pry_notch, base_snap_rooms, boss, lid, l
 from cad_lighting import led_path
 from cad_pcb import pcb_xy, pin_field, ref_pcb
 from cad_plate import plate, plate_hook_sizes, plate_slots
-from cad_printer import head_box
+from cad_printer import head_box, prn_z
 from cad_stem import head_flare_z, stem
 from cad_stem_halves import stem_halves
 from cad_switches import switch_dummies
@@ -137,7 +138,6 @@ def socket_ladder():
     way the cap does, underside down, so the socket's mouth is the first
     layer. The fit is cut 0.4 into its top face ("25" is 0.25), so it reads
     from above. Returns [(name, laid solid)]."""
-    from build123d import FontStyle, Text
     w, roof = P.TEST_SOCKET_BLOCK
     h = P.STEM_DEPTH + roof
     out = []
@@ -146,70 +146,31 @@ def socket_ladder():
         for bx, by in P.STEM_CROSS:                  # as cap(): each bar plus the fit
             b -= Box(bx + fit, by + fit, P.STEM_DEPTH + 0.01).moved(Pos(0, 0, P.STEM_DEPTH / 2 - 0.01))
         label = f"{round(fit * 100):d}"
-        txt = extrude(Text(label, font_size=7.0, font_style=FontStyle.BOLD), 0.4)
-        b -= txt.moved(Pos(0, -0.2, h - 0.4))      # centred: 0.8 of roof stays over the socket
+        txt = extrude(engraving(label, 7.0), 0.4)
+        # centred: 0.8 of roof stays over the socket
+        txt = txt.moved(Pos(0, -0.2, h - 0.4))
+        b = engraved(f"test_socket_{label}", b, txt, label, 0.98 * vol(txt))
         out.append((f"test_socket_{label}", laid(b)))
     return out
 
 
 def joint_coupons():
-    """Test prints 6 (scb-sjo): the stem's two snap joints, each as two short
-    pieces cut from the real parts, as little plastic as tests the click.
-    Joint F (joint 1 until stage 23), stem to base: the switch plate's spigot
-    on a disc of the plate (it prints as the plate does, flat, the spigot
-    up), and the stem's foot cut to a ring round its socket, SLEEVE_WALL past
-    its groove and over its roof (it prints as the stem does, upright, the
-    socket's mouth on the bed). Joint G (joint 2), stem to head: the stem's
-    top from under its tilted face (upright, as the stem), and the head's
-    sleeve on a square of its floor, on its side as the head body prints
-    (stage 17c; until then the socket's mouth was on the bed, and that piece
-    passed Test prints 6). Stage 23 (scb-wmy): each piece is labelled, F1
-    and F2, G1 and G2, side by side when home: F1 on the disc, now wide
-    enough to show beside the foot's ring, reading in towards it, and F2
-    on from it up the ring's side (its top, on the flare, is 4.7 wide);
-    G1 up the stem's flank, which goes 10 further down for it, G2 up the
-    sleeve's flat, both over the key. The plate's spigot, the stem's top
-    and the sleeve carry their joint's arrows, as the real parts do; the
-    foot's is on the pole, outside the ring. Returns [(name, laid
-    solid)]."""
-    L = P.STEM_SPIGOT_L
-    roof_top = L + 0.5 + P.SPIGOT_R + P.FIT - P.CABLE_BORE / 2       # above the socket's mouth
-    z_top = PLATE_TOP + roof_top + P.SLEEVE_WALL
-    r_ring = P.SPIGOT_R + P.FIT + P.SNAP_HOOK + 0.2 + P.SLEEVE_WALL + 0.2
-    r_disc = r_ring + 6.4                                           # stage 23: was SPIGOT_R + 5.2
-    a1 = biggest(plate(with_arrows=False)[0] & Cylinder(r_disc, L + 10).moved(Pos(0, 0, PLATE_TOP + (L + 10) / 2 - 3)))
-    a1 = cut_arrows(a1, "plate", joints="F")
-    a1 = test_label("test_joint1_plate", a1, "F1", 4.5, (-(r_ring + r_disc + 0.5) / 2, 0, PLATE_TOP), (1, 0, 0),
-                    (0, 0, 1))
-    a2 = stem(led=False)[0] & Cylinder(r_ring, z_top - PLATE_TOP + 1).moved(Pos(0, 0, (z_top + PLATE_TOP - 1) / 2))
-    a2 = test_label("test_joint1_foot", a2, "F2", 6.0, (-r_ring, 0, PLATE_TOP + 7.5), (0, 0, 1), (-1, 0, 0),
-                    deep=0.6, inside=0.8)                  # round (r 15): 0.45 deep at its edges
-    z_b1 = HEAD_Z0 - 15.0                                           # stage 23: was 4.6 under HEAD_Z0
-    b1 = stem(led=False)[0] & Box(80, 80, 60).moved(Pos(0, 0, z_b1 + 30))
-    zg = z_b1 + 5.0                                                 # G1's middle, up the flare at +x
-    rg, slope = flare_r(zg), (flare_r(zg + 0.5) - flare_r(zg - 0.5))
-    nrm = Vector(1.0, 0.0, -slope).normalized()
-    b1 = test_label("test_joint2_stem", b1, "G1", 3.5, (rg, 0, zg), Vector(slope, 0.0, 1.0).normalized(), nrm,
-                    deep=0.6, inside=0.75)
-    sl_top = HEAD_Z0 + L + 2
-    r_sl = P.SPIGOT_R + P.FIT + P.SLEEVE_WALL
-    # stage 17c (scb-2aw): the head body prints front down, so its sleeve prints on its side; the
-    # piece is the sleeve, its buttress and a square of the floor, laid as the body, standing on
-    # the buttress's cut (the window stops short of the strip's pocket on the floor)
-    win = Box(2 * (r_sl + 0.4), 2 * (r_sl + 1), sl_top + 1 - (HEAD_Z0 - 1)).moved(Pos(0, 0, (sl_top + HEAD_Z0) / 2))
-    b2 = head_local(guide=False, rim=False)[0] & win     # its inner fin would come 0.9 into the window
-    # G2 on the sleeve's flat at +x (sleeve_solid), beside G's arrow, reading up the sleeve
-    b2 = test_label("test_joint2_head", b2.moved(TILT), "G2", 4.5,
-                    (TILT * Pos(r_sl, 8.75, HEAD_Z0 + P.HEAD_WALL + 6.3)).position, tilted((0, 0, 1)),
-                    tilted((1, 0, 0)))
+    """The stem's two snap joints as short pieces, cut from its two halves, the
+    switch plate and the head (scb-j382, cad_stem_pieces): until 23 Dec 2026 they
+    were cut from the whole stem, so a test print could not show its halves
+    coming apart. Joint F, the foot: F1 the plate's disc with the sloped foot,
+    F2 and F3 the front and back half's end. Joint G, the head: G1 and G2 the
+    halves' tops, G3 the head's sleeve. Each prints as its real part does. Joint
+    F's arrows are left off: F1 is where the foot's would be. Returns [(name, laid solid)]."""
+    from cad_stem_pieces import STEM_PIECE_WORDS, stem_piece_labelled, stem_piece_laid, stem_piece_name, \
+        stem_piece_solids, stem_piece_sources
+    cut = {k: stem_piece_labelled(k, q) for k, q in stem_piece_solids(stem_piece_sources()).items()}
     up = tilted((0, 0, 30))
-    TEST_MATED["F"] = [("test_joint1_plate", "the plate's spigot", a1, (0, 0, -30)),
-                       ("test_joint1_foot", "the stem's foot", a2, (0, 0, 0))]
-    TEST_MATED["G"] = [("test_joint2_stem", "the stem's top", b1, (-up.X, -up.Y, -up.Z)),
-                       ("test_joint2_head", "the head's sleeve", b2, (0, 0, 0))]
-    return [("test_joint1_plate", lay("test_joint1_plate", a1)), ("test_joint1_foot", lay("test_joint1_foot", a2)),
-            ("test_joint2_stem", lay("test_joint2_stem", b1)),
-            ("test_joint2_head", lay("test_joint2_head", b2, TILT.inverse(), Rot(-90, 0, 0)))]
+    pull = {"plate": (0, 0, 0), "foot_front": (0, 0, 30), "foot_back": (0, 0, 30),
+            "head_front": (-up.X, -up.Y, -up.Z), "head_back": (-up.X, -up.Y, -up.Z), "sleeve": (0, 0, 0)}
+    for joint, ks in (("F", ("plate", "foot_front", "foot_back")), ("G", ("head_front", "head_back", "sleeve"))):
+        TEST_MATED[joint] = [(stem_piece_name(k), STEM_PIECE_WORDS[k], cut[k], pull[k]) for k in ks]
+    return [(stem_piece_name(k), stem_piece_laid(k, q)) for k, q in cut.items()]
 
 
 def tilted(v):
@@ -227,11 +188,24 @@ def flare_r(z):
     sys.exit(f"flare_r: z {z:.2f} is off the head's flare ({pts[0][0]:.2f} to {pts[-1][0]:.2f})")
 
 
+def engraving(text, size):
+    """The flat shape of text as test pieces are engraved, about as tall as
+    Arial Bold at size. Relief SingleLine (OFL), a one-stroke font that comes
+    with build123d, its strokes drawn LABEL_STROKE of size wide: the same file
+    on every machine. A font asked for by name is whatever the machine has, and
+    GitHub's runners drew labels wider than the Mac (scb-l1n2)."""
+    from build123d import Text
+    txt = Text(text, font_size=P.LABEL_SCALE * size, font="Relief SingleLine Clean",
+               single_line_width=P.LABEL_STROKE * size)
+    if txt.font != "Relief SingleLine Clean":        # OCC takes another in its place, silently
+        sys.exit(f"test label: build123d's Relief SingleLine font is missing, got {txt.font}")
+    return txt
+
+
 def mark(text, size, x, y, z, turn=0.0, deep=0.4):
     """A mark to cut into a test piece's top face at z (stage 21): text, size
     tall, bold, centred on (x, y), turned turn degrees, deep into it."""
-    from build123d import FontStyle, Text
-    txt = extrude(Text(text, font_size=size, font_style=FontStyle.BOLD), deep)
+    txt = extrude(engraving(text, size), deep)
     return txt.moved(Rot(0, 0, turn)).moved(Pos(x, y, z - deep))
 
 
@@ -260,19 +234,39 @@ def test_label(piece, solid, text, size, origin, x_dir, normal, deep=0.4, inside
     """solid with piece's label cut in (stage 23, scb-wmy): text, size tall,
     bold, deep into the face whose outward normal is normal, centred on
     origin and reading along x_dir, model frame. At least inside of it must
-    be in the solid (less on a round face). Kept in TEST_LABELS."""
+    be in the solid (less on a round face), and whatever inside is, no more
+    than LABEL_COVER of plastic may be left over the letters after the cut
+    (scb-l9ys). Kept in TEST_LABELS."""
     n, x = Vector(*normal).normalized(), Vector(*x_dir).normalized()
     o = Vector(*origin)
     mk = mark_on(text, size, (o.X, o.Y, o.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), deep)
-    if vol(mk & solid) < inside * vol(mk):
-        sys.exit(f"test label: {piece}'s {text} is only {vol(mk & solid):.1f} of {vol(mk):.1f} mm3 in it")
-    o2 = o + n * 0.5                                # the 0.45 over it, off the face: nothing may stand there
-    over = mark_on(text, size, (o2.X, o2.Y, o2.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), 0.45)
-    if vol(over & solid) > (1.0 - inside + 0.02) * vol(over):
-        sys.exit(f"test label: {piece}'s {text} is covered: {vol(over & solid):.1f} of the {vol(over):.1f} mm3 "
-                 "over it is solid")
+    held = vol(mk & copy.deepcopy(solid))           # a copy: a boolean can alter its arguments (scb-l1n2)
+    if held < inside * vol(mk):
+        sys.exit(f"test label: {piece}'s {text} is only {held:.1f} of {vol(mk):.1f} mm3 in it")
+    # the cutter stands 0.05 proud: one starting on a round face's tangent left a skin over H's stroke
+    o3 = o + n * 0.05
+    cutter = mark_on(text, size, (o3.X, o3.Y, o3.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), deep + 0.05)
+    cut = engraved(piece, solid, cutter, text, inside * vol(mk))
+    # from the cutter's proud face to 0.5 off the label's: a face that leans from the label leaves
+    # a skin over part of a letter, and nothing else may stand there either
+    o4 = o + n * 0.5
+    over = mark_on(text, size, (o4.X, o4.Y, o4.Z), (x.X, x.Y, x.Z), (n.X, n.Y, n.Z), 0.45)
+    left = vol(over & copy.deepcopy(cut))
+    if left > P.LABEL_COVER:
+        sys.exit(f"test label: {piece}'s {text} is covered: {left:.3f} mm3 of plastic is left over its "
+                 f"letters after the cut, over LABEL_COVER {P.LABEL_COVER:g}")
     TEST_LABELS.setdefault(piece, []).append((text, o, n.cross(x), n))
-    return solid - mk
+    return cut
+
+
+def engraved(piece, solid, cutter, text, least):
+    """solid less cutter, having seen that the cut took at least least mm3 out:
+    the kernel has dropped a whole letter without an error (scb-l1n2)."""
+    cut = solid - cutter
+    took = vol(solid) - vol(cut)
+    if took < least:
+        sys.exit(f"test label: {piece}'s {text} did not all cut: {took:.1f} mm3 came out, under {least:.1f}")
+    return cut
 
 
 def lay(piece, solid, *turns):
@@ -368,11 +362,11 @@ def write_test_pairs(folder):
 HOWTO_VIEW = {
     "A": (-0.55, 1.0, 0.35),        # from inside the head: A1 on the lid's inside, A2 on the rib's inner face
     "B": (0.45, -0.45, 0.77),       # down across the ring to B1 and B2 at its back left
-    "C": (0.0, -0.34, 0.94),        # almost straight down, from the front: C2 hides in the others
+    "C": (0.6, -0.2, 0.78),         # down from the right, so C1 and C2 sit side by side
     "D": (-0.95, -0.25, 0.17),      # low from the left, the one side D1 shows from, home and apart
     "E": (0.95, -0.25, 0.17),       # low from the right: E4 on the ladder shows home and apart
-    "F": (-0.6, -0.45, 0.75),       # from the left, over F1 on the disc and F2 on the foot's ring
-    "G": (1.0, 0.45, 0.3),          # from the key's side, where G1 and G2 are
+    "F": (1.0, 0.35, 0.35),         # from the key's side, where F1 is on the foot and F2 and F3 on the neck
+    "G": (1.0, 0.45, 0.3),          # from the key's side, where G1, G2 and G3 are
     "H": (1.0, 0.0, 0.35),          # from the right: H1 on the front half's side, H2 on the back half's
 }
 
@@ -398,6 +392,16 @@ def loc_np(loc):
     R = np.column_stack([[d.X, d.Y, d.Z] for d in ((loc * Pos(*e)).position - o
                                                    for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1)))])
     return R, np.array([o.X, o.Y, o.Z])
+
+
+def skin_box(shape):
+    """shape's box, (lowest, highest) as numpy, from a mesh of its skin ten times
+    finer than the print's 0.05 limit in test_howtos. OCC's own box can stand off a
+    trimmed spline face: the stem's back half read 0.32 too wide at its key side (scb-e186)."""
+    import numpy as np
+    from cad_common import mesh_afresh
+    v = np.array([(q.X, q.Y, q.Z) for q in mesh_afresh(shape, 0.005, 0.05).tessellate(0.005, 0.05)[0]])
+    return v.min(0), v.max(0)
 
 
 def plate_meshes(path):
@@ -450,19 +454,19 @@ def test_howtos(folder, pieces):
     import numpy as np
     import howto
     fails, notes, sheets = [], [], []
-    r = subprocess.run(["plynth", "plates", str(folder), "--json", "--no-slice"], capture_output=True, text=True)
-    if r.returncode:
-        return [], [f"how-tos: plynth plates {folder} failed: {(r.stderr or r.stdout).strip()[-400:]}"], []
-    plates = [p for p in json.loads(r.stdout)["plates"] if p.get("test")]
+    try:
+        report = plynth_plates.plates(folder, "--no-slice")
+    except plynth_plates.PlatesError as e:
+        return [], [f"how-tos: {e}"], []
+    plates = [p for p in report["plates"] if p.get("test")]
     laid = dict(pieces)
     drawn = {}                                   # piece: (plate, vertices in the model's frame, faces)
     for p in plates:
         for q, (v, f) in plate_meshes(folder / p["file"]).items():
             if q not in laid or q not in TEST_LAID:
                 continue
-            bb = laid[q].bounding_box()
-            v = v + (bb.center().X, bb.center().Y, 0.0)
-            lo, hi = np.array([bb.min.X, bb.min.Y, bb.min.Z]), np.array([bb.max.X, bb.max.Y, bb.max.Z])
+            lo, hi = skin_box(laid[q])
+            v = v + (*(lo + hi)[:2] / 2, 0.0)
             off = max(np.abs(v.min(0) - lo).max(), np.abs(v.max(0) - hi).max())
             t = v[f]
             mv = abs(np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum()) / 6.0
@@ -480,9 +484,8 @@ def test_howtos(folder, pieces):
                 fails.append(f"how-tos: joint {j}'s {q} is on no test plate, so it cannot be drawn")
                 continue
             v = drawn[q][1]
-            bb = s.bounding_box()
-            off = max(np.abs(v.min(0) - (bb.min.X, bb.min.Y, bb.min.Z)).max(),
-                      np.abs(v.max(0) - (bb.max.X, bb.max.Y, bb.max.Z)).max())
+            lo, hi = skin_box(s)
+            off = max(np.abs(v.min(0) - lo).max(), np.abs(v.max(0) - hi).max())
             if off > 0.05:
                 fails.append(f"how-tos: {q} drawn from its plate is {off:.2f} off where it sits in the model")
     if fails:
@@ -539,9 +542,8 @@ def test_howtos(folder, pieces):
 def mark_on(text, size, origin, x_dir, normal, deep=0.4):
     """A mark cut deep into a face whose outward normal is normal, centred
     on origin, its text running along x_dir (stage 21)."""
-    from build123d import FontStyle, Text
     pl = Plane(origin=origin, x_dir=x_dir, z_dir=normal)
-    txt = pl * Text(text, font_size=size, font_style=FontStyle.BOLD)
+    txt = pl * engraving(text, size)
     return extrude(txt, amount=deep, dir=tuple(-c for c in normal))
 
 
@@ -614,7 +616,7 @@ def plate_test(*, depth=3.0):
     r0, r1 = min(outside_r(z0, t), outside_r(z1, t)) - 0.6, outside_r(z1, t) + 9.0
     tab = Box(r1 - r0, 14.0, z1 - z0).moved(Pos((r0 + r1) / 2, 0, (z0 + z1) / 2)).moved(Rot(0, 0, math.degrees(t)))
     band = biggest(band + (tab - ell_loft([z0 - 1, (z0 + z1) / 2, z1 + 1], WALL)))
-    pl = test_label("test_plate", pl, "C1", 7.0, (34.0 * u[0], 34.0 * u[1], PLATE_TOP), along, (0, 0, 1))
+    pl = test_label("test_plate", pl, "C1", 7.0, (37.0 * u[0], 37.0 * u[1], PLATE_TOP), along, (0, 0, 1))
     rm = (outside_r(z1, t) + r1) / 2
     band = test_label("test_plate_band", band, "C2", 6.0, (rm * u[0], rm * u[1], z1), along, (0, 0, 1))
     TEST_MATED["C"] = [("test_plate", "the switch plate", pl, (0, 0, 30)),
@@ -675,9 +677,10 @@ def peg_ladder():
             bar = bar - g + pg
         u = math.radians(ang)                        # J10's pins' relief is the bar's middle
         mk = mark(f"{d:.2f}", 6.0, mx - 19.0 * math.cos(u), my - 19.0 * math.sin(u), P.LID_FLOOR, ang)
-        if vol(mk & bar) < 0.98 * vol(mk):
-            sys.exit(f"peg ladder: its {d:.2f} is only {vol(mk & bar):.1f} of {vol(mk):.1f} mm3 in the bar")
-        bar -= mk
+        held = vol(mk & copy.deepcopy(bar))
+        if held < 0.98 * vol(mk):
+            sys.exit(f"peg ladder: its {d:.2f} is only {held:.1f} of {vol(mk):.1f} mm3 in the bar")
+        bar = engraved(f"test_pegs_{round(d * 100)}", bar, mk, f"{d:.2f}", 0.98 * vol(mk))
         name = f"test_pegs_{round(d * 100)}"         # stage 23 (scb-wmy): E1 to E5, past J10's relief
         bar = test_label(name, bar, f"E{len(out) + 1}", 6.0, (mx + 19.0 * math.cos(u), my + 19.0 * math.sin(u),
                                                               P.LID_FLOOR), (math.cos(u), math.sin(u), 0), (0, 0, 1))
@@ -700,7 +703,8 @@ def head_lid_test():
     the socket's sleeve left out over the floor; front down (its cut face on
     the bed) as the body prints. Each hook's rib is held by the back it
     joins, as in the body. Stage 23 (scb-wmy): A1 is cut into the lid's
-    inside, bottom right seen from behind, and A2 into the bottom right
+    inside, bottom right seen from behind (5 in from the rib, so a wider
+    font stays on the thinned part), and A2 into the bottom right
     rib's inner face, so A1 stands over A2 home (until then an A on each,
     the frame's on its right side's outside). Returns [(name, laid solid)]."""
     (cx, cy, cz), (w, d, h) = head_box()
@@ -721,9 +725,9 @@ def head_lid_test():
     # A1 on the lid's thinned inside, A2 on the bottom right rib's inner face (from behind: x
     # +; A's arrow on the real parts is on the left), each reading from the front, its top up
     x_r = P.LID_SNAP_X - P.LID_RIB[0] / 2
-    lid_ = test_label("test_head_lid", lid_, "A1", 12.0, (x_r - 2.0, y_p - thin, cz - a_out + P.HOOK_T + 13.0),
+    lid_ = test_label("test_head_lid", lid_, "A1", 12.0, (x_r - 5.0, y_p - thin, prn_z() - a_out + P.HOOK_T + 13.0),
                       (-1, 0, 0), (0, 1, 0))
-    frame = test_label("test_head_lid_frame", frame, "A2", 6.0, (x_r, y_g - 4.0, cz - A - 0.9 - 3.0),
+    frame = test_label("test_head_lid_frame", frame, "A2", 6.0, (x_r, y_g - 4.0, prn_z() - A - 0.9 - 3.0),
                        (0, -1, 0), (-1, 0, 0))
     TEST_MATED["A"] = [("test_head_lid", "the lid", lid_, (0, -40, 0)),
                        ("test_head_lid_frame", "the body's back", frame, (0, 0, 0))]

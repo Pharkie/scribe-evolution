@@ -106,6 +106,8 @@ jobs:
           pattern: shard-*
           merge-multiple: true
           path: .
+      - name: slicecheck's own tests
+        run: enclosure/py enclosure/test_slicecheck.py
       - name: Build
         run: |
           mkdir -p enclosure/out

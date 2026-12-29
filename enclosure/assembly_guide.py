@@ -169,7 +169,7 @@ class Guide:
             ("Base hardware", "Six self-adhesive feet (10 x 3.1 mm), four plate-mount stabiliser pairs with wires and four two-wire JST-XH switch leads."),
             ("Lighting", "5 x 2.6 mm strip, 160 LEDs/m. Prepare a base run and a continuous stem and head run with a three-wire link and JST-XH input."),
             ("Harnesses", f"Label both ends: XH pairs for the rocker and printer power, an inline XH rocker joint, the five-pin PH data lead. Cut each to its whole length, slack included: J8 {self.d['cuts']['J8']} mm, J9 {self.d['cuts']['J9']}, J2 {self.d['cuts']['J2']}, LED link {self.d['cuts']['LED link']}; the rocker's own wires {self.d['cuts']['rocker wires']}."),
-            ("At the bench", "PH1 screwdriver with at least 46 mm of shaft, solder kit, heat-shrink, meter, blunt tool and thermal paper (57.5 ± 0.5 mm wide, up to 30 mm across).")]):
+            ("At the bench", "PH1 screwdriver with at least 60 mm of shaft, solder kit, heat-shrink, meter, 3 mm blunt flat tool and thermal paper (57.5 ± 0.5 mm wide, up to 30 mm across).")]):
             y = 524+55*i
             self.text(30, y, title, 11, True, BLUE)
             self.wrap(141, y, copy, 424, y+39, 10.5)
@@ -198,18 +198,17 @@ class Guide:
         self.end("Keep USB and DC unplugged. The header colours identify routes in this manual, independent of wire colour.")
 
     def controls(self):
-        self.start("Wire the base and fit the keys", "Keep the ports towards you. C2 is the top rim of B2. The four K caps are interchangeable.")
+        self.start("Wire and close the base", "Keep the ports towards you. C2 is the top rim of B2. Leave the caps off until the stem is on.")
         self.rows(94, [
             ("ring","Seat the LED strip", "Place the J7 input by USB-C. Lower the strip into the open channel, lenses out. From the DC end take the three-wire link over the lip towards the centre. Match 5 V and GND. Link data out to the stem input."),
             ("switch","Fit four switch sets", "Clip the 2U stabilisers into C1 with wires towards the centre. Seat an MX switch between each pair with both pins towards the rim. Key 3 can hit C15 if turned. Check the stabilisers swing freely."),
             ("caps","Label the switch tails", "Use this top view before flipping C1. Wire 1/A to BTN4, 2/B to BTN3, 3/C to BTN2 and 4/D to BTN1. Solder one wire to each switch pin away from the board. Insulate and check each pair with a meter."),
             ("wired","Connect the loom", "Feed the strip up through C1 until only the link crosses it. Pass board plugs down one at a time, J8, J9, then J2. Lower B1, connect keys, J7 and J2. Park J8 and J9 insulated. Refit B1."),
-            ("close","Lower C1 onto C2", "Match the C arrows. Engage the two rear tongues and lower the front until the catches seat. Leave service slack clear of clips and supports. Keep bends within 3 mm above the XH plugs. Reopen if a lead lifts a plug."),
-            ("keyfit","Press on the caps", "Line up each cap with the MX stem and both stabilisers. Press evenly over all three posts. Each key should travel and return freely at the centre and both ends.")])
+            ("close","Lower C1 onto C2", "Match the C arrows. Engage the two rear tongues and lower the front until the catches seat. Leave service slack clear of clips and supports. Keep bends within 3 mm above the XH plugs. Reopen if a lead lifts a plug.")])
         self.end("Facing the paper slot, 1 is front left, 2 back left, 3 back right and 4 front right.")
 
     def stem(self):
-        self.start("Route the cables and fit the stem", "Look down from the head towards the base. Turn H2 so its round holder is on the left. Both openings face in.")
+        self.start("Fit the stem and the keys", "Look down from the head towards the base. Turn H2 so its round holder is on the left. Both openings face in.")
         self.image("stem", 45, 120, 230, 230)
         for ref, (u, v) in self.d["stem"].items():
             x, y = 45+230*u, 120+230*v
@@ -226,7 +225,8 @@ class Guide:
         self.wrap(30, 414, f"Try one wire first. The {self.d['mouth']:g} mm opening assumes {self.d['diameter']:g} mm over the insulation. Stop if the jaws whiten or the insulation snags. Leave the middle clear.", 535, 443, 10.5)
         self.rows(449, [
             ("seam","Close H1 over H2", "Keep the link slack. Lower the strip into the open H1 tray, lenses towards the shell. Align the tongue and groove. Press along the seam for four clicks on each side. If a gap remains, reopen and check the strip, snap arms and wires."),
-            ("foot","Attach the stem to C1", "F1 is the raised collar on the switch plate. F2 is the lower end of the stem. Line up the F arrows. Guide the slack clear as you press F2 straight onto F1 until it clicks. Keep the strip and plugs accessible at the top.")])
+            ("foot","Press the stem into C1", "F1 is the sloped foot on C1, F2 the bottom end of the stem. Line up the F arrows, one on the side of F1 and one on the key of F2. Keep the slack clear and press F2 straight down into F1 until it clicks."),
+            ("keyfit","Press on the caps", "Line up each cap with the MX stem and both stabilisers. Press evenly over all three posts. Each key should travel and return freely at the centre and both ends.")])
         self.end("Keep both stem joints free of glue so the head and base can be removed for servicing.")
 
     def head(self):
@@ -234,7 +234,7 @@ class Guide:
         self.rows(94, [
             ("button","Prepare the rocker", f"Solder two wires, {self.d['cuts']['rocker wires']} mm long (see Harnesses on page 1), from the inline two-pin XH header to the rocker tabs. Heat-shrink each joint separately. Pass the header up through the opening behind the socket and leave the rocker hanging below it. It is clipped in at the last step of this page."),
             ("join","Press G2 onto G1", "Support the base. Feed the loose strip and three leads up through socket G2 into the open back. Align the key on the stem top G1 with the slot in G2. Press along the tilt until it clicks. Check that nothing is trapped at the joint."),
-            ("loop","Seat the head strip", "Rear view, shell shown see-through. Twist the riser a quarter turn, then bend it down to the right. Slide the leg between the fins to the stop, bend under the outer fin. Seat the strip up the right wall, across the top and down the left to the floor. Keep lenses out. Use a blunt tool beside the ribs."),
+            ("loop","Seat the head strip", "Rear view, shell shown see-through. Twist the riser a quarter turn, then bend it down to the right. Slide the leg between the fins to the stop, bend under the outer fin. Seat the strip up the right wall, across the top and down the left to the floor. Keep lenses out. Press it in with the flat tool."),
             ("harness","Join the rocker lead", "Bring J2 between the sleeve and the rocker. Check both labels before mating the inline plug. Loop the tails above the tabs. Park the joint above the lower right lid rib, clear of the screw paths. Keep J8 and J9 separate. The rocker still hangs below the head."),
             ("clip","Clip in the rocker", "With the strip pressed in and J2 joined, pull the rocker up by its wires and push it in from below, body first, long side across, until both clips catch.")])
         self.end("Move the rocker both ways with power disconnected. Check for a free click and leave it switched off.")

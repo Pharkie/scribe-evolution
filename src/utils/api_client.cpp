@@ -33,11 +33,15 @@ public:
 
     size_t write(const uint8_t *buffer, size_t size) override
     {
-        if (capped)
+        if (capped || failed)
         {
             return 0;
         }
-        out.concat(reinterpret_cast<const char *>(buffer), size);
+        if (!out.concat(reinterpret_cast<const char *>(buffer), size))
+        {
+            failed = true; // Going on would leave a hole in the feed
+            return 0;
+        }
         int found;
         while ((found = out.indexOf(marker, scanFrom)) >= 0)
         {
@@ -63,6 +67,7 @@ public:
     void flush() override {}
 
     bool reachedCap() const { return capped; }
+    bool outOfMemory() const { return failed; }
 
 private:
     String &out;
@@ -72,6 +77,7 @@ private:
     int markers = 0;
     int scanFrom = 0;
     bool capped = false;
+    bool failed = false;
 };
 
 // The longest one attempt can take: DNS, TCP connect, TLS handshake, then
@@ -422,6 +428,7 @@ bool APIClient::performSingleRequest(const Request &req, String &result) {
                            start, attemptBoundMs(),
                            [&](const uint8_t *data, size_t n) {
                                sink.write(data, n);
+                               if (sink.outOfMemory()) return Feed::Failed;
                                return sink.reachedCap() ? Feed::Stop : Feed::More; // The cap is success
                            }, total);
         } else {
@@ -459,7 +466,10 @@ bool APIClient::performSingleRequest(const Request &req, String &result) {
 // keep their bytes in order and stay valid.
 String reverseString(const String &str) {
     String reversed = "";
-    reversed.reserve(str.length());
+    // Without the room, += would drop letters. Return a String that concat() refuses.
+    if (!reversed.reserve(str.length())) {
+        return String(static_cast<const char *>(nullptr));
+    }
     int end = str.length();
     for (int i = end - 1; i >= 0; i--) {
         // A continuation byte is 10xxxxxx; keep walking back to the lead byte

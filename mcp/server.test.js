@@ -24,6 +24,7 @@ async function setup(t, allow = "local,mqtt") {
       for await (const chunk of req) body += chunk;
       board.posts.push([req.url, JSON.parse(body)]);
       if (board.disconnect) return res.destroy();
+      if (board.tooLong) return res.writeHead(400).end(JSON.stringify({ error: "Heading too long for another printer: at most 100 characters" }));
       if (board.busy) return res.writeHead(503).end(JSON.stringify({ error: "Busy" }));
       if (req.url === "/api/printer/check") board.checkPending = true;
       return res.end();
@@ -313,4 +314,27 @@ test("queue contents require their own grant and a trusted-LAN board", async t =
   assert.deepEqual(result, { jobs: [{ source: "web", text: "Private slip" }] });
   assert.equal(board.queueReads, 1);
   assert.deepEqual(board.posts, []);
+});
+
+test("a state the bridge does not know stays an error", async t => {
+  const { call, prepare, board } = await setup(t);
+  board.tracking = true;
+  const job = await prepare(remote);
+  await call("send_message", job);
+  for (const state of ["pending", "delivered", "toString"]) {
+    board.receiptState = state;
+    const result = await call("get_print_status", { requestId: job.previewId });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /Unexpected board data/);
+  }
+});
+
+test("a board's 400 for an MQTT slip says nothing was sent", async t => {
+  const { call, prepare, board } = await setup(t);
+  const job = await prepare(remote);
+  board.tooLong = true;
+  const result = await call("send_message", job);
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text,
+    "Board refused (400): Heading too long for another printer: at most 100 characters. Nothing was sent");
 });

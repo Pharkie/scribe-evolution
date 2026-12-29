@@ -1,10 +1,11 @@
 """Three cutaways of the production parts in Plynth. Run after model.py."""
 from pathlib import Path
 import json
-from build123d import Box, Color, Compound, Pos, Rot, Text, export_gltf, extrude
+from build123d import Box, Color, Compound, Pos, Rot, export_gltf, extrude
 import model as m
 from cad_base import base_tape
 from cad_head import head_loop
+from cad_samples import engraving
 
 OUT = Path(__file__).parent / "out" / "led-sections"
 
@@ -36,7 +37,7 @@ def sections():
                                 (.52, .72, .82) if i else (.92, .93, .9)))
             cut.label = title + (" strip" if part is tape else " backing" if i else " seat")
             children.append(cut)
-        label = extrude(Text(title, 1.9), .25).moved(Rot(90, 0, 0)).moved(Pos(x, 0, -9))
+        label = extrude(engraving(title, 1.9), .25).moved(Rot(90, 0, 0)).moved(Pos(x, 0, -9))
         label.label = title + " label"
         label.color = Color(.36, .74, .8)
         yield Compound(children=children + [label], label=title)

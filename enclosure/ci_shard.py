@@ -34,7 +34,7 @@ SHARDS = {
     "3": ["below_plate_checks", "check_plate_back", "check_ring", "check_leads", "stem_clearance_checks",
           "seam_checks", "board_pin_checks", "stem_overlap_checks", "socket_checks", "board_export_checks"],
     "4": ["check_base_snap", "check_plate_hook", "check_led", "board_hold_checks", "insertion_checks", "check_arrows",
-          "stab_checks", "drop_checks", "check_stem_joint"],
+          "stab_checks", "drop_checks", "check_stem_joint", "check_stem_halves"],
 }
 
 

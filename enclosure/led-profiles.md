@@ -36,7 +36,7 @@ wiring, port and switch clearance check around the complete ring.
 ## Rebuild
 
 From the repository root with Plynth on PATH, run
-`HEAVY_WORK=scb-e9yn ~/.claude/bin/heavy scribe build enclosure/py enclosure/led_profiles.py`.
+`HEAVY_WORK=scb-e9yn ~/.claude/bin/queue scribe build enclosure/py enclosure/led_profiles.py`.
 The output includes individual meshes, the four-part STEP model and the
 Bambu Studio project under `enclosure/out/led-profiles/`.
 

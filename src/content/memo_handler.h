@@ -7,14 +7,16 @@
 /**
  * @brief Process memo text with placeholder expansion
  * @param memoText The raw memo text with placeholders
- * @return String with all placeholders expanded
+ * @return String with all placeholders expanded, or an invalid String
+ * ("!result") if memory ran out: check it, and construct from the result,
+ * never assign it (moving an invalid String into a valid one reads nullptr)
  */
 String processMemoPlaceholders(const String &memoText);
 
 /**
  * @brief Expand a specific placeholder type
  * @param placeholder The placeholder string to expand (e.g., "[date]", "[pick:a|b|c]")
- * @return Expanded string value
+ * @return Expanded string value, invalid ("!result") if memory ran out
  */
 String expandPlaceholder(const String &placeholder);
 

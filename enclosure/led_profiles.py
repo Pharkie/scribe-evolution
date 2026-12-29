@@ -2,13 +2,13 @@
 import json
 import math
 import shutil
-import subprocess
 
 import trimesh
 from build123d import (Box, Color, Compound, Ellipse, Plane, Polyline, Pos,
                        export_gltf, export_step, export_stl, extrude, loft, make_face)
 
 import model as m
+import plynth_plates
 from model import P
 import slicecheck
 
@@ -127,7 +127,7 @@ def build():
     viewer = dict(title="Scribe Evolution LED comparison", prints=prints,
                   plates=[dict(name="LED profiles", parts=positions)])
     (OUT / "viewer.json").write_text(json.dumps(viewer, indent=2)+"\n")
-    result = json.loads(subprocess.check_output(["plynth", "plates", str(OUT), "--json"]))
+    result = plynth_plates.plates(OUT)
     (OUT / "report.json").write_text(json.dumps(result, indent=2))
     if result["errors"] or result["unplaced"] or len(result["plates"]) != 1:
         raise ValueError((result["errors"], result["unplaced"]))

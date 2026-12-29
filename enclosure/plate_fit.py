@@ -1,7 +1,7 @@
 """Loaded switch plate, scb-q3s. From the repo root, with the enclosure pins:
 
     enclosure/py enclosure/plate_fit.py
-    plynth plates enclosure/out/plate_fit --json
+    python3 enclosure/plynth_plates.py enclosure/out/plate_fit
     plynth --no-open enclosure/out/plate_fit
 
 C1 and C2 only. Keep the original Test prints 10 layout and shallow band.
@@ -11,10 +11,10 @@ as in plate_hook_checks. The board and lid are off, leads loose, caps off.
 import os
 import sys
 
-# Queue itself through heavy when not already queued (HEAVY_RUN is set inside any heavy run).
+# Queue itself through the machine queue when not already queued (HEAVY_RUN is set inside any heavy run).
 if "HEAVY_RUN" not in os.environ:
-    os.execvp(os.path.expanduser("~/.claude/bin/heavy"),
-              ["heavy", "scribe", "build", sys.executable, *sys.argv])
+    os.execvp(os.path.expanduser("~/.claude/bin/queue"),
+              ["queue", "scribe", "build", sys.executable, *sys.argv])
 
 import json
 import math

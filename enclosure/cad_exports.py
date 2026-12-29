@@ -167,8 +167,8 @@ def print_file_true(part, paths, zs):
 
 def print_parts(only=None):
     """The parts' print files, each laid as it prints: the base bottom down (the
-    lid's side, its collar and rim up); the stem upright on its pole's foot,
-    the socket opening on the bed and the tilted top with its spigot up; the
+    lid's side, its collar and rim up); the stem upright on its bottom end,
+    in two halves, the tilted top with its spigot up; the
     head body front down (stage 17c), its lid outer face down."""
     parts = []
     if only in (None, "base"):
@@ -229,7 +229,7 @@ def write_prints(folder=OUT, only=None):
         export_stl(part, str(stl), tolerance=tol, angular_tolerance=ang)
         mesh = trimesh.load(str(stl))
         if name == "head_body":
-            # STL float rounding collapses a few triangles at the R14 tangencies.
+            # STL float rounding collapses a few triangles at the HEAD_R tangencies.
             # Remove only zero-area faces and verify the closed shell.
             mesh.update_faces(mesh.area_faces > 0)
             mesh.remove_unreferenced_vertices()

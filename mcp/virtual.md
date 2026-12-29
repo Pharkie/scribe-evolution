@@ -27,6 +27,13 @@ first terminal, type `2 long` to record a button gesture. Type `reboot` to
 clear receipts and events while keeping saved bindings, or `quit` to
 discard the whole session.
 
+To try the [receipt states](../docs/mqtt-receipts.md), which boards do not send
+yet, type `receipt held` (or `unconfirmed`, `full` and so on) in the virtual
+printer's terminal. Later slips for **studio** report that state, and
+`offline`, `full` and `conflict` show no slip. `receipt off` returns to
+`published`. `offline` makes the next send to studio fail with a 503, until
+`online`.
+
 ## Connect a test client
 
 Use a separate name to keep the test board distinct from a real device.

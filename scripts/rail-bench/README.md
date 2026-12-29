@@ -33,7 +33,7 @@ a simulated switch, timer and USB session, including an expired or invalid
 challenge, timer failure, disconnection, abort and replay.
 
 ```sh
-HEAVY_WORK=scb-5l81 ~/.claude/bin/heavy scribe build pio run --project-conf scripts/rail-bench/bench.ini -j 2
+HEAVY_WORK=scb-5l81 ~/.claude/bin/queue scribe build pio run --project-conf scripts/rail-bench/bench.ini -j 2
 ```
 
 ### Before energising anything
@@ -81,7 +81,7 @@ app with DC disconnected when bench work ends.
 
 The default environment remains power-only. The separate `rev-a-one-line`
 environment adds a supervised USB request for one fixed slip. Build with
-`HEAVY_WORK=scb-3vuv ~/.claude/bin/heavy scribe build pio run --project-conf scripts/rail-bench/bench.ini -e rev-a-one-line -j 2`.
+`HEAVY_WORK=scb-3vuv ~/.claude/bin/queue scribe build pio run --project-conf scripts/rail-bench/bench.ini -e rev-a-one-line -j 2`.
 It has no web server or normal print queue. Flash only the application
 partition after confirming the selected slot and saving its contents.
 
@@ -163,7 +163,7 @@ The normal shared queue decides fast lane eligibility.
 
 ```sh
 BENCH_DC=unplugged BENCH_SHA256="$reviewed_digest" BENCH_USB_SERIAL="$target_serial" \
-  HEAVY_WORK="$bead" ~/.claude/bin/heavy scribe build python3 scripts/bin/flash_bench_trace.py
+  HEAVY_WORK="$bead" ~/.claude/bin/queue scribe build python3 scripts/bin/flash_bench_trace.py
 ```
 
 Cancel the waiter if the wiring changes. Check esptool verification and

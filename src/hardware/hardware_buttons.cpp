@@ -476,7 +476,8 @@ static void queueLocalButtonAction(int buttonIndex, const String &actionType)
         }
         else
         {
-            LOG_ERROR("BUTTONS", "button %d: %s not printed: print queue full", buttonIndex + 1, actionType.c_str());
+            // The error itself, full queue or no memory, is already logged
+            LOG_WARNING("BUTTONS", "button %d: %s not printed", buttonIndex + 1, actionType.c_str());
         }
         return;
     }
