@@ -545,11 +545,97 @@ static void senderMemory()
     assert(book.begin(uuid(17).c_str(), receiver, true, 0)); // then the oldest open one
     assert(!book.lookup(uuid(0).c_str(), state));
 
-    book.abandon(uuid(16).c_str()); // its publish failed
-    assert(!book.lookup(uuid(16).c_str(), state));
+    book.failed(uuid(16).c_str()); // its publish failed: kept, so that the list can say so
+    assert(shown(book, uuid(16)) == State::Failed);
     book.receipt(uuid(17).c_str(), receiver, State::Accepted);
-    book.abandon(uuid(17).c_str()); // a reply proves that it went
+    book.failed(uuid(17).c_str()); // a reply proves that it went
     assert(shown(book, uuid(17)) == State::Accepted);
+}
+
+static const SlipNote note = {"Study", "Joke", 2, "19:05"};
+
+static SentSlip newest(const SendBook &book)
+{
+    SentSlip slips[capacity];
+    assert(book.list(slips) > 0);
+    return slips[0];
+}
+
+static void sentSlips()
+{
+    SendBook book;
+    SentSlip slips[capacity];
+    assert(book.list(slips) == 0);
+    assert(!book.begin(uuid(1).c_str(), "", false, 0, note)); // offline: not to be published
+    SentSlip slip = newest(book);
+    assert(slip.state == State::Offline && slip.notSent && !slip.seen);
+    assert(strcmp(slip.to, "Study") == 0 && strcmp(slip.what, "Joke") == 0 && slip.button == 2);
+    assert(strcmp(slip.sentAt, "19:05") == 0 && !*slip.endedAt);
+
+    // Held, then printed: the time it printed, and that it had to wait
+    assert(book.begin(uuid(2).c_str(), receiver, true, 0, note));
+    assert(book.receipt(uuid(2).c_str(), receiver, State::Held, "19:06"));
+    assert(newest(book).waited && !*newest(book).endedAt);
+    book.markSeen(book.revision());
+    assert(newest(book).seen);
+    assert(book.receipt(uuid(2).c_str(), receiver, State::Sent, "19:20"));
+    slip = newest(book);
+    assert(slip.state == State::Sent && slip.waited && !slip.seen && strcmp(slip.endedAt, "19:20") == 0);
+
+    // Unconfirmed, then printed after all
+    assert(book.begin(uuid(3).c_str(), receiver, true, 0, note));
+    assert(book.tick(replyTimeoutMs) == 1 && newest(book).state == State::Unconfirmed);
+    const uint64_t shownAt = book.revision();
+    assert(book.receipt(uuid(3).c_str(), receiver, State::Sent, "19:21"));
+    book.markSeen(shownAt); // the list was drawn before that reply
+    assert(newest(book).waited && !newest(book).seen);
+    book.markSeen(book.revision());
+    assert(newest(book).seen);
+
+    // At once: nothing waited
+    assert(book.begin(uuid(4).c_str(), receiver, true, 0, note));
+    assert(book.receipt(uuid(4).c_str(), receiver, State::Sent, "19:22") && !newest(book).waited);
+
+    // Never published
+    book.refused(uuid(5).c_str(), 0, note);
+    assert(newest(book).state == State::Failed && newest(book).notSent);
+
+    // 16 records, newest first, and the oldest with nothing left to tell goes
+    book.markSeen(book.revision());
+    for (int i = 6; i <= capacity + 1; ++i) assert(book.begin(uuid(i).c_str(), receiver, true, 0, note));
+    assert(book.list(slips) == capacity);
+    assert(uuid(capacity + 1) == slips[0].id);
+    State state;
+    assert(!book.lookup(uuid(1).c_str(), state) && book.lookup(uuid(2).c_str(), state));
+    for (int i = 1; i < capacity; ++i) assert(slips[i].id != uuid(1));
+}
+
+static void descriptions()
+{
+    char what[slipWhatSize];
+    describeSlip(what, "JOKE", "Why did the chicken");
+    assert(strcmp(what, "Joke") == 0);
+    describeSlip(what, "MEMO 1", "x");
+    assert(strcmp(what, "Memo 1") == 0);
+    describeSlip(what, "MEMO1", "x");
+    assert(strcmp(what, "Memo 1") == 0);
+    describeSlip(what, "CHARACTER TEST", "x");
+    assert(strcmp(what, "Character test") == 0);
+    describeSlip(what, "Bin day", "x"); // an agent's own heading is left alone
+    assert(strcmp(what, "Bin day") == 0);
+    describeSlip(what, "MESSAGE from Kitchen", "  Tea's ready\n\nin ten minutes  ");
+    assert(strcmp(what, "Tea's ready in ten minutes") == 0);
+    describeSlip(what, "MESSAGE", "");
+    assert(strcmp(what, "Message") == 0);
+    // Cut at a character boundary: 30 two-byte characters do not fit
+    std::string long_;
+    for (int i = 0; i < 30; ++i) long_ += "\xc3\xa9";
+    describeSlip(what, "MESSAGE", long_.c_str());
+    assert(strlen(what) < slipWhatSize && strcmp(what + strlen(what) - 3, "\xe2\x80\xa6") == 0);
+    assert((strlen(what) - 3) % 2 == 0);
+    char to[slipNameSize];
+    copyText(to, "Study");
+    assert(strcmp(to, "Study") == 0);
 }
 
 static void routes()
@@ -676,6 +762,8 @@ int main(int argc, char **argv)
     receiverRestart();
     senderStates();
     senderMemory();
+    sentSlips();
+    descriptions();
     routes();
     headings();
     knownPrinters();

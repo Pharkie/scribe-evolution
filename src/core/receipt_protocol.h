@@ -324,47 +324,117 @@ inline State afterReceipt(State current, State receipt)
     return current;
 }
 
+// What the sender keeps of each slip, for its page and agents. Fixed sizes.
+constexpr size_t slipNameSize = 33; // The receiving printer's name
+constexpr size_t slipWhatSize = 49; // The kind of slip, or the start of a message
+constexpr size_t clockSize = 6;     // "HH:MM"; "" while the time is not known
+
+// Copies text, cut at a character boundary and marked with an ellipsis
+template <size_t N> inline void copyText(char (&out)[N], const char *text)
+{
+    if (!text) text = "";
+    size_t length = strlen(text);
+    if (length < N) {
+        memcpy(out, text, length + 1);
+        return;
+    }
+    length = N - 4; // The ellipsis is three bytes
+    while (length && (uint8_t(text[length]) & 0xc0) == 0x80) --length;
+    memcpy(out, text, length);
+    memcpy(out + length, "\xe2\x80\xa6", 4);
+}
+
+// A message is described by how it starts, anything else by its heading: "Joke", "Memo 1"
+inline void describeSlip(char (&out)[slipWhatSize], const char *header, const char *body)
+{
+    char text[slipWhatSize + 4] = {}; // Longer than out, so a cut is still seen
+    size_t length = 0;
+    if (strncmp(header, "MESSAGE", 7) == 0) {
+        bool space = false;
+        for (const char *c = body; *c && length + 2 < sizeof(text); ++c) {
+            if (uint8_t(*c) <= ' ') {
+                space = length > 0;
+                continue;
+            }
+            if (space) text[length++] = ' ';
+            space = false;
+            text[length++] = *c;
+        }
+        if (!length) strcpy(text, "Message");
+    } else {
+        bool shouted = true;
+        for (const char *c = header; *c; ++c)
+            if (*c >= 'a' && *c <= 'z') shouted = false;
+        for (const char *c = header; *c && length + 2 < sizeof(text); ++c) {
+            if (*c >= '0' && *c <= '9' && length && c[-1] >= 'A' && c[-1] <= 'Z') text[length++] = ' '; // MEMO1
+            const bool lower = shouted && length && *c >= 'A' && *c <= 'Z';
+            text[length++] = lower ? *c - 'A' + 'a' : *c;
+        }
+    }
+    copyText(out, text);
+}
+
+struct SlipNote {
+    const char *to;    // The receiving printer's name
+    const char *what;  // describeSlip()
+    uint8_t button;    // 1 to 4; 0 for the web page and the API
+    const char *clock; // Now
+};
+
+struct SentSlip {
+    char id[37];
+    char receiver[9]; // Its device ID; "" when nothing was published
+    char to[slipNameSize];
+    char what[slipWhatSize];
+    char sentAt[clockSize];
+    char endedAt[clockSize]; // When it printed or was refused
+    State state;
+    uint8_t button;
+    bool waited;  // Held, or unconfirmed, before its last state
+    bool notSent; // It never left this printer
+    bool seen;    // The list was opened since it last changed
+};
+
 // The sender's side: what is known of each slip sent. It never sends.
 class SendBook {
 public:
     // Call before publishing. False: do not publish. The ID was used already,
-    // or every record still waits for its first reply.
-    bool begin(const char *id, const char *receiver, bool online, uint32_t now)
+    // or every record still waits for its first reply. An offline receiver is
+    // recorded, and false too.
+    bool begin(const char *id, const char *receiver, bool online, uint32_t now, const SlipNote &note = SlipNote())
     {
-        Entry *chosen = nullptr;
-        for (Entry &entry : entries) {
-            if (entry.used && strcmp(entry.id, id) == 0) return false;
-            if (entry.used && entry.state == State::Pending) continue;
-            if (!chosen || rank(entry) < rank(*chosen) ||
-                (rank(entry) == rank(*chosen) && entry.order < chosen->order))
-                chosen = &entry;
-        }
-        if (!chosen) return false;
-        strcpy(chosen->id, id);
-        strcpy(chosen->receiver, receiver);
-        chosen->state = online ? State::Pending : State::Offline;
-        chosen->sentAt = now;
-        chosen->order = ++sequence;
-        chosen->used = true;
-        return online;
+        return add(id, receiver, online ? State::Pending : State::Offline, now, note) && online;
+    }
+
+    // It could not be sent at all
+    void refused(const char *id, uint32_t now, const SlipNote &note)
+    {
+        add(id, "", State::Failed, now, note);
     }
 
     // The publish failed here, so there is nothing to confirm
-    void abandon(const char *id)
+    void failed(const char *id)
     {
         Entry *entry = find(id);
-        if (entry && (entry->state == State::Pending || entry->state == State::Unconfirmed)) entry->used = false;
+        if (!entry || (entry->slip.state != State::Pending && entry->slip.state != State::Unconfirmed)) return;
+        entry->slip.state = State::Failed;
+        entry->slip.notSent = true;
+        changed(*entry);
     }
 
     // Returns true when the state shown changed
-    bool receipt(const char *id, const char *receiver, State state)
+    bool receipt(const char *id, const char *receiver, State state, const char *clock = "")
     {
         Entry *entry = find(id);
-        if (!entry || strcmp(entry->receiver, receiver) != 0) return false;
-        const State next = afterReceipt(entry->state, state);
-        const bool changed = next != entry->state;
-        entry->state = next;
-        return changed;
+        if (!entry || strcmp(entry->slip.receiver, receiver) != 0) return false;
+        const State before = entry->slip.state;
+        const State next = afterReceipt(before, state);
+        if (next == before) return false;
+        if (before == State::Held || before == State::Unconfirmed || next == State::Held) entry->slip.waited = true;
+        entry->slip.state = next;
+        if (isTerminal(next)) copyText(entry->slip.endedAt, clock);
+        changed(*entry);
+        return true;
     }
 
     // Returns how many just became unconfirmed
@@ -372,8 +442,9 @@ public:
     {
         int count = 0;
         for (Entry &entry : entries) {
-            if (!entry.used || entry.state != State::Pending || now - entry.sentAt < replyTimeoutMs) continue;
-            entry.state = State::Unconfirmed;
+            if (!entry.used || entry.slip.state != State::Pending || now - entry.sentMs < replyTimeoutMs) continue;
+            entry.slip.state = State::Unconfirmed;
+            changed(entry);
             ++count;
         }
         return count;
@@ -382,33 +453,92 @@ public:
     bool lookup(const char *id, State &out) const
     {
         for (const Entry &entry : entries) {
-            if (!entry.used || strcmp(entry.id, id) != 0) continue;
-            out = entry.state;
+            if (!entry.used || strcmp(entry.slip.id, id) != 0) continue;
+            out = entry.slip.state;
             return true;
         }
         return false;
     }
 
+    // The records, newest first. Returns how many.
+    int list(SentSlip (&out)[capacity]) const
+    {
+        int count = 0;
+        for (uint64_t before = UINT64_MAX;;) {
+            const Entry *newest = nullptr;
+            for (const Entry &entry : entries)
+                if (entry.used && entry.order < before && (!newest || entry.order > newest->order)) newest = &entry;
+            if (!newest) return count;
+            out[count++] = newest->slip;
+            before = newest->order;
+        }
+    }
+
+    // Rises with every change, so that "seen" covers only what was shown
+    uint64_t revision() const { return sequence; }
+
+    void markSeen(uint64_t upTo)
+    {
+        for (Entry &entry : entries)
+            if (entry.used && entry.changedAt <= upTo) entry.slip.seen = true;
+    }
+
 private:
     struct Entry {
-        char id[37];
-        char receiver[9];
-        State state;
+        SentSlip slip;
         bool used;
-        uint32_t sentAt;
+        uint32_t sentMs;
         uint64_t order;
+        uint64_t changedAt;
     };
 
-    // Reuse a free record first, then a settled one, then one still open
+    bool add(const char *id, const char *receiver, State state, uint32_t now, const SlipNote &note)
+    {
+        Entry *chosen = nullptr;
+        for (Entry &entry : entries) {
+            if (entry.used && strcmp(entry.slip.id, id) == 0) return false;
+            if (entry.used && entry.slip.state == State::Pending) continue;
+            if (!chosen || rank(entry) < rank(*chosen) ||
+                (rank(entry) == rank(*chosen) && entry.order < chosen->order))
+                chosen = &entry;
+        }
+        if (!chosen) return false;
+        *chosen = Entry();
+        SentSlip &slip = chosen->slip;
+        strcpy(slip.id, id);
+        strcpy(slip.receiver, receiver);
+        copyText(slip.to, note.to);
+        copyText(slip.what, note.what);
+        copyText(slip.sentAt, note.clock);
+        slip.button = note.button;
+        slip.state = state;
+        slip.notSent = state == State::Offline || state == State::Failed;
+        chosen->used = true;
+        chosen->sentMs = now;
+        changed(*chosen);
+        chosen->order = chosen->changedAt;
+        return true;
+    }
+
+    void changed(Entry &entry)
+    {
+        entry.slip.seen = false;
+        entry.changedAt = ++sequence;
+    }
+
+    // Reuse a free record first, then a settled one with nothing left to tell,
+    // then one not yet seen, then one still open
     static int rank(const Entry &entry)
     {
         if (!entry.used) return 0;
-        return isTerminal(entry.state) || entry.state == State::Offline ? 1 : 2;
+        const SentSlip &slip = entry.slip;
+        if (!isTerminal(slip.state) && slip.state != State::Offline) return 3;
+        return slip.seen || (slip.state == State::Sent && !slip.waited) ? 1 : 2;
     }
     Entry *find(const char *id)
     {
         for (Entry &entry : entries)
-            if (entry.used && strcmp(entry.id, id) == 0) return &entry;
+            if (entry.used && strcmp(entry.slip.id, id) == 0) return &entry;
         return nullptr;
     }
 

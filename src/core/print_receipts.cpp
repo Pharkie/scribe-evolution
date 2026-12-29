@@ -8,6 +8,7 @@
 #include "worker.h"
 #include <config/config.h>
 #include <web/print_tracking.h>
+#include <utils/time_utils.h>
 #include <esp_system.h>
 #include <mbedtls/sha256.h>
 
@@ -209,6 +210,43 @@ void publishDue()
     }
 }
 
+// Outside the lock: it takes the time zone's
+static void readClock(char (&out)[clockSize])
+{
+    copyText(out, isTimeSynced() ? getMemoTime().c_str() : "");
+}
+
+// What the list says of a slip, gathered before the lock is taken
+struct Note
+{
+    char what[slipWhatSize];
+    char clock[clockSize];
+    SlipNote slip;
+
+    Note(const String &topic, const String &header, const String &body, uint8_t button)
+    {
+        describeSlip(what, header.c_str(), body.c_str());
+        readClock(clock);
+        const int slash = topic.lastIndexOf('/');
+        slip = {topic.c_str() + slash + 1, what, button, clock};
+    }
+};
+
+static void newId(int trackingSlot, char (&id)[37])
+{
+    if (trackedPrintId(trackingSlot, id)) return;
+    uint8_t random[16];
+    esp_fill_random(random, sizeof(random));
+    formatUuid4(random, id);
+}
+
+static void refused(const char *id, const Note &note)
+{
+    portENTER_CRITICAL(&mux);
+    book.refused(id, millis(), note.slip);
+    portEXIT_CRITICAL(&mux);
+}
+
 void onReceipt(const char *publisher, const String &payload)
 {
     JsonDocument doc;
@@ -222,44 +260,49 @@ void onReceipt(const char *publisher, const String &payload)
         return;
     }
     const char *id = doc["id"].as<const char *>();
+    char clock[clockSize];
+    readClock(clock);
     portENTER_CRITICAL(&mux);
-    const bool changed = book.receipt(id, publisher, state);
+    const bool changed = book.receipt(id, publisher, state, clock);
     portEXIT_CRITICAL(&mux);
     if (changed) LOG_NOTICE("RECEIPT", "%s says %s is %s", publisher, id, stateName(state));
 }
 
-static bool begin(const char *id, const char *receiver, bool online)
+static bool begin(const char *id, const char *receiver, bool online, const Note &note)
 {
     portENTER_CRITICAL(&mux);
-    const bool started = book.begin(id, receiver, online, millis());
+    const bool started = book.begin(id, receiver, online, millis(), note.slip);
     portEXIT_CRITICAL(&mux);
     return started;
 }
 
-bool send(const String &topic, const String &header, const String &body, int trackingSlot)
+bool send(const String &topic, const String &header, const String &body, int trackingSlot, uint8_t button)
 {
     char id[37];
-    if (!trackedPrintId(trackingSlot, id))
-    {
-        uint8_t random[16];
-        esp_fill_random(random, sizeof(random));
-        formatUuid4(random, id);
-    }
+    newId(trackingSlot, id);
+    const Note note(topic, header, body, button);
 
     const Route route = remoteRouteFor(topic);
     const Route::Kind kind = route.kind(ready());
     if (kind == Route::Offline)
     {
-        begin(id, "", false);
+        begin(id, "", false, note);
         LOG_WARNING("RECEIPT", "%s is offline: nothing sent", topic.c_str());
         return false;
     }
     if (route.refusesHeader(header.length(), maxRemoteParameterLength))
     {
         LOG_ERROR("RECEIPT", "Heading is over %d characters: not sent", maxRemoteParameterLength);
+        refused(id, note);
         return false;
     }
-    if (kind == Route::ByName) return publishMQTTMessage(topic, header, body);
+    if (kind == Route::ByName)
+    {
+        // No receipt will come, so only a failure is worth listing
+        const bool published = publishMQTTMessage(topic, header, body);
+        if (!published) refused(id, note);
+        return published;
+    }
 
     JsonDocument doc;
     doc["id"] = id;
@@ -272,16 +315,18 @@ bool send(const String &topic, const String &header, const String &body, int tra
     if (!serializeWhole(doc, payload))
     {
         LOG_ERROR("RECEIPT", "No memory to send %s: not sent", id);
+        refused(id, note);
         return false;
     }
     if (header.isEmpty() || payload.length() > (unsigned int)mqttMaxInboundPayloadBytes)
     {
         LOG_ERROR("RECEIPT", "Slip has no header or is over %d bytes (is %u): not sent", mqttMaxInboundPayloadBytes,
                   payload.length());
+        refused(id, note);
         return false;
     }
     // Before the publish: the reply can come before it returns
-    if (!begin(id, route.receiver(), true))
+    if (!begin(id, route.receiver(), true, note))
     {
         LOG_WARNING("RECEIPT", "%s not sent: ID used before, or %d slips await a reply", id, capacity);
         return false;
@@ -290,9 +335,16 @@ bool send(const String &topic, const String &header, const String &body, int tra
     makeTopic(jobTopic, jobsKind, route.receiver(), self.c_str());
     if (MQTTManager::instance().publishRawMessage(jobTopic, payload)) return true;
     portENTER_CRITICAL(&mux);
-    book.abandon(id);
+    book.failed(id);
     portEXIT_CRITICAL(&mux);
     return false;
+}
+
+void notGenerated(const String &topic, const String &kind, uint8_t button)
+{
+    char id[37];
+    newId(0, id);
+    refused(id, Note(topic, kind, String(), button));
 }
 
 bool lookup(const char *id, State &out)
@@ -302,6 +354,29 @@ bool lookup(const char *id, State &out)
     const bool found = book.lookup(id, out);
     portEXIT_CRITICAL(&mux);
     return found;
+}
+
+bool awaitingReceipt(const char *id)
+{
+    State state;
+    return lookup(id, state) && state == State::Pending;
+}
+
+int sentSlips(SentSlip (&out)[capacity], uint64_t &revision)
+{
+    timeOutSends();
+    portENTER_CRITICAL(&mux);
+    const int count = book.list(out);
+    revision = book.revision();
+    portEXIT_CRITICAL(&mux);
+    return count;
+}
+
+void markSlipsSeen(uint64_t upTo)
+{
+    portENTER_CRITICAL(&mux);
+    book.markSeen(upTo);
+    portEXIT_CRITICAL(&mux);
 }
 
 } // namespace PrintReceipts
