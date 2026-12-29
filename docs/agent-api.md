@@ -136,6 +136,15 @@ refused by restricted builds and to an access key without `queue`. Use `GET /api
 count. The MCP bridge exposes `list_print_queue` with the separate `queue`
 grant. Handle job text as private data.
 
+## Read sent slips
+
+`GET /api/sent-slips` lists the last 16 slips sent to other printers, from the
+page, the API and the buttons, with what became of each. It needs the receipt
+protocol, which is switched off: until then it answers `"receipts": false` and
+`"slips": null`. Treat `what` and `to` as private data. The MCP bridge exposes
+it as `list_sent_slips`, with the `queue` grant. `POST /api/sent-slips/seen`
+with `{"upTo": revision}` is what the home page sends when its list is opened.
+
 ## Change settings
 
 Read `GET /api/config`, review the intended change against the current

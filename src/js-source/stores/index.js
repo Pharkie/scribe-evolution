@@ -6,6 +6,9 @@ import {
   printLocalContent,
   printMQTT,
   executeQuickAction,
+  sendTrackedMQTT,
+  loadSentSlips,
+  markSentSlipsSeen,
 } from "../api/index.js";
 import { apiFetch, errorMessage } from "../api/http.js";
 
@@ -24,6 +27,28 @@ const printerFaults = new Map([
   ["statusUnavailable", "Printer status unavailable"],
 ]);
 
+// A slip in one of these states was not printed
+const badSlipStates = ["failed", "full", "offline", "conflict"];
+
+// The sent-slip pill: the first group with any slip sets its wording and colour
+const sentPillGroups = [
+  {
+    tone: "bad",
+    includes: (slip) => !slip.seen && badSlipStates.includes(slip.state),
+    words: (slips) => (slips.every((slip) => slip.notSent) ? "not sent" : "failed"),
+  },
+  { tone: "wait", includes: (slip) => !slip.seen && slip.state === "unconfirmed", words: () => "unconfirmed" },
+  // Held stays until it ends, seen or not. "sent": not one of this printer's own waiting prints
+  { tone: "wait", includes: (slip) => slip.state === "held", noun: "sent slip", words: () => "waiting" },
+  {
+    tone: "good",
+    includes: (slip) => !slip.seen && slip.state === "sent" && slip.waited,
+    words: () => "printed after a wait",
+  },
+];
+
+let sentSlipsRequest = null;
+let seenRequest = null;
 let paperPollRequest = null;
 let printerQueueRequest = null;
 
@@ -109,6 +134,11 @@ export function createIndexStore() {
     issueTarget: null,
     queueOpen: false,
     queueError: false,
+    // Slips sent to other printers, from GET /api/sent-slips: null until the
+    // first answer, and always in firmware without print receipts
+    sentSlips: null,
+    sentOpen: false,
+    sentError: false,
 
     // UI state
     overlayVisible: false,
@@ -254,6 +284,118 @@ export function createIndexStore() {
       return waiting > 0 ? `${waiting} waiting` : "";
     },
 
+    // Built into this firmware or not: without them nothing new is asked for
+    get receiptsOn() {
+      return this.data.config.mqtt.receipts === true;
+    },
+
+    get sentPill() {
+      if (this.sentSlips === null) return null;
+      for (const group of sentPillGroups) {
+        const slips = this.sentSlips.slips.filter(group.includes);
+        if (slips.length === 0) continue;
+        const noun = group.noun ?? "slip";
+        const plural = slips.length === 1 ? noun : `${noun}s`;
+        return { tone: group.tone, text: `${slips.length} ${plural} ${group.words(slips)}` };
+      }
+      return null;
+    },
+
+    get hasUnseenSlips() {
+      return this.sentSlips !== null && this.sentSlips.slips.some((slip) => !slip.seen);
+    },
+
+    slipTone(slip) {
+      if (badSlipStates.includes(slip.state)) return "bad";
+      return slip.state === "unconfirmed" || slip.state === "held" ? "wait" : "quiet";
+    },
+
+    slipRoute(slip) {
+      const from = slip.button === null ? "Web" : `Button ${slip.button}`;
+      return [`To ${slip.to}`, from, slip.sentAt].filter(Boolean).join(" · ");
+    },
+
+    slipResult(slip) {
+      switch (slip.state) {
+        case "pending":
+          return "Waiting for a reply.";
+        case "accepted":
+          return `In the queue at ${slip.to}, not printed yet.`;
+        case "held":
+          return `Waiting to print at ${slip.to}.`;
+        case "unconfirmed":
+          return "Unconfirmed. It may still print, so don’t send it again.";
+        case "sent":
+          if (!slip.waited) return "Printed.";
+          return slip.endedAt === null ? "Printed after a wait." : `Printed at ${slip.endedAt}, after a wait.`;
+        case "full":
+          return `Not printed: the queue at ${slip.to} was full.`;
+        case "failed":
+          return slip.notSent ? "Not sent." : `Failed at ${slip.to}. Part of it may have printed.`;
+        case "offline":
+          return `Not sent: ${slip.to} was offline.`;
+        case "conflict":
+          return `Rejected: ${slip.to} already had a different slip with this number.`;
+      }
+    },
+
+    refreshSentSlips() {
+      if (sentSlipsRequest) return sentSlipsRequest;
+      sentSlipsRequest = loadSentSlips()
+        .then((sent) => {
+          this.sentSlips = sent;
+          this.sentError = false;
+        })
+        .catch((error) => {
+          console.error("Failed to load the sent slips:", error);
+          this.sentError = true;
+        })
+        .finally(() => {
+          sentSlipsRequest = null;
+        });
+      return sentSlipsRequest;
+    },
+
+    async pollSentSlips() {
+      await this.refreshSentSlips();
+      setTimeout(() => this.pollSentSlips(), paperPollIntervalMs);
+    },
+
+    openSentSlips() {
+      this.sentOpen = true;
+      void this.refreshSentSlips();
+    },
+
+    // While the list is open. Only what it has shown is marked
+    markSentSeen() {
+      if (seenRequest) return;
+      seenRequest = markSentSlipsSeen(this.sentSlips.revision)
+        .then(async () => {
+          await sentSlipsRequest; // One that began before the board marked them
+          await this.refreshSentSlips();
+        })
+        .catch((error) => {
+          console.error("Failed to mark the sent slips seen:", error);
+        })
+        .finally(() => {
+          seenRequest = null;
+        });
+    },
+
+    // A slip for another printer. False when it is not known to have arrived
+    async sendRemotePrint(header, body, topic, onAccepted) {
+      if (!this.receiptsOn) {
+        await printMQTT(header, body, topic);
+        onAccepted?.();
+        return true;
+      }
+      try {
+        return (await sendTrackedMQTT(header, body, topic, onAccepted)) !== "unconfirmed";
+      } finally {
+        void this.refreshSentSlips();
+      }
+    },
+
     openQueue() {
       this.queueOpen = true;
       void this.refreshPrinterQueue();
@@ -300,6 +442,7 @@ export function createIndexStore() {
 
         // Always initialize local printer, conditionally initialize remote (MQTT) discovery
         this.pollPaper();
+        if (this.receiptsOn) this.pollSentSlips();
         if (this.data.config.mqtt.enabled === true) {
           this.initializeRemotePrinterDiscovery();
         }
@@ -390,6 +533,7 @@ export function createIndexStore() {
       };
       this.submitting = true;
       this.actionError = null;
+      let arrived = true;
 
       try {
         // Step 1: Generate structured content with MESSAGE header using user-message endpoint
@@ -407,18 +551,21 @@ export function createIndexStore() {
           await this.sendLocalPrint(formattedContent, tracked, clearAcceptedDraft);
         } else {
           // For MQTT printing, use structured data
-          await printMQTT(
+          arrived = await this.sendRemotePrint(
             contentResult.header,
             contentResult.body,
             target,
+            clearAcceptedDraft,
           );
-          clearAcceptedDraft();
         }
 
-        this.notePrintSent();
-        void this.triggerSubmitCelebration().catch((error) => {
-          console.error("Submit celebration failed:", error);
-        });
+        // An unconfirmed slip is no success: the sent-slip pill says so
+        if (arrived) {
+          this.notePrintSent();
+          void this.triggerSubmitCelebration().catch((error) => {
+            console.error("Submit celebration failed:", error);
+          });
+        }
       } catch (error) {
         console.error("Submit error:", error);
         this.actionError = error.message;
@@ -463,7 +610,7 @@ export function createIndexStore() {
           await this.sendLocalPrint(formattedContent, tracked);
         } else {
           // For MQTT printing, use structured data (POKE's body is "")
-          await printMQTT(result.header, result.body, target);
+          if (!(await this.sendRemotePrint(result.header, result.body, target))) return;
         }
 
         this.notePrintSent();
@@ -1013,7 +1160,10 @@ export function createIndexStore() {
           await this.sendLocalPrint(formattedContent, tracked);
         } else {
           // Send structured data for MQTT printing
-          await printMQTT(memoData.header, memoData.body, target);
+          if (!(await this.sendRemotePrint(memoData.header, memoData.body, target))) {
+            this.closeMemoModal();
+            return;
+          }
         }
 
         this.notePrintSent(true);

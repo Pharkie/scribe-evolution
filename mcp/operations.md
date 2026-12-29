@@ -13,6 +13,8 @@ With an access key the board enforces the same grants itself. See
 | `GET /api/printer` | `get_status` reads cached local printer state. |
 | `POST /api/printer/check` | `check_printer` runs a sensor check with the `paper-check` grant and confirmation that waiting jobs may resume. |
 | `GET /api/printer/queue` | `list_print_queue` reads private waiting slip contents with the `queue` grant. A restricted build refuses it. |
+| `GET /api/sent-slips` | `list_sent_slips` reads what became of slips sent to other printers, with the `queue` grant: they hold the start of private messages. |
+| `POST /api/sent-slips/seen` | None. It only says that the page's own list was opened. |
 | `GET /api/printers` | `list_printers`, `get_status` and MQTT recipient resolution. |
 | `GET /api/print-status` | `get_print_status` checks a print tracked by this MCP session. |
 | `POST /api/print-local` | `print_local` requires the `local` grant and a reviewed preview. |

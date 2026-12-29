@@ -169,5 +169,6 @@ Run `~/.claude/bin/queue scribe verify npm run verify:homepage` from the
 repository root, with HEAVY_WORK set to the bead. This builds web assets
 and exercises the printer cards in Playwright Chromium with mocked APIs.
 It uses the local or globally installed Playwright package. Set SCRIBE_SHOTS
-to a directory for screenshots. Keep firmware and filesystem packaging
+to a directory for screenshots. CI runs it and `scripts/tests/settings.cjs`
+on every pull request (`.github/workflows/mcp.yml`, job `browser`). Keep firmware and filesystem packaging
 separate so the queue can measure the same short web check across changes.

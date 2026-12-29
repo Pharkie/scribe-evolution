@@ -49,7 +49,15 @@ void publishDue();
 void onReceipt(const char *publisher, const String &payload); // esp-mqtt task
 // Worker: send with an ID to a printer that answers, by name to one that does
 // not, and not at all to one known to be offline. Never sends twice.
-bool send(const String &topic, const String &header, const String &body, int trackingSlot);
+// button: 1 to 4, 0 for the web page and the API.
+bool send(const String &topic, const String &header, const String &body, int trackingSlot, uint8_t button);
+// A button's slip that could not be made, so was never sent
+void notGenerated(const String &topic, const String &kind, uint8_t button);
 bool lookup(const char *id, ReceiptProtocol::State &out);
+// Sent and not yet answered
+bool awaitingReceipt(const char *id);
+// The sent slips, newest first. Returns how many. RAM only: a restart clears them.
+int sentSlips(ReceiptProtocol::SentSlip (&out)[ReceiptProtocol::capacity], uint32_t &revision);
+void markSlipsSeen(uint32_t upTo);
 
 } // namespace PrintReceipts

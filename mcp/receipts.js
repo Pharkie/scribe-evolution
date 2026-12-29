@@ -29,3 +29,15 @@ export const printStates = {
   conflict: state(true, "This request ID was already used for different text. The new request was rejected.",
     "Not from this request. The earlier one with this ID may have printed.", onRequest)
 };
+
+// The sent-slip list (GET /api/sent-slips) also holds slips not yet answered
+export const slipStates = {
+  ...printStates,
+  pending: state(false, "Published to the other printer, which has not answered yet.",
+    "Not yet known.", "No. Read the list again in ten seconds.")
+};
+
+export function describeSlip(slip) {
+  // notSent: it never left this board, whatever the state's general answer says
+  return { ...slip, ...slipStates[slip.state], ...(slip.notSent ? { paper: "No.", resend: onRequest } : {}) };
+}

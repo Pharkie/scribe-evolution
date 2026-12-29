@@ -1,7 +1,7 @@
 // Local development board. No device connection, broker, credentials or disk writes.
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { resolve } from "node:path";
@@ -55,6 +55,10 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
   const events = [];
   // null is today's firmware: a remote slip is only ever "published"
   let remoteState = null, remoteOffline = false;
+  // The sent-slip list of receipt firmware, newest first; RAM, as on the board
+  let sent = [], revision = 0;
+  const receiptsOn = () => remoteState !== null;
+  const clock = () => new Date().toTimeString().slice(0, 5);
   function actReceipt(state) {
     if (state !== null && !receiptStates.includes(state)) throw Error("Unknown receipt state");
     remoteState = state;
@@ -80,6 +84,7 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
     paperCheckedAtMs = null;
     events.length = 0;
     receipts.clear();
+    sent = [];
     device.settingsRevision = token();
   }
   reboot();
@@ -132,7 +137,7 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
               httpAccess: client ? "access-key" : "trusted-lan", ...(client ? { keyGrants: client.grants } : {}) }, mqtt: config.mqtt });
           }
           case "/api/config": {
-            if (!client) return json(config);
+            if (!client) return json({ ...config, mqtt: { ...config.mqtt, receipts: receiptsOn() } });
             const { printQueue, paperCheck, ...identity } = device;
             const view = { device: { ...identity, memoRevisionChecks: may("memos") } };
             if (may("settings") || may("buttons")) {
@@ -145,6 +150,9 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
           case "/api/access": return json({ keysRequired: access.keysRequired, maxClients: 8, grants: boardGrants,
             clients: access.clients.map(({ name, grants, usedAt }) => ({ name, grants, usedMsAgo: usedAt === undefined ? null : uptime() - usedAt })),
             withoutKey: access.withoutKey.map(({ ip, path, at }) => ({ ip, path, msAgo: uptime() - at })) });
+          case "/api/sent-slips": return json(receiptsOn()
+            ? { receipts: true, revision, slips: sent.map(({ changedAt, ...slip }) => slip) }
+            : { receipts: false, revision: 0, slips: null });
           case "/api/printers": return json({ ourPrinterId: printerId, count: 1, discoveredPrinters: [remote] });
           case "/api/printer/queue": return json({ jobs: [] });
           case "/api/printer": return json({ paper: "in", paperOutSinceMs: null, leftOff: false, waiting: 0,
@@ -169,6 +177,12 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
       }
       const raw = Buffer.concat(chunks).toString("utf8");
       const body = JSON.parse(raw);
+      if (pathname === "/api/sent-slips/seen") {
+        if (!receiptsOn()) return refuse(409, "Print receipts are off in this firmware");
+        const { upTo } = z.strictObject({ upTo: z.number().int().nonnegative() }).parse(body);
+        for (const slip of sent) if (slip.changedAt <= upTo) slip.seen = true;
+        return res.end();
+      }
       if (pathname === "/api/printer/check") {
         z.strictObject({}).parse(body);
         paperCheckedAtMs = uptime();
@@ -234,6 +248,15 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
       if (job.requestId) {
         if (receipts.size === 16) receipts.delete(receipts.keys().next().value);
         receipts.set(job.requestId, { raw, pathname, state });
+      }
+      if (!local && receiptsOn()) {
+        const words = job.header.startsWith("MESSAGE") ? job.body : job.header;
+        const now = clock();
+        sent.unshift({ id: job.requestId ?? randomUUID(), to: "studio", what: words.slice(0, 40), button: null,
+          sentAt: now, endedAt: ["sent", "full", "failed", "conflict"].includes(state) ? now : null, state,
+          waited: ["held", "unconfirmed"].includes(state), notSent: state === "offline", seen: false,
+          changedAt: ++revision });
+        sent.splice(16);
       }
       // Nothing was queued, so there is no slip to show
       if (["offline", "full", "conflict"].includes(state)) return res.end();

@@ -32,6 +32,7 @@ struct WorkJob
     String topic;            // MQTT_TOPIC
     String header;           // PUBLISH
     int trackingSlot = 0;
+    uint8_t button = 0; // MQTT_TOPIC: which button asked, 0 for the web page and the API
 };
 
 // A web job slot. FREE, or a job from POST until webJobResultTtlMs after it ends.
@@ -280,13 +281,19 @@ static void deliver(const WorkJob &job, JobResult &result)
             finishTrackedPrint(job.trackingSlot, PrintHistory::Failed);
             LOG_ERROR("WORKER", "%s for %s not sent: %s", kindName(job.kind, job.action).c_str(),
                       job.topic.c_str(), result.error.c_str());
+            if constexpr (mqttReceiptsEnabled)
+            {
+                // The page saw its own failure; a button's has no other sign
+                if (job.button)
+                    PrintReceipts::notGenerated(job.topic, actionTypeToString(job.action), job.button);
+            }
             return;
         }
         // The worker is the only task that publishes; publishMessage logs why it fails
         bool published;
         if constexpr (mqttReceiptsEnabled)
         {
-            published = PrintReceipts::send(job.topic, result.header, result.body, job.trackingSlot);
+            published = PrintReceipts::send(job.topic, result.header, result.body, job.trackingSlot, job.button);
         }
         else
         {
@@ -576,10 +583,11 @@ bool submitPrintJob(ContentActionType action, PrintSource source, const String &
     return enqueueWork(job);
 }
 
-bool submitMqttJob(ContentActionType action, const String &topic)
+bool submitMqttJob(ContentActionType action, const String &topic, uint8_t button)
 {
     WorkJob *job = new WorkJob{WorkKind::CONTENT, action, String(), Delivery::MQTT_TOPIC, PrintSource::BUTTON, 0,
                                topic, String()};
+    if (job) job->button = button;
     return copiedInto(job, topic, String(), String()) && enqueueWork(job);
 }
 

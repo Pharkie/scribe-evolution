@@ -81,10 +81,10 @@ bool submitPrintJob(ContentActionType action, PrintSource source, const String &
 
 /**
  * @brief Generate content and publish it to an MQTT topic (a button bound to
- * a topic). Never blocks.
+ * a topic). button: 1 to 4. Never blocks.
  * @return false (logged) when the work queue is full
  */
-bool submitMqttJob(ContentActionType action, const String &topic);
+bool submitMqttJob(ContentActionType action, const String &topic, uint8_t button);
 
 /**
  * @brief Publish content already given to an MQTT topic (POST /api/print-mqtt).

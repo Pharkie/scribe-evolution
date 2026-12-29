@@ -9,6 +9,7 @@
 #include <core/shared_types.h>
 #include <core/network.h>
 #include <core/mqtt_handler.h>
+#include <core/print_receipts.h>
 #include <utils/time_utils.h>
 #include <ArduinoJson.h>
 #include <esp_task_wdt.h>
@@ -505,7 +506,11 @@ static void queueLocalButtonAction(int buttonIndex, const String &actionType)
 /**
  * @brief A button bound to an MQTT topic: one worker job generates the
  * content (offline actions too) and publishes it, so loop never waits on the
- * internet or the broker. A full work queue flashes the strip red.
+ * internet or the broker. A full work queue flashes the strip red. With
+ * receipts on, a press dropped here is listed with the sent slips as not sent.
+ * Loop may call PrintReceipts::notGenerated: besides two short spinlocks, its
+ * only wait is for the time zone mutex (100 ms at most), held just for ezTime's
+ * arithmetic, never across NTP.
  */
 static void sendButtonActionOverMqtt(int buttonIndex, const String &actionType, const String &topic)
 {
@@ -520,10 +525,14 @@ static void sendButtonActionOverMqtt(int buttonIndex, const String &actionType, 
     {
         LOG_WARNING("BUTTONS", "%s to %s skipped: WiFi not connected (status %d)", actionType.c_str(),
                     topic.c_str(), (int)WiFi.status());
+        if constexpr (mqttReceiptsEnabled)
+        {
+            PrintReceipts::notGenerated(topic, actionTypeToString(contentAction), buttonIndex + 1);
+        }
         return;
     }
 
-    if (submitMqttJob(contentAction, topic))
+    if (submitMqttJob(contentAction, topic, buttonIndex + 1))
     {
         LOG_NOTICE("BUTTONS", "button %d: %s for %s queued for the worker", buttonIndex + 1, actionType.c_str(),
                    topic.c_str());
@@ -533,6 +542,10 @@ static void sendButtonActionOverMqtt(int buttonIndex, const String &actionType, 
     // submitMqttJob logged why; show it on the strip (not started in safe mode)
     LOG_WARNING("BUTTONS", "button %d: %s for %s refused: work queue full", buttonIndex + 1, actionType.c_str(),
                 topic.c_str());
+    if constexpr (mqttReceiptsEnabled)
+    {
+        PrintReceipts::notGenerated(topic, actionTypeToString(contentAction), buttonIndex + 1);
+    }
     if (!isSafeMode())
     {
         ledEffects().startEffectCycles("pulse", 1, CRGB::Red);

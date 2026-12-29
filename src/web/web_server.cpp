@@ -288,6 +288,13 @@ void setupAPIRoutes()
     server.on("/api/printers", HTTP_GET, [](AsyncWebServerRequest *request) {
         guardedHandler(request, handlePrintersGet);
     });
+    // The longer path first: a route also takes the paths under it
+    server.on("/api/sent-slips/seen", HTTP_POST, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handleSentSlipsSeen);
+    }, NULL, handleChunkedUpload);
+    server.on("/api/sent-slips", HTTP_GET, [](AsyncWebServerRequest *request) {
+        guardedHandler(request, handleSentSlips);
+    });
 
     // Memo endpoints (regex for path parameters)
     server.on("^\\/api\\/memo\\/([1-4])$", HTTP_GET, [](AsyncWebServerRequest *request) {

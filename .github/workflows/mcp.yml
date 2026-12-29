@@ -48,7 +48,34 @@ jobs:
           ref: v7.4.2
           path: .arduinojson
           persist-credentials: false
+      - name: Check the sent-slip list
+        run: ARDUINOJSON_INCLUDE="$PWD/.arduinojson/src" python3 scripts/tests/sent_slips.py
       - name: Check the settings save rules
         run: ARDUINOJSON_INCLUDE="$PWD/.arduinojson/src" python3 scripts/tests/config_guards.py
       - name: Check that the board enforces access keys
         run: ARDUINOJSON_INCLUDE="$PWD/.arduinojson/src" python3 scripts/tests/access_enforcement.py
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PLAYWRIGHT_VERSION: 1.66.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --global "playwright@$PLAYWRIGHT_VERSION"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+      - run: playwright install --with-deps --only-shell chromium
+      - name: Check the home page in a browser
+        run: NODE_PATH="$(npm root -g)" node scripts/tests/homepage.cjs
+      - name: Check the settings pages in a browser
+        run: NODE_PATH="$(npm root -g)" node scripts/tests/settings.cjs

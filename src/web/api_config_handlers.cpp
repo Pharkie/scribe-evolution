@@ -129,6 +129,7 @@ void handleConfigGet(AsyncWebServerRequest *request)
     // MQTT configuration - top-level section matching settings.html
     JsonObject mqtt = configDoc["mqtt"].to<JsonObject>();
     mqtt["enabled"] = config.mqttEnabled;
+    mqtt["receipts"] = mqttReceiptsEnabled; // Built in or not: the page then lists sent slips
     mqtt["server"] = config.mqttServer;
     mqtt["port"] = config.mqttPort;
     mqtt["username"] = config.mqttUsername;
