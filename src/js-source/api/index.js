@@ -121,6 +121,83 @@ export async function printMQTT(header, body, topic) {
   }
 }
 
+// Longer than the board's ten seconds for a receipt, plus its work queue
+const remoteReceiptTimeoutMs = 15000;
+const refusedRemoteStates = new Map([
+  ["offline", "That printer is offline. Nothing was sent."],
+  ["full", "That printer's queue was full. Nothing was printed."],
+  ["failed", "The slip was not printed. Check the other printer before sending a new one."],
+  ["conflict", "That printer already had a different slip with this number. Nothing new was queued."],
+]);
+
+/**
+ * printMQTT() for firmware with print receipts: send with a request ID and wait
+ * for the other printer's answer. Call onAccepted when the draft may be cleared:
+ * not for a slip refused at once, which keeps it.
+ * @returns {Promise<string>} "published" (no receipt to come), "accepted",
+ *   "held", "sent" or "unconfirmed"
+ * @throws {Error} when the slip was refused, or its outcome cannot be read
+ */
+export async function sendTrackedMQTT(header, body, topic, onAccepted) {
+  const requestId = newPrintRequestId();
+  const response = await apiFetch("/api/print-mqtt", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ header, body, topic, requestId }),
+  });
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  const deadline = performance.now() + remoteReceiptTimeoutMs;
+  let receipt;
+  try {
+    for (;;) {
+      receipt = await fetchPrintReceipt(requestId);
+      if (receipt.state !== "queued" && !receipt.awaitingReceipt) break;
+      if (performance.now() > deadline) {
+        receipt = { state: "unconfirmed" };
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, printReceiptPollIntervalMs));
+    }
+  } catch (error) {
+    onAccepted?.(); // The board took it: it may still print
+    throw error;
+  }
+  const refusal = refusedRemoteStates.get(receipt.state);
+  if (refusal) throw new Error(refusal);
+  onAccepted?.();
+  return receipt.state;
+}
+
+/**
+ * The slips sent to other printers, and what is known of each
+ * @returns {Promise<{receipts: boolean, revision: number, slips: Object[]|null}>}
+ */
+export async function loadSentSlips() {
+  const response = await apiFetch("/api/sent-slips", { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+  return response.json();
+}
+
+/**
+ * Tell the board the list was shown as far as this revision
+ * @param {number} upTo - revision of the list shown
+ */
+export async function markSentSlipsSeen(upTo) {
+  const response = await apiFetch("/api/sent-slips/seen", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ upTo }),
+  });
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+}
+
 /**
  * Execute a quick action via API: a worker job on the device
  * @param {string} action - Action name (e.g., 'joke', 'riddle', 'quote', 'quiz')
