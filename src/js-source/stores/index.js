@@ -38,8 +38,8 @@ const sentPillGroups = [
     words: (slips) => (slips.every((slip) => slip.notSent) ? "not sent" : "failed"),
   },
   { tone: "wait", includes: (slip) => !slip.seen && slip.state === "unconfirmed", words: () => "unconfirmed" },
-  // Held stays until it ends, seen or not
-  { tone: "wait", includes: (slip) => slip.state === "held", words: () => "waiting to print" },
+  // Held stays until it ends, seen or not. "sent": not one of this printer's own waiting prints
+  { tone: "wait", includes: (slip) => slip.state === "held", noun: "sent slip", words: () => "waiting" },
   {
     tone: "good",
     includes: (slip) => !slip.seen && slip.state === "sent" && slip.waited,
@@ -294,8 +294,9 @@ export function createIndexStore() {
       for (const group of sentPillGroups) {
         const slips = this.sentSlips.slips.filter(group.includes);
         if (slips.length === 0) continue;
-        const count = slips.length === 1 ? "1 sent slip" : `${slips.length} sent slips`;
-        return { tone: group.tone, text: `${count} ${group.words(slips)}` };
+        const noun = group.noun ?? "slip";
+        const plural = slips.length === 1 ? noun : `${noun}s`;
+        return { tone: group.tone, text: `${slips.length} ${plural} ${group.words(slips)}` };
       }
       return null;
     },

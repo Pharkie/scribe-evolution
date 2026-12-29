@@ -284,7 +284,7 @@ async function sentSlips(browser) {
   const composer = page.locator("#message-textarea");
   const dialog = page.locator("dialog[open]");
   const pill = (text) => page.getByRole("button", { name: text, exact: true });
-  const anyPill = page.getByRole("button", { name: /sent slips? / });
+  const anyPill = page.getByRole("button", { name: /^\d+ (sent )?slips? / });
   const refresh = () => page.evaluate(() => window.Alpine.store("index").refreshSentSlips());
   const send = async () => {
     await page.getByRole("radio", { name: "Study", exact: true }).click();
@@ -313,16 +313,16 @@ async function sentSlips(browser) {
 
   slips = [everyState[1]];
   await refresh();
-  await pill("1 sent slip unconfirmed").waitFor();
+  await pill("1 slip unconfirmed").waitFor();
   await page.waitForTimeout(400);
   await shoot(page, "1-pill");
 
   // Each worst state words the pill
   for (const [list, words] of [
-    [[everyState[1], everyState[6]], "1 sent slip failed"],
-    [[everyState[7]], "1 sent slip not sent"],
-    [[everyState[3], everyState[4]], "1 sent slip waiting to print"],
-    [[everyState[4]], "1 sent slip printed after a wait"],
+    [[everyState[1], everyState[6]], "1 slip failed"],
+    [[everyState[7]], "1 slip not sent"],
+    [[everyState[3], everyState[4]], "1 sent slip waiting"],
+    [[everyState[4]], "1 slip printed after a wait"],
   ]) {
     slips = list;
     await refresh();
@@ -334,7 +334,7 @@ async function sentSlips(browser) {
   revision = 7;
   await refresh();
   await page.setViewportSize({ width: 1000, height: 1400 });
-  await pill("4 sent slips failed").click().catch(async () => pill("3 sent slips failed").click());
+  await pill("4 slips failed").click();
   await dialog.getByRole("list", { name: "Sent slips" }).waitFor();
   const text = await dialog.innerText();
   for (const expected of [
@@ -351,7 +351,7 @@ async function sentSlips(browser) {
     "To Study · Button 2 · 19:05",
     "To Kitchen · Web · 18:42",
   ]) assert.ok(text.includes(expected), expected);
-  await pill("1 sent slip waiting to print").waitFor();
+  await pill("1 sent slip waiting").waitFor();
   assert.deepEqual(seenPosts, [{ upTo: 7 }]);
   await shoot(page, "2-list");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
@@ -369,7 +369,7 @@ async function sentSlips(browser) {
   await page.evaluate(() => window.Alpine.store("index").refreshPrinterState());
   await refresh();
   await pill("2 waiting").waitFor();
-  await pill("1 sent slip unconfirmed").waitFor();
+  await pill("1 slip unconfirmed").waitFor();
   await page.waitForTimeout(400);
   await shoot(page, "3-both-pills");
 
@@ -377,7 +377,7 @@ async function sentSlips(browser) {
   await page.setViewportSize({ width: 360, height: 760 });
   slips = [everyState[5]];
   await refresh();
-  await pill("1 sent slip failed").waitFor();
+  await pill("1 slip failed").waitFor();
   await page.waitForTimeout(400);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await shoot(page, "4-phone-dark");
