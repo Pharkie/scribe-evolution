@@ -14,6 +14,9 @@
 #include <core/mqtt_handler.h>
 #include <core/print_receipts.h>
 #include <core/printer_discovery.h>
+#include <utils/json_helpers.h>
+#include <memory>
+#include <new>
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <WiFi.h>
@@ -399,6 +402,82 @@ void handlePrintMQTT(AsyncWebServerRequest *request)
     }
     LOG_NOTICE("WEB", "MQTT message to %s queued for the worker", topic.c_str());
     request->send(200);
+}
+
+// GET /api/sent-slips: {"receipts", "revision", "slips"}, newest first. slips is
+// null in firmware without print receipts.
+void handleSentSlips(AsyncWebServerRequest *request)
+{
+    if constexpr (!mqttReceiptsEnabled)
+    {
+        request->send(200, "application/json", "{\"receipts\":false,\"revision\":0,\"slips\":null}");
+    }
+    else
+    {
+        // Too large for the async_tcp stack
+        struct Slips { ReceiptProtocol::SentSlip entry[ReceiptProtocol::capacity]; };
+        std::unique_ptr<Slips> slips(new (std::nothrow) Slips);
+        if (!slips)
+        {
+            sendErrorResponse(request, 500, "Out of memory: sent slips not read");
+            return;
+        }
+        uint64_t revision = 0;
+        const int count = PrintReceipts::sentSlips(slips->entry, revision);
+        JsonDocument doc;
+        doc["receipts"] = true;
+        doc["revision"] = revision;
+        JsonArray list = doc["slips"].to<JsonArray>();
+        const auto text = [](JsonObject item, const char *key, const char *value) {
+            if (*value) item[key] = value;
+            else item[key] = nullptr;
+        };
+        for (int i = 0; i < count; ++i)
+        {
+            const ReceiptProtocol::SentSlip &slip = slips->entry[i];
+            JsonObject item = list.add<JsonObject>();
+            item["id"] = slip.id;
+            text(item, "to", slip.to);
+            text(item, "what", slip.what);
+            if (slip.button) item["button"] = slip.button;
+            else item["button"] = nullptr;
+            text(item, "sentAt", slip.sentAt);
+            text(item, "endedAt", slip.endedAt);
+            item["state"] = ReceiptProtocol::stateName(slip.state);
+            item["waited"] = slip.waited;
+            item["notSent"] = slip.notSent;
+            item["seen"] = slip.seen;
+        }
+        String response;
+        if (doc.overflowed() || !serializeWhole(doc, response))
+        {
+            sendErrorResponse(request, 500, "Out of memory: sent slips not read");
+            return;
+        }
+        request->send(200, "application/json", response);
+    }
+}
+
+// POST /api/sent-slips/seen {"upTo": revision}: the list was shown as far as that
+void handleSentSlipsSeen(AsyncWebServerRequest *request)
+{
+    if constexpr (!mqttReceiptsEnabled)
+    {
+        sendErrorResponse(request, 409, "Print receipts are off in this firmware");
+    }
+    else
+    {
+        extern String getRequestBody(AsyncWebServerRequest * request);
+        const String body = getRequestBody(request);
+        JsonDocument doc;
+        if (deserializeJson(doc, body) || !doc["upTo"].is<uint64_t>())
+        {
+            sendErrorResponse(request, 400, "Expected {\"upTo\": revision}");
+            return;
+        }
+        PrintReceipts::markSlipsSeen(doc["upTo"].as<uint64_t>());
+        request->send(200);
+    }
 }
 
 void handleWiFiScan(AsyncWebServerRequest *request)

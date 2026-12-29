@@ -23,6 +23,8 @@ void handlePrinterGet(AsyncWebServerRequest *request);
 // POST /api/print-mqtt {topic, header, body}: publish to another printer
 // (body may be empty, e.g. for POKE)
 void handlePrintMQTT(AsyncWebServerRequest *request);
+void handleSentSlips(AsyncWebServerRequest *request);
+void handleSentSlipsSeen(AsyncWebServerRequest *request);
 
 // GET /api/wifi-scan (throttled by handleWiFiScanThrottled): blocks ~2 s
 void handleWiFiScan(AsyncWebServerRequest *request);
