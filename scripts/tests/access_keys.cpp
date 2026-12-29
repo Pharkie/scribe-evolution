@@ -46,7 +46,8 @@ static void ownerRecovers()
     // The pages reach everything, the switch and the keys included, on or off
     for (bool required : {false, true})
         for (auto path : {"/api/config", "/api/access", "/api/access/create", "/api/access/grants",
-                          "/api/access/revoke", "/api/diagnostics", "/api/print-local"})
+                          "/api/access/revoke", "/api/diagnostics", "/api/print-local",
+                          "/api/sent-slips", "/api/sent-slips/seen"})
             for (auto method : {"GET", "POST"})
                 assert(ask(method, path, required, nullptr, false, true) == Verdict::Allow);
     // Setup mode never asks for a key
@@ -64,6 +65,7 @@ static void grantsAreExact()
         {Leds, "POST", "/api/leds/test"}, {Leds, "POST", "/api/leds/off"},
         {Memos, "GET", "/api/memos"}, {Memos, "GET", "/api/memo/3"}, {Memos, "POST", "/api/memos"},
         {PaperCheck, "POST", "/api/printer/check"}, {Queue, "GET", "/api/printer/queue"},
+        {Queue, "GET", "/api/sent-slips"},
         {Access, "GET", "/api/access"}, {Access, "POST", "/api/access/revoke"}};
     for (const auto &route : routes) {
         uint16_t openers = 0;
@@ -87,7 +89,7 @@ static void grantsAreExact()
     for (auto path : {"/api/access/create", "/api/access/grants", "/api/access/", "/api/diagnostics", "/api/setup",
                       "/api/wifi-scan", "/api/test-wifi", "/api/test-mqtt", "/api/print-ap-details",
                       "/api/leds/power-cycle", "/api/printer/power-cycle", "/api/content/user-message",
-                      "/api/config/x", "/api/print-local/", "/api/jobs/", "/api/jobs/4x", "/api/memo/", "/api/future"})
+                      "/api/sent-slips/seen", "/api/config/x", "/api/print-local/", "/api/jobs/", "/api/jobs/4x", "/api/memo/", "/api/future"})
         for (auto method : {"GET", "POST"}) assert(ask(method, path, true, &all) == Verdict::MissingGrant);
     // Saying it is the page does not lift a key's limits
     assert(ask("POST", "/api/access/grants", true, &all, true, true) == Verdict::MissingGrant);

@@ -290,6 +290,22 @@ static void settings() {
     assert(!live.accessKeysRequired);
 }
 
+// The sent-slip list holds the start of messages; only the page marks it seen
+static void sentSlips() {
+    expect("create", manage("create", R"({"name":"Reader","key":")" C R"(","grants":["queue"]})"), 200, true);
+    for (bool required : {false, true}) {
+        live.accessKeysRequired = required;
+        expect("slips with queue", call(HTTP_GET, "/api/sent-slips", C), 200, true);
+        expect("slips without queue", call(HTTP_GET, "/api/sent-slips", B), 403, false);
+        expect("seen, key with queue", call(HTTP_POST, "/api/sent-slips/seen", C), 403, false);
+        expect("seen, key without", call(HTTP_POST, "/api/sent-slips/seen", B), 403, false);
+        expect("slips, page", call(HTTP_GET, "/api/sent-slips", nullptr, "", true), 200, true);
+        expect("seen, page", call(HTTP_POST, "/api/sent-slips/seen", nullptr, "", true), 200, true);
+    }
+    live.accessKeysRequired = false;
+    expect("revoke", manage("revoke", R"({"name":"Reader"})"), 200, true);
+}
+
 static void damagedRecord() {
     expect("create", manage("create", R"({"name":"Hurt","key":")" A R"(","grants":["local"]})"), 200, true);
     const std::string slot = "access_key" + std::to_string(AccessKeys::findName(live.accessClients, "Hurt") + 1);
@@ -330,6 +346,7 @@ int main() {
            refusal(Verdict::PageOnly).status == 403 && refusal(static_cast<Verdict>(99)).status == 403);
     requests();
     settings();
+    sentSlips();
     damagedRecord();
     return failures ? 1 : 0;
 }

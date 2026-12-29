@@ -87,6 +87,8 @@ inline uint16_t grantBit(const char *name) // 0: no such grant
 // Every route a key can open, with the grants that open it (any one of them).
 // A route not listed here is refused to every key: a new route stays closed
 // until someone decides otherwise. '#' at the end is a number.
+// The sent slips hold the start of private messages: Queue may read them, and
+// no key may mark them seen. mcp/virtual.js reads these lines: no comments on them.
 struct ClientRoute { uint16_t anyOf; const char *method; const char *path; };
 constexpr ClientRoute clientRoutes[] = {
     {Discovery, "GET", "/api/capabilities"},
@@ -112,6 +114,7 @@ constexpr ClientRoute clientRoutes[] = {
     {Memos, "POST", "/api/memos"},
     {PaperCheck, "POST", "/api/printer/check"},
     {Queue, "GET", "/api/printer/queue"},
+    {Queue, "GET", "/api/sent-slips"},
     {Access, "GET", "/api/access"},
     {Access, "POST", "/api/access/revoke"},
 };

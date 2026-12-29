@@ -57,6 +57,22 @@ test("the board and the MCP server name the same grants", () => {
     ["GET /api/access", "POST /api/access/revoke"]);
 });
 
+test("sent slips open to the queue grant, and only the page marks them seen", async t => {
+  const { board, send, page, as, create } = await fixture(t);
+  board.actReceipt("held");
+  await create("Reader", key("a"), ["queue"]);
+  await create("Printer", key("b"), permissions.filter(grant => grant !== "queue"));
+  await page("config", { access: { keysRequired: true } });
+  const seen = { upTo: 0 };
+  assert.equal((await as(key("a"))("sent-slips")).status, 200);
+  assert.equal((await as(key("b"))("sent-slips")).status, 403);
+  for (const who of [key("a"), key("b")]) assert.equal((await as(who)("sent-slips/seen", seen)).status, 403);
+  assert.equal((await send("sent-slips")).status, 401);
+  assert.equal((await send("sent-slips/seen", seen)).status, 401);
+  assert.equal((await page("sent-slips")).body.receipts, true);
+  assert.equal((await page("sent-slips/seen", seen)).status, 200);
+});
+
 test("off by default: callers without a key see no change", async t => {
   const { send, page } = await fixture(t);
   assert.equal((await page("access")).body.keysRequired, false);
@@ -140,7 +156,7 @@ test("connect stores a key from standard input and MCP works on a board that req
   assert.match(shown.join(), /"accessKeySaved": true/);
   assert.ok(!shown.join().includes(key("c")));
 
-  await setup(["allow", "local", "settings", "mqtt", "access"], profile);
+  await setup(["allow", "local", "settings", "mqtt", "access", "queue"], profile);
   await setup(["connect", board.url], profile); // Keeps the key
   const call = await connect({ SCRIBE_PROFILE: profile });
   const capabilities = (await call("get_capabilities")).structuredContent;
@@ -154,6 +170,8 @@ test("connect stores a key from standard input and MCP works on a board that req
 
   const change = (await call("preview_settings", { brightness: 20 })).structuredContent;
   assert.equal((await call("apply_settings", { previewId: change.previewId })).structuredContent.state, "applied");
+  // The profile offers the sent slips; the key has no queue grant, so the board refuses
+  assert.match((await call("list_sent_slips")).content[0].text, /403/);
   // The profile allows buttons to nobody here, and the board's key would not either
   assert.equal((await call("list_access_keys")).structuredContent.clients[0].name, "Claude");
   assert.equal((await call("revoke_access_key", { name: "Claude", confirm: true })).structuredContent.state, "revoked");
