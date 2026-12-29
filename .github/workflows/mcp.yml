@@ -44,5 +44,7 @@ jobs:
           ref: v7.4.2
           path: .arduinojson
           persist-credentials: false
+      - name: Check the sent-slip list
+        run: ARDUINOJSON_INCLUDE="$PWD/.arduinojson/src" python3 scripts/tests/sent_slips.py
       - name: Check the settings save rules
         run: ARDUINOJSON_INCLUDE="$PWD/.arduinojson/src" python3 scripts/tests/config_guards.py

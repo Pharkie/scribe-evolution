@@ -363,6 +363,26 @@
     border-radius: 50%;
     background: #e68a00;
   }
+  /* Sent slips: red for one that was not sent or failed, green for one that printed late */
+  .printer-pill[data-tone="bad"] {
+    background: #ffe0db;
+    box-shadow: inset 0 0 0 1px #f0998a;
+    color: #8c2415;
+  }
+  .printer-pill[data-tone="bad"]:hover, .printer-pill[data-tone="bad"]:focus-visible {
+    box-shadow: inset 0 0 0 2px #c23a26;
+  }
+  .printer-pill[data-tone="good"] {
+    background: #ddf6e2;
+    box-shadow: inset 0 0 0 1px #8fd3a0;
+    color: #14602a;
+  }
+  .printer-pill[data-tone="good"]:hover, .printer-pill[data-tone="good"]:focus-visible {
+    box-shadow: inset 0 0 0 2px #22863a;
+  }
+  .printer-dot[data-tone="bad"], [data-tone="bad"] > .printer-dot { background: #d8402a; }
+  [data-tone="good"] > .printer-dot { background: #2f9e47; }
+  .printer-dot[data-tone="quiet"] { background: #a8a29e; }
   .printer-dialog {
     margin: auto;
     width: min(26rem, 100% - 2rem);
@@ -396,6 +416,19 @@
       box-shadow: inset 0 0 0 1px #956318;
     }
     .printer-dot { background: #ffb72d; }
+    .printer-pill[data-tone="bad"] {
+      background: #4f1d16;
+      color: #ffc9c0;
+      box-shadow: inset 0 0 0 1px #9a3b2c;
+    }
+    .printer-pill[data-tone="good"] {
+      background: #143d20;
+      color: #b9f0c5;
+      box-shadow: inset 0 0 0 1px #2f7a43;
+    }
+    .printer-dot[data-tone="bad"], [data-tone="bad"] > .printer-dot { background: #ff6f59; }
+    [data-tone="good"] > .printer-dot { background: #5ad076; }
+    .printer-dot[data-tone="quiet"] { background: #a8a29e; }
   }
 
   .printer-icon {

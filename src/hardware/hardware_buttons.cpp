@@ -523,7 +523,7 @@ static void sendButtonActionOverMqtt(int buttonIndex, const String &actionType, 
         return;
     }
 
-    if (submitMqttJob(contentAction, topic))
+    if (submitMqttJob(contentAction, topic, buttonIndex + 1))
     {
         LOG_NOTICE("BUTTONS", "button %d: %s for %s queued for the worker", buttonIndex + 1, actionType.c_str(),
                    topic.c_str());

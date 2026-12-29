@@ -91,5 +91,10 @@ void handlePrintStatus(AsyncWebServerRequest *request)
         return;
     }
     const char *names[] = {"unknown", "queued", "sent", "published", "failed"};
-    request->send(200, "application/json", String("{\"state\":\"") + names[state] + "\"}");
+    String body = String("{\"state\":\"") + names[state] + "\"";
+    if constexpr (mqttReceiptsEnabled) {
+        // Published to a printer that answers, and no answer yet
+        if (PrintReceipts::awaitingReceipt(id)) body += ",\"awaitingReceipt\":true";
+    }
+    request->send(200, "application/json", body + "}");
 }
