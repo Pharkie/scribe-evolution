@@ -57,7 +57,7 @@ bool lookup(const char *id, ReceiptProtocol::State &out);
 // Sent and not yet answered
 bool awaitingReceipt(const char *id);
 // The sent slips, newest first. Returns how many. RAM only: a restart clears them.
-int sentSlips(ReceiptProtocol::SentSlip (&out)[ReceiptProtocol::capacity], uint64_t &revision);
-void markSlipsSeen(uint64_t upTo);
+int sentSlips(ReceiptProtocol::SentSlip (&out)[ReceiptProtocol::capacity], uint32_t &revision);
+void markSlipsSeen(uint32_t upTo);
 
 } // namespace PrintReceipts

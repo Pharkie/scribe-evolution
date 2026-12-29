@@ -154,7 +154,7 @@ ReceiptProtocol::Peers peers;
 using namespace ReceiptProtocol;
 
 static SentSlip slips[capacity];
-static uint64_t revision;
+static uint32_t revision;
 static int list() { return PrintReceipts::sentSlips(slips, revision); }
 static const String study = "scribe-evolution/print/Study";
 

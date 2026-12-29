@@ -362,7 +362,7 @@ bool awaitingReceipt(const char *id)
     return lookup(id, state) && state == State::Pending;
 }
 
-int sentSlips(SentSlip (&out)[capacity], uint64_t &revision)
+int sentSlips(SentSlip (&out)[capacity], uint32_t &revision)
 {
     timeOutSends();
     portENTER_CRITICAL(&mux);
@@ -372,7 +372,7 @@ int sentSlips(SentSlip (&out)[capacity], uint64_t &revision)
     return count;
 }
 
-void markSlipsSeen(uint64_t upTo)
+void markSlipsSeen(uint32_t upTo)
 {
     portENTER_CRITICAL(&mux);
     book.markSeen(upTo);

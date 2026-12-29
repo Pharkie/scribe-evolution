@@ -422,7 +422,7 @@ void handleSentSlips(AsyncWebServerRequest *request)
             sendErrorResponse(request, 500, "Out of memory: sent slips not read");
             return;
         }
-        uint64_t revision = 0;
+        uint32_t revision = 0;
         const int count = PrintReceipts::sentSlips(slips->entry, revision);
         JsonDocument doc;
         doc["receipts"] = true;
@@ -470,12 +470,12 @@ void handleSentSlipsSeen(AsyncWebServerRequest *request)
         extern String getRequestBody(AsyncWebServerRequest * request);
         const String body = getRequestBody(request);
         JsonDocument doc;
-        if (deserializeJson(doc, body) || !doc["upTo"].is<uint64_t>())
+        if (deserializeJson(doc, body) || !doc["upTo"].is<uint32_t>())
         {
             sendErrorResponse(request, 400, "Expected {\"upTo\": revision}");
             return;
         }
-        PrintReceipts::markSlipsSeen(doc["upTo"].as<uint64_t>());
+        PrintReceipts::markSlipsSeen(doc["upTo"].as<uint32_t>());
         request->send(200);
     }
 }

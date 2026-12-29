@@ -585,7 +585,7 @@ static void sentSlips()
     // Unconfirmed, then printed after all
     assert(book.begin(uuid(3).c_str(), receiver, true, 0, note));
     assert(book.tick(replyTimeoutMs) == 1 && newest(book).state == State::Unconfirmed);
-    const uint64_t shownAt = book.revision();
+    const uint32_t shownAt = book.revision();
     assert(book.receipt(uuid(3).c_str(), receiver, State::Sent, "19:21"));
     book.markSeen(shownAt); // the list was drawn before that reply
     assert(newest(book).waited && !newest(book).seen);

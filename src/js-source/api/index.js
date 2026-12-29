@@ -150,10 +150,12 @@ export async function sendTrackedMQTT(header, body, topic, onAccepted) {
   }
 
   const deadline = performance.now() + remoteReceiptTimeoutMs;
+  // Only for a request that hangs: the deadline ends the polling first
+  const signal = AbortSignal.timeout(remoteReceiptTimeoutMs + 2000);
   let receipt;
   try {
     for (;;) {
-      receipt = await fetchPrintReceipt(requestId);
+      receipt = await fetchPrintReceipt(requestId, signal);
       if (receipt.state !== "queued" && !receipt.awaitingReceipt) break;
       if (performance.now() > deadline) {
         receipt = { state: "unconfirmed" };

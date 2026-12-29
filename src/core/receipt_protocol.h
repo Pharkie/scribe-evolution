@@ -464,7 +464,7 @@ public:
     int list(SentSlip (&out)[capacity]) const
     {
         int count = 0;
-        for (uint64_t before = UINT64_MAX;;) {
+        for (uint32_t before = UINT32_MAX;;) {
             const Entry *newest = nullptr;
             for (const Entry &entry : entries)
                 if (entry.used && entry.order < before && (!newest || entry.order > newest->order)) newest = &entry;
@@ -475,9 +475,9 @@ public:
     }
 
     // Rises with every change, so that "seen" covers only what was shown
-    uint64_t revision() const { return sequence; }
+    uint32_t revision() const { return sequence; }
 
-    void markSeen(uint64_t upTo)
+    void markSeen(uint32_t upTo)
     {
         for (Entry &entry : entries)
             if (entry.used && entry.changedAt <= upTo) entry.slip.seen = true;
@@ -488,8 +488,8 @@ private:
         SentSlip slip;
         bool used;
         uint32_t sentMs;
-        uint64_t order;
-        uint64_t changedAt;
+        uint32_t order;
+        uint32_t changedAt;
     };
 
     bool add(const char *id, const char *receiver, State state, uint32_t now, const SlipNote &note)
@@ -543,7 +543,7 @@ private:
     }
 
     Entry entries[capacity] = {};
-    uint64_t sequence = 0;
+    uint32_t sequence = 0;
 };
 
 // Which way to a print topic, from the printers discovery knows by that name.
