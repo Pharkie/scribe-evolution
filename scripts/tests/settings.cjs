@@ -2,6 +2,8 @@
 // Run after npm run build. Local fixtures only, with no printer or client registration.
 const { chromium } = require("playwright");
 const fs = require("node:fs");
+const os = require("node:os");
+const nodePath = require("node:path");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
@@ -16,7 +18,11 @@ const fixture = {
   }])) },
 };
 async function main() {
-  const browser = await chromium.launch();
+  // A throwaway profile and no access to the macOS keychain
+  const profile = fs.mkdtempSync(nodePath.join(os.tmpdir(), "scribe-settings-"));
+  const browser = await chromium.launchPersistentContext(profile, {
+    args: ["--use-mock-keychain", "--password-store=basic"],
+  });
   try {
     const page = await browser.newPage();
     const errors = [];
@@ -76,6 +82,9 @@ async function main() {
     }
     assert.deepEqual(errors,[]);
     console.log("PASS content URLs, settings forms, deferred timezone data and five client guides at three widths");
-  } finally { await browser.close(); }
+  } finally {
+    await browser.close();
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
 }
 main().catch(error => { console.error(error); process.exitCode=1; });
