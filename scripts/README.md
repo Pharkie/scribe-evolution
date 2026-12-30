@@ -7,6 +7,12 @@
 - `scripts/lib`: utilities imported by other scripts.
 - `scripts/templates`: templates used by the release script.
 
+## The web build's first step
+
+- `clean-data.js`: run first by `npm run build` and `npm run dev`. Stops with
+  "Run `npm install`" when a package in `package.json` is missing, then empties
+  `data/`.
+
 ## Entry points (`scripts/bin`)
 
 - `build_firmware_release.py`: release pipeline (`npm run firmware`). Copies the
