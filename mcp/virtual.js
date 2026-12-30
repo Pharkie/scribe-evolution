@@ -16,10 +16,21 @@ import { keyPattern } from "./key.js";
 // cannot drift from it. The decisions themselves are tested in
 // scripts/tests/access_keys.cpp.
 const policy = readFileSync(new URL("../src/web/http_access.h", import.meta.url), "utf8");
-const grantOf = Object.fromEntries([...policy.matchAll(/^\s+\{(\w+), "([a-z-]+)"\},$/gm)].map(([, bit, name]) => [bit, name]));
+// Every line of a table must be one entry (a comment may follow it), a comment
+// or blank, so an entry this cannot read is an error rather than a closed route.
+export function tableEntries(source, table, entry) {
+  const body = source.match(new RegExp(`^constexpr \\w+ ${table}\\[\\] = \\{\\n([\\s\\S]*?)^\\};`, "m"));
+  if (!body) throw Error(`Could not find ${table} in the firmware.`);
+  return body[1].split("\n").filter(line => !/^\s*(\/\/.*)?$/.test(line)).map(line => {
+    const match = line.match(new RegExp(`^\\s*\\{${entry}\\},\\s*(?://.*)?$`));
+    if (!match) throw Error(`Could not read this line of ${table}: ${line.trim()}`);
+    return match.slice(1);
+  });
+}
+const grantOf = Object.fromEntries(tableEntries(policy, "grantNames", '(\\w+), "([a-z-]+)"'));
 export const boardGrants = Object.values(grantOf);
-export const keyRoutes = [...policy.matchAll(/^\s+\{([\w |]+), "(GET|POST)", "([^"]+)"\},$/gm)]
-  .map(([, bits, method, path]) => ({ method, path, anyOf: bits.split(" | ").filter(bit => bit !== "Discovery").map(bit => grantOf[bit]) }));
+export const keyRoutes = tableEntries(policy, "clientRoutes", '([\\w |]+), "(GET|POST)", "([^"]+)"')
+  .map(([bits, method, path]) => ({ method, path, anyOf: bits.split(" | ").filter(bit => bit !== "Discovery").map(bit => grantOf[bit]) }));
 if (!keyRoutes.length || keyRoutes.some(route => route.anyOf.includes(undefined))) throw Error("Could not read the firmware's access key routes.");
 const sha256 = key => createHash("sha256").update(key).digest("hex");
 const clientName = z.string().regex(/^(?! )[A-Za-z0-9 ._-]{1,24}(?<! )$/);

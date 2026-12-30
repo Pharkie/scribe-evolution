@@ -12,7 +12,7 @@ import { runBuildResult } from "./build-result.js";
 import { request } from "./listener.js";
 import { loadProfile, permissions } from "./profile.js";
 import { setup } from "./setup.js";
-import { boardGrants, keyRoutes, startVirtualPrinter } from "./virtual.js";
+import { boardGrants, keyRoutes, startVirtualPrinter, tableEntries } from "./virtual.js";
 
 const key = letter => "scr_" + letter.repeat(32);
 
@@ -55,6 +55,12 @@ test("the board and the MCP server name the same grants", () => {
   // No grant opens a route that creates keys or widens grants
   assert.deepEqual(keyRoutes.filter(({ path }) => path.startsWith("/api/access")).map(({ method, path }) => method + " " + path),
     ["GET /api/access", "POST /api/access/revoke"]);
+});
+
+test("a firmware table line with a comment is read, and an unreadable one is an error", () => {
+  const read = line => tableEntries(`constexpr Name names[] = {\n    // a note\n${line}\n};\n`, "names", '(\\w+), "([a-z]+)"');
+  assert.deepEqual(read('    {Memos, "memos"}, // why'), [["Memos", "memos"]]);
+  assert.throws(() => read('    {Memos, "memos"}'), /Could not read this line of names/);
 });
 
 test("sent slips open to the queue grant, and only the page marks them seen", async t => {
