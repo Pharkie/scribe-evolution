@@ -225,7 +225,7 @@ def scenes(folder):
     draw("rails", (1,-.75,.38), [("",printer), ("L",shifted(brackets,(0,-56,-10))),
          ("S",shifted(screws,(0,-74,-10)))])
     draw("clamp", (.24,-1,.04), [("",head+printer+brackets+screws),
-         ("PH1",item(m.screwdriver_look(1).moved(m.TILT), PURPLE))])
+         ("PH0",item(m.screwdriver_look(1).moved(m.TILT), PURPLE))])
     draw("back", (1,-.85,.32), [("A2",head+printer), ("A1",fitting(cover,(0,-60,-11)))],
          [((0,-71,m.HEAD_Z0+40),(0,-34,m.HEAD_Z0+46))])
     return views

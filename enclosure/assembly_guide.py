@@ -169,7 +169,7 @@ class Guide:
             ("Base hardware", "Six self-adhesive feet (10 x 3.1 mm), four plate-mount stabiliser pairs with wires and four two-wire JST-XH switch leads."),
             ("Lighting", "5 x 2.6 mm strip, 160 LEDs/m. Prepare a base run and a continuous stem and head run with a three-wire link and JST-XH input."),
             ("Harnesses", f"Label both ends: XH pairs for the rocker and printer power, an inline XH rocker joint, the five-pin PH data lead. Cut each to its whole length, slack included: J8 {self.d['cuts']['J8']} mm, J9 {self.d['cuts']['J9']}, J2 {self.d['cuts']['J2']}, LED link {self.d['cuts']['LED link']}; the rocker's own wires {self.d['cuts']['rocker wires']}."),
-            ("At the bench", "PH1 screwdriver with at least 60 mm of shaft, solder kit, heat-shrink, meter, 3 mm blunt flat tool and thermal paper (57.5 ± 0.5 mm wide, up to 30 mm across).")]):
+            ("At the bench", "PH0 screwdriver with at least 60 mm of shaft, solder kit, heat-shrink, meter, 3 mm blunt flat tool and thermal paper (57.5 ± 0.5 mm wide, up to 30 mm across).")]):
             y = 524+55*i
             self.text(30, y, title, 11, True, BLUE)
             self.wrap(141, y, copy, 424, y+39, 10.5)
@@ -245,7 +245,7 @@ class Guide:
             ("ports","Remove both brackets", "P comes with both brackets fitted. Loosen the screws and slide each bracket off towards the rear. Keep each screw with its bracket. Leave PRINTER DATA and PRINTER PWR unplugged. The colours show estimated socket positions from behind. Keep leads clear of the side grooves."),
             ("insert","Slide P in from the front", "Support A2 with one hand. Face the paper slot towards you at the top, with the feed button at the upper right. Slide the printer straight in until the bezel rests evenly against the face. Check through the open back that the leads are free."),
             ("rails","Refit the brackets", "Hold the bezel against the front. From the open rear, slide each clear bracket L and its screw S back along the side groove. The wide U-shaped end faces the bezel and the screw head faces you. A2 is hidden here to show the grooves."),
-            ("clamp","Secure the printer", "Hold the bezel flat. From the open rear, use a PH1 screwdriver to snug each screw in turn. Check both brackets grip the 3 mm front wall evenly. Stop if the wall bows. Check the printer stays put and the paper door opens freely.")])
+            ("clamp","Secure the printer", "Hold the bezel flat. From the open rear, use a PH0 screwdriver to snug each screw in turn. Check both brackets grip the 3 mm front wall evenly. Stop if the wall bows. Check the printer stays put and the paper door opens freely.")])
         self.end("To remove P, support the bezel, loosen both screws, slide L out backwards and withdraw P from the front.")
 
     def finish(self):
