@@ -379,7 +379,7 @@ def head_checks():
     touch = vol(pr["brackets"].moved(Pos(0, 0.05, 0)) & body) / 0.05
     lo, hi = P.PRN_PANEL_RANGE
     notes.append(f"the brackets press the front wall's back face over {touch:.0f} mm2; the panel {panel:.1f} thick "
-                 f"(they take {lo:g} to {hi:g}, an estimate)")
+                 f"(they take {lo:g} to {hi:g}, measured)")
     if touch < 20.0 or not lo <= panel <= hi:
         fails.append(f"the brackets: they press {touch:.0f} mm2 of the wall, or its {panel:.1f} is outside "
                      f"PRN_PANEL_RANGE {lo:g} to {hi:g}")

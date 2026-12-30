@@ -803,23 +803,21 @@ PRN_SCREW_HEAD_Y = 13.0           # [estimate, A4L arrival photo] the head's bac
                                   # just behind the wedge's narrow end, mid-groove, not down at
                                   # the back face (none shows in the notch square-on). Camera pose
                                   # fitted to the body in photos 2 and 3: 25 +-3 behind the bezel
-PRN_BRACKET = (2.3, 29.4, 11.0, 22.8)  # [estimate, the drawing] the wedge: thick (out of the side to
+PRN_BRACKET = (2.3, 29.4, 8.0, 22.8)   # [estimate, the drawing; narrow end measured] the wedge: thick (out of the side to
                                   # the bezel's edge, the bottom view), tall at its wide end (the
                                   # panel's), tall at its narrow end, long (the side view). Stage 17
                                   # had the QR204 photo's 30.5, 10.0 and 25.5 (scb-j95: the drawing
-                                  # is the A4L's own). The delivered unit's photos agree: 29, 10 to 13
-                                  # and 22 to 25 (+-2); 1.8 to 2.8 thick and 28 to 31 tall pass
+                                  # is the A4L's own). The narrow end is 8, measured by the owner on
+                                  # 30 Dec 2026 (the drawing read 11); the delivered unit's photos agree on the
+                                  # rest: 29 and 22 to 25 (+-2); 1.8 to 2.8 thick and 28 to 31 tall pass
 PRN_BRACKET_U = (11.9, 9.8)       # [estimate, the drawing] the U cut into its wide end: tall, deep
 PRN_BRACKET_BLOCK = (7.0, 3.5, 13.0)  # [estimate, QR204 photo, unconfirmed for A4L] the clear block at its narrow end, round the
                                   # screw, in the groove: tall, into the groove, long
 PRN_BOSS = (12.0, 9.9)            # [estimate, the drawing] the side's solid front, inside the bracket's
                                   # U, where the groove stops: tall, long from the bezel
-PRN_PANEL_RANGE = (2.5, 11.0)     # [estimate, QR204 photo, unconfirmed for A4L] the panel the brackets take: the wide end sits
-                                  # 2.5 behind the bezel in the photo (is that as far forward as it
-                                  # goes?), and wound back its block meets the screw's head at about
-                                  # 11. Adam expects the actual brackets to grip HEAD_WALL (3 mm).
-                                  # The delivered A4L shows it 0 to 3 behind (+-1.5) as supplied: only
-                                  # whether it goes to 3 or less matters (A on drawing_printer.svg).
+PRN_PANEL_RANGE = (0.0, 3.7)      # [measured, the owner, 30 Dec 2026] the panel the brackets take, bezel's
+                                  # back to the wedge's wide end: the wedges close to the front lip and open
+                                  # to about 3.7, so HEAD_WALL (3 mm) fits with 0.7 to spare
 # The back face, from the A4L manual's own back photo (p7, "5. PIN Defined Of Interfaces";
 # scb-j95: stage 17's plugs came from the QR204): its power socket at the bottom left, its
 # serial socket at the bottom right and the mini USB over it, as the page shows it. Turned 180
@@ -1063,9 +1061,9 @@ SEAM_TONGUE = (1.6, 2.0)          # [decision] the tongue's thickness (x) and le
 # How the stem's halves are held (scb-ft4s; Adam, 23 Dec 2026: "the two halves of the stem do separate"):
 # the sloped foot is printed on the switch plate and the stem's end clicks down into it, as its top does
 # into the head (his pick, scb-7k9g). Both joints are tighter than FIT; the joints he calls solid stay as they are.
-STEM_RIB_BITE = 0.1               # [decision pending the owner's test, 0.1 or 0.2, scb-rfma] how far a stem
-                                  # joint's crush ribs go into the other part, past its fit: 0.1 is LID_CRUSH's,
-                                  # which holds the head lid he calls solid. TEST_STEM_BITE is the other on trial
+STEM_RIB_BITE = 0.2               # [decision, the owner's print, 30 Dec 2026] how far a stem joint's crush ribs
+                                  # go into the other part, past its fit: the real halves, 0.2 ribs, clicked into
+                                  # the switch plate: "Firm, seam shut". TEST_STEM_BITE is the other size tried
 STEM_RIB = (0.5, 1.5)             # [decision, as LID_CRUSH] a crush rib: round, long
 STEM_RIB_ANGLES = (40.0, 140.0, 220.0, 320.0)  # [decision] round the joint: two on each half, clear of the
                                   # arms, so they press the halves together
@@ -1087,8 +1085,8 @@ TEST_STEM_DISC = 26.0             # [decision, 25.5-26.5] the key plate's disc, 
                                   # the stabilisers' wire slots (r 26.7)
 STEM_BRIM = 8.0                   # [decision, 5-10] round each half of the stem, full or test piece: they stand
                                   # 120 tall on 70 and 118 mm2 (scb-qt32)
-TEST_STEM_BITE = 0.2              # [decision, 0.15-0.25] the second pair of halves' ribs, against STEM_RIB_BITE:
-                                  # still tight if a joint prints 0.2 loose a side
+TEST_STEM_BITE = 0.1              # [decision, the other size tried] the second pair of halves' ribs, against
+                                  # STEM_RIB_BITE: LID_CRUSH's size
 
 # Parts that are thin on purpose (scb-qcpw). 0.8 is the default wall, not a law: a flexing lip, a
 # membrane or a thread's crest is meant to be thin, and gets its thickness here as a named

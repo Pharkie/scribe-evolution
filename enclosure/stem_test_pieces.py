@@ -221,9 +221,9 @@ def draw():
     d.text((30, 18), "All the test pieces on one plate, as they would print", fill=INK, font=font(38))
     d.text((30, 68), "No supports. Each piece stands the way its real part prints.", fill=GREY_INK, font=font(23))
     lines = (("F1", KEY_PLATE, "Key plate: a disc of it, with the stem's foot"),
-             ("F2 F3", FRONT, "Stem's bottom end, front and back halves"), ("F4 F5", BACK, "The same again, with bigger ribs"),
+             ("F2 F3", FRONT, "Stem's bottom end, front and back halves"), ("F4 F5", BACK, f"The same again, with {P.TEST_STEM_BITE:g} ribs"),
              ("G3", HEAD, "The head's sleeve"), ("G1 G2", FRONT, "Stem's top, front and back halves"),
-             ("G4 G5", BACK, "The same again, with bigger ribs"))
+             ("G4 G5", BACK, f"The same again, with {P.TEST_STEM_BITE:g} ribs"))
     for i, (lab, _, words) in enumerate(lines):
         d.text((40, h + 130 + 38 * i), lab, fill=INK, font=font(26))
         d.text((150, h + 130 + 38 * i), words, fill=INK, font=font(26))
