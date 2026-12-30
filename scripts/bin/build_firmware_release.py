@@ -27,7 +27,6 @@ its offset, as PlatformIO's own upload does.
 
 import argparse
 import configparser
-import csv
 import os
 import shutil
 import subprocess
@@ -39,6 +38,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # pylint: disable=wrong-import-position
 from lib.config_cleaner import clean_secrets_from_content
+from lib.partitions import read_partitions
 
 ROOT = Path(__file__).resolve().parents[2]
 SECRETS_PATH = Path("src/config/device_config.h")
@@ -117,30 +117,6 @@ def release_environments(parser):
         fatal_error("platformio.ini needs a [release] section with 'envs ='")
     envs = [e.strip() for e in parser.get("release", "envs").split(",")]
     return [e for e in envs if e]
-
-
-def read_partitions(csv_path):
-    """Return the partition table as a list of dicts, in file order."""
-    rows = []
-    with csv_path.open("r", encoding="utf-8") as f:
-        for row in csv.reader(f):
-            if not row or row[0].strip().startswith("#"):
-                continue
-            row = [c.strip() for c in row]
-            if len(row) < 5:
-                fatal_error(f"Bad partition row in {csv_path}: {row}")
-            rows.append(
-                {
-                    "name": row[0],
-                    "type": row[1],
-                    "subtype": row[2],
-                    "offset": int(row[3], 0),
-                    "size": int(row[4], 0),
-                }
-            )
-    if not rows:
-        fatal_error(f"No partitions found in {csv_path}")
-    return rows
 
 
 def flash_size_from_partitions(rows):
