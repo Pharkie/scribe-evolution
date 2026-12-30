@@ -177,7 +177,7 @@ def screwdriver_paths(r=None):
 
 
 def screwdriver_look(k):
-    """The screwdriver for the pictures: a PH1's shaft SCREWDRIVER[1] long
+    """The screwdriver for the pictures: a PH0's shaft SCREWDRIVER[1] long
     from printer screw k's head, its handle behind (stage 17c: through the
     open back, the lid off). Head frame."""
     (cx, cy, cz), (w, d, h) = head_box()

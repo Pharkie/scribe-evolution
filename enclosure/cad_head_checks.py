@@ -433,7 +433,7 @@ def head_checks():
     notes.append(f"each printer screw (A4L: at x {xs:.1f}, mid height; the QR204's place, scb-j95): its head "
                  f"{need:.1f} in from the back face, reached through the open back, the driver's "
                  f"{P.SCREWDRIVER_CHECK:g} shaft {hx - xs - P.SCREWDRIVER_CHECK / 2:.2f} inside the opening's side "
-                 f"and the screw's {P.PRN_SCREW[1]:g} head {hx - xs - P.PRN_SCREW[1] / 2:.2f}. Driver: a PH1, "
+                 f"and the screw's {P.PRN_SCREW[1]:g} head {hx - xs - P.PRN_SCREW[1] / 2:.2f}. Driver: a PH0, "
                  f"shaft {sd:g} across, at least {math.ceil(need + 10):g} long (SCREWDRIVER {sl:g})")
     if sl < need + 10:
         fails.append(f"SCREWDRIVER's shaft {sl:g} is under the {need:.1f} to the screw and 10 to hold")

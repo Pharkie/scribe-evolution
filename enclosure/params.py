@@ -913,9 +913,9 @@ LID_PRY = (12.0, 1.5)             # [decision] the pry notch in the body under t
                                   # its middle: wide, deep; a fingernail or a coin in it levers the lid out
 SNAP_E = 3000.0                   # [estimate, printed PLA 2.5-3.5 GPa] MPa, for the snap forces
 SNAP_MU = 0.3                     # [estimate, PLA on PLA 0.3-0.4] friction, for the snap forces
-SCREWDRIVER = (4.5, 80.0)         # [decision] the driver Adam needs: a PH1 x 80 (an M3 pan head's), its
-                                  # shaft 4.5 across (a 3.0 precision PH1 does as well), for the
-                                  # printer's two side screws, through the open back
+SCREWDRIVER = (3.0, 80.0)         # [estimate] a PH0 x 80 for the printer's two side screws, through
+                                  # the open back: the size, PH0, from the owner's trial on 30 Dec 2026;
+                                  # its shaft the usual PH0 one, not measured
 SCREWDRIVER_CHECK = 5.0           # [decision] the shaft the access check clears, all the way in
 HAND_FINGER = (16.0, 95.0)        # [guess] a finger with its tip, across, and how far past the back
                                   # opening a hand reaches (finger 75, the knuckles part way in)
