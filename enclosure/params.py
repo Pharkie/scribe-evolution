@@ -1063,9 +1063,9 @@ SEAM_TONGUE = (1.6, 2.0)          # [decision] the tongue's thickness (x) and le
 # How the stem's halves are held (scb-ft4s; Adam, 23 Dec 2026: "the two halves of the stem do separate"):
 # the sloped foot is printed on the switch plate and the stem's end clicks down into it, as its top does
 # into the head (his pick, scb-7k9g). Both joints are tighter than FIT; the joints he calls solid stay as they are.
-STEM_RIB_BITE = 0.1               # [decision pending the owner's test, 0.1 or 0.2, scb-rfma] how far a stem
-                                  # joint's crush ribs go into the other part, past its fit: 0.1 is LID_CRUSH's,
-                                  # which holds the head lid he calls solid. TEST_STEM_BITE is the other on trial
+STEM_RIB_BITE = 0.2               # [decision, the owner's print, 30 Dec 2026] how far a stem joint's crush ribs
+                                  # go into the other part, past its fit: the real halves, 0.2 ribs, clicked into
+                                  # the switch plate: "Firm, seam shut". TEST_STEM_BITE is the other size tried
 STEM_RIB = (0.5, 1.5)             # [decision, as LID_CRUSH] a crush rib: round, long
 STEM_RIB_ANGLES = (40.0, 140.0, 220.0, 320.0)  # [decision] round the joint: two on each half, clear of the
                                   # arms, so they press the halves together
@@ -1087,8 +1087,8 @@ TEST_STEM_DISC = 26.0             # [decision, 25.5-26.5] the key plate's disc, 
                                   # the stabilisers' wire slots (r 26.7)
 STEM_BRIM = 8.0                   # [decision, 5-10] round each half of the stem, full or test piece: they stand
                                   # 120 tall on 70 and 118 mm2 (scb-qt32)
-TEST_STEM_BITE = 0.2              # [decision, 0.15-0.25] the second pair of halves' ribs, against STEM_RIB_BITE:
-                                  # still tight if a joint prints 0.2 loose a side
+TEST_STEM_BITE = 0.1              # [decision, the other size tried] the second pair of halves' ribs, against
+                                  # STEM_RIB_BITE: LID_CRUSH's size
 
 # Parts that are thin on purpose (scb-qcpw). 0.8 is the default wall, not a law: a flexing lip, a
 # membrane or a thread's crest is meant to be thin, and gets its thickness here as a named

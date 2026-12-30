@@ -67,8 +67,9 @@ The combined assembly and plates still reflect the last full run.
 The stem's sloped foot is part of the switch plate, and the stem clicks down into it, so a
 change to the foot needs both `--only plate` and `--only stem`. `cad_stem_joints.py` holds
 the foot and the crush ribs, and `cad_stem_play.py` the check that the foot and the head hold
-the two halves together. `STEM_RIB_BITE` in params.py is the ribs' size (0.1, or 0.2 if the
-test pieces say so); `stem_test_pieces.py build` makes the test pieces with both sizes.
+the two halves together. `STEM_RIB_BITE` in params.py is the ribs' size (0.2, decided from the
+printed halves); `stem_test_pieces.py build` makes test pieces with it and with the other size
+tried, 0.1 (`TEST_STEM_BITE`).
 
 `PART_PLATES` in cad_manifest.py places every printed part by hand. The halves stand about
 120 mm tall on a small end, so they print with an 8 mm brim on a plate of their own ("Stem
