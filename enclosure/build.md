@@ -36,7 +36,7 @@ Circles reference meshes, and stage 23's `test_howtos` (it needs the `plynth` CL
 CI is not the whole pre-merge build: `test_howtos` also checks that each test plate's
 piece matches its print file, that every joint is on a test plate and that no label is
 hidden. A change to test pieces, joints or labels also needs a local
-`RUN_SIZE=medium enclosure/py enclosure/model.py --only test` before merging. A local
+`enclosure/py enclosure/model.py --only test` before merging. A local
 `model.py` run still stops on a missing file. `waiting_checks` needs `BEADS_DIR` and
 `bd` on the runner: an OPEN, NOT_GATED or TEST_HELD entry that cites a bead turns CI red.
 

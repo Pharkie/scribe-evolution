@@ -113,13 +113,9 @@ def read_place(state_file):
 def take_place(watch_pid, state_file, command):
     child_env = os.environ.copy()
     pio_args = (shlex.split(command), env.subst('$PIOENV'), env.subst('$PROJECT_BUILD_DIR'))
-    # A key or size the caller already set is kept.
+    # A key the caller already set is kept.
     if not (child_env.get('RUN_KEY') or child_env.get('HEAVY_KEY')):
         child_env['RUN_KEY'] = HISTORY['pio_key'](*pio_args)
-    if not child_env.get('RUN_SIZE'):
-        size = HISTORY['pio_size'](*pio_args)
-        if size:
-            child_env['RUN_SIZE'] = size
     # A note left by a holder that was killed outright must not count.
     if os.path.exists(state_file):
         os.remove(state_file)

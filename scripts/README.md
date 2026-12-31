@@ -41,7 +41,7 @@
   uploads waits for one place in the machine queue and holds it until
   pio ends. With `-t monitor` in the same command the place goes back when the
   build or upload ends, so the serial monitor never holds one. It sets
-  `RUN_KEY` and `RUN_SIZE` for the queue from `scripts/queue_history.py`.
+  `RUN_KEY` for the queue from `scripts/queue_history.py`.
 - `build_upload_monitor.py`: custom target `build_upload_monitor`: upload
   filesystem, upload firmware, start the serial monitor. Stops on the first
   failure.

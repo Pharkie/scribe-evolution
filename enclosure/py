@@ -20,15 +20,9 @@ fi
 # Queue itself through the machine queue when not already queued (HEAVY_RUN is set inside any heavy run).
 here=$(cd "$(dirname "$0")" && pwd)
 if [ -z "${HEAVY_RUN:-}" ]; then
-    if [ "$(basename "${1:-}")" = model.py ]; then
-        if [ -z "${RUN_KEY:-}" ] && [ -z "${HEAVY_KEY:-}" ]; then
-            RUN_KEY=$(python3 "$here/../scripts/queue_history.py" "${@:2}")
-            export RUN_KEY
-        fi
-        if [ -z "${RUN_SIZE:-}" ]; then
-            RUN_SIZE=$(python3 "$here/../scripts/queue_history.py" --size "${@:2}")
-            [ -n "$RUN_SIZE" ] && export RUN_SIZE
-        fi
+    if [ "$(basename "${1:-}")" = model.py ] && [ -z "${RUN_KEY:-}" ] && [ -z "${HEAVY_KEY:-}" ]; then
+        RUN_KEY=$(python3 "$here/../scripts/queue_history.py" "${@:2}")
+        export RUN_KEY
     fi
     exec "$HOME/.claude/bin/queue" scribe build "$0" "$@"
 fi
