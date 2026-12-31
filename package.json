@@ -21,5 +21,10 @@
   },
   "devDependencies": {
     "esbuild": "^0.25.9"
+  },
+  "allowScripts": {
+    "@parcel/watcher": false,
+    "@tailwindcss/oxide": false,
+    "esbuild": false
   }
 }
