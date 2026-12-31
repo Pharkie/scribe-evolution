@@ -35,9 +35,13 @@ jobs:
       - name: Check HTTP access modes
         run: |
           for mode in DEFAULT SCRIBE_HTTP_READ_ONLY SCRIBE_HTTP_LOCAL_PRINT; do
-            c++ -std=c++11 -Wall -Wextra -Werror -D"$mode" scripts/tests/http_access.cpp -o /tmp/http-access
+            c++ -std=c++11 -Wall -Wextra -Werror -Isrc -D"$mode" scripts/tests/http_access.cpp -o /tmp/http-access
             /tmp/http-access
           done
+      - name: Check access keys (allow, deny, revoke, off by default, owner recovery)
+        run: |
+          c++ -std=c++11 -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc scripts/tests/access_keys.cpp -o /tmp/access-keys
+          /tmp/access-keys
       - uses: actions/checkout@v4
         with:
           repository: bblanchon/ArduinoJson
@@ -48,6 +52,8 @@ jobs:
         run: ARDUINOJSON_INCLUDE="$PWD/.arduinojson/src" python3 scripts/tests/sent_slips.py
       - name: Check the settings save rules
         run: ARDUINOJSON_INCLUDE="$PWD/.arduinojson/src" python3 scripts/tests/config_guards.py
+      - name: Check that the board enforces access keys
+        run: ARDUINOJSON_INCLUDE="$PWD/.arduinojson/src" python3 scripts/tests/access_enforcement.py
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -62,6 +68,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm ci --prefix mcp --ignore-scripts
       - run: npm run build
       - run: npm install --global "playwright@$PLAYWRIGHT_VERSION"
       - uses: actions/cache@v4
@@ -73,3 +80,5 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node scripts/tests/homepage.cjs
       - name: Check the settings pages in a browser
         run: NODE_PATH="$(npm root -g)" node scripts/tests/settings.cjs
+      - name: Check the access keys card in a browser
+        run: NODE_PATH="$(npm root -g)" node scripts/tests/access.cjs

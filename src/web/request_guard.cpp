@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
+#include "api_access_handlers.h"
 #include "http_access.h"
 #include "request_guard.h"
 #include "validation.h"
@@ -137,6 +138,15 @@ void guardedHandler(AsyncWebServerRequest *request,
     // The whole request reads one settings snapshot; a save in it moves the
     // scope to the new settings (ConfigManager::update)
     ConfigScope configScope;
+
+    const HttpAccess::Verdict verdict = identifyCaller(request);
+    if (verdict != HttpAccess::Verdict::Allow)
+    {
+        const HttpAccess::Refusal refusal = HttpAccess::refusal(verdict);
+        rejectRequest(request, refusal.status, refusal.reason);
+        return;
+    }
+
     handler(request);
 
     // Free any body the handler did not consume (the library would free() it,

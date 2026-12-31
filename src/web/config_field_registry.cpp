@@ -83,6 +83,9 @@ const ConfigFieldDef CONFIG_FIELDS[] = {
     // Brightness 1-255: the NVS loader resets 0 to the default, so 0 cannot be kept
     {"leds.brightness", ValidationType::RANGE_INT, offsetof(RuntimeConfig, ledBrightness), 1, 255, nullptr, 0, 0},
     // leds.refreshRate removed - hardcoded to 60 Hz
+
+    // Whether HTTP clients need an access key. The keys are /api/access, not settings here
+    {"access.keysRequired", ValidationType::BOOLEAN, offsetof(RuntimeConfig, accessKeysRequired), 0, 0, nullptr, 0, 0},
 };
 
 const int CONFIG_FIELDS_COUNT = sizeof(CONFIG_FIELDS) / sizeof(CONFIG_FIELDS[0]);
@@ -277,7 +280,8 @@ static bool joinPath(const String& prefix, JsonString key, String& path, String&
     return true;
 }
 
-bool processJsonObject(const String& pathPrefix, JsonObject jsonObj, RuntimeConfig& config, String& errorMsg) {
+bool eachSetting(const String& pathPrefix, JsonObject jsonObj,
+                 const std::function<bool(const String& path, JsonVariant value)>& visit, String& errorMsg) {
     // Use ArduinoJson's flat iteration to avoid stack overflow - no recursion!
     // Process each key-value pair at current level only
     
@@ -310,20 +314,20 @@ bool processJsonObject(const String& pathPrefix, JsonObject jsonObj, RuntimeConf
                         if (!joinPath(nestedPath, doubleNestedKv.key(), doublePath, errorMsg)) {
                             return false;
                         }
-                        if (!processConfigField(doublePath.c_str(), doubleNestedKv.value(), config, errorMsg)) {
+                        if (!visit(doublePath, doubleNestedKv.value())) {
                             return false;
                         }
                     }
                 } else {
                     // Single-nested field
-                    if (!processConfigField(nestedPath.c_str(), nestedKv.value(), config, errorMsg)) {
+                    if (!visit(nestedPath, nestedKv.value())) {
                         return false;
                     }
                 }
             }
         } else {
             // Top-level field
-            if (!processConfigField(fieldPath.c_str(), value, config, errorMsg)) {
+            if (!visit(fieldPath, value)) {
                 return false;
             }
         }
@@ -333,4 +337,10 @@ bool processJsonObject(const String& pathPrefix, JsonObject jsonObj, RuntimeConf
     }
     
     return true;
+}
+
+bool processJsonObject(const String& pathPrefix, JsonObject jsonObj, RuntimeConfig& config, String& errorMsg) {
+    return eachSetting(pathPrefix, jsonObj, [&](const String& path, JsonVariant value) {
+        return processConfigField(path.c_str(), value, config, errorMsg);
+    }, errorMsg);
 }

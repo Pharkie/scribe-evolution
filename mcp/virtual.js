@@ -1,13 +1,42 @@
 // Local development board. No device connection, broker, credentials or disk writes.
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { printStates } from "./receipts.js";
 import { z } from "zod";
 import { actions, effects } from "./settings.js";
+import { permissions } from "./profile.js";
+import { keyPattern } from "./key.js";
+
+// The firmware's own table of what each grant opens, so the virtual board
+// cannot drift from it. The decisions themselves are tested in
+// scripts/tests/access_keys.cpp.
+const policy = readFileSync(new URL("../src/web/http_access.h", import.meta.url), "utf8");
+// Every line of a table must be one entry (a comment may follow it), a comment
+// or blank, so an entry this cannot read is an error rather than a closed route.
+export function tableEntries(source, table, entry) {
+  const body = source.match(new RegExp(`^constexpr \\w+ ${table}\\[\\] = \\{\\n([\\s\\S]*?)^\\};`, "m"));
+  if (!body) throw Error(`Could not find ${table} in the firmware.`);
+  return body[1].split("\n").filter(line => !/^\s*(\/\/.*)?$/.test(line)).map(line => {
+    const match = line.match(new RegExp(`^\\s*\\{${entry}\\},\\s*(?://.*)?$`));
+    if (!match) throw Error(`Could not read this line of ${table}: ${line.trim()}`);
+    return match.slice(1);
+  });
+}
+const grantOf = Object.fromEntries(tableEntries(policy, "grantNames", '(\\w+), "([a-z-]+)"'));
+export const boardGrants = Object.values(grantOf);
+export const keyRoutes = tableEntries(policy, "clientRoutes", '([\\w |]+), "(GET|POST)", "([^"]+)"')
+  .map(([bits, method, path]) => ({ method, path, anyOf: bits.split(" | ").filter(bit => bit !== "Discovery").map(bit => grantOf[bit]) }));
+if (!keyRoutes.length || keyRoutes.some(route => route.anyOf.includes(undefined))) throw Error("Could not read the firmware's access key routes.");
+const sha256 = key => createHash("sha256").update(key).digest("hex");
+const clientName = z.string().regex(/^(?! )[A-Za-z0-9 ._-]{1,24}(?<! )$/);
+const clientGrants = z.array(z.enum(permissions));
+const createClient = z.strictObject({ name: clientName, key: z.string().regex(keyPattern), grants: clientGrants });
+const changeClient = z.strictObject({ name: clientName, grants: clientGrants });
 
 const token = () => randomBytes(8).toString("hex");
 const printerId = "abc1";
@@ -20,9 +49,10 @@ const bindingPatch = z.strictObject({
 const receiptStates = Object.keys(printStates).filter(state => !["queued", "published"].includes(state));
 const settingsPatch = z.strictObject({
   ifSettingsRevision: z.string().optional(),
+  access: z.strictObject({ keysRequired: z.boolean() }).optional(),
   leds: z.strictObject({ brightness: z.number().int().min(1).max(255) }).optional(),
   buttons: z.record(z.string().regex(/^button[1-4]$/), bindingPatch).optional()
-}).refine(patch => patch.buttons || patch.leds);
+}).refine(patch => patch.buttons || patch.leds || patch.access);
 const text = z.string().min(1).refine(value => Buffer.byteLength(value) <= 1000 && !value.includes("\0"));
 const requestId = z.string().uuid().optional();
 const localPrint = z.strictObject({ requestId, message: text });
@@ -32,6 +62,7 @@ const remotePrint = z.strictObject({ requestId, topic: z.literal("scribe-evoluti
 export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) {
   const slips = [];
   const receipts = new Map();
+  const access = { keysRequired: false, clients: [], withoutKey: [] };
   const events = [];
   // null is today's firmware: a remote slip is only ever "published"
   let remoteState = null, remoteOffline = false;
@@ -53,7 +84,8 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
     };
   }
   const memos = { memo1: "Example memo", memo2: "", memo3: "", memo4: "" };
-  const config = { device, buttons, mqtt: { enabled: true, connected: true }, leds: { brightness: 64 } };
+  const config = { device, buttons, mqtt: { enabled: true, connected: true }, leds: { brightness: 64 },
+    get access() { return { keysRequired: access.keysRequired }; } };
   let bootId, start, sequence, paperCheckedAtMs;
   const uptime = () => Math.floor(performance.now() - start);
   function reboot() {
@@ -85,6 +117,22 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
           req.headers.origin || req.headers["x-scribe-request"] !== "1")
         return refuse(403, "Use the loopback URL and X-Scribe-Request header");
       const { pathname, searchParams } = new URL(req.url, "http://127.0.0.1");
+      const sentKey = req.headers["x-scribe-key"];
+      const page = sentKey === undefined && req.headers["x-scribe-client"] === "page";
+      const client = sentKey === undefined ? undefined : access.clients.find(entry => entry.hash === sha256(sentKey));
+      const may = grant => !client || client.grants.includes(grant);
+      if (sentKey !== undefined) {
+        if (!client) return refuse(401, "Unknown or revoked access key");
+        client.usedAt = uptime();
+        const route = keyRoutes.find(({ method, path }) => method === req.method && (path.endsWith("#")
+          ? pathname.startsWith(path.slice(0, -1)) && /^\d+$/.test(pathname.slice(path.length - 1)) : path === pathname));
+        if (!route || (route.anyOf.length && !route.anyOf.some(grant => client.grants.includes(grant))))
+          return refuse(403, "This access key does not allow that");
+      } else if (!page) {
+        access.withoutKey = [{ ip: "127.0.0.1", path: pathname, at: uptime() }];
+        if (/^\/api\/access(\/|$)/.test(pathname)) return refuse(403, "Access keys are managed on the Automations page");
+        if (access.keysRequired) return refuse(401, "Access key required. Create one in Settings, Automations");
+      }
       if (req.method === "GET") {
         if (/^\/api\/memo\/[1-4]$/.test(pathname)) {
           const id = pathname.at(-1);
@@ -95,9 +143,24 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
           case "/api/memos": return json(memos);
           case "/api/capabilities": {
             const { settingsRevision, ...identity } = device;
-            return json({ device: { ...identity, settingsRevisionChecks: true, httpAccess: "trusted-lan" }, mqtt: config.mqtt });
+            return json({ device: { ...identity, settingsRevisionChecks: may("settings") || may("buttons"),
+              memoRevisionChecks: may("memos"), paperCheck: may("paper-check"), printQueue: may("queue"),
+              httpAccess: client ? "access-key" : "trusted-lan", ...(client ? { keyGrants: client.grants } : {}) }, mqtt: config.mqtt });
           }
-          case "/api/config": return json({ ...config, mqtt: { ...config.mqtt, receipts: receiptsOn() } });
+          case "/api/config": {
+            if (!client) return json({ ...config, mqtt: { ...config.mqtt, receipts: receiptsOn() } });
+            const { printQueue, paperCheck, ...identity } = device;
+            const view = { device: { ...identity, memoRevisionChecks: may("memos") } };
+            if (may("settings") || may("buttons")) {
+              view.leds = config.leds;
+              view.buttons = Object.fromEntries(Object.entries(buttons).map(([name, { shortMqttTopic, longMqttTopic, ...rest }]) =>
+                [name, { ...rest, shortMqttConfigured: shortMqttTopic !== "", longMqttConfigured: longMqttTopic !== "" }]));
+            }
+            return json(view);
+          }
+          case "/api/access": return json({ keysRequired: access.keysRequired, maxClients: 8, grants: boardGrants,
+            clients: access.clients.map(({ name, grants, usedAt }) => ({ name, grants, usedMsAgo: usedAt === undefined ? null : uptime() - usedAt })),
+            withoutKey: access.withoutKey.map(({ ip, path, at }) => ({ ip, path, msAgo: uptime() - at })) });
           case "/api/sent-slips": return json(receiptsOn()
             ? { receipts: true, revision, slips: sent.map(({ changedAt, ...slip }) => slip) }
             : { receipts: false, revision: 0, slips: null });
@@ -136,6 +199,22 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
         paperCheckedAtMs = uptime();
         return res.end();
       }
+      if (pathname === "/api/access/create") {
+        const made = createClient.parse(body);
+        if (access.clients.some(({ name }) => name.toLowerCase() === made.name.toLowerCase())) return refuse(400, "A key with that name already exists");
+        if (access.clients.length === 8) return refuse(400, "All 8 keys are in use. Revoke one first");
+        access.clients.push({ name: made.name, grants: made.grants, hash: sha256(made.key) });
+        return res.end();
+      }
+      if (pathname === "/api/access/grants" || pathname === "/api/access/revoke") {
+        const revoke = pathname.endsWith("revoke");
+        const change = (revoke ? z.strictObject({ name: clientName }) : changeClient).parse(body);
+        const index = access.clients.findIndex(({ name }) => name.toLowerCase() === change.name.toLowerCase());
+        if (index < 0) return refuse(400, "No key with that name");
+        if (revoke) access.clients.splice(index, 1);
+        else access.clients[index].grants = change.grants;
+        return res.end();
+      }
       if (pathname === "/api/memos") {
         const patch = z.record(z.string().regex(/^(?:memo[1-4]|ifSettingsRevision)$/),
           z.string().refine(s => Buffer.byteLength(s) <= 500)).parse(body);
@@ -150,6 +229,16 @@ export async function startVirtualPrinter({ port = 0, onSlip = () => {} } = {}) 
         const patch = settingsPatch.parse(body);
         if (patch.ifSettingsRevision !== undefined && device.settingsRevision !== patch.ifSettingsRevision)
           return refuse(409, "Settings changed. Read them again before saving");
+        if (client) {
+          if (patch.ifSettingsRevision === undefined) return refuse(400, "An access key must send ifSettingsRevision");
+          if (patch.access || (patch.leds && !may("settings")) || (patch.buttons && !may("buttons")))
+            return refuse(403, "This access key cannot change that");
+          for (const [name, fields] of Object.entries(patch.buttons ?? {}))
+            if (Object.keys(fields).some(field => buttons[name][(field.startsWith("long") ? "long" : "short") + "MqttTopic"] !== ""))
+              return refuse(403, "This press sends to another printer. Change it on the settings page");
+        }
+        if (patch.access?.keysRequired && !page) return refuse(403, "Turn this on from the Automations page");
+        if (patch.access) access.keysRequired = patch.access.keysRequired;
         if (patch.leds) Object.assign(config.leds, patch.leds);
         for (const [key, fields] of Object.entries(patch.buttons ?? {})) Object.assign(buttons[key], fields);
         device.settingsRevision = token();

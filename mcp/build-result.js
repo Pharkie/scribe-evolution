@@ -4,6 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import { boardHeaders, keyFromEnv } from "./key.js";
 
 const legacyRequestIntervalMs = 120;
 const projectName = z.string().min(1).refine(name =>
@@ -27,7 +28,7 @@ function runRequestId(printerId, project, runId) {
 }
 
 export async function runBuildResult({ project, runId, result, send, printerId },
-  { url, fetchBoard = fetch, wait = sleep, now = () => performance.now() } = {}) {
+  { url, key, fetchBoard = fetch, wait = sleep, now = () => performance.now() } = {}) {
   if (!projectName.safeParse(project).success) throw Error("--project requires a short printable project name.");
   if (!runIdentifier.safeParse(runId).success) throw Error("--run-id requires a short stable build run ID.");
   if (!outcome.safeParse(result).success) throw Error("--result requires passed or failed.");
@@ -47,7 +48,7 @@ export async function runBuildResult({ project, runId, result, send, printerId }
   const request = (path, payload) => fetchBoard(new URL("/api/" + path, origin), {
     method: payload === undefined ? "GET" : "POST",
     body: payload === undefined ? undefined : JSON.stringify(payload),
-    headers: { "X-Scribe-Request": "1", "Content-Type": "application/json" },
+    headers: boardHeaders(key),
     signal: AbortSignal.timeout(8_000),
     redirect: "error",
     cache: "no-store"
@@ -113,7 +114,7 @@ async function main() {
   const result = await runBuildResult({
     project: values.project, runId: values["run-id"], result: values.result,
     printerId: values["printer-id"], send: values.send
-  }, { url: process.env.SCRIBE_URL });
+  }, { url: process.env.SCRIBE_URL, key: keyFromEnv(process.env) });
   console.log(JSON.stringify(result));
 }
 

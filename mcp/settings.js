@@ -10,10 +10,17 @@ export const effects = z.enum(["chase_single", "chase_multi", "rainbow", "twinkl
 const brightness = z.number().int().min(1).max(255);
 const button = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
 const press = z.enum(["short", "long"]);
-const rawBinding = z.object({
-  shortAction: z.string(), shortLedEffect: z.string(), shortMqttTopic: z.string(),
-  longAction: z.string(), longLedEffect: z.string(), longMqttTopic: z.string()
-});
+// A board answers an access key with whether a topic is set, never the topic
+const rawBinding = z.union([
+  z.object({
+    shortAction: z.string(), shortLedEffect: z.string(), shortMqttTopic: z.string(),
+    longAction: z.string(), longLedEffect: z.string(), longMqttTopic: z.string()
+  }),
+  z.object({
+    shortAction: z.string(), shortLedEffect: z.string(), shortMqttConfigured: z.boolean(),
+    longAction: z.string(), longLedEffect: z.string(), longMqttConfigured: z.boolean()
+  })
+]);
 const config = z.object({
   device: z.object({
     printerId: z.string().regex(/^[a-f0-9]{1,8}$/),
@@ -37,7 +44,7 @@ function bindingView(raw, press) {
   return {
     action: actions.safeParse(action).data ?? null,
     effect: effects.safeParse(raw[press + "LedEffect"]).data ?? null,
-    mqttConfigured: raw[press + "MqttTopic"] !== ""
+    mqttConfigured: raw[press + "MqttConfigured"] ?? raw[press + "MqttTopic"] !== ""
   };
 }
 

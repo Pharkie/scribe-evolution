@@ -2,7 +2,8 @@
 //
 // Access model: no login. Anyone on the home network may use the device.
 // The guard stops a web page on another site, or a DNS-rebinding page, from
-// driving the device through the owner's browser. See src/web/CLAUDE.md.
+// driving the device through the owner's browser. A client that sends an
+// access key is held to that key's grants. See src/web/CLAUDE.md.
 
 #ifndef REQUEST_GUARD_H
 #define REQUEST_GUARD_H
@@ -31,7 +32,8 @@ bool isSameOriginRequest(AsyncWebServerRequest *request);
  * @brief Run an /api handler only if the request passes every guard check
  *
  * Checks, in order: Host, Origin/Sec-Fetch-Site, the X-Scribe-Request header,
- * body size, and Content-Type: application/json for any request with a body.
+ * body size, Content-Type: application/json for any request with a body, the
+ * build's HTTP limits, then the caller's access key (http_access.h).
  * Also records the client IP for the per-client rate limiter and frees any
  * request body the handler did not consume.
  */

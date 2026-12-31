@@ -36,9 +36,10 @@ export async function runSchedule({ mode, session, generate, until,
     }
     const address = await boardAddress(origin);
     async function check() {
-      const { device } = await request(address, "capabilities");
+      const { device } = await request(address, "capabilities", undefined, profile.key);
       if (device.printerId !== profile.printerId ||
-          !["local-print", "trusted-lan"].includes(device.httpAccess))
+          !(["local-print", "trusted-lan"].includes(device.httpAccess) ||
+            (device.httpAccess === "access-key" && device.keyGrants?.includes("local"))))
         throw Error("Printer identity or access changed.");
       return device;
     }
@@ -53,7 +54,7 @@ export async function runSchedule({ mode, session, generate, until,
     if (!active()) break;
     const requestId = randomUUID();
     try {
-      await request(address, "print-local", { message, requestId });
+      await request(address, "print-local", { message, requestId }, profile.key);
     } catch {
       session.record("scheduled_print", "error");
       throw Error("Queue status unknown for " + requestId + ". Stopped without retry.");

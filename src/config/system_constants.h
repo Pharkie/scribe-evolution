@@ -20,6 +20,10 @@ static const int baseDelayMs = 1000;                              // Base delay 
 // Web request guard (same-origin access model, no login; see src/web/CLAUDE.md)
 static const char *requestGuardHeaderName = "X-Scribe-Request"; // Custom header every /api request must carry
 static const char *requestGuardHeaderValue = "1";               // Required value of that header
+static const char *accessKeyHeaderName = "X-Scribe-Key";        // A client's access key (src/web/http_access.h)
+static const char *pageClientHeaderName = "X-Scribe-Client";    // How the board's own pages say who they are
+static const char *pageClientHeaderValue = "page";              // Value of that header; public, not a secret
+static const bool defaultAccessKeysRequired = false;            // First-boot value: no key needed
 
 // MQTT connection and retry settings
 // One esp-mqtt client is created per enable and reconnects by itself; it is

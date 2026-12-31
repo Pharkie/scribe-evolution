@@ -9,6 +9,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <functional>
+#include "access_client.h"
 
 /**
  * @brief Runtime configuration structure combining NVS-backed and compile-time settings
@@ -75,6 +76,11 @@ struct RuntimeConfig
     int ledBrightness;               // Web: leds.brightness (0-255)
     // ledRefreshRate removed - hardcoded to 60 Hz (see DEFAULT_LED_REFRESH_RATE in led_config.h)
     LedEffectsConfig ledEffects;     // Per-effect autonomous configuration
+
+    // Access keys. The switch is web: access.keysRequired. The clients are NOT
+    // in the web registry: only /api/access reads or changes them
+    bool accessKeysRequired;         // Web: access.keysRequired
+    AccessClient accessClients[accessClientMax];
 
     // Compile-time constants (not in NVS or the web config)
 

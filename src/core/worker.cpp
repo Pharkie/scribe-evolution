@@ -48,6 +48,7 @@ enum class SlotState : uint8_t
 struct WebJobSlot
 {
     uint32_t id;
+    uint32_t owner; // Access key tag of who asked, 0 for none
     SlotState state;
     String header;
     String body;
@@ -636,7 +637,7 @@ bool submitLedPowerCycleJob()
     return enqueueWork(job);
 }
 
-uint32_t submitWebJob(ContentActionType action, const String &customData)
+uint32_t submitWebJob(ContentActionType action, const String &customData, uint32_t owner)
 {
     if (jobsMutex == nullptr)
     {
@@ -680,6 +681,7 @@ uint32_t submitWebJob(ContentActionType action, const String &customData)
             nextWebJobId = 1; // 0 means refused
         }
         chosen->id = id;
+        chosen->owner = owner;
         chosen->state = SlotState::PENDING;
     }
 
@@ -701,7 +703,7 @@ uint32_t submitWebJob(ContentActionType action, const String &customData)
     return id;
 }
 
-bool getWebJob(uint32_t id, WebJobView &out)
+bool getWebJob(uint32_t id, uint32_t reader, WebJobView &out)
 {
     if (jobsMutex == nullptr || id == 0)
     {
@@ -715,7 +717,7 @@ bool getWebJob(uint32_t id, WebJobView &out)
         return true;
     }
     WebJobSlot *slot = findSlot(id);
-    if (slot == nullptr)
+    if (slot == nullptr || (reader != 0 && slot->owner != reader))
     {
         return false;
     }
