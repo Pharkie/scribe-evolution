@@ -1,7 +1,7 @@
 """Old against new, back to back in one process (scb-cd7j): loads the cached shapes once, runs each
 pre-screened check from the HEAD~ code (cad_checks_old.py, path in OLD) and the current code, diffs
 their (fails, notes) and times both. From the repo root:
-    RUN_SIZE=medium enclosure/py enclosure/prescreen_bench.py [check ...]"""
+    enclosure/py enclosure/prescreen_bench.py [check ...]"""
 import importlib.util
 import os
 import sys
