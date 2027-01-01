@@ -100,13 +100,20 @@ def stop_ribs():
     """The hard stop (stage 11): an arc of rib on the plate under each cap's
     outer edge, up to the rim's height, which the caps no longer reach inside
     the lip. Its ends stay STOP_RIB[2] from each split's line, clear of the
-    plate's snap arms (stage 21; until then its screws)."""
+    plate's snap arms (stage 21; until then its screws). Cut away, full
+    height, in front of each stabiliser's flange (STOP_RIB_STAB, scb-t9xr: the
+    flange was pressed against it), so each key keeps three pieces: behind its
+    switch and outside each stabiliser."""
     w, inset, end = P.STOP_RIB
     r_o = P.BTN_R_OUT - inset
     h = RIM_Z - PLATE_TOP
     ring = Cylinder(r_o, h).moved(Pos(0, 0, PLATE_TOP + h / 2)) - Cylinder(r_o - w, h + 2).moved(Pos(0, 0, PLATE_TOP + h / 2))
     for ang in (0, 90):
         ring -= Box(2 * end, 200, h + 2).moved(Rot(0, 0, ang + P.SPLIT_TURN)).moved(Pos(0, 0, PLATE_TOP + h / 2))
+    gap = P.STAB_WIDE[0] + 2 * P.STOP_RIB_STAB[0]
+    for k in range(4):
+        for x in (-P.STAB_OFFSET_2U, P.STAB_OFFSET_2U):
+            ring -= Box(gap, 20, h + 2).moved(Pos(x, P.SW_R + 10, PLATE_TOP + h / 2)).moved(cap_frame(k))
     return ring
 
 

@@ -112,6 +112,12 @@ STOP_RIB = (1.6, 0.4, 14.0)       # [decision] the plate's stop rib under each c
                                   # from the cap's outer edge, and its ends this far from each
                                   # split's line: clear of the plate's snap arms (stage 21; 4.0
                                   # while the plate's screws sat under the splits)
+STOP_RIB_STAB = (0.7, 0.3, 0.05)  # [decision, scb-t9xr] the rib is cut away, full height, in front of
+                                  # each stabiliser's flange, which reaches r 44.3 into it: the gap
+                                  # each side of the flange; the least to leave there with the
+                                  # housing at the large end of STAB_TOL; and its play in its cutout
+STOP_RIB_BEAR = (30.0, 5.0)       # [decision] mm2 a cap lands on: on the whole rib, and at least
+                                  # on each of its three pieces (1.6 wide, so 3.1 long)
 BTN_T = 5.0                       # [Fusion] button_layer_thickness
 BTN_Z0 = 27.0                     # [Fusion] cap underside (deck top 25 + button_travel 2)
 BTN_TRAVEL = 2.0                  # [Fusion] button_travel; concept keeps 2 at the switch
@@ -167,9 +173,9 @@ BK_CORNER_R = (1.0, 0.6)          # [estimate] the top housing's corners in plan
 BK_BOTTOM = 14.0                  # [measured, 9 Dec 2026] the bottom housing, square
 BK_BOTTOM_CORNER = 0.5            # [estimate] its corners in plan
 BK_BOTTOM_TAPER = (1.0, 0.4)      # [estimate] its lower edge: tapers over 1.0 tall, 0.4 in a side
-BK_CLIP = (5.5, 0.35, 4.6)        # [estimate, scaled from Cherry's drawing] each plate clip: the
+BK_CLIP = (5.5, 0.3, 4.6)         # [estimate, scaled from Cherry's drawing] each plate clip: the
                                   # tab 5.5 wide and 4.6 tall (up from the housing's bottom), its
-                                  # catch 0.35 out (0.5 until scb-t9xr: the stabiliser's wire, at its
+                                  # catch 0.3 out (0.5 until scb-t9xr: the stabiliser's wire, at its
                                   # scaled height, would run into that, and Adam's switch and
                                   # stabilisers worked together on Test prints 5) with a flat top on the plate's underside
 BK_CLIP_RAMP = 3.0                # [estimate] the catch's ramp, back to the face
@@ -226,7 +232,7 @@ STAB_CLIP = (-8.36, 2.0, 0.98, 5.0)  # the wire's clip, a bar under the plate pa
                                   # inner face [scaled]; its top below the plate's [photo; at most
                                   # 1.5, as the plate runs over it]; its foot's thickness [scaled,
                                   # the housing's bottom to the wire's] and width [photo]
-STAB_WIRE = (-7.95, -2.9, 0.8)    # wire pivot y, z, radius. Radius [the drawing]: 1.60 +0 -0.05
+STAB_WIRE = (-8.0, -2.9, 0.8)     # wire pivot y, z, radius. Radius [the drawing]: 1.60 +0 -0.05
                                   # across. y, z [scaled]; z was -3.47, from the sofa's model
 STAB_WIRE_END = (1.2, 2.45)       # each arm's end in its stem, y [the sofa, from the model] and z
                                   # [scaled: the wire's round end in the end view tops out at 3.3]
