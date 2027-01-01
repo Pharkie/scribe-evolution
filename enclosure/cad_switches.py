@@ -144,8 +144,7 @@ def key_press_motion(k):
 @fresh_shape
 def switch_dummies(press=0.0, stems=True, turn=0.0):
     """The Baby Kangaroo switches (stage 9: the real shape, bk_switch) and the
-    plate-mount stabilisers: their housings as boxes below and above the plate
-    (STAB_HOUSING, a guess), the wire (stab_wire), and with stems, their stems
+    plate-mount stabilisers: their housings (stab_housing), the wire (stab_wire), and with stems, their stems
     (stab_stems), all moved down by press."""
     out = []
     for k in range(4):

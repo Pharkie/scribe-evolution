@@ -429,89 +429,99 @@ def printer_sheet():
 
 
 def stabiliser_sheet():
-    """scb-dlj / scb-qn4. Location and mating features from the model.
-    The enlarged opening is schematic because the model's estimated window
-    actually breaks out through both sides of the housing."""
-    ink, blue, orange = LINE, "#18588d", SRC["estimate"][0]
-    grey, pale = "#455e75", "#e1ecf4"
-    svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297">',
-           '<rect width="420" height="297" fill="white"/>',
-           '<g font-family="Arial, Helvetica, sans-serif">']
-    v = View(svg, 0, 0)
+    """The Gateron KS-51 2U stabiliser as the model draws it (scb-t9xr), one
+    housing from above, from the side and from its outer end, 7:1 on A3. Three
+    sizes are orange and lettered: heights Gateron doesn't give, scaled off its
+    picture, that the fit depends on, for Adam's calipers."""
+    from build123d import Pos
+    from cad_stabilisers import stab_housing, stab_slider, stab_wire
+    from cad_common import PLATE_TOP
+    W, H = SHEET
+    s = 7.0
+    ask, given, scaled = "#c2410c", "#1d4ed8", "#6b7280"
+    svg = []
+    wire = stab_wire().moved(Pos(-P.STAB_OFFSET_2U, -P.SW_R, -PLATE_TOP))    # the right-hand housing's end of it
 
-    def txt(x, y, s, size=5, col=ink, anchor="start", bold=False):
-        svg.append(f'<text x="{x}" y="{y}" font-size="{size}" text-anchor="{anchor}" '
-                   f'font-weight="{700 if bold else 400}" fill="{col}">{s}</text>')
+    class V(View):
+        def xy(self, u, v):
+            return self.ox + s * u, self.oy - s * v
 
-    def rect(x, y, w, h, fill, stroke=ink, r=0):
-        svg.append(f'<rect x="{x-w/2}" y="{y-h/2}" width="{w}" height="{h}" rx="{r}" '
-                   f'stroke="{stroke}" stroke-width=".6" fill="{fill}"/>')
+        def size(self, a, b, off, text, col, upright=False, ref=None, big=False):
+            """A size between a and b; off: its line's place; ref: where its edges start."""
+            pts = [(off, a), (off, b)] if upright else [(a, off), (b, off)]
+            for u, v in pts:
+                r = ref if ref is not None else off
+                self.line(*((r, v) if upright else (u, r)), u, v, col, 0.2)
+            self.arrow_line(self.xy(*pts[0]), self.xy(*pts[1]), col)
+            x, y = self.xy((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2)
+            fs = 6.4 if big else 4.4
+            if upright:
+                self.text(x + (2 if off > (ref or 0) else -2), y + fs / 3, text, col, "start" if off > (ref or 0) else "end", fs)
+            else:
+                self.text(x, y - 1.4, text, col, "middle", fs)
 
-    def cross(x, y, w, h, a, b, fill):
-        svg.append(f'<path transform="translate({x} {y})" fill="{fill}" stroke="{ink}" stroke-width=".55" '
-                   f'd="M{-a/2} {-h/2}h{a}V{-b/2}H{w/2}v{b}H{a/2}V{h/2}h{-a}V{b/2}H{-w/2}v{-b}H{-a/2}Z"/>')
+    whole = stab_housing() + stab_slider() + wire                            # one shape, so each part hides what is behind it
 
-    def rule(x, y, xx, yy, col="#bbcad6", width=.45):
-        svg.append(f'<path d="M{x} {y}L{xx} {yy}" stroke="{col}" stroke-width="{width}"/>')
+    def draw(v, eye, up):
+        for e in whole.drawing_view(eye, up, look_at=(0, 0, 0))[0]:
+            pts = " ".join("{:.2f},{:.2f}".format(*v.xy(a, b)) for a, b in zip(*edge_pts(e)))
+            svg.append(f'<polyline points="{pts}" fill="none" stroke="{LINE}" stroke-width="0.35"/>')
 
-    txt(12, 13, "SCRIBE EVOLUTION     /     KEYCAP FIT     /     GATERON 2U", 4.4, blue, bold=True)
-    txt(408, 13, "mm    ·    SCHEMATIC    ·    DO NOT SCALE", 4, grey, "end")
-    txt(12, 28, "Which opening does the keycap fit into?", 9, bold=True)
-    rule(12, 35, 408, 35, ink)
-    rule(196, 41, 196, 253)
-    txt(12, 48, "1    Lift off one keycap", 6.5, bold=True)
-    txt(12, 58, "Look straight down. Choose either outer stabiliser.", 4.9)
-    cl, ct = P.BK_CROSS
-    (sx, st), (tt, ty) = P.STAB_CROSS
-    sw, sl, _, sa = P.STAB_HOUSING
-    for i in (-1, 0, 1):
-        x = 103 + i * P.STAB_OFFSET_2U * 4
-        if i:
-            rect(x, 97, sw*4, (sl-2)*4, pale, blue, 1)
-            rect(x, 97, P.STAB_SLIDER*4, P.STAB_SLIDER*4, "white")
-        else:
-            rect(x, 97, P.BK_FLANGE[1]*4, P.BK_FLANGE[0]*4, "#f2f4f6", grey, 2)
-            rect(x, 97, 43, 43, "white", grey, 3)
-        cross(x, 97, *[v*4 for v in ((sx, ty, tt, st) if i else (cl, cl, ct, ct))], ink)
-        txt(x, 138, "STABILISER" if i else "SWITCH", 4.4, blue if i else grey, "middle", True)
-    rule(12, 146, 183, 146)
-    txt(12, 159, "2    Turn the cap over", 6.5, bold=True)
-    txt(12, 169, "Each outer cross fits into a round plastic socket.", 4.9)
-    fit = P.STAB_STEM_FIT
-    (w, b), (a, h) = P.STEM_CROSS
-    for x, d, label in [(57, P.STEM_BOSS_D, "CENTRE"), (141, P.STAB_BOSS_D, "OUTER")]:
-        svg.append(f'<circle cx="{x}" cy="202" r="{d*4}" fill="{pale}" stroke="{blue}" stroke-width=".8"/>')
-        cross(x, 202, (w+fit)*8, (h+fit)*8, (a+fit)*8, (b+fit)*8, "white")
-        txt(x, 237, f"{label}   Ø{d:g}", 5, blue, "middle", True)
-    txt(12, 249, "Same cross socket. Thicker wall on the two outer bosses.", 4.8)
-    txt(209, 48, "3    Stabiliser fit", 6.5, bold=True)
-    txt(209, 58, "The real housing has four separate pillars.", 4.9)
-    txt(209, 68, "Top view of the CAD approximation", 4.4, grey)
-    rect(295, 151, 118, 124, pale, blue, 4)
-    rect(295, 151, 86, 86, "white")
-    rect(295, 151, 56, 56, "#f0f3f6", grey, 1)
-    cross(295, 151, sx*11, ty*11, tt*11, st*11, ink)
-    for x in (252, 338):
-        rule(x, 108, x, 81, orange)
-        rule(x, 108, x, 194, orange, 1.1)
-    for y in (108, 194):
-        rule(338, y, 371, y, orange)
-        rule(252, y, 338, y, orange, 1.1)
-    v.arrow_line((252, 84), (338, 84), orange)
-    v.arrow_line((366, 108), (366, 194), orange)
-    txt(295, 80, "A   Inside width", 5.3, orange, "middle", True)
-    txt(373, 150, "B", 6, orange, bold=True)
-    txt(373, 157, "Front", 4.6, orange)
-    txt(373, 163, "to back", 4.6, orange)
-    txt(295, 205, "FIXED HOUSING", 4.1, blue, "middle", True)
-    txt(209, 226, "A  ≈ 4.4 mm          B  ≈ 5.2 mm", 6, orange, bold=True)
-    txt(209, 238, "Approximate spans between the pillars.", 4.8)
-    txt(209, 248, "These do not form a continuous rectangular opening.", 4.6)
-    rule(12, 257, 408, 257, ink)
-    txt(12, 269, f"Unverified CAD estimate     A and B = {P.MX_STEM_WINDOW:.1f} mm", 5.2, orange, bold=True)
-    txt(12, 280, f"The model has a {sw:.1f} mm housing, so its assumed opening", 4.6)
-    txt(12, 288, "runs through both sides. The outline above is illustrative.", 4.6)
-    txt(209, 269, "Physical fit confirmed on 13 Dec 2026", 5.2, blue, bold=True)
-    txt(209, 280, "The 59 test cap pressed freely. Both outer bosses", 4.6)
-    txt(209, 288, "are Ø5.9 mm. The centre switch stays at Ø5.5 mm.", 4.6)
-    return "\n".join(svg + ["</g></svg>"])
+    def title(x, y, t, sub=""):
+        svg.append(f'<text x="{x}" y="{y}" font-size="6" font-weight="bold" fill="{LINE}">{t}'
+                   f'<tspan font-size="4.2" font-weight="normal" fill="{scaled}">  {sub}</tspan></text>')
+
+    end = P.STAB_OUT - P.STAB_LENGTH
+    deep, pt, ft = P.STAB_BODY[0], P.STAB_PILLARS[0], P.STAB_FLANGE[0]
+    _, pz, wr = P.STAB_WIRE
+    lo, sh, top = P.STAB_SLIDER_Z
+    # from the side: y to the right (the rim is right), z up
+    sd = V(svg, 118, 212)
+    draw(sd, (1000, 0, 0), (0, 0, 1))
+    sd.line(-13.5, 0, 11.5, 0, PLATE, 0.3, "3 1 0.6 1")
+    sd.line(-13.5, -P.PLATE_CLIP_T, 11.5, -P.PLATE_CLIP_T, PLATE, 0.3, "3 1 0.6 1")
+    sd.text(*sd.xy(11.7, -1.1), "switch plate, 1.5", PLATE, "start", 4)
+    sd.size(0, pt, 9.6, f"A: {f(pt)}", ask, True, 3.9, True)
+    sd.size(0, -deep, 9.6, f"B: {f(deep)}", ask, True, 4.5, True)
+    sd.size(ft, pz - wr, -12.0, f"C: {f(ft - pz + wr)}", ask, True, -7.9, True)
+    sd.size(end, P.STAB_OUT, -deep - 3.2, f"{f(P.STAB_LENGTH)} measured by Adam", "#15803d", ref=-deep)
+    sd.size(end, 0, -deep - 1.4, f"{f(-end)}", scaled, ref=-deep)
+    sd.size(0, P.STAB_OUT, -deep - 1.4, f"{f(P.STAB_OUT)}", scaled, ref=-deep)
+    sd.text(*sd.xy(-10.2, 3.2), "wire side", scaled, "middle", 4.2)
+    sd.text(*sd.xy(6.6, 8.6), "rim side", scaled, "middle", 4.2)
+    # from above: y to the right, the wire's run up the sheet
+    tp = V(svg, 118, 90)
+    svg.append('<clipPath id="tp"><rect x="30" y="50" width="160" height="74"/></clipPath><g clip-path="url(#tp)">')
+    draw(tp, (0, 0, 1000), (-1, 0, 0))
+    svg.append("</g>")
+    w, ww, wp = P.STAB_WIDE
+    tp.size(-w / 2, w / 2, 9.6, f"{f(w)}", given, True, P.STAB_OUT)
+    tp.size(-ww / 2, ww / 2, 12.6, f"{f(ww)} over the wedges", given, True, 2.0)
+    # from the rim: x to the right, z up
+    en = V(svg, 318, 212)
+    svg.append('<clipPath id="en"><rect x="270" y="120" width="86" height="140"/></clipPath><g clip-path="url(#en)">')
+    draw(en, (0, 1000, 0), (0, 0, 1))
+    svg.append("</g>")
+    en.size(-wp / 2, wp / 2, top + 1.0, f"{f(wp)}", given, ref=pt)
+    en.size(0, ft, 6.2, f"{f(ft)}", scaled, True, w / 2)
+    en.size(0, sh, -6.2, f"{f(sh)}", scaled, True, -2.2)
+    en.size(0, top, -9.4, f"{f(top)}", scaled, True, -2.0)
+    title(12, 48, "FROM ABOVE")
+    title(12, 133, "FROM THE SIDE")
+    title(262, 120, "FROM THE RIM")
+    notes = [(262, 50, 6.4, ask, True, "Please check these three with calipers"),
+             (262, 61, 4.8, LINE, False, "A: flange's underside up to a pillar's top"),
+             (262, 69, 4.8, LINE, False, "B: flange's underside down to the housing's bottom"),
+             (262, 77, 4.8, LINE, False, "C: top of a wire-side arm to the underside of the wire"),
+             (262, 88, 4.2, scaled, False, "Gateron gives no heights: these are scaled off its picture."),
+             (12, 283, 4.6, given, False, "Blue: on Gateron's drawing"),
+             (82, 283, 4.6, "#15803d", False, "Green: measured"),
+             (132, 283, 4.6, scaled, False, "Grey: scaled, no need to check"),
+             (217, 283, 4.6, ask, True, "Orange: scaled, please check")]
+    for x, y, size, col, bold, t in notes:
+        svg.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{"bold" if bold else "normal"}" fill="{col}">{t}</text>')
+    head = (f'<rect width="{W}" height="{H}" fill="white"/><text x="12" y="20" font-size="9" font-weight="bold" '
+            f'fill="{LINE}">Gateron KS-51 2U stabiliser, one housing</text><text x="12" y="29" font-size="4.6" '
+            f'fill="{scaled}">As the model draws it. Millimetres, 7:1 on A3.</text>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}" '
+            f'font-family="Helvetica, Arial, sans-serif">\n{head}\n' + "\n".join(svg) + "\n</svg>\n")

@@ -33,7 +33,7 @@ from cad_plate import (
 )
 from cad_printer import head_box, printer_solid
 from cad_rocker import rocker_at
-from cad_stabilisers import stab_stems, stab_wire_angle
+from cad_stabilisers import stab_boss_opening, stab_stems, stab_wire_angle
 from cad_stem import (
     led_handover, led_housing, led_link_points, led_stem_section, led_stem_strip, led_stem_z0, mitred, stem,
 )
@@ -718,14 +718,14 @@ def socket_walls():
     the boss its slots' corners would need for two lines (THIN), the widest
     boss its housing's opening takes, that opening)]. The switch's opening
     is its top face's, round the collar (BK_SLIDER's narrow side and
-    BK_SLIDER_SLOT a side); a stabiliser's is MX_STEM_WINDOW, a guess
-    (scb-dlj). The boss keeps BOSS_GAP_MIN to it all the way down."""
+    BK_SLIDER_SLOT a side); a stabiliser's is between its four pillars
+    (stab_boss_opening, scb-t9xr). The boss keeps BOSS_GAP_MIN to it all the way down."""
     sys.path.insert(0, str(HERE))
     from slicecheck import THIN
     out = []
     for what, diameter, fit, opening in (
             ("the switch's", P.STEM_BOSS_D, P.STEM_FIT, P.BK_SLIDER[1] + 2 * P.BK_SLIDER_SLOT),
-            ("each stabiliser's", P.STAB_BOSS_D, P.STAB_STEM_FIT, P.MX_STEM_WINDOW)):
+            ("each stabiliser's", P.STAB_BOSS_D, P.STAB_STEM_FIT, stab_boss_opening())):
         R = diameter / 2
         far = max(math.hypot((a + fit) / 2, (b + fit) / 2) for a, b in P.STEM_CROSS)
         end = min(R - (max(a, b) + fit) / 2 for a, b in P.STEM_CROSS)
@@ -742,9 +742,10 @@ def socket_checks():
                      f"{corner:.2f} at the slots' corners and {end:.2f} at the arms' ends (need "
                      f"{P.SOCKET_WALL_MIN:g}). Two lines all round would take a boss {need:.2f} across.")
         if "stabiliser" in what:
-            notes.append("Stabiliser fit verified on the physical 59 cap. Four pillar clearances are approximate in CAD.")
-        elif diameter > most + 1e-6:
-            fails.append(f"switch boss {diameter:g} exceeds {most:g} for the {opening:g} opening")
+            notes.append(f"Stabiliser fit verified on the physical 59 cap; its four pillars leave {opening:.2f} round "
+                         "the stem (scaled).")
+        if diameter > most + 1e-6:
+            fails.append(f"{what} boss {diameter:g} exceeds {most:.2f} for the {opening:.2f} opening")
         if corner < P.SOCKET_WALL_MIN - 1e-6:
             fails.append(f"{what} socket: {corner:.2f} of wall at its slots' corners, need {P.SOCKET_WALL_MIN}")
     return fails, notes

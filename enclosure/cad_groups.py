@@ -296,17 +296,24 @@ def travel_checks():
     v_before = vol(cs[0].moved(Pos(0, 0, -(P.REST_GAP - 0.01))) & ribs)
     land = cs[0].moved(Pos(0, 0, -(P.REST_GAP + 0.2))) & ribs
     bearing = vol(land) / 0.2
-    notes.append(f"stop rib: cap 1 lands on it at {P.REST_GAP:g} with {bearing:.0f} mm2 of bearing "
-                 f"(touching {v_before:.3f} mm3 before)")
+    pieces = sorted(vol(s) / 0.2 for s in land.solids())
+    all_min, piece_min = P.STOP_RIB_BEAR
+    notes.append(f"stop rib: cap 1 lands on it at {P.REST_GAP:g} with {bearing:.0f} mm2 of bearing, "
+                 f"in {len(pieces)} pieces of {', '.join(f'{p_:.1f}' for p_ in pieces)} (touching {v_before:.3f} mm3 before)")
     if v_before > 0.001:
         fails.append(f"stop rib: cap 1 hits it before full travel ({v_before:.2f} mm3)")
-    if bearing < 30:
-        fails.append(f"stop rib: cap 1 lands on only {bearing:.0f} mm2 of it (need 30)")
+    if bearing < all_min or len(pieces) != 3 or pieces[0] < piece_min:
+        fails.append(f"stop rib: cap 1 lands on {bearing:.0f} mm2 of it, its pieces {[round(p_, 1) for p_ in pieces]} "
+                     f"(need {all_min:g}, and three pieces of {piece_min:g}: its middle and both ends)")
     for d_ in switch_dummies(stems=False):
         g = clearance(ribs, d_)
         least["the stop rib to " + d_.label.split(" (")[0]] = g
-        if g < P.CAP_CLEAR - 1e-6:
-            fails.append(f"stop rib: it comes {g:.2f} from {d_.label} (need {P.CAP_CLEAR})")
+        need = P.CAP_CLEAR
+        if "stabiliser" in d_.label:                         # as long and as wide as Gateron allows, and shifted
+            _, left, play = P.STOP_RIB_STAB
+            need = left + P.STAB_TOL[0] + P.STAB_TOL[1] / 2 + play
+        if g < need - 1e-6:
+            fails.append(f"stop rib: it comes {g:.2f} from {d_.label} (need {need:.2f})")
     notes.append("least gap over the travel (0 to 3, 5 steps): " +", ".join(f"{w} {d:.2f}" for w, d in least.items()))
     return fails, notes
 

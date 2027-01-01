@@ -193,7 +193,7 @@ BUILDERS = {"test": None, "key_section": None, "bore_section": None, "prints": N
 
 DRAWINGS = [{"file": "drawing_switch.svg", "title": "Baby Kangaroo switch (MX)"},
             {"file": "drawing_printer.svg", "title": "CSN-A4L printer"},
-            {"file": "drawing_stabiliser.svg", "title": "2U stabiliser opening and cap sockets"}]
+            {"file": "drawing_stabiliser.svg", "title": "Gateron KS-51 2U stabiliser"}]
 
 
 def write_drawing(folder=OUT):
