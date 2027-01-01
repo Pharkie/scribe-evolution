@@ -61,10 +61,10 @@ def pockets():
     h0 = wall([(bk_half(PRESSED_U + w), w) for w in ws], 45)
     d = P.BK_FACE_Z - PRESSED_U + P.POCKET_TOP_CLEAR
     out.append((0.0, P.SW_R, h0, h0, h0 - d, h0 - d, d))
-    # each stabiliser: a box, STAB_HOUSING wide, its top's long side shortened
+    # each stabiliser: a box, STAB_CAP_BOX wide, its top's long side shortened
     # by 2; the box's top edge is the worst point. POCKET_STAB_MARGIN over
     # both clearances, the box being a guess (scb-ps2)
-    sw, sl, sa = P.STAB_HOUSING[0] / 2, (P.STAB_HOUSING[1] - 2) / 2, P.STAB_HOUSING[3]
+    sw, sl, sa = P.STAB_CAP_BOX[0] / 2, (P.STAB_CAP_BOX[1] - 2) / 2, P.STAB_CAP_BOX[2]
     w_t, t, m = sa - PRESSED_U, P.POCKET_STAB_WALL, P.POCKET_STAB_MARGIN
     d = w_t + P.POCKET_TOP_CLEAR + m
     a, b = wall([(sw, w_t)], t, P.POCKET_SLOPE_CLEAR + m), wall([(sl, w_t)], t, P.POCKET_SLOPE_CLEAR + m)

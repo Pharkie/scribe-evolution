@@ -132,7 +132,6 @@ MX_STEM_CROSS = 3.72              # [the sofa] cross length
 MX_BELOW = 5.04                   # [the sofa] housing below the plate's top
 MX_PINS = 3.3                     # [standard] pins below the housing
 MX_SOLDER = 1.0                   # [decision] a wire soldered on a pin
-MX_STEM_WINDOW = 7.0              # [guess] the opening in a stabiliser's dummy the cap's boss goes into
 # --- THE BABY KANGAROO SWITCH, as a component (stage 9, 9 Dec 2026) -------
 # Its own frame: z = 0 the switch plate's top face, the stem on the z axis.
 # Sources: [measured, 9 Dec 2026] Adam's calipers on one switch; [Cherry]
@@ -168,10 +167,12 @@ BK_CORNER_R = (1.0, 0.6)          # [estimate] the top housing's corners in plan
 BK_BOTTOM = 14.0                  # [measured, 9 Dec 2026] the bottom housing, square
 BK_BOTTOM_CORNER = 0.5            # [estimate] its corners in plan
 BK_BOTTOM_TAPER = (1.0, 0.4)      # [estimate] its lower edge: tapers over 1.0 tall, 0.4 in a side
-BK_CLIP = (5.5, 0.5, 4.6)         # [estimate, scaled from Cherry's drawing] each plate clip: the
+BK_CLIP = (5.5, 0.35, 4.6)        # [estimate, scaled from Cherry's drawing] each plate clip: the
                                   # tab 5.5 wide and 4.6 tall (up from the housing's bottom), its
-                                  # catch 0.5 out with a flat top on the plate's underside
-BK_CLIP_RAMP = 3.0                # [estimate] the catch's ramp, from 0.5 out back to the face
+                                  # catch 0.35 out (0.5 until scb-t9xr: the stabiliser's wire, at its
+                                  # scaled height, would run into that, and Adam's switch and
+                                  # stabilisers worked together on Test prints 5) with a flat top on the plate's underside
+BK_CLIP_RAMP = 3.0                # [estimate] the catch's ramp, back to the face
 BK_CLIP_SLIT = 0.3                # [estimate] the slits down each side of the tab
 BK_CROSS = (4.0, 1.05)            # [measured, 9 Dec 2026] the switch's cross: each arm long, and
                                   # thick (was 1.17, an estimate). The cap's socket (STEM_CROSS) is
@@ -195,29 +196,53 @@ STAB_SLOT = (3.25, 8.0)           # [the sofa] wire-side slot: width, reach from
 STAB_LUG = (8.4, -0.35, 2.45)     # [the sofa] wedge notches: across, from, to
 STAB_CHANNEL = 5.1                # [the sofa: fitted] the wire's slot, across
 STAB_OFFSET_2U = 11.938           # [standard] each stab housing from the switch
-STAB_WIRE = (-8.0, -3.47, 0.8)    # [the sofa, from the model] wire pivot y, z, radius. Radius
-                                  # [the drawing]: ⌀1.60 +0 -0.05 (Gateron Stabilizer Assembly
-                                  # Specification Manual, 11 Nov 2025, section 4, KS-51). Its plan
-                                  # view, scaled, puts the wire 8.0 from the stem. z is not
-                                  # dimensioned: its side view scales to 2.9 to 3.5. The stab check
-                                  # passes at z -4.0 and y -8.4; at z -2.9, y -7.6 or radius 0.85
-                                  # the wire enters the switch's clip (BK_CLIP, an estimate)
-STAB_WIRE_END = (1.2, 2.36)       # [the sofa, from the model] each arm's end in its stem, y and z
-                                  # above the plate's top at rest; it goes down with the stem, the
-                                  # arm turning about the pivot (stage 15: the wire was a box).
-                                  # The checks pass from (0.7, 1.86) to (1.7, 2.86)
+# --- THE GATERON KS-51 2U STABILISER, as a component (scb-t9xr, 1 Jan 2027) ----
+# Until then its housing was a box that stopped 5.1 out from the stem, so no check saw the real
+# flange (7.56 out) pressed against the plate's stop rib. Frame: x along the wire, y from the stem
+# out to the base's wall (the wire is on -y), z from the plate's top face. Sources: [the drawing] a
+# dimension on page 6 of Gateron's Stabilizer Assembly Specification Manual (11 Nov 2025);
+# [measured] Adam's calipers; [scaled] read off that page's picture, which its own 17.40 and 6.70
+# (plan) and 6.50 (end view) set to within about 0.05; no height is dimensioned there; [photo]
+# judged from Adam's photos of his own parts.
+STAB_LENGTH = 17.4                # [measured, 1 Jan 2027: Adam, "it's 17.4mm"; the drawing 17.40 +-0.2]
+STAB_TOL = (0.2, 0.1)             # [the drawing] on the length, on the width
+STAB_OUT = 7.56                   # [scaled] the flange's outer end from the stem; the clip's is the
+                                  # rest of the length, 9.84, on the wire's side
+STAB_WIDE = (6.7, 7.9, 6.5)       # [the drawing] across: the housing, over its wedges, its pillars
+STAB_FLANGE = (1.58, -7.94)       # [scaled] the flange on the plate's top: thick, and its arms' ends
+                                  # on the wire's side
+STAB_FRAME = (3.2, 3.9, 6.88)     # [scaled] the window in the flange's outer end: across, from, to
+STAB_ARMS_GAP = ((3.54, -5.25), (2.2, -4.05))  # [scaled] the gap between the wire end's two arms:
+                                  # across, in to y; then narrower, in to the pillars
+STAB_PILLARS = (6.04, 1.70, -4.05, -2.18, 2.18, 3.92, 0.88)  # [scaled] the four L pillars: top, wide
+                                  # along x, the y of the two on the wire's side, of the outer two,
+                                  # and how thick each leg is
+STAB_BODY = (4.65, -6.55, 5.5, 4.4)  # [scaled] under the flange: deep; [photo] from y, to y at the
+                                  # top, to y at the bottom (its outer end slopes in)
+STAB_WEDGE = (-0.07, 1.92, 0.9)   # [scaled] the side wedges, from y to y; [photo] to y at the bottom
+STAB_LATCH = (2.28, 4.5, 5.35, 6.3, 4.6)  # the latch in the frame: 2.28 wide [the drawing]; its y
+                                  # from, to, and to its catch under the plate, and its top [scaled]
+STAB_CLIP = (-8.36, 2.0, 0.98, 5.0)  # the wire's clip, a bar under the plate past the body: its
+                                  # inner face [scaled]; its top below the plate's [photo; at most
+                                  # 1.5, as the plate runs over it]; its foot's thickness [scaled,
+                                  # the housing's bottom to the wire's] and width [photo]
+STAB_WIRE = (-7.95, -2.9, 0.8)    # wire pivot y, z, radius. Radius [the drawing]: 1.60 +0 -0.05
+                                  # across. y, z [scaled]; z was -3.47, from the sofa's model
+STAB_WIRE_END = (1.2, 2.45)       # each arm's end in its stem, y [the sofa, from the model] and z
+                                  # [scaled: the wire's round end in the end view tops out at 3.3]
+                                  # at rest; it goes down with the stem, the arm turning about the
+                                  # pivot (stage 15: the wire was a box)
+STAB_WIRE_BEND = 2.3              # [scaled] the wire's bend between its run and each arm, radius
 STAB_CROSS = ((4.0, 1.25), (1.08, 3.95))  # [the drawing] the stabiliser's stem cross as two
                                   # bars, x by y (Gateron's manual, section 4, KS-51): 4.00 by 1.25
                                   # along the wire, 1.08 by 3.95 across it
-STAB_SLIDER = 5.0                 # [estimate] the stabiliser's slider under its cross, square;
-                                  # its top is the shoulder the cap's boss sits on (CAP_SEAT).
-                                  # Gateron's views scale to about 4.4 wide; 4.4 to 5.6 pass
-STAB_HOUSING = (6.7, 12.2, 5.0, 6.0)  # [scaled] housing: wide, long, below plate, above plate. Width
-                                  # 6.70 +-0.1 [the drawing] (7.90 over the side wedges); length the
-                                  # plate cutout's 12.2 [the drawing]; the heights are not
-                                  # dimensioned, and the side view scales to about 4.7 below and 6.1
-                                  # above. Up to (7.2, 12.6, 5.0, 6.4) passes the checks, as does
-                                  # 5.5 below; 6.5 below meets the base and a lead
+STAB_SLIDER = (4.4, 5.7)          # [scaled] the slider under its cross, x by y
+STAB_SLIDER_Z = (-0.5, 6.6, 10.1)  # the slider at rest: its bottom [estimate: what 4.0 of travel
+                                  # leaves inside the housing], its shoulder and its cross's top [scaled]
+STAB_CAP_BOX = (6.7, 12.2, 6.0)   # [decision, printed] the box each printed cap's stabiliser pockets
+                                  # are cut round: wide, long (its top 2.0 shorter), above the plate.
+                                  # Until scb-t9xr it stood for the whole housing. The caps are
+                                  # printed, so it stays; cap_gap_gate holds the real housing to it
 STEM_BOSS_D = 5.5                 # [decision] central MX boss through the 5.8 opening
 STAB_BOSS_D = 5.9                 # [decision, scb-qn4] both outer bosses, 59 passed the physical
                                   # comparison with 55 on 13 Dec 2026. Keep the cross fit unchanged.
@@ -266,7 +291,7 @@ POCKET_STAB_WALL = 75.0            # [decision, 45-90] each stabiliser pocket's 
                                   # (-0.27, need 2.0); at 75 it keeps 2.26
 POCKET_STAB_MARGIN = 0.2          # [decision, stage 20, scb-ps2: 0.1-0.3] added to a stabiliser
                                   # pocket's clearances (POCKET_SLOPE_CLEAR, POCKET_TOP_CLEAR), as
-                                  # its housing is a guess (STAB_HOUSING): a housing up to 0.2
+                                  # its housing's sizes are soft (STAB_CAP_BOX): one up to 0.2
                                   # bigger still keeps Adam's 0.3. The switch's pocket has none: its
                                   # housing is measured, so its 0.3 is the floor itself, and its
                                   # mouth is 1.01 from the cap's inner edge (CAP_INNER_WALL 0.9)
